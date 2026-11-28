@@ -4,12 +4,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -17739,7 +17739,7 @@
+@@ -18043,7 +18043,7 @@ function editorDropTarget(e, src, drag = editorDrag) {
        // Keep the margin in screen pixels as the drawer and drag zoom move.
        const ctm = svg.getScreenCTM();
        const scale = ctm && Math.hypot(ctm.a, ctm.b);
 -      const nearby = scale && editorGuidedHit(pt, false, true, 8 / scale);
 +      const nearby = scale && editorGuidedHit(pt, false, true, 0);
-       if (nearby) return nearby;
+       if (nearby && !(keepsInsert && nearby.kind === "note")) return nearby;
      }
      if (active && hit.ring === active) return { kind: "preview-gap", ring: active };

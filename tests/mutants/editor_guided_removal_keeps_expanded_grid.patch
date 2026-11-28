@@ -4,8 +4,8 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -16825,7 +16825,7 @@ function editorGuidedCompact(result, ring) {
-   const count = editorNames(m, ring).length;
+@@ -17157,7 +17157,7 @@ function editorGuidedCompact(result, ring, previous) {
+   }
    const floor = ring === "rim" ? 7 : 3;
    const size = Math.max(floor, count);
 -  if (!row || !count || size >= row.size || stage.angles?.[ring]) return result;

@@ -4,12 +4,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -14203,7 +14203,7 @@ function editorRemove(m, ring, i) {
+@@ -14210,7 +14210,7 @@ function editorRemove(m, ring, i) {
      return editorStageCommit({ ...m, fields: {}, pins: [] }, stage);
    }
    if (editorIsEmpty(m)) {
 -    const removed = editorStageEdit(m, (st) => { editorStageRemove(st, ring, i); editorStageClearPins(m, st); });
 +    const removed = editorStageEdit(m, (st) => { editorStageRemove(st, ring, i); });
-     return editorGuidedCompact(removed, ring);
+     return editorGuidedCompact(removed, ring, m);
    }
    const parts = editorPartsOf(m);

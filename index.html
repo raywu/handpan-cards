@@ -14472,6 +14472,10 @@ function editorSetAnchor(m, to) {
     const mirror = HPE.layout.resolveMirrors(next.options).top;
     const positions = editorGuidedPositions("rim", row.size, to, mirror);
     const before = editorAnglesOf(current, "rim");
+    if (m.orderedGuides?.includes("rim")) {
+      next.options.guided.rim = editorGuidedSeatRow(row.size, before.map((_, i) => i), to);
+      if (editorSolve(next).ok) return { ok: true, value: next };
+    }
     // The anchor controls refer to the first one or two labeled rim notes.
     const required = to === "between" ? Math.min(2, before.length) : 1;
     const seatsByDistance = editorGuidedSeatChoices("rim", before, positions)
@@ -14897,7 +14901,8 @@ function editorOrderTypedGuides(next, zones) {
   if (!ordered.length) return { ok: true, value: next };
   const candidate = { ...next, orderedGuides: ordered, options: { ...next.options, guided } };
   const solved = editorSolve(candidate);
-  return solved.ok ? { ok: true, value: candidate } : solved;
+  return solved.ok ? { ok: true, value: candidate }
+    : editorAreaRefusal("NO_ROOM", t("editor.guided.no_room"));
 }
 
 // Direct entry into an untouched Standard pan uses the Guided grid. Keep the
@@ -16093,7 +16098,8 @@ function editorStatusNotes(box, s, m, empty) {
   if (editorGuidedTapSource(m) || s.held) {
     const previews = editorGuidedTapPreviews(m);
     const growing = previews.filter(preview => editorGuidedShowsProjection(preview.projection));
-    const key = growing.length === 2 ? "editor.guided.tap_both" : growing.length ? "editor.guided.tap_growth" : s.held ? "editor.held" : "editor.say.picked";
+    const key = !s.held && m.orderedGuides?.length ? "editor.say.picked"
+      : growing.length === 2 ? "editor.guided.tap_both" : growing.length ? "editor.guided.tap_growth" : s.held ? "editor.held" : "editor.say.picked";
     const name = s.held ? editorHeldName() : editorNameAt(m, s.sel);
     const picked = t("editor.say.picked", { name });
     const feedback = !s.held && s.say && s.say !== picked ? s.say + " " : "";
@@ -16863,7 +16869,8 @@ function editorGuidedPlan(m, src, target) {
     })];
   }));
   const current = (stage?.guided || m.options.guided)?.[ring];
-  const gridSize = current?.size || (ring === "rim" ? 7 : 3);
+  const compactMove = ref && ring === "inner" && current?.size < 3;
+  const gridSize = compactMove ? 3 : current?.size || (ring === "rim" ? 7 : 3);
   const initialRimBasis = ring === "rim" && !current ? "one" : undefined;
   // A tray note opens an expanded Cyclops arc at its visible top. The
   // zigzag grid orders the upper-left seat first when the two sides tie.
@@ -16874,7 +16881,7 @@ function editorGuidedPlan(m, src, target) {
   let rejected;
   let repeatedPitch = false;
   const project = angle => HPE.layout.projectGuided(rings, {
-    zone: ring, id, gridSize, gridBasis: current?.basis, initialRimBasis, angle
+    zone: ring, id, gridSize, gridBasis: compactMove ? undefined : current?.basis, initialRimBasis, angle
   }, (projected, size, basis) => {
     const result = editorGuidedCandidate(m, request, projected, size, basis);
     if (!result?.ok) {
@@ -18130,7 +18137,7 @@ function editorNudge(dir) {
   if (ring === "inner" && guided) {
     const mirror = HPE.layout.resolveMirrors(m.options).top;
     const from = angles[i];
-    const available = HPE.layout.guidedGrid(ring, guided.size, guided.basis)
+    const available = HPE.layout.guidedGrid(ring, Math.max(3, guided.size), guided.size < 3 ? undefined : guided.basis)
       .map(angle => mirror ? turnTo(180 - angle) : angle)
       .filter(angle => (angle - from) * dir > 1e-6 &&
         !angles.some(occupied => editorGuidedGap(angle, occupied) < 1e-6))

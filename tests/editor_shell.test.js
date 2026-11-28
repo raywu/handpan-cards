@@ -43,6 +43,25 @@ test("fresh Standard text seeds legal Guided rows without changing explicit orde
   assert.ok(result.unchangedStock);
 });
 
+test("typed rim fills pitch ranks in order through twelve notes", () => {
+  const a = app();
+  const layouts = plain(a.get(`(() => {
+    const notes = ["A3","B3","C4","D4","E4","F4","G4","A4","B4","C5","D5","E5"];
+    return notes.map((_, index) => {
+      const result = editorCommitText(editorEmptyModel(), "(D3) " + notes.slice(0, index + 1).join(" "));
+      if (!result.ok) throw Error(result.reason);
+      return editorAnglesOf(editorSolve(result.value), "rim");
+    });
+  })()`));
+  assert.deepEqual(layouts.slice(0, 7).map(angles => angles.length), [1, 2, 3, 4, 5, 6, 7]);
+  assert.deepEqual(layouts[6], [270, 218.6, 321.4, 167.1, 12.9, 115.7, 64.3]);
+  assert.deepEqual(layouts[7], [270, 225, 315, 180, 0, 135, 45, 90]);
+  assert.deepEqual(layouts[8], [250, 290, 210, 330, 170, 10, 130, 50, 90]);
+  assert.equal(layouts[9].length, 10);
+  assert.equal(layouts[10].length, 11);
+  assert.deepEqual(layouts[11], [270, 240, 300, 210, 330, 180, 0, 150, 30, 120, 60, 90]);
+});
+
 test("typed Cyclops ranks every compact fan and grows at the actual pitch seat", () => {
   const a = app();
   const result = plain(a.get(`(() => {
@@ -70,6 +89,35 @@ test("typed Cyclops ranks every compact fan and grows at the actual pitch seat",
     assert.deepEqual(row.removed, row.undo);
     assert.equal(row.reopened, null);
   }
+});
+
+test("automatic ordering is limited to the draft and explicit moves clear it for that ring", () => {
+  const a = app();
+  const result = plain(a.get(`(() => {
+    const model = editorCommitText(editorEmptyModel(), "(D3) A3 C4 [E4] | F4 G4 A4").value;
+    const plan = editorGuidedPlan(model, {from:"pan",ref:{ring:"bottom",i:0}}, {kind:"spot",ring:"rim",angle:321.4});
+    const history = editorApply(editorHistoryNew(model), plan.step).history;
+    const undo = editorUndo(history);
+    const retyped = editorCommitText(model, "(D3) A3 C4 [E4] | E5 F5 G5 A5");
+    return { ordered: [history.present.orderedGuides, undo.present.orderedGuides, editorRedo(undo).present.orderedGuides],
+      seats: history.present.options.guided.rim.seats,
+      retyped: editorAnglesOf(editorSolve(retyped.value), "inner") };
+  })()`));
+  assert.deepEqual(result.ordered, [["inner"], ["rim", "inner"], ["inner"]]);
+  assert.deepEqual(result.seats, [0, 1, 2], "automatic order matches the chosen manual positions");
+  assert.deepEqual(result.retyped, [120, 60, 180, 0]);
+});
+
+test("a crowded typed arrangement leaves the previous draft intact", () => {
+  const a = app();
+  const result = plain(a.get(`(() => {
+    const m = editorCommitText(editorEmptyModel(), "(D3) A3 C4 | F4 G4 A4").value;
+    const seed = "[A2] (D3) A3 Bb3 C4 D4 E4 F4 G4 A4 | C5 D5 E5 F5 G5";
+    const history = editorHistoryNew(m);
+    const result = editorApply(history, model => editorCommitText(model, seed));
+    return { stock: editorSolve(editorLoad(seed).value).ok, code: result.code, same: result.history === history };
+  })()`));
+  assert.deepEqual(result, {stock:true,code:"NO_ROOM",same:true});
 });
 
 test("typed Guided rim anchor moves the labeled first notes while preserving the other rings", () => {

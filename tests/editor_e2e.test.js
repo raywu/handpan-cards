@@ -2623,7 +2623,7 @@ function run() {
         await b.waitFor('!editorEl("editor").matches(".dragging, .settling")', { label: "the refused drag to settle" });
         await hold("F");
         await exposedPan();
-        const open = '#editor-pan .guided-open[data-guided-zone="inner"] circle';
+        const open = '#editor-pan :is(.guided-open:not(.guided-informational),.guided-landing)[data-guided-zone="inner"] circle';
         const seat = await b.eval(`const mark = [...document.querySelectorAll(${JSON.stringify(open)})].find(node => {
           const r = node.getBoundingClientRect();
           return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest("#editor-pan");
@@ -2636,7 +2636,7 @@ function run() {
       });
 
       test("D16 e2e: crowded Cyclops placement leaves the layout intact; the 12th bottom note is accepted with 4 Cyclops", async () => {
-        await setup(BOT_LINE(1) + " (D3) " + RIM8 + " | C5 D5 E5 F5 G5");
+        await setupLegacy(BOT_LINE(1) + " (D3) " + RIM8 + " | C5 D5 E5 F5 G5");
         await b.click("#editor-oct-up");
         await b.click("#editor-oct-up");
         const before = await placementSnapshot();
