@@ -33,3 +33,6 @@ fi
 if [ "${CF_PAGES_BRANCH:-}" = "claude/rc-upgrade" ] && [ -f buy-me-a-coffee-mock.html ]; then
   cp buy-me-a-coffee-mock.html "$out/buy-me-a-coffee-mock.html"
 fi
+if [ "${CF_PAGES_BRANCH:-}" = "claude/rc-upgrade" ] && [ -f buy-me-a-coffee-options.html ]; then
+  cp buy-me-a-coffee-options.html "$out/buy-me-a-coffee-options.html"
+fi
