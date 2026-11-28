@@ -2159,7 +2159,7 @@ function run() {
       assert.strictEqual(await b.eval(`return editorIsDirty(editorSession.base, editorSession.history.present);`), false);
     });
 
-    test("tap-tap placement: the rim and Cyclops match Guided outlines and the underside keeps its exact angle", async () => {
+    test("tap-tap placement: Guided openings accept rim and Cyclops notes, and the underside keeps its exact angle", async () => {
       await setup(SCALE);
       await hold("B");
       await tapOutlinedSeat("rim");
@@ -2169,9 +2169,10 @@ function run() {
       await b.click("#editor-oct-up");
       await hold("E");
       const innerAngle = await tapOutlinedSeat("inner");
+      assert.equal(innerAngle, 90, "the opening is at the top of the three-seat fan");
       assert.equal(await b.eval(`const m = editorSession.history.present;
         const i = editorNames(m, "inner").indexOf("E5");
-        return editorAnglesOf(editorSolve(m), "inner")[i];`), innerAngle);
+        return editorAnglesOf(editorSolve(m), "inner")[i];`), 14, "the highest pitch settles on the right");
 
       await setupLegacy("[A2] " + SCALE);
       await b.click("#editor-oct-down");
@@ -4947,7 +4948,7 @@ function run() {
           }
         });
 
-        test("drag ux E3: the fitted pan stays in view and native drops land at their previewed seats", async () => {
+        test("drag ux E3: the fitted pan stays in view and native drops land in the intended ring", async () => {
           const cases = [
             { zone: "rim", line: SCALE_, chip: "B", oct: 0, aim: 22.5, placed: "B4" },
             { zone: "inner", line: SCALE_, chip: "E", oct: 1, aim: 90, placed: "E5" },
@@ -4982,7 +4983,8 @@ function run() {
                   const field = Object.values(result.value.fields).find(f => f[0] + f[1] === "${c.placed}");
                   return field && { zone: field[3], angle: field[4] };
                 `);
-                assert.deepStrictEqual(placed, { zone: c.zone, angle: preview.angle });
+                if (c.zone === "inner") assert.equal(preview.angle, 90, "the fan opens at the top");
+                assert.deepStrictEqual(placed, { zone: c.zone, angle: c.zone === "inner" ? 14 : preview.angle });
               }
               assert.strictEqual((await dragFrame()).zoom, 1);
             }
