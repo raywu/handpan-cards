@@ -211,6 +211,27 @@ function run() {
       }
       assert.fail("touch did not reach " + ring + " " + angle + " " + JSON.stringify(target));
     }
+    const gapIn = ring => b.eval(`
+      const ring = ${JSON.stringify(ring)};
+      const svg = document.querySelector("#editor-pan svg");
+      const m = editorSession.history.present;
+      const geom = editorSolve(m).value.geom;
+      const screen = (angle, radius) => {
+        const a = angle * Math.PI / 180;
+        const p = new DOMPoint(radius * Math.cos(a), -radius * Math.sin(a)).matrixTransform(svg.getScreenCTM());
+        return { x: p.x, y: p.y };
+      };
+      for (const radius of [geom[ring] * 112, geom[ring] * 100]) {
+        for (let angle = 0; angle < 360; angle += 5) {
+          if ([-3, 0, 3].every(delta => {
+            const pt = screen(angle + delta, radius);
+            const target = editorDropTarget({ clientX: pt.x, clientY: pt.y }, editorDrag.src);
+            return target.kind === "spot" && target.ring === ring;
+          })) return screen(angle, radius);
+        }
+      }
+      return null;
+    `);
     const angleSnapshot = () => b.eval(`
       const solved = editorSolve(editorSession.history.present);
       return Object.fromEntries(["rim", "inner", "bottom"].map(ring => [ring, editorAnglesOf(solved, ring)]));
@@ -383,27 +404,6 @@ function run() {
       const fieldAngles = ring => b.eval(`
         const fields = Object.values(editorSolve(editorSession.history.present).value.fields);
         return Object.fromEntries(fields.filter(field => field[3] === ${JSON.stringify(ring)}).map(field => [field[0] + field[1], field[4]]));
-      `);
-      const gapIn = ring => b.eval(`
-        const ring = ${JSON.stringify(ring)};
-        const svg = document.querySelector("#editor-pan svg");
-        const m = editorSession.history.present;
-        const geom = editorSolve(m).value.geom;
-        const screen = (angle, radius) => {
-          const a = angle * Math.PI / 180;
-          const p = new DOMPoint(radius * Math.cos(a), -radius * Math.sin(a)).matrixTransform(svg.getScreenCTM());
-          return { x: p.x, y: p.y };
-        };
-        for (const radius of [geom[ring] * 112, geom[ring] * 100]) {
-          for (let angle = 0; angle < 360; angle += 5) {
-            if ([-3, 0, 3].every(delta => {
-              const pt = screen(angle + delta, radius);
-              const target = editorDropTarget({ clientX: pt.x, clientY: pt.y }, editorDrag.src);
-              return target.kind === "spot" && target.ring === ring;
-            })) return screen(angle, radius);
-          }
-        }
-        return null;
       `);
       await fixture("(D3) A3 B3 C4 D4 E4 F4 G4 A4 B4 C5 D5 E5", {}, 4);
       await lift(tray);
@@ -1006,32 +1006,58 @@ function run() {
       assert.ok(neutral.count > 0, "vacant guides remain visible on the legacy layout");
       assert.equal(neutral.overlap, false);
 
-      for (const [gesture, pitch, landing] of [["tap", "E", 120], ["drag", "B", 0]]) {
+      for (const [gesture, pitch, ring, entry, landing] of [
+        ["drag", "C#", "rim", 90, 180], ["tap", "C#", "rim", 90, 180],
+        ["tap", "C#", "inner", 120, 120], ["drag", "C#", "inner", 120, 120],
+        ["drag", "B", "inner", 120, 0],
+        ["key", "C#", "rim", 90, 180], ["replace", "C#", "rim", 90, null]
+      ]) {
         await fixture("", {}, 4, 844, 390);
         await clickReady("#editor-line");
-        await b.send("Input.insertText", { text: "(D3) A3 C4 | F4 G4 A4" });
+        await b.send("Input.insertText", { text: "(D3) A3 B3 C4 D4 E4 F4 G4 | D#4 G#4 A#4" });
         await b.key("Enter", "Enter", 13);
         await b.waitFor("editorSession.history.past.length === 1");
+        const original = await model();
         const before = await angleSnapshot();
         const tray = `.tray-note[data-name="${pitch}"]`;
-        const mark = '#editor-pan .guided-landing[data-guided-zone="inner"] circle';
+        const mark = `#editor-pan .guided-landing[data-guided-zone="${ring}"] circle`;
         if (gesture === "drag") {
           await lift(tray);
-
-          await b.waitFor(`!!document.querySelector(${JSON.stringify(mark)})`);
+          if (ring === "inner") {
+            const approach = await gapIn(ring);
+            assert.ok(approach, "the typed Cyclops fan has an exposed approach");
+            await touch("touchMove", approach);
+          }
+          await b.waitFor(`!!document.querySelector(${JSON.stringify(mark)})`, { label: gesture + " " + pitch + " opening on " + ring });
           await touch("touchMove", await center(mark));
         } else {
           await clickReady(tray);
           await b.waitFor('drawerExperiment.state === "SHUT"');
-          await touch("touchStart", await center(mark));
+          if (gesture === "tap") await touch("touchStart", await center(mark));
         }
-        assert.equal(await b.eval(`return +document.querySelector(${JSON.stringify(mark)}).parentElement.dataset.angle`), landing);
-        await touch("touchEnd");
+        assert.equal(await b.eval(`return +document.querySelector(${JSON.stringify(mark)}).parentElement.dataset.angle`), entry);
+        if (gesture === "key") {
+          await b.eval(`document.querySelector(${JSON.stringify(mark)}).parentElement.focus(); return true;`);
+          await b.key("Enter", "Enter", 13);
+        } else if (gesture === "replace") {
+          const replacement = '#editor-pan .guided-reflow[data-guided-zone="rim"][data-replace="3"]';
+          assert.equal(await b.eval(`return document.querySelector(${JSON.stringify(replacement)}).textContent.trim();`), "D4");
+          await touch("touchStart", await center(replacement + " circle"));
+          await touch("touchEnd");
+        } else await touch("touchEnd");
         await b.waitFor("editorSession.history.past.length === 2");
-        assert.deepEqual((await angleSnapshot()).inner, [120, 60, 180, 0]);
+        if (gesture === "replace") {
+          assert.deepEqual(await b.eval('return editorNames(editorSession.history.present, "rim");'),
+            ["A3", "B3", "C4", "C#4", "E4", "F4", "G4"]);
+        } else {
+          assert.equal(await b.eval(`const m = editorSession.history.present;
+            return editorAnglesOf(editorSolve(m), ${JSON.stringify(ring)})[
+              editorNames(m, ${JSON.stringify(ring)}).indexOf(${JSON.stringify(pitch + "4")})];`), landing);
+        }
         await clickReady("#editor-undo");
         await b.waitFor("editorSession.history.past.length === 1");
         assert.deepEqual(await angleSnapshot(), before);
+        assert.deepEqual(await model(), original);
       }
     });
 
