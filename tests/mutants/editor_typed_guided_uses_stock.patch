@@ -4,11 +4,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -14926,6 +14926,5 @@
-     !m.options.guided && !m.options.seats && !m.options.angles && !stage.guided && !stage.tradedRings?.length &&
-     !Object.values(stage.angles || {}).some(angles => angles.some(Number.isFinite));
--  const value = unarranged ? editorTypedBottomGuides(editorTypedGuided(next, solved), solved)
--    : expand.length ? editorTypedGuided(next, solved, expand, m) : next;
-+  const value = expand.length ? editorTypedGuided(next, solved, expand, m) : next;
-   return { ok: true, value, ...reset };
- }
+@@ -15010,7 +15010,7 @@
+       delete next.options.seats;
+     } else if (profile) next.options.profile = profile;
+   }
+-  const arranged = editorOrderTypedGuides(next, ordered);
++  const arranged = editorOrderTypedGuides(next, []);
+   if (!arranged.ok) return arranged;
+   const solved = editorSolve(unarranged ? next : arranged.value);
+   if (!solved.ok) return solved;

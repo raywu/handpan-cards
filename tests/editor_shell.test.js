@@ -33,14 +33,43 @@ test("fresh Standard text seeds legal Guided rows without changing explicit orde
       unchangedTyped: editorCommitText(typed, editorLineText(typed)).value === typed,
       unchangedStock: editorCommitText(plain, editorLineText(plain)).value === plain };
   })()`));
-  assert.deepStrictEqual(result.guided, { rim: { size: 7, seats: [0, 5], basis: "one" }, inner: { size: 3, seats: [2] } });
+  assert.deepStrictEqual(result.guided, { rim: { size: 7, seats: [0, 1], basis: "one" }, inner: { size: 1, seats: [0], basis: "inner" } });
   assert.deepStrictEqual(result.fromDraft, result.guided);
   assert.deepStrictEqual(result.stock.bottom, [90]);
-  assert.deepStrictEqual(result.typed, { rim: [270, 115.7], inner: [90], bottom: [70] });
-  assert.deepStrictEqual(result.mirrored.rim, [270, 64.3]);
+  assert.deepStrictEqual(result.typed, { rim: [270, 218.6], inner: [90], bottom: [70] });
+  assert.deepStrictEqual(result.mirrored.rim, [270, 321.4]);
   assert.deepStrictEqual(result.ordered, { line: "(D3) C4 A3", seats: { rim: [1, 0] } });
   assert.ok(result.unchangedTyped);
   assert.ok(result.unchangedStock);
+});
+
+test("typed Cyclops ranks every compact fan and grows at the actual pitch seat", () => {
+  const a = app();
+  const result = plain(a.get(`(() => {
+    const pitches = ["F4", "G4", "A4", "B4", "C5", "D5"];
+    const start = count => editorCommitText(editorEmptyModel(), "(D3) A3 C4 | " + pitches.slice(0, count).join(" ")).value;
+    const angles = m => editorAnglesOf(editorSolve(m), "inner");
+    const growth = [[1, "E4"], [2, "A4"], [3, "E4"], [3, "B4"]].map(([count, name]) => {
+      const before = start(count);
+      const plan = editorGuidedPlan(before, {from:"tray", name}, {kind:"spot", ring:"inner", angle:90});
+      const history = editorApply(editorHistoryNew(before), plan.step).history;
+      const after = history.present;
+      const index = editorNames(after, "inner").indexOf(name);
+      const removed = editorRemove(after, "inner", index);
+      return { preview: plan.guided.projection.landing, committed: angles(after)[index],
+        angles: angles(after), removed: angles(removed.value), undo: angles(editorUndo(history).present),
+        reopened: editorLoadShare(editorExport(after).code).value.orderedGuides ?? null };
+    });
+    return { typed: pitches.map((_, i) => angles(start(i + 1))), growth };
+  })()`));
+  assert.deepEqual(result.typed, [[90], [128, 52], [90, 166, 14], [120, 60, 180, 0],
+    [90, 135, 45, 180, 0], [108, 72, 144, 36, 180, 0]]);
+  assert.deepEqual(result.growth.map(row => row.preview), [128, 14, 120, 0]);
+  for (const row of result.growth) {
+    assert.equal(row.committed, row.preview);
+    assert.deepEqual(row.removed, row.undo);
+    assert.equal(row.reopened, null);
+  }
 });
 
 test("typed Guided rim anchor moves the labeled first notes while preserving the other rings", () => {

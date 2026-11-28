@@ -14211,11 +14211,11 @@ function editorRemove(m, ring, i) {
   }
   if (editorIsEmpty(m)) {
     const removed = editorStageEdit(m, (st) => { editorStageRemove(st, ring, i); editorStageClearPins(m, st); });
-    return editorGuidedCompact(removed, ring);
+    return editorGuidedCompact(removed, ring, m);
   }
   const parts = editorPartsOf(m);
   parts[ring].splice(i, 1);
-  return editorGuidedCompact(editorResize(m, ring, parts, { remove: i }), ring);
+  return editorGuidedCompact(editorResize(m, ring, parts, { remove: i }), ring, m);
 }
 // A Neotone profile names its notes by zone key plus field value and owns 9 main and
 // 9 mutant fields (D19): an edit fills or empties a field and never moves the others.
@@ -14733,8 +14733,20 @@ const editorCanRedo = (h) => h.future.length > 0;
 function editorApply(h, step) {
   const res = step(h.present);
   if (!res.ok) return { ...res, history: h };
-  if (JSON.stringify(res.value) === JSON.stringify(h.present)) return { ok: true, history: h, notice: res.notice };
-  return { ok: true, history: { past: [...h.past, h.present], present: res.value, future: [] }, notice: res.notice };
+  let value = res.value;
+  if (value !== h.present && (value.orderedGuides || h.present.orderedGuides)) {
+    const zones = value.orderedGuides ?? h.present.orderedGuides ?? [];
+    const ordered = value.options.profile ? [] : zones.filter(ring => {
+      const row = (editorIsEmpty(value) ? editorStageOf(value) : value.options).guided?.[ring];
+      const count = editorNames(value, ring).length;
+      return count && row && JSON.stringify(row) === JSON.stringify(editorOrderedGuidedRow(ring, count, value.options));
+    });
+    value = { ...value };
+    if (ordered.length) value.orderedGuides = ordered;
+    else delete value.orderedGuides;
+  }
+  if (JSON.stringify(value) === JSON.stringify(h.present)) return { ok: true, history: h, notice: res.notice };
+  return { ok: true, history: { past: [...h.past, h.present], present: value, future: [] }, notice: res.notice };
 }
 const editorUndo = (h) => (editorCanUndo(h)
   ? { past: h.past.slice(0, -1), present: h.past[h.past.length - 1], future: [h.present, ...h.future] } : h);
@@ -14751,7 +14763,7 @@ const editorIsEmpty = (m) => !Object.keys(m.fields).length;
 const editorCanSave = (m) => !editorIsEmpty(m);
 const editorKindOf = (m) => (m.options.profile ? "neotone" : "standard");
 const editorBare = (m) => {
-  const { view, stage, layoutHints, modeLayouts, ...rest } = m;
+  const { view, stage, layoutHints, modeLayouts, orderedGuides, ...rest } = m;
   const o = { ...rest.options };
   if (editorIsEmpty(m)) delete o.profile;
   if (o.anchor === "one") delete o.anchor;
@@ -14858,6 +14870,36 @@ function editorTypedBottom(m, target, typed) {
   }
   return { ok: true, value: cur, ...(notice ? { notice } : {}) };
 }
+// Rank existing grid IDs without changing the angles encoded by saved rows.
+function editorOrderedGuidedRow(ring, count, options) {
+  const size = ring === "rim" ? Math.max(7, count) : count;
+  const basis = ring === "rim" && size === 7 ? options.anchor ?? "one"
+    : ring === "inner" && size < 3 ? "inner" : undefined;
+  const grid = HPE.layout.guidedGrid(ring, size, basis);
+  const signed = angle => turnTo(angle - (ring === "rim" ? 270 : 90) + 180) - 180;
+  const seats = grid.map((_, index) => index).sort((a, b) => {
+    const left = signed(grid[a]), right = signed(grid[b]);
+    const distance = Math.abs(left) - Math.abs(right);
+    if (Math.abs(distance) > 1e-7) return distance;
+    return ring === "rim" ? left - right : right - left;
+  });
+  return editorGuidedSeatRow(size, seats.slice(0, count), basis);
+}
+
+function editorOrderTypedGuides(next, zones) {
+  const guided = { ...next.options.guided };
+  const ordered = zones.filter(ring => {
+    const count = editorNames(next, ring).length;
+    if (!count || count > EDITOR_CAPS[ring] || next.options.seats?.[ring]) return false;
+    guided[ring] = editorOrderedGuidedRow(ring, count, next.options);
+    return true;
+  });
+  if (!ordered.length) return { ok: true, value: next };
+  const candidate = { ...next, orderedGuides: ordered, options: { ...next.options, guided } };
+  const solved = editorSolve(candidate);
+  return solved.ok ? { ok: true, value: candidate } : solved;
+}
+
 // Direct entry into an untouched Standard pan uses the Guided grid. Keep the
 // input's stock seat order as the reference, and accept only a legal full layout.
 function editorTypedGuided(next, solved, zones = editorGuidedZones, previous = null) {
@@ -14941,9 +14983,15 @@ function editorCommitText(m, text) {
   if (diffed) return diffed;
   const next = loaded.value;
   if (typed) next.options.seats = typed;
+  const stage = editorIsEmpty(m) && editorStageOf(m);
+  const unarranged = stage && !m.options.profile && !m.pins.length &&
+    !m.options.guided && !m.options.seats && !m.options.angles && !stage.guided && !stage.tradedRings?.length &&
+    !Object.values(stage.angles || {}).some(angles => angles.some(Number.isFinite));
+  const ordered = unarranged ? editorGuidedZones : (m.orderedGuides || []).filter(ring =>
+    !typed?.[ring] && editorNames(next, ring).join("\n") !== editorNames(m, ring).join("\n"));
   const expand = [];
   if (m.options.guided || (editorIsEmpty(m) && editorStageOf(m).guided)) {
-    const refusal = editorGuidedRetain(m, next, null, expand);
+    const refusal = editorGuidedRetain(m, next, null, expand, ordered);
     if (refusal) return refusal;
   }
   if (m.options.profile) {
@@ -14962,14 +15010,16 @@ function editorCommitText(m, text) {
       delete next.options.seats;
     } else if (profile) next.options.profile = profile;
   }
-  const solved = editorSolve(next);
+  const arranged = editorOrderTypedGuides(next, ordered);
+  if (!arranged.ok) return arranged;
+  const solved = editorSolve(unarranged ? next : arranged.value);
   if (!solved.ok) return solved;
-  const stage = editorIsEmpty(m) && editorStageOf(m);
-  const unarranged = stage && !m.options.profile && !m.pins.length &&
-    !m.options.guided && !m.options.seats && !m.options.angles && !stage.guided && !stage.tradedRings?.length &&
-    !Object.values(stage.angles || {}).some(angles => angles.some(Number.isFinite));
-  const value = unarranged ? editorTypedBottomGuides(editorTypedGuided(next, solved), solved)
-    : expand.length ? editorTypedGuided(next, solved, expand, m) : next;
+  let value = unarranged ? editorTypedBottomGuides(arranged.value, solved)
+    : expand.length ? editorTypedGuided(arranged.value, solved, expand.filter(ring => !ordered.includes(ring)), m) : arranged.value;
+  if (m.orderedGuides?.length) {
+    const preserved = m.orderedGuides.filter(ring => !typed?.[ring] && !ordered.includes(ring));
+    value = { ...value, orderedGuides: [...new Set([...(value.orderedGuides || []), ...preserved])] };
+  }
   return { ok: true, value, ...reset };
 }
 // The pan type is one model change: Neotone proposes the profile and sets the
@@ -16837,9 +16887,34 @@ function editorGuidedPlan(m, src, target) {
     accepted = { ...result, solved: placed.value };
     return true;
   });
-  let projection = project(growingCyclops ? 90 : requestedAngle);
+  const automatic = !ref && m.orderedGuides?.includes(ring);
+  let projection;
+  if (automatic) {
+    const notes = [...rings[ring], { id, pinned: false }].sort((a, b) =>
+      editorNameEntry(namesById.get(a.id), ring)[2] - editorNameEntry(namesById.get(b.id), ring)[2]);
+    if (notes.length > EDITOR_CAPS[ring]) {
+      projection = { reason: "capacity" };
+    } else {
+      const row = editorOrderedGuidedRow(ring, notes.length, m.options);
+      const mirror = HPE.layout.resolveMirrors(m.options).top;
+      const grid = editorGuidedPositions(ring, row.size, row.basis, mirror);
+      const projected = { ...rings, [ring]: notes.map((note, index) => ({ ...note, angle: grid[row.seats[index]] })) };
+      const result = editorGuidedCandidate(m, request, projected, row.size, row.basis);
+      const placed = result?.ok && editorSolve(result.value);
+      if (placed?.ok) {
+        accepted = { ...result, value: { ...result.value, orderedGuides: m.orderedGuides }, solved: placed.value };
+        projection = { rings: projected, landing: projected[ring].find(note => note.id === id).angle,
+          gridSize: row.size, basis: row.basis, ordered: true, expanded: row.size !== gridSize, reflow: true };
+      } else {
+        rejected = result?.ok ? placed : result;
+        projection = { reason: "clearance" };
+      }
+    }
+  } else {
+    projection = project(growingCyclops ? 90 : requestedAngle);
+  }
   // If the top opening is obstructed, retain any legal seat at the requested approach.
-  if (growingCyclops && projection.reason === "clearance" &&
+  if (!automatic && growingCyclops && projection.reason === "clearance" &&
       Number.isFinite(requestedAngle) && requestedAngle !== 90) {
     projection = project(requestedAngle);
   }
@@ -16849,6 +16924,10 @@ function editorGuidedPlan(m, src, target) {
     if (projection.reason === "pins") return { refuse: t("editor.guided.pins") };
     if (repeatedPitch) return { refuse: t("editor.pitch_repeat") };
     return { refuse: t("editor.guided.no_room") };
+  }
+  if (ref && m.orderedGuides?.length) {
+    const orderedGuides = m.orderedGuides.filter(zone => zone !== ref.ring && zone !== ring);
+    accepted = { ...accepted, value: { ...accepted.value, orderedGuides } };
   }
   return {
     step: model => model === m ? accepted : editorRefusal(name),
@@ -16955,9 +17034,10 @@ function editorGuidedHit(pt, includeOpen = false, locked = false, insertMargin =
   return closest;
 }
 
-function editorGuidedRetain(m, next, entries = null, expand = null) {
+function editorGuidedRetain(m, next, entries = null, expand = null, excluded = []) {
   const guided = {};
   for (const ring of editorGuidedZones) {
+    if (excluded.includes(ring)) continue;
     const row = editorIsEmpty(m) ? editorStageOf(m).guided?.[ring] : m.options.guided?.[ring];
     if (!row) continue;
     const previous = editorNames(m, ring);
@@ -17061,13 +17141,20 @@ function editorGuidedSeatChoices(ring, before, positions) {
   ).sort((a, b) => a.cost - b.cost);
 }
 
-function editorGuidedCompact(result, ring) {
+function editorGuidedCompact(result, ring, previous) {
   if (!result.ok || !editorGuidedZones.includes(ring)) return result;
   const m = result.value;
   const staged = editorIsEmpty(m);
   const stage = staged ? editorStageOf(m) : m.options;
   const row = stage.guided?.[ring];
   const count = editorNames(m, ring).length;
+  if (previous?.orderedGuides?.includes(ring) && count && row && !stage.angles?.[ring]) {
+    const next = editorClone(m);
+    const target = staged ? editorStageOf(next) : next.options;
+    target.guided[ring] = editorOrderedGuidedRow(ring, count, next.options);
+    const solved = staged ? editorGhostSolve(next, true) : editorSolve(next);
+    return solved.ok ? { ...result, value: { ...next, orderedGuides: previous.orderedGuides } } : solved;
+  }
   const floor = ring === "rim" ? 7 : 3;
   const size = Math.max(floor, count);
   if (!row || !count || size >= row.size || stage.angles?.[ring]) return result;
@@ -17889,6 +17976,7 @@ function editorMarkDrop(target, pointer) {
     if (candidate.ok && guided?.insert && guided.ring !== d.preview?.guided.ring) {
       d.preview = editorGuidedShowsProjection(guided.projection) ? plan : null;
       if (d.preview) (d.guidedPlans ||= {})[guided.ring] = d.preview;
+      if (pointer && d.preview?.guided.projection.ordered) d.orderedPointer = [pointer.clientX, pointer.clientY];
     }
     const shown = d.preview?.guided || (candidate.ok && guided);
     const current = editorSolve(model);
@@ -17945,13 +18033,18 @@ function editorDropTarget(e, src, drag = editorDrag) {
   if (drag?.model === editorSession.history.present && hit.kind !== "off") {
     const active = drag.preview?.guided.ring;
     const projected = editorGuidedHit(pt, false, !!active);
-    if (projected) return projected;
+    const ordered = drag.preview?.guided.projection.ordered;
+    if (ordered && !drag.orderedPointer) drag.orderedPointer = [e.clientX, e.clientY];
+    const moved = ordered && Math.hypot(e.clientX - drag.orderedPointer[0], e.clientY - drag.orderedPointer[1]) >= 4;
+    const keepsInsert = ordered && projected?.kind === "note" && !moved &&
+      !(hit.kind === "note" && hit.ring === projected.ring && hit.i === projected.i);
+    if (projected && !keepsInsert) return projected;
     if (active === "inner" && hit.ring === active && src.from === "tray" && e.pointerType === "touch") {
       // Keep the margin in screen pixels as the drawer and drag zoom move.
       const ctm = svg.getScreenCTM();
       const scale = ctm && Math.hypot(ctm.a, ctm.b);
       const nearby = scale && editorGuidedHit(pt, false, true, 8 / scale);
-      if (nearby) return nearby;
+      if (nearby && !(keepsInsert && nearby.kind === "note")) return nearby;
     }
     if (active && hit.ring === active) return { kind: "preview-gap", ring: active };
   }

@@ -4,12 +4,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -16644,7 +16644,7 @@
-     accepted = { ...result, solved: placed.value };
-     return true;
-   });
--  let projection = project(growingCyclops ? 90 : requestedAngle);
-+  let projection = project(requestedAngle);
+@@ -16907,7 +16907,7 @@
+       }
+     }
+   } else {
+-    projection = project(growingCyclops ? 90 : requestedAngle);
++    projection = project(requestedAngle);
+   }
    // If the top opening is obstructed, retain any legal seat at the requested approach.
-   if (growingCyclops && projection.reason === "clearance" &&
-       Number.isFinite(requestedAngle) && requestedAngle !== 90) {
+   if (!automatic && growingCyclops && projection.reason === "clearance" &&

@@ -407,6 +407,7 @@ function run() {
       `);
       await fixture("(D3) A3 B3 C4 D4 E4 F4 G4 A4 B4 C5 D5 E5", {}, 4);
       await lift(tray);
+
       await touch("touchMove", await center('#editor-pan .ehit[data-ring="rim"][data-i="2"]'));
       await b.waitFor(`document.querySelector('#editor-status').textContent.includes('Replace C4 with C#4')`,
         { label: "direct replacement when the rim cannot expand" });
@@ -419,6 +420,7 @@ function run() {
 
       await fixture(seed, {}, 4);
       await lift(tray);
+
       await b.waitFor(`!!document.querySelector(${JSON.stringify(landing)})`, { label: "the insert projection to open at lift" });
       const stable = await signature();
       assert.equal(stable.length, 8);
@@ -470,6 +472,7 @@ function run() {
 
       await fixture(seed, {}, 4);
       await lift(tray);
+
       const unshown = await gapIn("inner");
       assert.ok(unshown, "Cyclops has an exposed approach outside the pictured rim preview");
       await b.eval(`
@@ -522,6 +525,7 @@ function run() {
         const before = await angleSnapshot();
         if (drag) {
           await lift(tray);
+
           const point = await b.eval(`
             const m = editorSession.history.present;
             const svg = document.querySelector("#editor-pan svg");
@@ -943,7 +947,7 @@ function run() {
       await b.key("Enter", "Enter", 13);
       await b.waitFor("editorSession.history.past.length === 1", { label: "typed scale to commit" });
       const placed = await model();
-      assert.deepEqual(placed.options.guided, { rim: { size: 7, seats: [0, 5], basis: "one" }, inner: { size: 3, seats: [2] } });
+      assert.deepEqual(placed.options.guided, { rim: { size: 7, seats: [0, 1], basis: "one" }, inner: { size: 1, seats: [0], basis: "inner" } });
       const underside = placed.options.angles.bottom;
       assert.equal(underside.length, 2);
       assert.ok(underside.every(angle => [20, 70, 110, 160, 200, 250, 290, 340].includes(angle)));
@@ -1001,6 +1005,34 @@ function run() {
         }) };`);
       assert.ok(neutral.count > 0, "vacant guides remain visible on the legacy layout");
       assert.equal(neutral.overlap, false);
+
+      for (const [gesture, pitch, landing] of [["tap", "E", 120], ["drag", "B", 0]]) {
+        await fixture("", {}, 4, 844, 390);
+        await clickReady("#editor-line");
+        await b.send("Input.insertText", { text: "(D3) A3 C4 | F4 G4 A4" });
+        await b.key("Enter", "Enter", 13);
+        await b.waitFor("editorSession.history.past.length === 1");
+        const before = await angleSnapshot();
+        const tray = `.tray-note[data-name="${pitch}"]`;
+        const mark = '#editor-pan .guided-landing[data-guided-zone="inner"] circle';
+        if (gesture === "drag") {
+          await lift(tray);
+
+          await b.waitFor(`!!document.querySelector(${JSON.stringify(mark)})`);
+          await touch("touchMove", await center(mark));
+        } else {
+          await clickReady(tray);
+          await b.waitFor('drawerExperiment.state === "SHUT"');
+          await touch("touchStart", await center(mark));
+        }
+        assert.equal(await b.eval(`return +document.querySelector(${JSON.stringify(mark)}).parentElement.dataset.angle`), landing);
+        await touch("touchEnd");
+        await b.waitFor("editorSession.history.past.length === 2");
+        assert.deepEqual((await angleSnapshot()).inner, [120, 60, 180, 0]);
+        await clickReady("#editor-undo");
+        await b.waitFor("editorSession.history.past.length === 1");
+        assert.deepEqual(await angleSnapshot(), before);
+      }
     });
 
     test("EDITOR-RC-FORM: the scale input form rejects invalid text and saves corrected notes", async () => {
@@ -1014,7 +1046,7 @@ function run() {
       }
       const direct = await model();
       assert.deepEqual(direct.options.guided,
-        { rim: { size: 7, seats: [0, 5], basis: "one" }, inner: { size: 3, seats: [2] } });
+        { rim: { size: 7, seats: [0, 1], basis: "one" }, inner: { size: 1, seats: [0], basis: "inner" } });
 
       await fixture("(D3) A3 B3 C4 E4");
       await clickReady("#editor-more");
