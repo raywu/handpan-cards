@@ -16933,8 +16933,15 @@ function editorGuidedPlan(m, src, target) {
     return { refuse: t("editor.guided.no_room") };
   }
   if (ref && m.orderedGuides?.length) {
-    const orderedGuides = m.orderedGuides.filter(zone => zone !== ref.ring && zone !== ring);
-    accepted = { ...accepted, value: { ...accepted.value, orderedGuides } };
+    const origin = rings[ref.ring]?.find(note => note.id === id)?.angle;
+    if (ref.ring === ring && m.orderedGuides.includes(ring) &&
+        Number.isFinite(origin) && editorGuidedGap(origin, projection.landing) < 1e-6) {
+      // Returning to an occupied starting seat is a snap, not a manual reorder.
+      accepted = { ...accepted, value: m };
+    } else {
+      const orderedGuides = m.orderedGuides.filter(zone => zone !== ref.ring && zone !== ring);
+      accepted = { ...accepted, value: { ...accepted.value, orderedGuides } };
+    }
   }
   return {
     step: model => model === m ? accepted : editorRefusal(name),

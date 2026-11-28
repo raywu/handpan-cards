@@ -99,10 +99,12 @@ test("automatic ordering is limited to the draft and explicit moves clear it for
     const history = editorApply(editorHistoryNew(model), plan.step).history;
     const undo = editorUndo(history);
     const retyped = editorCommitText(model, "(D3) A3 C4 [E4] | E5 F5 G5 A5");
-    return { ordered: [history.present.orderedGuides, undo.present.orderedGuides, editorRedo(undo).present.orderedGuides],
+    const snap = editorGuidedPlan(model, {from:"pan",ref:{ring:"inner",i:2}}, {kind:"spot",ring:"inner",angle:120});
+    return { snap: snap.step(model).value === model, ordered: [history.present.orderedGuides, undo.present.orderedGuides, editorRedo(undo).present.orderedGuides],
       seats: history.present.options.guided.rim.seats,
       retyped: editorAnglesOf(editorSolve(retyped.value), "inner") };
   })()`));
+  assert.equal(result.snap, true, "a snap to the starting seat preserves automatic placement");
   assert.deepEqual(result.ordered, [["inner"], ["rim", "inner"], ["inner"]]);
   assert.deepEqual(result.seats, [0, 1, 2], "automatic order matches the chosen manual positions");
   assert.deepEqual(result.retyped, [120, 60, 180, 0]);
