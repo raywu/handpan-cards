@@ -4,8 +4,8 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -16930,7 +16930,7 @@ function editorGuidedPlan(m, src, target) {
-     accepted = { ...accepted, value: { ...accepted.value, orderedGuides } };
+@@ -16944,7 +16944,7 @@ function editorGuidedPlan(m, src, target) {
+     }
    }
    return {
 -    step: model => model === m ? accepted : editorRefusal(name),
