@@ -1479,12 +1479,16 @@ function run() {
     await openSettingsPanel();
     const cover = await b.eval(`
       const p = document.getElementById("settings-panel").getBoundingClientRect();
+      const rail = document.getElementById("menu-support-footer").getBoundingClientRect();
       const t = document.getElementById("settings-trigger").getBoundingClientRect();
       const hit = document.elementFromPoint(t.left + t.width / 2, t.top + t.height / 2);
       const before = getComputedStyle(document.querySelector("#settings-trigger .glyph"), "::before");
-      return { p: [p.left, p.top, p.width, p.height], vw: innerWidth, vh: innerHeight,
+      return { p: [p.left, p.top, p.width, p.bottom],
+               rail: [rail.left, rail.top, rail.width, rail.bottom], vw: innerWidth, vh: innerHeight,
                onTop: !!(hit && hit.closest("#settings-trigger")), glyph: before.transform };`);
-    assert.deepStrictEqual(cover.p, [0, 0, cover.vw, cover.vh], "the open panel must cover the whole viewport");
+    assert.deepStrictEqual(cover.p.slice(0, 3), [0, 0, cover.vw], "the menu fills the top and sides");
+    assert.deepStrictEqual(cover.rail, [0, cover.p[3], cover.vw, cover.vh],
+      "the pinned footer meets the scroll area and completes the full-screen takeover");
     assert.ok(cover.onTop, "the trigger must be the topmost element at its own centre while the panel is open");
     assert.notStrictEqual(cover.glyph, "none", "the open trigger's glyph must be drawn as an X (rotated bars)");
     await b.click("#settings-trigger");
@@ -1758,8 +1762,10 @@ function run() {
     }
     const dimensional = [...seen].filter((c) => parseCondition(c).queries).sort();
     assert.deepStrictEqual(dimensional, [
-      "(max-height: 299px)",
+      "(max-height: 299px), (min-width: 740px) and (max-height: 430px)",
       "(max-height: 520px)",
+      "(min-width: 740px) and (min-height: 300px) and (max-height: 430px)",
+      "(min-width: 1024px) and (min-height: 700px) and (max-height: 799px)",
       "(min-height: 300px) and (max-height: 359px) and (min-width: 740px)",
       "(min-height: 360px) and (max-height: 520px) and (min-width: 740px)",
       "(min-width: 1024px) and (min-height: 700px)",
@@ -2766,6 +2772,14 @@ function run() {
     // "+ Add a scale" lives in the settings panel now (M2, 2026-09-28), so a
     // real tap opens the panel first, the same way a real user would.
     await openSettingsPanel();
+    await b.eval(`
+      document.getElementById("deck-add").scrollIntoView({ block: "nearest" });
+      return true;`);
+    const addHit = await b.eval(`
+      const add = document.getElementById("deck-add");
+      const r = add.getBoundingClientRect();
+      return add.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));`);
+    assert.ok(addHit, "Add a Scale must be tappable after scrolling the Menu");
     await b.click("#deck-add");
     await b.waitFor(`!document.getElementById("scale-sheet").hasAttribute("hidden")`,
       { label: "the scale sheet to open" });

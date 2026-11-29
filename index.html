@@ -1643,9 +1643,13 @@ html.account-open, html.export-open{overflow:hidden}
     display: grid;
     z-index: 20;
     left: auto;
-    width: 240px;
+    right: 4px;
+    width: calc(240px - 4px);
     border-left: 1px solid #8a847b;
   }
+}
+@media (min-width: 1024px) and (min-height: 700px) and (max-height: 799px) {
+  #settings-panel { gap: var(--sp-2); padding-block: var(--sp-3); }
 }
 @media (min-width: 740px) and (max-height: 520px) {
   .support-footer { justify-items: end; padding-inline-end: max(62px, env(safe-area-inset-right)); }
