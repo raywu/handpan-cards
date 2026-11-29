@@ -1,0 +1,15 @@
+# kills: BMC-GA: native click and Enter report each support link once
+# suite: node --test --test-name-pattern=BMC-GA.*native.click tests/e2e.test.js
+# fault: Drop primary/keyboard activation tracking from the About link without touching the navigation.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -17529,7 +17529,7 @@ aboutOpenBtn.onclick = openAbout;
+ for (const placement of ["menu", "about"]) {
+   const link = document.getElementById(placement + "-support");
+   const trackSupport = () => track("buy_me_a_coffee_click", { link_placement: placement });
+-  link.addEventListener("click", trackSupport);
++  if (placement === "menu") link.addEventListener("click", trackSupport);
+   link.addEventListener("auxclick", (event) => {
+     if (event.button === 1) trackSupport();
+   });

@@ -14955,6 +14955,52 @@ function run() {
       }, selector + " must be visible and tappable in its complete bounds");
     }
 
+    test("BMC-GA: native click and Enter report each support link once", async () => {
+      await freshLoad();
+      try {
+        await b.setViewport(380, 780, true);
+        await b.settle();
+        await b.eval(`
+          window.supportTelemetry = [];
+          window.supportActivations = [];
+          document.addEventListener("click", (event) => {
+            const link = event.target.closest("a.support-link");
+            if (!link) return;
+            window.supportActivations.push([link.id, event.isTrusted, event.defaultPrevented]);
+            event.preventDefault();
+          });
+          return true;`);
+        await openSettingsPanel();
+        await b.click("#menu-support");
+        assert.deepStrictEqual(await b.eval(`return {
+          allowed: analyticsAllowed(),
+          events: window.dataLayer.filter((entry) => entry[1] === "buy_me_a_coffee_click").length
+        };`), { allowed: false, events: 0 });
+        await b.eval(`
+          track = (name, params) => {
+            if (name === "buy_me_a_coffee_click") window.supportTelemetry.push([name, params]);
+          };
+          return true;`);
+        await b.click("#menu-support");
+        await b.eval(`document.getElementById("about-open").scrollIntoView({ block: "nearest" }); return true;`);
+        await b.click("#about-open");
+        await b.waitFor("!document.getElementById('about').hidden");
+        assert.deepStrictEqual(await b.eval("return window.supportTelemetry"), [
+          ["buy_me_a_coffee_click", { link_placement: "menu" }],
+        ]);
+        await b.key("Tab", "Tab", 9);
+        assert.equal(await b.eval("return document.activeElement.id"), "about-support");
+        await b.key("Enter", "Enter", 13);
+        assert.deepStrictEqual(await b.eval("return window.supportTelemetry"), [
+          ["buy_me_a_coffee_click", { link_placement: "menu" }],
+          ["buy_me_a_coffee_click", { link_placement: "about" }],
+        ]);
+        assert.deepStrictEqual(await b.eval("return window.supportActivations"), [
+          ["menu-support", true, false], ["menu-support", true, false], ["about-support", true, false],
+        ]);
+      } finally { await b.setViewport(900, 900, false); }
+    });
+
     test("BMC: the Menu support link stays tappable while the settings scroll", async () => {
       try {
         for (const [w, h] of [[320, 568], [380, 680], [667, 280], [844, 390], [1280, 800]]) {
