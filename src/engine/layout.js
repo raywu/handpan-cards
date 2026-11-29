@@ -926,7 +926,7 @@ var HPE = (typeof HPE !== "undefined") ? HPE : {};
         fields[ids[i]][5] = source[ids[map ? map[seat] : seat]][5];
       }
     }
-    positionLabels(source, zones.bottom, fields);
+    positionLabels(source, zones.bottom, fields, seats && seats.angles);
     if (seats && seats.innerAngles && seats.innerHome) {
       cyclicLabels(source, zones.inner, seats.innerHome, seats.innerAngles, fields);
     }
@@ -938,10 +938,35 @@ var HPE = (typeof HPE !== "undefined") ? HPE : {};
     return d > 180 ? d - 360 : d;
   }
 
+  // Custom labels alternate from the player’s right, starting at the bottom.
+  function bottomZigzagOrder(ids, fields) {
+    var bottom = [], right = [], left = [], top = [];
+    ids.forEach(function (id, i) {
+      var sweep = norm(fields[id][4] - 270);
+      if (sweep === 0) bottom.push(i);
+      else if (sweep === 180) top.push(i);
+      else if (sweep < 180) right.push({ i: i, distance: sweep });
+      else left.push({ i: i, distance: 360 - sweep });
+    });
+    var upwards = function (a, b) { return a.distance - b.distance || a.i - b.i; };
+    right.sort(upwards);
+    left.sort(upwards);
+    for (var n = 0; n < Math.max(right.length, left.length); n += 1) {
+      if (n < right.length) bottom.push(right[n].i);
+      if (n < left.length) bottom.push(left[n].i);
+    }
+    return bottom.concat(top);
+  }
+
   /* Bottom numbers follow the drawn position: U1 is the note nearest bottom
    * centre (270), then upward by distance, right first on a tie. Distances
    * within 0.11 degrees tie (solved angles round to 0.1). */
-  function positionLabels(source, ids, fields) {
+  function positionLabels(source, ids, fields, custom) {
+    if (custom) {
+      var zigzag = bottomZigzagOrder(ids, fields);
+      for (var j = 0; j < zigzag.length; j += 1) fields[ids[zigzag[j]]][5] = source[ids[j]][5];
+      return;
+    }
     var order = ids.map(function (id, i) { return i; });
     var key = function (i) {
       var a = fields[ids[i]][4];

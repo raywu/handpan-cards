@@ -1045,10 +1045,17 @@ test("BN-M11: freezing an untouched ring keeps every U label for 1 to 12 notes, 
           const after = frozen.ok ? editorSolve(frozen.value) : null;
           const drawn = editorAnglesOf(solved, "bottom");
           const gap = (a, b) => { const d = Math.abs(((a - b) % 360 + 360) % 360); return Math.min(d, 360 - d); };
-          return { ok: !!after && after.ok, same: !!after && after.ok && JSON.stringify(labels(after)) === JSON.stringify(labels(solved)), shift: Math.max(...drawn.map((a, k) => gap(a, angles[k]))) };`);
+          return { ok: !!after && after.ok, same: !!after && after.ok && JSON.stringify(labels(after)) === JSON.stringify(labels(solved)), shift: Math.max(...drawn.map((a, k) => gap(a, angles[k]))), angles };`);
         assert.strictEqual(r.ok, true, `${anchor} mirror=${mirrorBottom} n=${n} solves`);
         assert.strictEqual(r.same, true, `${anchor} mirror=${mirrorBottom} n=${n} keeps every label`);
         assert.ok(r.shift <= 2.5 + 1e-9, `${anchor} mirror=${mirrorBottom} n=${n} shifts ${r.shift}`);
+        if (n === 8) {
+          // On the eight-note ring each half-step pair rounds outward symmetrically.
+          const expected = mirrorBottom
+            ? [245, 295, 200, 340, 155, 25, 110, 70]
+            : [295, 245, 340, 200, 25, 155, 70, 110];
+          assert.deepStrictEqual(r.angles, expected, `${anchor} mirror=${mirrorBottom} half-step positions`);
+        }
       }
     }
   }
