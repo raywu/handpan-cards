@@ -36,11 +36,51 @@ test("fresh Standard text seeds legal Guided rows without changing explicit orde
   assert.deepStrictEqual(result.guided, { rim: { size: 7, seats: [0, 1], basis: "one" }, inner: { size: 1, seats: [0], basis: "inner" } });
   assert.deepStrictEqual(result.fromDraft, result.guided);
   assert.deepStrictEqual(result.stock.bottom, [90]);
-  assert.deepStrictEqual(result.typed, { rim: [270, 218.6], inner: [90], bottom: [70] });
+  assert.deepStrictEqual(result.typed, { rim: [270, 218.6], inner: [90], bottom: [290] });
   assert.deepStrictEqual(result.mirrored.rim, [270, 321.4]);
   assert.deepStrictEqual(result.ordered, { line: "(D3) C4 A3", seats: { rim: [1, 0] } });
   assert.ok(result.unchangedTyped);
   assert.ok(result.unchangedStock);
+});
+
+test("typed underside starts bottom-right, alternates by pitch and preserves existing manual angles", () => {
+  const a = app();
+  const result = plain(a.get(`(() => {
+    const top = "(D3) A3 C4 | D4";
+    const notes = ["A2","B2","C3","Db3","E3","F3","G3","Bb3","C#4"];
+    const line = count => notes.slice(0, count).map(note => "[" + note + "]").join(" ") + " " + top;
+    const commit = (model, text) => {
+      const result = editorCommitText(model, text);
+      if (!result.ok) throw Error(result.reason);
+      return result.value;
+    };
+    const layout = model => {
+      const { fields } = editorSolve(model).value;
+      return ringIds(fields, "bottom").map(id => [fields[id][4], fields[id][5]]);
+    };
+    const empty = editorEmptyModel();
+    const fresh = notes.map((_, i) => commit(empty, line(i + 1)));
+    const topOnly = commit(empty, top);
+    const firstBottom = commit(topOnly, line(1));
+    const withLower = commit(commit(empty, "[B2] [C3] " + top), line(3));
+    const mirrored = commit({ ...empty, options: { mirrorBottom: true } }, line(2));
+    const manual = editorLoad(line(2), { angles: { bottom: [135, 225] } }).value;
+    const addToManual = commit(manual, line(3));
+    return { ranked: fresh.slice(0, 8).map(layout), overflow: fresh[8].options.angles?.bottom ?? null,
+      first: layout(firstBottom), shorter: layout(commit(fresh[2], line(2))), insertedLower: layout(withLower),
+      stableUpper: JSON.stringify(firstBottom.options.guided) === JSON.stringify(topOnly.options.guided),
+      mirrored: layout(mirrored), manual: layout(addToManual) };
+  })()`));
+  const eight = [[290, "U1"], [250, "U2"], [340, "U3"], [200, "U4"],
+    [20, "U5"], [160, "U6"], [70, "U7"], [110, "U8"]];
+  assert.deepEqual(result.ranked, eight.map((_, index) => eight.slice(0, index + 1)));
+  assert.equal(result.overflow, null);
+  assert.deepEqual(result.first, eight.slice(0, 1));
+  assert.equal(result.stableUpper, true);
+  assert.deepEqual(result.shorter, eight.slice(0, 2));
+  assert.deepEqual(result.insertedLower, eight.slice(0, 3));
+  assert.deepEqual(result.mirrored, [[250, "U2"], [290, "U1"]]);
+  assert.deepEqual(result.manual.slice(0, 2).map(([angle]) => angle), [135, 225]);
 });
 
 test("typed rim fills pitch ranks in order through twelve notes", () => {
