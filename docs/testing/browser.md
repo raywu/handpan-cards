@@ -71,6 +71,29 @@ Workflow routing:
 These are shared behavioral requirements. Their presence does not establish
 that every Claude global skill has been migrated or validated in another agent.
 
+### Regression evidence and device sign-off
+
+Before implementing a reported regression, record the exact starting state,
+gesture, viewport and expected visible result. Run the focused browser case
+with the test applied to the failing app revision. Treat a skipped case,
+timeout or unrelated exception as missing evidence. If the regression needs
+an engine or a device CI cannot emulate, record the manual reproduction and
+add the closest independent CI check. For example, check the corners and
+center of a pinned Menu control against the visible viewport and hit-test
+each point before and after scrolling. For insertion, compare the visible
+seat before release with the committed note position.
+
+Record the following in the PR or linked release plan.
+
+- Failing revision, named case, browser and failure assertion
+- Passing candidate SHA, CI run and named case result
+- Served preview URL and verified revision or content digest
+- Device, browser, orientation and result for a device-reported regression
+
+A candidate can be published for device QA after the automated gates are
+satisfied. Keep production merge pending until the affected device flow
+passes. Reconfirm when the tested behavior changes after that device pass.
+
 ## 2. Establish prerequisites and reserve resources
 
 CI uses Node 22, Python 3.12 and the packages in

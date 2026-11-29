@@ -1,4 +1,6 @@
 {
+  "support.label": "Offrez-moi un café",
+  "support.aria": "Offrez-moi un café (s’ouvre dans un nouvel onglet)",
   "header.share_copy": "Copier le lien",
   "header.share": "Partager le lien",
   "header.settings": "Réglages",

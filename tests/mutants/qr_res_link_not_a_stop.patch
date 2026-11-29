@@ -4,12 +4,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -14694,7 +14694,7 @@ function panelStops() {
-           // Language closes the list, so Tab follows what the eye sees.
+@@ -17440,7 +17440,7 @@ function panelStops() {
+           // Tab follows the visual order and ends at the pinned support link.
            // Eng review amendment 1: the Resources links join the Tab trap
            // after the print controls, in DOM order.
--          ...(grid ? [...prints, ...scales, ...res, lang] : [...scales, ...prints, ...res, lang])]
-+          ...(grid ? [...prints, ...scales, lang] : [...scales, ...prints, lang])]
+-          ...(grid ? [...prints, ...scales] : [...scales, ...prints]), ...res, lang, document.getElementById("menu-support")]
++          ...(grid ? [...prints, ...scales] : [...scales, ...prints]), lang, document.getElementById("menu-support")]
      .filter(isStop);
  }
  function openPanel() {
