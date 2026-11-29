@@ -8,6 +8,17 @@ For browser execution, check selection, Mac limitations, shared-host scheduling,
 evidence and cleanup, read the shared [browser validation runbook](../docs/testing/browser.md).
 This contract remains authoritative for test design, floors and mutation proof.
 
+## Browser regressions
+
+For a reported UI regression, add an assertion for the interaction the user
+observed. Run it with the failing app revision before changing the app, then
+require the same named case to pass in CI. Check rendered visibility and hit
+testing for controls, and compare the final visible result with the preview
+when a gesture promises a particular position. Record the baseline, candidate,
+browser, run and served preview in the [browser runbook](../docs/testing/browser.md#regression-evidence-and-device-sign-off).
+For a failure reported on a physical device, keep that device's result pending
+until the affected interaction has been verified there.
+
 ## How to run
 
     ./tests/run.sh                                   # everything

@@ -1,6 +1,8 @@
 {
   "sheet.line_label": "ESCALA: (DING) NOTAS DEL CONTORNO | NOTAS INTERIORES OPCIONALES",
   "sheet.line_sub": "[NOTA] = UNA NOTA INFERIOR",
+  "support.label": "Invítame a un café",
+  "support.aria": "Invítame a un café (se abre en una pestaña nueva)",
   "header.share_copy": "Copiar enlace",
   "header.share": "Compartir enlace",
   "header.settings": "Ajustes",

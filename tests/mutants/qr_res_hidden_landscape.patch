@@ -1,5 +1,5 @@
-# kills: the full-screen settings panel fits with no scroll in every mode, at 320x568 and every landscape size
-# suite: node --test --test-name-pattern ^the.full.screen.settings.panel.fits.with.no.scroll.in.every.mode..at.320x568.and.every.landscape.size$ tests/e2e.test.js
+# kills: the settings panel and pinned footer fill the screen in every mode
+# suite: node --test --test-name-pattern ^the.settings.panel.and.pinned.footer tests/e2e.test.js
 # Landscape-only semantic Resources hiding, independent of later Language group order; rendered-link inventory must fail.
 diff --git a/index.html b/index.html
 --- a/index.html
