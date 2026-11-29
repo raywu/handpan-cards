@@ -15717,6 +15717,7 @@ function installEditorDrawer() {
   #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]) .drawerexp-body{height:100%;max-height:none;padding-inline:8px max(8px,env(safe-area-inset-right,0px))}
   #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]) .editor-statusrow{inset:auto calc(100% - var(--dock-start) + var(--dock-gap)) var(--split-status-bottom) max(8px,env(safe-area-inset-left,0px))!important}
   #editor[data-drawer-layout="wide"][data-feedback-in-rail] .editor-statusrow{left:calc(var(--dock-start) + 8px)!important;right:8px!important}
+  #editor[data-drawer-layout="wide"]:not([data-feedback-in-rail]) .editor-statusrow{top:var(--wide-feedback-top)!important;bottom:auto!important}
   #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]) #editor-status:not(:empty){max-height:var(--split-feedback);overflow:auto;overscroll-behavior:contain;pointer-events:none}
   #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]) #editor-status[tabindex="0"]{pointer-events:auto}
   #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]).dragging #editor-status:not(:has(button)){opacity:.3}
@@ -15934,6 +15935,10 @@ function installEditorDrawer() {
     if(immediate||reduced())finish();else timer=setTimeout(finish,200);
     if(focus&&was!==expanded)handle.focus({preventScroll:true});
   }
+  function syncFeedbackFocus(banner){
+    if(docked()&&banner.scrollHeight>banner.clientHeight)banner.tabIndex=0;
+    else banner.removeAttribute('tabindex');
+  }
   let lineFocusWidth=null, splitBottom=0;
   function layout(resetStacked=false){
     if(!root.isConnected)return;
@@ -15955,6 +15960,7 @@ function installEditorDrawer() {
     root.style.setProperty('--split-feedback',(wide?wideFeedbackMax:splitFeedback)+'px');
     root.style.setProperty('--split-menu-max',Math.max(44,toolbar.getBoundingClientRect().top-rr.top-16)+'px');
     const feedbackBanner=root.querySelector('#editor-status');
+    syncFeedbackFocus(feedbackBanner);
     drawer.style.setProperty('--drawerexp-body-max',Math.max(88,vh-rr.top-top-chrome.offsetHeight-toolbar.offsetHeight-8)+'px');sync();
     if(root.classList.contains('dragging')||root.classList.contains('settling'))return;
     const svg=document.querySelector('#editor-pan svg');if(!svg)return;
@@ -15987,11 +15993,10 @@ function installEditorDrawer() {
       const controlsBottom=rr.top+top+region.offsetHeight+parseFloat(getComputedStyle(body).paddingBottom)+toolbar.offsetHeight;
       const actionBottom=feedbackInRail?rr.bottom-splitBottom+wideFeedbackMax+12:0;
       root.style.setProperty('--wide-actions-bottom',Math.max(actionBottom,Math.floor(rr.bottom-controlsBottom))+'px');
-      if(!feedbackInRail)root.style.setProperty('--split-status-bottom',(rr.bottom-belowPan-feedbackBanner.offsetHeight)+'px');
+      root.style.setProperty('--wide-feedback-top',(belowPan-rr.top)+'px');
       root.style.setProperty('--split-menu-max',Math.max(44,toolbar.getBoundingClientRect().top-rr.top-16)+'px');
     }
-    if(split&&feedbackBanner.scrollHeight>feedbackBanner.clientHeight)feedbackBanner.tabIndex=0;
-    else feedbackBanner.removeAttribute('tabindex');
+    if(wide)syncFeedbackFocus(feedbackBanner);
     if(!revealed)box.style.transform='none';
     if(editorSession.hint)editorPlaceAreas();
   }
