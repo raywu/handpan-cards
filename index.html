@@ -16578,8 +16578,9 @@ function editorDrawerLayout() {
   if (matchMedia("(max-height:500px) and (min-width:560px)").matches) return "compact";
   return matchMedia("(min-width:900px)").matches ? "wide" : "stacked";
 }
-const editorDocked = (root = editorEl("editor")) => {
-  const mode = root?.dataset.drawerLayout;
+const editorAppliedLayout = (root = window.drawerExperiment?.root) => root?.dataset.drawerLayout ?? "stacked";
+const editorDocked = (root) => {
+  const mode = editorAppliedLayout(root);
   return mode === "compact" || mode === "wide";
 };
 // The region rests scrolled to its end so the tray sits above the toolbar, but never past the name row clearing the sticky strip; a render re-pins only when it was already there.
@@ -18398,7 +18399,7 @@ function editorSetPanType(kind) {
   if (!editorCommitForm()) return;
   if (!editorDo((m) => editorPanType(m, kind))) return;
   editorSession.zone = null;
-  if (editorEl("editor").dataset.drawerLayout !== "compact") editorSession.tab = "scale";
+  if (editorAppliedLayout() !== "compact") editorSession.tab = "scale";
   editorRender();
 }
 function editorWire() {

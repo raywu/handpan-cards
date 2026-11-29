@@ -11,5 +11,5 @@ diff --git a/index.html b/index.html
 -  return matchMedia("(min-width:900px)").matches ? "wide" : "stacked";
 +  return "stacked";
  }
- const editorDocked = (root = editorEl("editor")) => {
-   const mode = root?.dataset.drawerLayout;
+ const editorAppliedLayout = (root = window.drawerExperiment?.root) => root?.dataset.drawerLayout ?? "stacked";
+ const editorDocked = (root) => {

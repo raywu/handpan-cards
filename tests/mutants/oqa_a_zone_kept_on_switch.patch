@@ -9,6 +9,6 @@ diff --git a/index.html b/index.html
    if (!editorCommitForm()) return;
    if (!editorDo((m) => editorPanType(m, kind))) return;
 -  editorSession.zone = null;
-   if (editorEl("editor").dataset.drawerLayout !== "compact") editorSession.tab = "scale";
+   if (editorAppliedLayout() !== "compact") editorSession.tab = "scale";
    editorRender();
  }
