@@ -2446,7 +2446,7 @@ function run() {
       await tapSpot(...polar(1.15, 240));
       const after = await bnRows();
       assert.strictEqual(after.C3.a, 240);
-      assert.deepStrictEqual([after.C3.l, after.A2.l, after.B2.l], ["U1", "U2", "U3"], "distance from 270: C3 30, then A2 and B2 at 60 (right first)");
+      assert.deepStrictEqual([after.A2.l, after.C3.l, after.B2.l], ["U1", "U2", "U3"], "right A2 first, then left C3 and B2 from the bottom up");
       assert.deepStrictEqual([after.A2.a, after.B2.a], [330, 210], "the others stay");
     });
 
