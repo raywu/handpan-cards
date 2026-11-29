@@ -919,8 +919,9 @@ function judgeEditorCell(m, lang, width) {
   return out;
 }
 
-async function openEditor(b, url, lang) {
+async function openEditor(b, url, lang, width, height) {
   await prepareBrowser(b, url, lang);
+  await b.setViewport(width, height, true);
   await b.eval(`const d = allDeckViews()[0].deck; openEditSheet(d, document.getElementById("deck-add")); return true;`);
   await b.waitFor(`!!document.getElementById("editor-line")`, { label: "the editor panel" });
 }
@@ -936,9 +937,8 @@ async function runEditorAbsolute({ html, fontMode, langs = EDITOR_LANGS, log }) 
   try {
     for (const lang of langs) {
       for (const [w, h] of EDITOR_CELLS) {
-        await openEditor(b, url, lang);
+        await openEditor(b, url, lang, w, h);
         if (rows.length === 0) checkFontMode(fontMode, await b.eval(`return window.__pf.fonts();`));
-        await b.setViewport(w, h, true);
         await b.eval(`return document.fonts.ready.then(() => true);`);
         for (const profile of ["standard", "neotone"]) {
           if (profile === "neotone") await b.eval(`document.getElementById("editor-type-neotone").click(); return true;`);
