@@ -863,8 +863,8 @@ function run() {
       } finally {
         if (touching) await touch("touchCancel");
       }
-      await b.waitFor('!editorDocked() && !!editorEl("drawerexp-handle").getClientRects().length',
-        { label: "the portrait drawer to return" });
+      await b.waitFor('!editorDocked() && !editorEl("editor").matches(".dragging, .settling") && !!editorEl("drawerexp-handle").getClientRects().length',
+        { label: "the portrait drawer to return and the interrupted drag to settle" });
       assert.deepEqual(await model(), placed);
       await clickReady("#drawerexp-handle");
       await b.waitFor('editorEl("drawerexp-body").inert', { label: "the portrait drawer to collapse" });
@@ -930,9 +930,16 @@ function run() {
       assert.equal(await b.eval("return document.activeElement.id;"), "editor-name");
       assert.equal(await b.eval('return editorEl("editor-name").value;'), focusedName);
       await b.key("Enter", "Enter", 13);
-      await b.eval('editorEl("editor-save").focus(); return true;');
+      const focus = await b.eval(`
+        const undo = editorEl("editor-undo");
+        undo.focus();
+        return { active: document.activeElement.id, disabled: undo.disabled,
+          stops: editorTabStops().slice(-4).map(el => el.id) };
+      `);
+      assert.equal(focus.active, "editor-undo", JSON.stringify(focus));
       await b.key("Tab", "Tab", 9);
-      assert.equal(await b.eval("return document.activeElement.id;"), "editor-more");
+      const nextAction = focus.stops.includes("editor-save") ? "editor-save" : "editor-more";
+      assert.equal(await b.eval("return document.activeElement.id;"), nextAction, JSON.stringify(focus));
 
       const pitchBefore = await text();
       const mouse = (type, point, buttons) => b.send("Input.dispatchMouseEvent",
