@@ -936,7 +936,8 @@ function run() {
       assert.equal(await b.eval("return editorSession.history.past.length;"), steps);
     });
 
-    test("EDITOR-RC-TYPED-GUIDED: direct Standard scale entry uses Guided seats and neutral guides do not overlap notes", async () => {
+    test("EDITOR-RC-TYPED-GUIDED: direct Standard scale entry uses Guided seats and neutral guides do not overlap notes", async (context) => {
+      context.after(() => b.send("Emulation.setEmulatedMedia", { features: [] }));
       const seed = "[B2] (D3) [E3] A3 C4 | D4";
       await fixture("", {}, 4, 667, 380);
       const border = () => b.eval('return getComputedStyle(editorEl("editor-line")).borderTopStyle');
@@ -1006,13 +1007,26 @@ function run() {
       assert.ok(neutral.count > 0, "vacant guides remain visible on the legacy layout");
       assert.equal(neutral.overlap, false);
 
-      for (const [gesture, pitch, ring, entry, landing] of [
+      for (const [gesture, pitch, ring, entry, landing, reduce = false] of [
         ["drag", "C#", "rim", 90, 180], ["tap", "C#", "rim", 90, 180],
         ["tap", "C#", "inner", 120, 120], ["drag", "C#", "inner", 120, 120],
         ["drag", "B", "inner", 120, 0],
-        ["key", "C#", "rim", 90, 180], ["replace", "C#", "rim", 90, null]
+        ["key", "C#", "rim", 90, 180], ["replace", "C#", "rim", 90, null],
+        ["drag", "C#", "rim", 90, 180, true]
       ]) {
+        await b.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: reduce ? "reduce" : "no-preference" }] });
         await fixture("", {}, 4, 844, 390);
+        await b.eval(`
+          const animate = SVGElement.prototype.animate;
+          SVGElement.prototype.animate = function (...args) {
+            const animation = animate.apply(this, args);
+            if (this.hasAttribute("data-editor-drawn-zone")) {
+              animation.pause();
+              animation.currentTime = 0;
+            }
+            return animation;
+          };
+        `);
         await clickReady("#editor-line");
         await b.send("Input.insertText", { text: "(D3) A3 B3 C4 D4 E4 F4 G4 | D#4 G#4 A#4" });
         await b.key("Enter", "Enter", 13);
@@ -1036,6 +1050,8 @@ function run() {
           if (gesture === "tap") await touch("touchStart", await center(mark));
         }
         assert.equal(await b.eval(`return +document.querySelector(${JSON.stringify(mark)}).parentElement.dataset.angle`), entry);
+        const opening = await b.eval(`const circle = document.querySelector(${JSON.stringify(mark)});
+          return [+circle.getAttribute("cx"), +circle.getAttribute("cy")];`);
         if (gesture === "key") {
           await b.eval(`document.querySelector(${JSON.stringify(mark)}).parentElement.focus(); return true;`);
           await b.key("Enter", "Enter", 13);
@@ -1054,6 +1070,23 @@ function run() {
             return editorAnglesOf(editorSolve(m), ${JSON.stringify(ring)})[
               editorNames(m, ${JSON.stringify(ring)}).indexOf(${JSON.stringify(pitch + "4")})];`), landing);
         }
+        const motion = await b.eval(`
+          const ring = ${JSON.stringify(ring)};
+          const index = editorNames(editorSession.history.present, ring).indexOf(${JSON.stringify(pitch + "4")});
+          const group = document.querySelectorAll('#editor-pan [data-editor-drawn-zone="' + ring + '"]')[index];
+          const circle = group.querySelector("circle");
+          const x = +circle.getAttribute("cx"), y = +circle.getAttribute("cy");
+          const animation = group.getAnimations()[0];
+          const transform = new DOMMatrix(getComputedStyle(group).transform);
+          const start = new DOMPoint(x, y).matrixTransform(transform);
+          animation?.finish();
+          return { animated: !!animation, start: [start.x, start.y], final: [x, y], settled: getComputedStyle(group).transform };
+        `);
+        const animated = !reduce && landing !== null && landing !== entry;
+        assert.equal(motion.animated, animated);
+        if (animated) assert.ok(Math.hypot(motion.start[0] - opening[0], motion.start[1] - opening[1]) < 0.02,
+          "the first animation frame shows the placed note in the highlighted opening");
+        assert.equal(motion.settled, "none");
         await clickReady("#editor-undo");
         await b.waitFor("editorSession.history.past.length === 1");
         assert.deepEqual(await angleSnapshot(), before);

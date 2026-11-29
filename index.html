@@ -16960,8 +16960,7 @@ function editorGuidedPoint(geom, ring, angle) {
   return [geom[ring] * 100 * Math.cos(a), -geom[ring] * 100 * Math.sin(a), editorDrawnReach(geom, ring) * 100];
 }
 
-function editorGuidedMarks(guided, m, tab = null) {
-  const { ring, id, solved, insert, projection } = guided;
+function editorGuidedDisplaySeats({ ring, id, solved, projection }) {
   const fields = ringIds(solved.fields, ring).map(key => solved.fields[key]);
   const order = fields.slice();
   if (projection.entry !== undefined) {
@@ -16972,12 +16971,37 @@ function editorGuidedMarks(guided, m, tab = null) {
       order.splice(to, 0, held);
     }
   }
+  return fields.map((field, index) => ({ field: order[index], angle: field[4] }));
+}
+
+function editorAnimateGuidedInsert(plan, before) {
+  const guided = plan.guided;
+  if (!guided?.insert || guided.projection.entry === undefined || reducedMotion.matches ||
+      editorSession.history.present === before) return;
+  const { ring, solved, projection } = guided;
+  if (editorGuidedGap(projection.entry, projection.landing) < 1e-6) return;
+  const from = new Map(editorGuidedDisplaySeats(guided).map(({ field, angle }) => [field[2], angle]));
+  const groups = editorEl("editor-pan").querySelectorAll(`[data-editor-drawn-zone="${ring}"]`);
+  ringIds(solved.fields, ring).forEach((id, index) => {
+    const [, , pitch, , angle] = solved.fields[id];
+    const origin = from.get(pitch);
+    if (origin === undefined || editorGuidedGap(origin, angle) < 1e-6) return;
+    const [x, y] = editorGuidedPoint(solved.geom, ring, angle);
+    const sweep = turnTo(origin - angle + 180) - 180;
+    const keyframes = Array.from({ length: 9 }, (_, step) => {
+      const [u, v] = editorGuidedPoint(solved.geom, ring, angle + sweep * (1 - step / 8));
+      return { transform: `translate(${u - x}px, ${v - y}px)` };
+    });
+    groups[index]?.animate?.(keyframes, { duration: 250, easing: "cubic-bezier(.2,.8,.2,1)" });
+  });
+}
+
+function editorGuidedMarks(guided, m, tab = null) {
+  const { ring, id, solved, insert, projection } = guided;
   const grows = editorGuidedShowsProjection(projection);
   const previous = insert && grows ? editorNames(m, ring).map(name => editorNameEntry(name, ring)[2]) : [];
   const issues = previous.length ? editorDraftPitchIssues(m) : [];
-  return fields.map((field, index) => {
-    const [letter, octave, pitch] = order[index];
-    const angle = field[4];
+  return editorGuidedDisplaySeats(guided).map(({ field: [letter, octave, pitch], angle }) => {
     const note = letter + octave;
     const landing = note === id;
     if (!landing && !grows) return "";
@@ -17460,6 +17484,7 @@ function editorPlaceHeld(hit, m, pointer, pt) {
   } else s.tapError = "";
   if (placed && pointer && s.history.present !== m) window.drawerExperiment?.tapPlaced(name);
   editorRender();
+  if (placed) editorAnimateGuidedInsert(plan, m);
   if (rejected) window.drawerExperiment?.tapRejected({ name, ...point });
 }
 function editorDraftTrade(x, a, b) {
@@ -18132,6 +18157,7 @@ function editorDragEnd(e) {
     window.drawerExperiment?.dragRejected(d,rejected?{name:movedName,...dropPoint}:null);
   }
   editorRender();
+  if (placed) editorAnimateGuidedInsert(plan, m);
   if (e) requestAnimationFrame(() => { if (!editorDrag || !editorDrag.live) editorDragRestore(); });
   else editorDragRestore();
 }
