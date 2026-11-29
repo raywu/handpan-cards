@@ -13755,6 +13755,7 @@ function editorSettle(m, notice) {
 function editorWithAngle(m, ring, i, angle) {
   const next = editorClone(m);
   const list = (next.options.angles && next.options.angles[ring]) || Array.from({ length: ringIds(m.fields, ring).length }, () => null);
+  if (ring === "bottom" && list[i] !== angle) delete next.typedBottomPitches;
   list[i] = angle;
   next.options.angles = { ...next.options.angles, [ring]: list };
   if (next.options.seats) delete next.options.seats[ring];

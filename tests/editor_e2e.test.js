@@ -952,7 +952,7 @@ function run() {
         return [...document.querySelectorAll('#editor-pan [data-editor-drawn-zone="bottom"]')].map(field => {
           const spot = field.querySelector("circle"), labels = field.querySelectorAll("text");
           const angle = Math.round(Math.atan2(-Number(spot.getAttribute("cy")), Number(spot.getAttribute("cx"))) * 180 / Math.PI);
-          return [labels[0].textContent.replace(/\s/g, ""), labels[1].textContent, (angle + 360) % 360];
+          return [labels[0].textContent.replace(/\\s/g, ""), labels[1].textContent, (angle + 360) % 360];
         });
       `);
       const expected = [["B2", "U1", 290], ["E3", "U2", 250], ["F3", "U3", 340]];
@@ -2251,7 +2251,7 @@ function run() {
     const bnRows = async () => Object.fromEntries((await b.eval(BN_ROWS)).map((r) => [r.n, r]));
 
     test("BN-E1 (QA video 1): a note added next to E3 on the side nearer bottom centre reads U1; E3 stays at its angle and reads U2", async () => {
-      await setup("[E3] " + SCALE);
+      await setupLegacy("[E3] " + SCALE);
       const before = await bnRows();
       assert.strictEqual(before.E3.l, "U1");
       await b.click("#editor-oct-down");

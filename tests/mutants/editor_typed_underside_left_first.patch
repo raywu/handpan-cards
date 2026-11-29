@@ -1,0 +1,15 @@
+# kills: typed underside starts bottom-right, alternates by pitch and preserves existing manual angles
+# suite: node --test --test-name-pattern ^typed.underside.starts.bottom-right tests/editor_shell.test.js
+# The left seat wins equal bottom-centre distances.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -14679,7 +14679,7 @@ function editorPush(m, fields) {
+ // Balanced underside guides sit on the engine's five-degree angle grid.
+ const EDITOR_BOTTOM_GUIDE_ANGLES = [20, 70, 110, 160, 200, 250, 290, 340];
+ const EDITOR_BOTTOM_GUIDE_ORDER = [...EDITOR_BOTTOM_GUIDE_ANGLES].sort((a, b) =>
+-  editorBottomGap(a) - editorBottomGap(b) || turnTo(a - 270) - turnTo(b - 270));
++  editorBottomGap(a) - editorBottomGap(b) || turnTo(b - 270) - turnTo(a - 270));
+ function editorBottomGuideAngles(options, angles = EDITOR_BOTTOM_GUIDE_ANGLES) {
+   return HPE.layout.resolveMirrors(options).bottom
+     ? angles.map(angle => turnTo(180 - angle))

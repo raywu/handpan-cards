@@ -1,0 +1,14 @@
+# kills: EDITOR-RC-TYPED-GUIDED: direct Standard scale entry uses Guided seats and neutral guides do not overlap notes
+# suite: node --test --test-name-pattern ^EDITOR-RC-TYPED-GUIDED: tests/editor_e2e.test.js
+# Restore the old nearest-guide and frozen resize paths for typed bottom notes.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -14945,6 +14945,7 @@ function editorTypedGuided(next, solved, zones = editorGuidedZones, previous = n
+ }
+ function editorRankTypedBottom(next) {
+   const names = editorNames(next, "bottom");
++  if (names.length) return null;
+   if (!names.length || names.length > EDITOR_BOTTOM_GUIDE_ORDER.length || next.options.seats?.bottom) return null;
+   const angles = editorBottomGuideAngles(next.options, EDITOR_BOTTOM_GUIDE_ORDER).slice(0, names.length);
+   const candidate = {

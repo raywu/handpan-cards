@@ -66,10 +66,12 @@ test("typed underside starts bottom-right, alternates by pitch and preserves exi
     const mirrored = commit({ ...empty, options: { mirrorBottom: true } }, line(2));
     const manual = editorLoad(line(2), { angles: { bottom: [135, 225] } }).value;
     const addToManual = commit(manual, line(3));
+    const movedBack = editorWithAngle(editorWithAngle(fresh[1], "bottom", 0, 305), "bottom", 0, 290);
+    const extendedManual = commit(movedBack, "[G2] " + line(2));
     return { ranked: fresh.slice(0, 8).map(layout), overflow: fresh[8].options.angles?.bottom ?? null,
       first: layout(firstBottom), shorter: layout(commit(fresh[2], line(2))), insertedLower: layout(withLower),
       stableUpper: JSON.stringify(firstBottom.options.guided) === JSON.stringify(topOnly.options.guided),
-      mirrored: layout(mirrored), manual: layout(addToManual) };
+      mirrored: layout(mirrored), manual: layout(addToManual), movedBack: layout(extendedManual) };
   })()`));
   const eight = [[290, "U1"], [250, "U2"], [340, "U3"], [200, "U4"],
     [20, "U5"], [160, "U6"], [70, "U7"], [110, "U8"]];
@@ -81,6 +83,7 @@ test("typed underside starts bottom-right, alternates by pitch and preserves exi
   assert.deepEqual(result.insertedLower, eight.slice(0, 3));
   assert.deepEqual(result.mirrored, [[250, "U2"], [290, "U1"]]);
   assert.deepEqual(result.manual.slice(0, 2).map(([angle]) => angle), [135, 225]);
+  assert.deepEqual(result.movedBack.slice(1).map(([angle]) => angle), [290, 250]);
 });
 
 test("typed rim fills pitch ranks in order through twelve notes", () => {
