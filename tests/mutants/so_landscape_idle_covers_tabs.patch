@@ -4,9 +4,9 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -15516,6 +15516,7 @@
-   #editor[data-phone-landscape] .editor-head #editor-name{flex:1 1 10rem;min-width:44px;text-overflow:ellipsis}
-   #editor[data-phone-landscape] #editor-menu{max-height:var(--split-menu-max);overflow:auto;overscroll-behavior:contain}
+@@ -15725,6 +15725,7 @@
+   #editor[data-drawer-layout="compact"] .editor-head #editor-name{flex:1 1 10rem;min-width:44px;text-overflow:ellipsis}
+   #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]) #editor-menu{max-height:var(--split-menu-max);overflow:auto;overscroll-behavior:contain}
    @media(prefers-reduced-motion:reduce){#editor .drawerexp{transition:none}}
 +  @media(orientation:landscape) and (max-height:500px) and (min-width:560px){#editor #editor-status[data-idle]{clip-path:none}}
    `;document.head.append(style);
