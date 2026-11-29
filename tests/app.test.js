@@ -2474,7 +2474,7 @@ test("every gap in the app comes from the spacing ramp, never a fresh literal", 
       return [...m[2].matchAll(/gap:\s*([^;}]+)/g)].map((g) => ({ selector, value: g[1].trim() }));
     })
     .filter(({ selector, value }) =>
-      value !== "0" && !value.startsWith("var(--sp-") &&
+      value !== "0" && !value.startsWith("var(--sp-") && value !== "calc(var(--sp-4) + var(--sp-2))" &&
       !(selector.endsWith(".seq-rail") && value === ".35em"))
     .map(({ value }) => value);
   assert.deepStrictEqual(bad, [],
@@ -3561,7 +3561,7 @@ const PM_SHOP_SHA256 = {
 function pmPanel() {
   const src = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   const at = src.indexOf('id="settings-panel"');
-  return src.slice(at, src.indexOf("<!-- The scale engine, inlined", at));
+  return src.slice(at, src.indexOf('<aside class="support-footer"', at));
 }
 
 test("PM rule 1: the print row is the DOWNLOAD PDF menu trigger then the paper menu trigger, and no full-deck control is rendered", async () => {
@@ -3669,7 +3669,7 @@ test("RR: panelStops lists the Resources group in visual order in single column 
     const at = stubIds.map((id) => ids.indexOf(id));
     assert.ok(at.every((i) => i >= 0), display + ": every Resources stop is present");
     assert.deepStrictEqual([...at].sort((x, y) => x - y), at, display + ": Resources stops are in visual order");
-    assert.strictEqual(ids[ids.length - 1], "lang-select", "Language closes the list");
+    assert.strictEqual(ids[ids.length - 2], "lang-select", "Language immediately precedes support");
   }
 });
 
@@ -11454,8 +11454,8 @@ describe("about overlay", () => {
     app.run(`settingsPanel.querySelectorAll = (sel) => /res-/.test(sel) ? ${JSON.stringify(stubIds)}.map((id) => ({ id, disabled: false, getClientRects: () => [{}] })) : []`);
     app.run("openPanel()");
     const ids = app.get("panelStops().map((e) => e.id)");
-    assert.strictEqual(ids[ids.length - 2], "about-open", "about-open is not the stop before Language");
-    assert.strictEqual(ids[ids.length - 3], "res-handpan-101", "HANDPAN 101 does not lead ABOUT");
+    assert.strictEqual(ids[ids.length - 3], "about-open", "about-open is not the stop before Language");
+    assert.strictEqual(ids[ids.length - 4], "res-handpan-101", "HANDPAN 101 does not lead ABOUT");
   });
 
   test("AO: opening About tracks about_open with no params", async () => {
@@ -15510,8 +15510,8 @@ describe("I18N", () => {
     assert.strictEqual(contract.provenance.baselineCommit, "1510ea369573078e6296fe873edb6f538c3212a3");
     assert.strictEqual(contract.keyCount, 250);
     const savedKeys=["saved.ackPending","saved.conflict","saved.conflictDeleted","saved.failure","saved.importFailure","saved.legacy","saved.presetToken","saved.recovery","saved.resetConflict","saved.resetFailure","saved.savedToken","saved.separate","saved.session","saved.sessionAckPending","saved.sessionImportAckPending","saved.temporary"];
-    const syncKeys=["entryErr","entrySignIn","entrySub","pageSignIn","pageAccount","pageBack","resendAt","signedIn","intro","title","email","send","sending","code","signIn","signingIn","otherEmail","resend","resending","sent","status.syncing","status.synced","status.count","status.pending","retry","signOut","signedOutDone","delete","deleteArmed","deleteConfirm","err.deleteFailed","err.badEmail","err.badCode","err.expired","err.rateLimited","err.sendFailed","err.offline","err.signedOut","err.rate","err.cap"].map(k=>"sync."+k),retiredKeys=["panel.res_amy_bottom","panel.res_amy_bottom.aria","panel.res_amy_prog","panel.res_amy_prog.aria"],neotoneKeys=["sheet.layout_mode", "sheet.mode_standard", "sheet.neotone_check", "sheet.mode_neotone", "sheet.neotone_inner_extra", "sheet.neotone_top_extra", "sheet.neotone_both_extra", "sheet.neotone_extra_mutant", "sheet.neotone_extra_main", "sheet.neotone_and", "sheet.neotone_pair_help", "sheet.neotone_unused", "sheet.neotone_range", "sheet.neotone_rearrange", "sheet.neotone_builtin", "sheet.neotone_builtin_plain", "sheet.neotone_name_label", "sheet.neotone_name_suffix", "sheet.neotone_name_suffix_plain", "sheet.neotone_name_hint", "sheet.drawer_hint_neotone", "sheet.tonefield_label", "sheet.neotone_ring_main", "sheet.neotone_ring_mutant", "sheet.neotone_empty", "sheet.neotone_demo", "sheet.neotone_picked", "sheet.neotone_swapped", "sheet.neotone_moved", "sheet.neotone_other_ring", "sheet.neotone_input_inner", "reason.NEOTONE_INPUT", "reason.PROFILE_UNKNOWN", "reason.PROFILE_MAP_INVALID", "reason.PROFILE_NOTE_MISSING", "reason.PROFILE_NOTE_TWICE", "reason.PROFILE_FULL", "reason.PROFILE_CONFLICT"],addedKeys=["fab.label","fab.aria","panel.explore","header.share","sheet.mirror_keeps_numbers","move.notice","move.failed","move.banner","move.banner_empty","move.banner_overcap","move.go","move.go_plain","move.dismiss","move.banner_label","move.deadline","move.deadline_empty","panel.pdf_menu","panel.pdf_easy","panel.pdf_easy_medium","panel.pdf_all",...["open","intro","session","restore","text.aria","share","copy","download","empty","copied","shared","select","downloaded","last","file_title","file_hidden","file_newer","file_newer_none","signIn"].map(k=>"backup."+k),"saved.newer",...neotoneKeys,...syncKeys],addedPluralKeys=["move.notice","move.banner","saved.newer","backup.file_newer","backup.file_newer_none","sync.status.count"];
-    assert.strictEqual(Object.keys(en).length,contract.keyCount+16-retiredKeys.length+addedKeys.length,"frozen base plus the sixteen approved saved-variants messages, less the four retired Amy keys, plus the two fab.* pill keys (TRI-80), panel.explore (menu Resources redesign), header.share (native share), sheet.mirror_keeps_numbers, move.notice / move.failed / the click-to-move banner keys (domain move handoff), the four panel.pdf_* tier-menu keys, the eighteen backup.* keys (Safari storage lane B plus backup.file_newer and backup.file_newer_none), saved.newer (rollback guard), the Neotone keys (Neotone lane U2) and the thirty-five sync.* keys (login sync lane A2, polished by TRI-28)");
+    const syncKeys=["entryErr","entrySignIn","entrySub","pageSignIn","pageAccount","pageBack","resendAt","signedIn","intro","title","email","send","sending","code","signIn","signingIn","otherEmail","resend","resending","sent","status.syncing","status.synced","status.count","status.pending","retry","signOut","signedOutDone","delete","deleteArmed","deleteConfirm","err.deleteFailed","err.badEmail","err.badCode","err.expired","err.rateLimited","err.sendFailed","err.offline","err.signedOut","err.rate","err.cap"].map(k=>"sync."+k),retiredKeys=["panel.res_amy_bottom","panel.res_amy_bottom.aria","panel.res_amy_prog","panel.res_amy_prog.aria"],neotoneKeys=["sheet.layout_mode", "sheet.mode_standard", "sheet.neotone_check", "sheet.mode_neotone", "sheet.neotone_inner_extra", "sheet.neotone_top_extra", "sheet.neotone_both_extra", "sheet.neotone_extra_mutant", "sheet.neotone_extra_main", "sheet.neotone_and", "sheet.neotone_pair_help", "sheet.neotone_unused", "sheet.neotone_range", "sheet.neotone_rearrange", "sheet.neotone_builtin", "sheet.neotone_builtin_plain", "sheet.neotone_name_label", "sheet.neotone_name_suffix", "sheet.neotone_name_suffix_plain", "sheet.neotone_name_hint", "sheet.drawer_hint_neotone", "sheet.tonefield_label", "sheet.neotone_ring_main", "sheet.neotone_ring_mutant", "sheet.neotone_empty", "sheet.neotone_demo", "sheet.neotone_picked", "sheet.neotone_swapped", "sheet.neotone_moved", "sheet.neotone_other_ring", "sheet.neotone_input_inner", "reason.NEOTONE_INPUT", "reason.PROFILE_UNKNOWN", "reason.PROFILE_MAP_INVALID", "reason.PROFILE_NOTE_MISSING", "reason.PROFILE_NOTE_TWICE", "reason.PROFILE_FULL", "reason.PROFILE_CONFLICT"],addedKeys=["support.label","support.aria","fab.label","fab.aria","panel.explore","header.share","sheet.mirror_keeps_numbers","move.notice","move.failed","move.banner","move.banner_empty","move.banner_overcap","move.go","move.go_plain","move.dismiss","move.banner_label","move.deadline","move.deadline_empty","panel.pdf_menu","panel.pdf_easy","panel.pdf_easy_medium","panel.pdf_all",...["open","intro","session","restore","text.aria","share","copy","download","empty","copied","shared","select","downloaded","last","file_title","file_hidden","file_newer","file_newer_none","signIn"].map(k=>"backup."+k),"saved.newer",...neotoneKeys,...syncKeys],addedPluralKeys=["move.notice","move.banner","saved.newer","backup.file_newer","backup.file_newer_none","sync.status.count"];
+    assert.strictEqual(Object.keys(en).length,contract.keyCount+16-retiredKeys.length+addedKeys.length,"frozen base plus the sixteen approved saved-variants messages, less the four retired Amy keys, plus the two fab.* pill keys (TRI-80), panel.explore (menu Resources redesign), header.share (native share), sheet.mirror_keeps_numbers, move.notice / move.failed / the click-to-move banner keys (domain move handoff), the four panel.pdf_* tier-menu keys, the eighteen backup.* keys (Safari storage lane B plus backup.file_newer and backup.file_newer_none), saved.newer (rollback guard), the Neotone keys (Neotone lane U2) and the thirty-five sync.* keys (login sync lane A2, polished by TRI-28), plus the two support messages");
     for(const key of savedKeys)assert.strictEqual(typeof en[key],"string",key+" is a required new scalar message");
     const baseKeys=Object.keys(en).filter(key=>!savedKeys.includes(key)&&!addedKeys.includes(key)).concat(retiredKeys);
     assert.strictEqual(require("node:crypto").createHash("sha256")
@@ -15631,7 +15631,7 @@ describe("I18N", () => {
     return app.get("panelStops().map((e) => e.id)");
   };
 
-  test("I18N: the Language group follows Resources, is named by its heading, and #lang-select is the last panel stop", async () => {
+  test("I18N: the Language group follows Resources, is named by its heading, and #lang-select comes before support", async () => {
     const panel = pmPanel();
     const resources = panel.indexOf('<h3 class="panel-heading">Resources</h3>');
     const lang = panel.indexOf('<div class="panel-group"><h3 class="panel-heading" id="panel-lang-heading">Language</h3><select id="lang-select" aria-labelledby="panel-lang-heading"></select></div>');
@@ -15639,8 +15639,7 @@ describe("I18N", () => {
     assert.strictEqual(panel.slice(lang).includes("<h3"), true);
     assert.strictEqual(panel.slice(lang + 10).includes('class="panel-group"'), false, "a group follows Language");
     const ids = langPanelStops(boot());
-    assert.strictEqual(ids[ids.length - 1], "lang-select", "lang-select is not the last panel stop");
-    assert.strictEqual(ids[ids.length - 2], "about-open", "ABOUT does not lead Language");
+    assert.deepStrictEqual(Array.from(ids.slice(-3)), ["about-open", "lang-select", "menu-support"]);
   });
 
   test("I18N: the options are AUTOMATIC (<detected endonym>) then one endonym per present table, in the fixed order", async () => {

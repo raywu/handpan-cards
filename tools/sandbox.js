@@ -65,7 +65,7 @@ const ELEMENT_IDS = ["decks", "card", "front", "back", "count", "prev", "next", 
   "scale-foot", "scale-footslide", "scale-lip", "scale-swipe-cue",
   // Lane M1: the settings panel that now hosts the mode toggle and print
   // controls, plus its header trigger and scrim.
-  "settings-trigger", "settings-scrim", "settings-panel",
+  "settings-trigger", "settings-scrim", "settings-panel", "menu-support", "menu-support-label",
   "print-paper", "print-paper-menu", "print-paper-letter", "print-paper-a4", "print-download", "print-menu", "print-pdf-easy", "print-pdf-easy_medium", "print-pdf-all",
   "lang-select",
   // Lane S2: the sequence-mode toggle, its credit paragraph and source link.
@@ -75,7 +75,7 @@ const ELEMENT_IDS = ["decks", "card", "front", "back", "count", "prev", "next", 
   // group (they replaced "modeS" and the Difficulty group).
   "tier-basic", "tier-intermediate", "tier-advanced",
   // Share URL lane SU-A: the COPY LINK control and its readonly fallback input.
-  "share-copy", "share-url", "about", "about-open", "about-close",
+  "share-copy", "share-url", "about", "about-open", "about-close", "about-support", "about-support-label",
   "scale-fields", "scale-ding", "scale-top", "scale-inner", "scale-bottom", "scale-ding-label", "scale-top-label",
   "scale-inner-label", "scale-bottom-label", "scale-field-msg", "scale-fields-live", "scale-fields-note", "scale-line-note",
   // Saved variants: the reviewed status, conflict action and explicit temporary-use controls.
