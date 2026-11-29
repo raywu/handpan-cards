@@ -4,9 +4,9 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -18159,7 +18159,7 @@ function editorDragEnd(e) {
+@@ -17601,7 +17601,7 @@
+   }
    editorRender();
-   if (placed) editorAnimateGuidedInsert(plan, m);
    if (e) requestAnimationFrame(() => { if (!editorDrag || !editorDrag.live) editorDragRestore(); });
 -  else editorDragRestore();
 +  else void 0;

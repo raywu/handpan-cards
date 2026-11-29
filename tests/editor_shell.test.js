@@ -62,7 +62,7 @@ test("typed rim fills pitch ranks in order through twelve notes", () => {
   assert.deepEqual(layouts[11], [270, 240, 300, 210, 330, 180, 0, 150, 30, 120, 60, 90]);
 });
 
-test("typed Cyclops ranks every compact fan and grows at the actual pitch seat", () => {
+test("typed Cyclops ranks every compact fan and growth uses the visible opening", () => {
   const a = app();
   const result = plain(a.get(`(() => {
     const pitches = ["F4", "G4", "A4", "B4", "C5", "D5"];
@@ -75,19 +75,18 @@ test("typed Cyclops ranks every compact fan and grows at the actual pitch seat",
       const after = history.present;
       const index = editorNames(after, "inner").indexOf(name);
       const removed = editorRemove(after, "inner", index);
-      return { entry: plan.guided.projection.entry, landing: plan.guided.projection.landing, committed: angles(after)[index],
+      return { landing: plan.guided.projection.landing, committed: angles(after)[index],
         angles: angles(after), removed: angles(removed.value), undo: angles(editorUndo(history).present),
         reopened: editorLoadShare(editorExport(after).code).value.orderedGuides ?? null };
     });
     const mirror = editorCommitText({ ...editorEmptyModel(), options: { mirror: true } }, "(D3) A3 C4 | F4 G4 A4").value;
     const mirrored = editorGuidedPlan(mirror, {from:"tray", name:"B4"}, {kind:"spot", ring:"inner", angle:90});
-    return { typed: pitches.map((_, i) => angles(start(i + 1))), growth, mirroredEntry: mirrored.guided.projection.entry };
+    return { typed: pitches.map((_, i) => angles(start(i + 1))), growth, mirroredLanding: mirrored.guided.projection.landing };
   })()`));
   assert.deepEqual(result.typed, [[90], [128, 52], [90, 166, 14], [120, 60, 180, 0],
     [90, 135, 45, 180, 0], [108, 72, 144, 36, 180, 0]]);
-  assert.deepEqual(result.growth.map(row => row.entry), [128, 90, 120, 120]);
-  assert.deepEqual(result.growth.map(row => row.landing), [128, 14, 120, 0]);
-  assert.equal(result.mirroredEntry, 60);
+  assert.deepEqual(result.growth.map(row => row.landing), [128, 14, 120, 120]);
+  assert.equal(result.mirroredLanding, 60);
   for (const row of result.growth) {
     assert.equal(row.committed, row.landing);
     assert.deepEqual(row.removed, row.undo);

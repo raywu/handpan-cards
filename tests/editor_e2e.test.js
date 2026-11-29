@@ -936,8 +936,7 @@ function run() {
       assert.equal(await b.eval("return editorSession.history.past.length;"), steps);
     });
 
-    test("EDITOR-RC-TYPED-GUIDED: direct Standard scale entry uses Guided seats and neutral guides do not overlap notes", async (context) => {
-      context.after(() => b.send("Emulation.setEmulatedMedia", { features: [] }));
+    test("EDITOR-RC-TYPED-GUIDED: direct Standard scale entry uses Guided seats and neutral guides do not overlap notes", async () => {
       const seed = "[B2] (D3) [E3] A3 C4 | D4";
       await fixture("", {}, 4, 667, 380);
       const border = () => b.eval('return getComputedStyle(editorEl("editor-line")).borderTopStyle');
@@ -1007,26 +1006,14 @@ function run() {
       assert.ok(neutral.count > 0, "vacant guides remain visible on the legacy layout");
       assert.equal(neutral.overlap, false);
 
-      for (const [gesture, pitch, ring, entry, landing, reduce = false] of [
-        ["drag", "C#", "rim", 90, 180], ["tap", "C#", "rim", 90, 180],
+      for (const [gesture, pitch, ring, entry, landing] of [
+        ["drag", "C#", "rim", 90, 90], ["tap", "C#", "rim", 90, 90],
         ["tap", "C#", "inner", 120, 120], ["drag", "C#", "inner", 120, 120],
-        ["drag", "B", "inner", 120, 0],
-        ["key", "C#", "rim", 90, 180], ["replace", "C#", "rim", 90, null],
-        ["drag", "C#", "rim", 90, 180, true]
+        ["drag", "B", "inner", 120, 120],
+        ["key", "C#", "rim", 90, 90], ["replace", "C#", "rim", 90, null],
+        ["replace", "C#", "inner", 120, null]
       ]) {
-        await b.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: reduce ? "reduce" : "no-preference" }] });
         await fixture("", {}, 4, 844, 390);
-        await b.eval(`
-          const animate = SVGElement.prototype.animate;
-          SVGElement.prototype.animate = function (...args) {
-            const animation = animate.apply(this, args);
-            if (this.hasAttribute("data-editor-drawn-zone")) {
-              animation.pause();
-              animation.currentTime = 0;
-            }
-            return animation;
-          };
-        `);
         await clickReady("#editor-line");
         await b.send("Input.insertText", { text: "(D3) A3 B3 C4 D4 E4 F4 G4 | D#4 G#4 A#4" });
         await b.key("Enter", "Enter", 13);
@@ -1056,41 +1043,56 @@ function run() {
           await b.eval(`document.querySelector(${JSON.stringify(mark)}).parentElement.focus(); return true;`);
           await b.key("Enter", "Enter", 13);
         } else if (gesture === "replace") {
-          const replacement = '#editor-pan .guided-reflow[data-guided-zone="rim"][data-replace="3"]';
-          assert.equal(await b.eval(`return document.querySelector(${JSON.stringify(replacement)}).textContent.trim();`), "D4");
+          const oldIndex = ring === "rim" ? 3 : 0;
+          const replacement = `#editor-pan .guided-reflow[data-guided-zone="${ring}"][data-replace="${oldIndex}"]`;
+          assert.equal(await b.eval(`return document.querySelector(${JSON.stringify(replacement)}).textContent.trim();`), ring === "rim" ? "D4" : "D#4");
           await touch("touchStart", await center(replacement + " circle"));
           await touch("touchEnd");
         } else await touch("touchEnd");
         await b.waitFor("editorSession.history.past.length === 2");
         if (gesture === "replace") {
-          assert.deepEqual(await b.eval('return editorNames(editorSession.history.present, "rim");'),
-            ["A3", "B3", "C4", "C#4", "E4", "F4", "G4"]);
+          assert.deepEqual(await b.eval(`return editorNames(editorSession.history.present, "${ring}");`), ring === "rim"
+            ? ["A3", "B3", "C4", "C#4", "E4", "F4", "G4"]
+            : ["C#4", "G#4", "A#4"]);
         } else {
-          assert.equal(await b.eval(`const m = editorSession.history.present;
-            return editorAnglesOf(editorSolve(m), ${JSON.stringify(ring)})[
-              editorNames(m, ${JSON.stringify(ring)}).indexOf(${JSON.stringify(pitch + "4")})];`), landing);
+          const placed = () => b.eval(`
+            const m = editorSession.history.present;
+            const ring = ${JSON.stringify(ring)};
+            const name = ${JSON.stringify(pitch + "4")};
+            const tone = model => Object.values(editorSolve(model).value.fields)
+              .find(([letter, octave, , zone]) => zone === ring && letter + octave === name);
+            const field = tone(m);
+            const shared = editorLoadShare(editorExport(m).code);
+            const groups = [...document.querySelectorAll('#editor-pan [data-editor-drawn-zone="' + ring + '"]')];
+            const painted = groups[editorNames(m, ring).indexOf(name)].querySelector("circle");
+            return { angle: field[4], label: field[5], line: editorLineText(m),
+              shared: shared.ok && tone(shared.value)[4], animating: groups.some(group => group.getAnimations().length),
+              center: [+painted.getAttribute("cx"), +painted.getAttribute("cy")] };
+          `);
+          const expected = await placed();
+          assert.equal(expected.angle, landing);
+          assert.equal(expected.shared, landing, "the link retains the chosen seat");
+          assert.equal(expected.animating, false, "notes do not relocate after insertion");
+          assert.ok(Math.hypot(expected.center[0] - opening[0], expected.center[1] - opening[1]) < .02,
+            "the painted note occupies the highlighted opening");
+          if (ring === "rim") {
+            assert.equal(String(expected.label), "4");
+            assert.match(expected.line, /A3 B3 C4 C#4 D4 E4 F4 G4/);
+          }
+          await b.waitFor('!editorEl("editor").matches(".dragging, .settling")');
+          assert.deepEqual(await placed(), expected, "the seat stays fixed as the pan returns to its resting size");
         }
-        const motion = await b.eval(`
-          const ring = ${JSON.stringify(ring)};
-          const index = editorNames(editorSession.history.present, ring).indexOf(${JSON.stringify(pitch + "4")});
-          const group = document.querySelectorAll('#editor-pan [data-editor-drawn-zone="' + ring + '"]')[index];
-          const circle = group.querySelector("circle");
-          const x = +circle.getAttribute("cx"), y = +circle.getAttribute("cy");
-          const animation = group.getAnimations()[0];
-          const transform = new DOMMatrix(getComputedStyle(group).transform);
-          const start = new DOMPoint(x, y).matrixTransform(transform);
-          animation?.finish();
-          return { animated: !!animation, start: [start.x, start.y], final: [x, y], settled: getComputedStyle(group).transform };
-        `);
-        const animated = !reduce && landing !== null && landing !== entry;
-        assert.equal(motion.animated, animated);
-        if (animated) assert.ok(Math.hypot(motion.start[0] - opening[0], motion.start[1] - opening[1]) < 0.02,
-          "the first animation frame shows the placed note in the highlighted opening");
-        assert.equal(motion.settled, "none");
         await clickReady("#editor-undo");
         await b.waitFor("editorSession.history.past.length === 1");
         assert.deepEqual(await angleSnapshot(), before);
         assert.deepEqual(await model(), original);
+        if (gesture === "drag" && pitch === "C#") {
+          await clickReady("#editor-more");
+          await clickReady("#editor-redo");
+          const saved = await angleSnapshot();
+          await saveAndReopen(9);
+          assert.deepEqual(await angleSnapshot(), saved, "the shown layout survives Save and reopen");
+        }
       }
     });
 
@@ -2192,7 +2194,7 @@ function run() {
       assert.strictEqual(await b.eval(`return editorIsDirty(editorSession.base, editorSession.history.present);`), false);
     });
 
-    test("tap-tap placement: Guided openings accept rim and Cyclops notes, and the underside keeps its exact angle", async () => {
+    test("tap-tap placement: the rim and Cyclops match Guided outlines and the underside keeps its exact angle", async () => {
       await setup(SCALE);
       await hold("B");
       await tapOutlinedSeat("rim");
@@ -2202,10 +2204,9 @@ function run() {
       await b.click("#editor-oct-up");
       await hold("E");
       const innerAngle = await tapOutlinedSeat("inner");
-      assert.equal(innerAngle, 90, "the opening is at the top of the three-seat fan");
       assert.equal(await b.eval(`const m = editorSession.history.present;
         const i = editorNames(m, "inner").indexOf("E5");
-        return editorAnglesOf(editorSolve(m), "inner")[i];`), 14, "the highest pitch settles on the right");
+        return editorAnglesOf(editorSolve(m), "inner")[i];`), innerAngle);
 
       await setupLegacy("[A2] " + SCALE);
       await b.click("#editor-oct-down");
@@ -4981,7 +4982,7 @@ function run() {
           }
         });
 
-        test("drag ux E3: the fitted pan stays in view and native drops land in the intended ring", async () => {
+        test("drag ux E3: the fitted pan stays in view and native drops land at their previewed seats", async () => {
           const cases = [
             { zone: "rim", line: SCALE_, chip: "B", oct: 0, aim: 22.5, placed: "B4" },
             { zone: "inner", line: SCALE_, chip: "E", oct: 1, aim: 90, placed: "E5" },
@@ -5016,8 +5017,7 @@ function run() {
                   const field = Object.values(result.value.fields).find(f => f[0] + f[1] === "${c.placed}");
                   return field && { zone: field[3], angle: field[4] };
                 `);
-                if (c.zone === "inner") assert.equal(preview.angle, 90, "the fan opens at the top");
-                assert.deepStrictEqual(placed, { zone: c.zone, angle: c.zone === "inner" ? 14 : preview.angle });
+                assert.deepStrictEqual(placed, { zone: c.zone, angle: preview.angle });
               }
               assert.strictEqual((await dragFrame()).zoom, 1);
             }
