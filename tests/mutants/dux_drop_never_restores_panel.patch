@@ -4,10 +4,10 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -17600,7 +17600,7 @@
-     window.drawerExperiment?.dragRejected(d,rejected?{name:movedName,...dropPoint}:null);
+@@ -18158,7 +18158,7 @@ function editorDragEnd(e) {
    }
    editorRender();
+   if (placed) editorAnimateGuidedInsert(plan, m);
 -  if (e) requestAnimationFrame(() => { if (!editorDrag || !editorDrag.live) editorDragRestore(); });
 +  if (e) void 0;
    else editorDragRestore();
