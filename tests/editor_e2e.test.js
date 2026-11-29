@@ -930,17 +930,6 @@ function run() {
       assert.equal(await b.eval("return document.activeElement.id;"), "editor-name");
       assert.equal(await b.eval('return editorEl("editor-name").value;'), focusedName);
       await b.key("Enter", "Enter", 13);
-      const focus = await b.eval(`
-        const undo = editorEl("editor-undo");
-        undo.focus();
-        return { active: document.activeElement.id, disabled: undo.disabled,
-          stops: editorTabStops().slice(-4).map(el => el.id) };
-      `);
-      assert.equal(focus.active, "editor-undo", JSON.stringify(focus));
-      await b.key("Tab", "Tab", 9);
-      const nextAction = focus.stops.includes("editor-save") ? "editor-save" : "editor-more";
-      assert.equal(await b.eval("return document.activeElement.id;"), nextAction, JSON.stringify(focus));
-
       const pitchBefore = await text();
       const mouse = (type, point, buttons) => b.send("Input.dispatchMouseEvent",
         { type, ...point, button: "left", buttons, clickCount: 1 });
@@ -963,13 +952,33 @@ function run() {
       await clickReady("#editor-more");
       await clickReady("#editor-redo");
       assert.match(await text(), /\(F3\)/);
-      await resize(899, 700, "stacked");
-      await b.waitFor('!editorEl("drawerexp-body").inert', { label: "the prior open drawer state to return" });
+      const beforeCancel = await model();
+      const undoDepth = () => b.eval("return editorSession.history.past.length;");
+      const beforeUndoDepth = await undoDepth();
+      const existing = await center('#editor-pan .ehit[data-ring="ding"]');
+      await mouse("mousePressed", existing, 1);
+      try {
+        await mouse("mouseMoved", { x: existing.x - 30, y: existing.y }, 1);
+        await b.waitFor('editorDrag?.live && editorDrag.src.from === "pan"', { label: "the placed Ding to lift" });
+        await resize(899, 700, "stacked");
+      } finally {
+        await mouse("mouseReleased", existing, 0);
+      }
+      await b.waitFor('!editorDrag && !editorEl("editor").matches(".dragging, .settling") && !editorEl("drawerexp-body").inert',
+        { label: "the placed-note drag to cancel and the prior open drawer state to return" });
+      assert.deepEqual(await model(), beforeCancel);
+      assert.equal(await undoDepth(), beforeUndoDepth);
       await resize(1280, 800, "wide");
       await clickReady("#editor-type-neotone");
       assert.equal(await b.eval('return editorEl("editor-type-neotone").getAttribute("aria-pressed");'), "true");
       const neotone = await wide();
       assert.ok(neotone.open && neotone.panFits, JSON.stringify(neotone));
+      const undoActive = await b.eval('editorEl("editor-undo").focus(); return document.activeElement.id;');
+      assert.equal(undoActive, "editor-undo");
+      for (const action of ["editor-save", "editor-more"]) {
+        await b.key("Tab", "Tab", 9);
+        assert.equal(await b.eval("return document.activeElement.id;"), action);
+      }
       const saved = await savedCount();
       await clickReady("#editor-save");
       await b.waitFor('editorEl("scale-sheet").hidden', { label: "Save to close the desktop editor" });
@@ -7488,8 +7497,20 @@ function run() {
       assert.ok(g.status.left >= 0 && g.status.right <= g.tabs.left + 0.5);
     });
 
-    test("SO: short landscape long feedback scrolls from the keyboard with Save and the tray reachable", async () => {
-      await open(568, 320);
+    async function longFeedback(w, h, lang) {
+      await fresh(w, h);
+      if (lang !== "en") {
+        await b.eval(`
+          const select = document.getElementById("lang-select");
+          select.value = ${JSON.stringify(lang)};
+          select.dispatchEvent(new Event("change", { bubbles: true }));
+          return true;
+        `);
+        await b.waitFor(`document.documentElement.lang === ${JSON.stringify(lang)}`, { label: lang });
+      }
+      await openAdd();
+      await b.eval("return document.fonts.ready.then(() => true);");
+      const initial = await geo();
       await b.eval(`
         const s = editorSession;
         s.error = t("editor.crowded", { pt: "5.5", floor: "6" }).repeat(4);
@@ -7501,12 +7522,21 @@ function run() {
       await b.key("End", "End", 35);
       await b.waitFor('editorEl("editor-status").scrollTop > 0', { label: "the keyboard to scroll the status" });
       await b.click("#editor-tab-scale");
-      const buttons = await b.eval(`return ["#editor-save", ".tray-note"].map(selector => {
+      const buttons = await b.eval(`return ["#editor-save", "#editor-more", ".tray-note"].map(selector => {
         const node = document.querySelector(selector), r = node.getBoundingClientRect();
         return node.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
       });`);
-      assert.deepEqual(buttons, [true, true]);
-    });
+      assert.deepEqual(buttons, [true, true, true]);
+      const final = await geo();
+      assert.deepEqual(final.line, initial.line);
+      assert.deepEqual(final.tabs, initial.tabs);
+      assert.ok(final.status.right <= final.tabs.left + 1 && final.status.bottom <= h + 1, JSON.stringify(final));
+    }
+
+    test("SO: short landscape long feedback scrolls from the keyboard with Save and the tray reachable",
+      () => longFeedback(568, 320, "en"));
+    test("SO: wide dock keeps German long feedback scrollable and the actions reachable with fallback fonts",
+      () => longFeedback(900, 501, "de"));
 
     test("SO: landscape tabs are clickable again once the message is cleared by the app", async () => {
       await open(844, 390);
@@ -7559,6 +7589,8 @@ function run() {
       let saved = null;
       before(async () => { saved = b; b = await launch({ foregroundSettle: true, realFonts: true }); });
       after(async () => { const mine = b; b = saved; await mine.close(); });
+      test("SO: wide dock keeps German long feedback scrollable and the actions reachable with real fonts",
+        () => longFeedback(900, 501, "de"));
       for (const lang of ["en", "de"]) {
         for (const [w, h] of LANDSCAPE) {
           test(`SO: ${lang} ${w}x${h}: while a message shows a real click at each tab centre switches tabs and the message buttons stay tappable`, async () => {
