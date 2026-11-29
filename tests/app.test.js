@@ -5146,6 +5146,10 @@ describe("SB sandbox contract", () => {
     const inMarkup = new Set([...markup.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
     const code = html.slice(html.indexOf("const DECKS"));
     const looked = new Set([...code.matchAll(/(?:getElementById|\$)\("([^"]+)"\)/g)].map((m) => m[1]));
+    const staticStrings = code.slice(code.indexOf("const STATIC_STRINGS = ["), code.indexOf("const staticBound"));
+    for (const match of staticStrings.matchAll(/\["#([\w-]+)", null, "support\.label"\]/g)) {
+      looked.add(match[1]);
+    }
     const problems = [];
     for (const id of ELEMENT_IDS) {
       if (!inMarkup.has(id)) problems.push(`${id} is served but not in the markup`);
