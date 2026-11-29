@@ -1,0 +1,15 @@
+# kills: SO: wide dock keeps German long feedback scrollable and the actions reachable with fallback fonts
+# suite: node --test --test-name-pattern ^SO..wide.dock.*fallback.fonts$ tests/editor_e2e.test.js
+# fault: Anchor feedback to the pan even when the short wide viewport has no space below it.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -15982,7 +15982,7 @@
+     }
+     if(wide){
+       const belowPan=stageBounds.top+stage.offsetHeight+8;
+-      const feedbackInRail=belowPan+wideFeedbackMax+4>splitBottom;
++      const feedbackInRail=false;
+       root.toggleAttribute('data-feedback-in-rail',feedbackInRail);
+       const controlsBottom=rr.top+top+region.offsetHeight+parseFloat(getComputedStyle(body).paddingBottom)+toolbar.offsetHeight;
+       const actionBottom=feedbackInRail?rr.bottom-splitBottom+wideFeedbackMax+12:0;

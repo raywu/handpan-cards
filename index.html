@@ -15716,6 +15716,7 @@ function installEditorDrawer() {
   #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]) .drawerexp-chrome{display:none}
   #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]) .drawerexp-body{height:100%;max-height:none;padding-inline:8px max(8px,env(safe-area-inset-right,0px))}
   #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]) .editor-statusrow{inset:auto calc(100% - var(--dock-start) + var(--dock-gap)) var(--split-status-bottom) max(8px,env(safe-area-inset-left,0px))!important}
+  #editor[data-drawer-layout="wide"][data-feedback-in-rail] .editor-statusrow{left:calc(var(--dock-start) + 8px)!important;right:8px!important}
   #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]) #editor-status:not(:empty){max-height:var(--split-feedback);overflow:auto;overscroll-behavior:contain;pointer-events:none}
   #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]) #editor-status[tabindex="0"]{pointer-events:auto}
   #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]).dragging #editor-status:not(:has(button)){opacity:.3}
@@ -15744,6 +15745,7 @@ function installEditorDrawer() {
     dragRest=null;
     tapRest=null;
     root.dataset.drawerLayout=next;
+    if(next!=='wide')root.removeAttribute('data-feedback-in-rail');
     if(docked())setExpanded(true,{immediate:true});
     else if(previous)setExpanded(stackedExpanded||editingControl,{immediate:true});
     if(docked()&&hadHandleFocus)root.querySelector('#editor-tab-'+editorSession.tab)?.focus({preventScroll:true});
@@ -15949,16 +15951,10 @@ function installEditorDrawer() {
       root.style.setProperty('--split-status-bottom',Math.max(4,rr.bottom-splitBottom+4)+'px');
     }
     root.style.setProperty('--split-top',top+'px');
-    if(wide){
-      const bodyPadding=parseFloat(getComputedStyle(body).paddingBottom);
-      const controlsBottom=rr.top+top+region.offsetHeight+bodyPadding+toolbar.offsetHeight;
-      root.style.setProperty('--wide-actions-bottom',Math.max(0,Math.floor(rr.bottom-controlsBottom))+'px');
-    }
-    root.style.setProperty('--split-feedback',(wide?Math.max(56, splitFeedback):splitFeedback)+'px');
+    const wideFeedbackMax=56;
+    root.style.setProperty('--split-feedback',(wide?wideFeedbackMax:splitFeedback)+'px');
     root.style.setProperty('--split-menu-max',Math.max(44,toolbar.getBoundingClientRect().top-rr.top-16)+'px');
     const feedbackBanner=root.querySelector('#editor-status');
-    if(split&&feedbackBanner.scrollHeight>feedbackBanner.clientHeight)feedbackBanner.tabIndex=0;
-    else feedbackBanner.removeAttribute('tabindex');
     drawer.style.setProperty('--drawerexp-body-max',Math.max(88,vh-rr.top-top-chrome.offsetHeight-toolbar.offsetHeight-8)+'px');sync();
     if(root.classList.contains('dragging')||root.classList.contains('settling'))return;
     const svg=document.querySelector('#editor-pan svg');if(!svg)return;
@@ -15985,9 +15981,17 @@ function installEditorDrawer() {
       if(lineFocusWidth!==null)lineFocusWidth=innerWidth;
     }
     if(wide){
-      const feedbackBottom=stageBounds.top+stage.offsetHeight+feedbackBanner.offsetHeight+8;
-      root.style.setProperty('--split-status-bottom',Math.max(4,rr.bottom-Math.min(splitBottom,feedbackBottom)+4)+'px');
+      const belowPan=stageBounds.top+stage.offsetHeight+8;
+      const feedbackInRail=belowPan+wideFeedbackMax+4>splitBottom;
+      root.toggleAttribute('data-feedback-in-rail',feedbackInRail);
+      const controlsBottom=rr.top+top+region.offsetHeight+parseFloat(getComputedStyle(body).paddingBottom)+toolbar.offsetHeight;
+      const actionBottom=feedbackInRail?rr.bottom-splitBottom+wideFeedbackMax+12:0;
+      root.style.setProperty('--wide-actions-bottom',Math.max(actionBottom,Math.floor(rr.bottom-controlsBottom))+'px');
+      if(!feedbackInRail)root.style.setProperty('--split-status-bottom',(rr.bottom-belowPan-feedbackBanner.offsetHeight)+'px');
+      root.style.setProperty('--split-menu-max',Math.max(44,toolbar.getBoundingClientRect().top-rr.top-16)+'px');
     }
+    if(split&&feedbackBanner.scrollHeight>feedbackBanner.clientHeight)feedbackBanner.tabIndex=0;
+    else feedbackBanner.removeAttribute('tabindex');
     if(!revealed)box.style.transform='none';
     if(editorSession.hint)editorPlaceAreas();
   }

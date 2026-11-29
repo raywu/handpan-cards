@@ -7517,6 +7517,24 @@ function run() {
       }
       await openAdd();
       await b.eval("return document.fonts.ready.then(() => true);");
+      if (w === 900) {
+        const guides = () => b.eval(`
+          const banner = editorEl("editor-status").getBoundingClientRect();
+          const circles = [...document.querySelectorAll("#editor-pan .balanced-outline.bottom")];
+          const covered = circles.some(circle => {
+            const r = circle.getBoundingClientRect();
+            return r.left < banner.right && r.right > banner.left && r.top < banner.bottom && r.bottom > banner.top;
+          });
+          return { count: circles.length, covered, visible: banner.height > 0 && banner.top >= 0 && banner.bottom <= innerHeight + 1 };
+        `);
+        const idle = await guides();
+        assert.ok(idle.count >= 2 && !idle.covered && idle.visible, JSON.stringify(idle));
+        await b.click('.tray-note[data-name="F"]');
+        await b.waitFor('!!editorSession.held', { label: "a tray pitch to be held" });
+        const held = await guides();
+        assert.ok(held.count >= 2 && !held.covered && held.visible, JSON.stringify(held));
+        await b.key("Escape", "Escape", 27);
+      }
       const initial = await geo();
       await b.eval(`
         const s = editorSession;
@@ -7537,7 +7555,11 @@ function run() {
       const final = await geo();
       assert.deepEqual(final.line, initial.line);
       assert.deepEqual(final.tabs, initial.tabs);
-      assert.ok(final.status.right <= final.tabs.left + 1 && final.status.bottom <= h + 1, JSON.stringify(final));
+      if (w === 900) {
+        const toolbarBottom = await b.eval('return editorEl("editor-save").closest(".editor-toolbar").getBoundingClientRect().bottom;');
+        assert.ok(final.status.left >= final.tabs.left - 1 && final.status.top >= toolbarBottom, JSON.stringify(final));
+      } else assert.ok(final.status.right <= final.tabs.left + 1, JSON.stringify(final));
+      assert.ok(final.status.bottom <= h + 1, JSON.stringify(final));
     }
 
     test("SO: short landscape long feedback scrolls from the keyboard with Save and the tray reachable",
