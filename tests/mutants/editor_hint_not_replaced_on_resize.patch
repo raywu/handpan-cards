@@ -4,9 +4,9 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -15993,7 +15993,6 @@ function installEditorDrawer() {
-     if(split&&feedbackBanner.scrollHeight>feedbackBanner.clientHeight)feedbackBanner.tabIndex=0;
-     else feedbackBanner.removeAttribute('tabindex');
+@@ -15998,7 +15998,6 @@ function installEditorDrawer() {
+     }
+     if(wide)syncFeedbackFocus(feedbackBanner);
      if(!revealed)box.style.transform='none';
 -    if(editorSession.hint)editorPlaceAreas();
    }

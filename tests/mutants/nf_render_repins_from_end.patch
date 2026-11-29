@@ -4,9 +4,9 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -15956,6 +15956,7 @@
-     root.style.setProperty('--split-menu-max',Math.max(44,toolbar.getBoundingClientRect().top-rr.top-16)+'px');
+@@ -15962,6 +15962,7 @@
      const feedbackBanner=root.querySelector('#editor-status');
+     syncFeedbackFocus(feedbackBanner);
      drawer.style.setProperty('--drawerexp-body-max',Math.max(88,vh-rr.top-top-chrome.offsetHeight-toolbar.offsetHeight-8)+'px');sync();
 +    body.scrollTop=0;
      if(root.classList.contains('dragging')||root.classList.contains('settling'))return;

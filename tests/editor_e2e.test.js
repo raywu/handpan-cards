@@ -7567,6 +7567,37 @@ function run() {
     test("SO: wide dock keeps German long feedback scrollable and the actions reachable with fallback fonts",
       () => longFeedback(900, 501, "de"));
 
+    test("SO: compact feedback stops intercepting placement when a short drag notice replaces a long error", async () => {
+      await open(844, 390);
+      await b.eval(`
+        editorSession.error = t("editor.crowded", { pt: "5.5", floor: "6" }).repeat(4);
+        editorRender();
+        return true;
+      `);
+      await b.waitFor('editorEl("editor-status").tabIndex === 0', { label: "the long error to be scrollable" });
+      const start = await b.eval(`
+        const key = document.querySelector(".tray-note");
+        const r = key.getBoundingClientRect();
+        return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      `);
+      const mouse = (type, point, buttons) => b.send("Input.dispatchMouseEvent",
+        { type, ...point, button: "left", buttons, clickCount: 1 });
+      await mouse("mousePressed", start, 1);
+      try {
+        await mouse("mouseMoved", { x: start.x - 20, y: start.y }, 1);
+        await b.waitFor('editorDrag?.live', { label: "the tray note to lift" });
+        const feedback = await b.eval(`
+          const banner = editorEl("editor-status");
+          const r = banner.getBoundingClientRect();
+          return { overflow: banner.scrollHeight > banner.clientHeight, tab: banner.tabIndex,
+            covered: drawerExperiment.covered({ clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 }) };
+        `);
+        assert.deepEqual(feedback, { overflow: false, tab: -1, covered: false });
+      } finally {
+        await mouse("mouseReleased", { x: 1, y: 1 }, 0);
+      }
+    });
+
     test("SO: landscape tabs are clickable again once the message is cleared by the app", async () => {
       await open(844, 390);
       await seedMessageScale();

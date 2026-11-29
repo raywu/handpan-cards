@@ -11,5 +11,5 @@ diff --git a/index.html b/index.html
 -  #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]) .editor-statusrow{inset:auto calc(100% - var(--dock-start) + var(--dock-gap)) var(--split-status-bottom) max(8px,env(safe-area-inset-left,0px))!important}
 +  #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]) .editor-statusrow{inset:auto calc(100% - var(--dock-start) + var(--dock-gap)) -24px max(8px,env(safe-area-inset-left,0px))!important}
    #editor[data-drawer-layout="wide"][data-feedback-in-rail] .editor-statusrow{left:calc(var(--dock-start) + 8px)!important;right:8px!important}
+   #editor[data-drawer-layout="wide"]:not([data-feedback-in-rail]) .editor-statusrow{top:var(--wide-feedback-top)!important;bottom:auto!important}
    #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]) #editor-status:not(:empty){max-height:var(--split-feedback);overflow:auto;overscroll-behavior:contain;pointer-events:none}
-   #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]) #editor-status[tabindex="0"]{pointer-events:auto}
