@@ -31,6 +31,7 @@ if [ "${CF_PAGES_BRANCH:-}" = "claude/rc-upgrade" ]; then
   cp pitch-order-mock.html "$out/pitch-order-mock.html"
 fi
 if [ "${CF_PAGES_BRANCH:-}" = "claude/rc-upgrade" ] && [ -f buy-me-a-coffee-mock.html ]; then
+  # Include the interactive support mock with its separate Menu footer.
   cp buy-me-a-coffee-mock.html "$out/buy-me-a-coffee-mock.html"
 fi
 if [ "${CF_PAGES_BRANCH:-}" = "claude/rc-upgrade" ] && [ -f buy-me-a-coffee-options.html ]; then

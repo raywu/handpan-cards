@@ -1633,16 +1633,17 @@ html.account-open, html.export-open{overflow:hidden}
 <meta name="robots" content="noindex,nofollow">
 
 <style id="coffee-mock">
+:root { --coffee-rail: calc(61px + env(safe-area-inset-bottom)); }
 #settings-panel {
-  --coffee-rail: calc(61px + env(safe-area-inset-bottom));
   bottom: var(--coffee-rail);
   scroll-padding-block-end: .75rem;
 }
-#settings-panel .coffee-rail {
+/* Keep the fixed footer outside the scrolling panel so Safari can paint it. */
+.coffee-rail {
   position: fixed;
-  z-index: 1;
+  z-index: 41;
   inset: auto 0 0;
-  display: grid;
+  display: none;
   justify-items: center;
   align-content: start;
   block-size: var(--coffee-rail);
@@ -1651,15 +1652,22 @@ html.account-open, html.export-open{overflow:hidden}
   background: #f6f4ed;
   box-sizing: border-box;
 }
+#settings-panel:not([hidden]) + .coffee-rail { display: grid; }
 @media (min-width: 1024px) and (min-height: 700px) {
-  #settings-panel .coffee-rail {
+  #settings-panel + .coffee-rail {
+    display: grid;
+    z-index: 20;
     left: auto;
     width: 240px;
     border-left: 1px solid #8a847b;
   }
 }
 @media (min-width: 740px) and (max-height: 520px) {
-  #settings-panel .coffee-rail { justify-items: end; padding-inline-end: max(62px, env(safe-area-inset-right)); }
+  .coffee-rail { justify-items: end; padding-inline-end: max(62px, env(safe-area-inset-right)); }
+}
+#settings-panel[inert] + .coffee-rail { display: none; }
+@media print {
+  .coffee-rail { display: none !important; }
 }
 a.coffee-link, #about a.coffee-link {
   display: inline-flex;
@@ -1684,7 +1692,7 @@ a.coffee-link:focus-visible, #about a.coffee-link:focus-visible {
   outline-offset: 2px;
 }
 #about .coffee-support { margin: 2px 0 12px; }
-#about a.coffee-link[data-appearance="quiet"], #settings-panel a.coffee-link[data-appearance="quiet"] {
+#about a.coffee-link[data-appearance="quiet"], .coffee-rail a.coffee-link[data-appearance="quiet"] {
   background: transparent;
   border-color: transparent;
   padding-inline: .15rem;
@@ -2160,7 +2168,7 @@ a.coffee-link[data-appearance="quiet"]:hover span { text-decoration-thickness: 2
      calls openPanel() is display:none, so the panel never gains them and
      the static sidebar is correctly plain, non-modal markup. -->
 <div id="settings-scrim" hidden></div>
-<div id="settings-panel" aria-labelledby="settings-title" hidden>
+<div id="settings-panel" aria-labelledby="settings-title" aria-owns="mock-menu-coffee-rail" hidden>
   <h2 id="settings-title" class="sr-only">Settings</h2>
   <button class="mode" type="button" id="sync-open" aria-haspopup="dialog" hidden><span id="sync-entry-main">Sign in</span><span id="sync-entry-sub" aria-hidden="true">Save your scales</span><span id="sync-entry-err" aria-hidden="true" hidden>Not saved to account</span></button>
   <div class="panel-group">
@@ -2242,12 +2250,12 @@ a.coffee-link[data-appearance="quiet"]:hover span { text-decoration-thickness: 2
   </div>
   <div class="panel-group"><h3 class="panel-heading" id="panel-lang-heading">Language</h3><select id="lang-select" aria-labelledby="panel-lang-heading"></select></div>
   </div>
-  <aside class="coffee-rail"><a class="coffee-link" id="mock-menu-coffee" href="https://buymeacoffee.com/handpan.theory" target="_blank" rel="noopener noreferrer" aria-label="Buy Me a Coffee (opens in a new tab)">
+</div>
+<aside class="coffee-rail" id="mock-menu-coffee-rail"><a class="coffee-link" id="mock-menu-coffee" href="https://buymeacoffee.com/handpan.theory" target="_blank" rel="noopener noreferrer" aria-label="Buy Me a Coffee (opens in a new tab)">
   <svg class="cup" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8h13v4.5a5 5 0 0 1-5 5h-3a5 5 0 0 1-5-5zM16.5 8h2.4a2.5 2.5 0 0 1 0 5h-2.4M3 21h16M7.5 3v2m5-2v2"/></svg>
   <span>Buy Me a Coffee</span>
   <svg class="outbound" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12 12 4M5.5 4H12v6.5"/></svg>
 </a></aside>
-</div>
 
 <!-- The scale engine, inlined verbatim from src/engine/*.js. The app is
      single-file by contract, so these are copies rather than external script
