@@ -883,6 +883,9 @@ function run() {
         const first = new DOMPoint(x, y).matrixTransform(transform);
         const last = new DOMPoint(x + width, y + height).matrixTransform(transform);
         const rim = svg.querySelector('circle[r="100"]').getBoundingClientRect();
+        const status = editorEl("editor-status").getBoundingClientRect();
+        const feedbackClear = !status.height || status.left >= last.x || status.right <= first.x ||
+          status.top >= last.y || status.bottom <= first.y;
         const hit = button => {
           const r = button.getBoundingClientRect();
           return button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
@@ -891,6 +894,7 @@ function run() {
         return {
           railWidth: rail.width, panFits: first.x >= -1 && last.x <= rail.left + 1 &&
             first.y >= -1 && last.y <= innerHeight + 1,
+          feedbackClear,
           rimSize: rim.width, open: drawerExperiment.expanded && !region.inert,
           gripHidden: !editorEl("drawerexp-handle").getClientRects().length,
           nameInRail: drawer.contains(editorEl("editor-name")),
@@ -914,7 +918,7 @@ function run() {
         const { railWidth, rimSize, ...invariants } = measured;
         assert.ok(Math.abs(railWidth - 360) < 1 && rimSize > 0 && rimSize <= 481, JSON.stringify(measured));
         assert.deepEqual(invariants, {
-          panFits: true, open: true, gripHidden: true, nameInRail: true,
+          panFits: true, feedbackClear: true, open: true, gripHidden: true, nameInRail: true,
           noPageScroll: true, actions: [true, true, true], keysSized: true,
         }, w + "×" + h);
       }
