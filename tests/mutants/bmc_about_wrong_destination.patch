@@ -1,0 +1,15 @@
+# kills: BMC: About shows the support link on first open and first Tab
+# suite: node --test --test-name-pattern ^BMC:.About.shows tests/e2e.test.js
+# The About button opens the vendor home page instead of Handpan Theory.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -1791,7 +1791,7 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
+     <h2 id="about-title">About Handpan Theory</h2>
+   </div>
+   <p>A free chord and progression practice tool for your own handpan scale.</p>
+-  <div class="about-support-row"><a class="support-link" id="about-support" href="https://buymeacoffee.com/handpan.theory" target="_blank" rel="noopener noreferrer" aria-label="Buy Me a Coffee (opens in a new tab)">
++  <div class="about-support-row"><a class="support-link" id="about-support" href="https://buymeacoffee.com/" target="_blank" rel="noopener noreferrer" aria-label="Buy Me a Coffee (opens in a new tab)">
+   <svg class="cup" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8h13v4.5a5 5 0 0 1-5 5h-3a5 5 0 0 1-5-5zM16.5 8h2.4a2.5 2.5 0 0 1 0 5h-2.4M3 21h16M7.5 3v2m5-2v2"/></svg>
+   <span id="about-support-label">Buy Me a Coffee</span>
+   <svg class="outbound" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12 12 4M5.5 4H12v6.5"/></svg>

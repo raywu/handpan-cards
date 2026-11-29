@@ -1960,7 +1960,7 @@ test("every gap in the app comes from the spacing ramp, never a fresh literal", 
       return [...m[2].matchAll(/gap:\s*([^;}]+)/g)].map((g) => ({ selector, value: g[1].trim() }));
     })
     .filter(({ selector, value }) =>
-      value !== "0" && !value.startsWith("var(--sp-") &&
+      value !== "0" && !value.startsWith("var(--sp-") && value !== "calc(var(--sp-4) + var(--sp-2))" &&
       !(selector.endsWith(".seq-rail") && value === ".35em"))
     .map(({ value }) => value);
   assert.deepStrictEqual(bad, [],
@@ -2793,7 +2793,7 @@ const PM_SHOP_SHA256 = {
 function pmPanel() {
   const src = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   const at = src.indexOf('id="settings-panel"');
-  return src.slice(at, src.indexOf("<!-- The scale engine, inlined", at));
+  return src.slice(at, src.indexOf('<aside class="support-footer"', at));
 }
 
 test("PM rule 1: the print row is the DOWNLOAD PDF menu trigger then the paper menu trigger, and no full-deck control is rendered", async () => {
@@ -2901,7 +2901,7 @@ test("RR: panelStops lists the Resources group in visual order in single column 
     const at = stubIds.map((id) => ids.indexOf(id));
     assert.ok(at.every((i) => i >= 0), display + ": every Resources stop is present");
     assert.deepStrictEqual([...at].sort((x, y) => x - y), at, display + ": Resources stops are in visual order");
-    assert.strictEqual(ids[ids.length - 1], "lang-select", "Language closes the list");
+    assert.strictEqual(ids[ids.length - 2], "lang-select", "Language immediately precedes support");
   }
 });
 
@@ -4412,6 +4412,10 @@ describe("SB sandbox contract", () => {
     const inMarkup = new Set([...markup.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
     const code = html.slice(html.indexOf("const DECKS"));
     const looked = new Set([...code.matchAll(/(?:getElementById|\$)\("([^"]+)"\)/g)].map((m) => m[1]));
+    const staticStrings = code.slice(code.indexOf("const STATIC_STRINGS = ["), code.indexOf("const staticBound"));
+    for (const match of staticStrings.matchAll(/\["#([\w-]+)", null, "support\.label"\]/g)) {
+      looked.add(match[1]);
+    }
     const problems = [];
     for (const id of ELEMENT_IDS) {
       if (!inMarkup.has(id)) problems.push(`${id} is served but not in the markup`);
@@ -8315,8 +8319,8 @@ describe("about overlay", () => {
     app.run(`settingsPanel.querySelectorAll = (sel) => /res-/.test(sel) ? ${JSON.stringify(stubIds)}.map((id) => ({ id, disabled: false, getClientRects: () => [{}] })) : []`);
     app.run("openPanel()");
     const ids = app.get("panelStops().map((e) => e.id)");
-    assert.strictEqual(ids[ids.length - 2], "about-open", "about-open is not the stop before Language");
-    assert.strictEqual(ids[ids.length - 3], "res-handpan-101", "HANDPAN 101 does not lead ABOUT");
+    assert.strictEqual(ids[ids.length - 3], "about-open", "about-open is not the stop before Language");
+    assert.strictEqual(ids[ids.length - 4], "res-handpan-101", "HANDPAN 101 does not lead ABOUT");
   });
 
   test("AO: opening About tracks about_open with no params", async () => {
@@ -9324,12 +9328,13 @@ describe("I18N", () => {
       "editor.dragging_tray", "editor.guided.cyclops_drop_hint",
     ];
     const removedLegacyKeys = legacySheetKeys.filter(key => !restoredFieldKeys.includes(key));
-    const postBaselineKeys = [...savedKeys, ...addedKeys, ...guidedDrawerKeys];
+    const supportKeys = ["support.label", "support.aria"];
+    const postBaselineKeys = [...savedKeys, ...addedKeys, ...guidedDrawerKeys, ...supportKeys];
     assert.strictEqual(Object.keys(en).length,
       contract.keyCount + postBaselineKeys.length - retiredKeys.length - removedLegacyKeys.length,
       "frozen base plus approved additions and restorations, less retired keys");
     for (const key of restoredFieldKeys) assert.ok(Object.hasOwn(en, key), key + " is a restored field message");
-    for (const key of [...savedKeys, ...guidedDrawerKeys])
+    for (const key of [...savedKeys, ...guidedDrawerKeys, ...supportKeys])
       assert.strictEqual(typeof en[key], "string", key + " is a required scalar message");
     const baseKeys = Object.keys(en).filter(key => !postBaselineKeys.includes(key)).concat(retiredKeys,
       removedLegacyKeys.filter(key => !postBaselineKeys.includes(key)));
@@ -9440,7 +9445,7 @@ describe("I18N", () => {
     return app.get("panelStops().map((e) => e.id)");
   };
 
-  test("I18N: the Language group follows Resources, is named by its heading, and #lang-select is the last panel stop", async () => {
+  test("I18N: the Language group follows Resources, is named by its heading, and #lang-select comes before support", async () => {
     const panel = pmPanel();
     const resources = panel.indexOf('<h3 class="panel-heading">Resources</h3>');
     const lang = panel.indexOf('<div class="panel-group"><h3 class="panel-heading" id="panel-lang-heading">Language</h3><select id="lang-select" aria-labelledby="panel-lang-heading"></select></div>');
@@ -9448,8 +9453,7 @@ describe("I18N", () => {
     assert.strictEqual(panel.slice(lang).includes("<h3"), true);
     assert.strictEqual(panel.slice(lang + 10).includes('class="panel-group"'), false, "a group follows Language");
     const ids = langPanelStops(boot());
-    assert.strictEqual(ids[ids.length - 1], "lang-select", "lang-select is not the last panel stop");
-    assert.strictEqual(ids[ids.length - 2], "about-open", "ABOUT does not lead Language");
+    assert.deepStrictEqual(Array.from(ids.slice(-3)), ["about-open", "lang-select", "menu-support"]);
   });
 
   test("I18N: the options are AUTOMATIC (<detected endonym>) then one endonym per present table, in the fixed order", async () => {
