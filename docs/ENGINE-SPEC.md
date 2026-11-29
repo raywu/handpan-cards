@@ -501,12 +501,16 @@ The field id and label scheme, read off all three built-ins in `index.html`:
   gone. `mirror` reflects the notes of the rim and inner rings about the vertical
   axis; `mirrorBottom` reflects the notes of the bottom ring and, when absent,
   follows `mirror`. A mirror moves no index number (owner 2026-10-30).
-- DECIDED(owner 2026-11-17, bottom numbering) The bottom ring's U numbers follow the
-  drawn position: U1 is the note nearest bottom centre (270 degrees), then U2, U3 and so
-  on by distance from 270 going up; two notes the same distance away (within 0.11
-  degrees) go right first. This replaces the 2026-10 cyclic match. A moved note
-  takes its number from where it lands, with no swap back; MIRROR BOTTOM moves no
-  number off a position ("BN-L1: untouched rings of 1 to 116 notes read U1, U2, ... by index"; "BN-L3: a bottom note drawn at 270 reads U1 and one drawn at 90 reads the last number"; "BN-L4: two notes the same distance from bottom centre: the right one (290) reads the lower number"; "BN-L6: a slide that crosses a note renumbers by position, no swap back"; "BN-L7: Pygmy C3 slid 300 -> 285 shows U1; with MIRROR BOTTOM on C3 is drawn at 255 and reads U1, Db3 at 300 reads U2"). For `options.seats` a seat's index number still belongs to the position and moving a note changes only the name drawn there, on the plate and on the generated cards alike. The cyclops ring keeps its cyclic match ("BN-L10").
+- DECIDED(owner 2026-11-29, custom bottom numbering) For a Standard underside
+  with an explicit angle correction, a note on bottom centre (270°) is first.
+  Then alternate between the lowest remaining note on the right and the lowest
+  remaining note on the left, starting on the right. Continue up the remaining
+  side after one side runs out. A note on top centre (90°) is last.
+  The labels follow the drawn positions after mirroring. Notes keep their
+  drawn angles and pitches. Saved scales, older links and print use the
+  same solved labels. Generated stock undersides and legacy seat-only
+  lists keep the prior nearest-to-bottom label rule, right first on a
+  tie within 0.11°. The Cyclops ring keeps its cyclic match (BN-L10).
 - Editor freeze and collapse (owner 2026-11-17): adding or removing a bottom note on a
   standard bottom ring that holds a note and solves never moves the other bottom notes.
   The editor writes every bottom note's solved angle (snapped about 270 to the 5 degree

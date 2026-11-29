@@ -1959,7 +1959,7 @@ test("FPL: an override changes bottom slot 4 and nothing else", () => {
     assert.equal(b[4], want[k], `U${k + 1} angle`);
     assert.deepStrictEqual(b.slice(0, 4), a.slice(0, 4));
   });
-  const labels = bnRank(want);
+  const labels = ["U1", "U2", "U3", "U4", "U5", "U6"];
   assert.deepEqual(ids.map((id) => moved.value.fields[id][5]), labels, "numbers follow the drawn position");
 });
 
@@ -2129,22 +2129,24 @@ const soShow = (o) => {
 const soHome = (mirrorBottom) => soBottom(soSolve({ mirrorBottom })).map((n) => n.angle);
 const soNorm = (v) => ((v % 360) + 360) % 360;
 const soByAngle = (list) => list.map((n) => `${n.angle}=${n.label}`).sort().join(" ");
-/* BN: the bottom number of a note is its rank by distance from bottom centre
- * (270), nearest first, right first on a tie (0.11 degrees tolerance). */
-const bnRank = (angles) => {
-  const gap = (a) => { const d = Math.abs(soNorm(a - 270)); return Math.min(d, 360 - d); };
-  const right = (a) => soNorm(a - 270) < 180;
-  const order = angles.map((a, i) => i).sort((x, y) => {
-    const dx = gap(angles[x]);
-    const dy = gap(angles[y]);
-    if (Math.abs(dx - dy) > 0.11) return dx - dy;
-    if (right(angles[x]) !== right(angles[y])) return right(angles[x]) ? -1 : 1;
-    return x - y;
-  });
-  const out = [];
-  order.forEach((i, k) => { out[i] = `U${k + 1}`; });
-  return out;
-};
+// Check the numbering contract independently of the solver's seat ordering.
+function assertBottomZigzag(notes) {
+  const ordered = notes.slice().sort((a, b) => Number(a.label.slice(1)) - Number(b.label.slice(1)));
+  assert.deepEqual(ordered.map(n => n.label), notes.map((_, i) => `U${i + 1}`));
+  if (ordered.some(n => n.angle === 270)) assert.equal(ordered[0].angle, 270);
+  if (ordered.some(n => n.angle === 90)) assert.equal(ordered.at(-1).angle, 90);
+  const sides = ordered.filter(n => n.angle !== 270 && n.angle !== 90).map(n => ({
+    right: n.angle > 270 || n.angle < 90,
+    height: Math.sin(n.angle * Math.PI / 180)
+  }));
+  const right = sides.filter(n => n.right);
+  const left = sides.filter(n => !n.right);
+  const pairs = 2 * Math.min(right.length, left.length);
+  sides.forEach((n, i) => assert.equal(n.right, i < pairs ? i % 2 === 0 : right.length > left.length));
+  for (const side of [right, left]) {
+    side.slice(1).forEach((n, i) => assert.ok(n.height >= side[i].height - 1e-10));
+  }
+}
 const soLcg = (seed) => {
   let s = seed;
   return () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648;
@@ -2179,18 +2181,18 @@ test("SO: every bottom pair swapped through angles labels the ring as the same s
   }
 });
 
-test("BN-L6: a slide that crosses a note renumbers by position, no swap back: Eb3 to 90 reads Eb3 U6, Bb3 U3 and Db4 U4", () => {
+test("BN-L6: a slide that crosses a note renumbers by position, no swap back: Eb3 to 90 reads Eb3 U6, Bb3 U4 and Db4 U3", () => {
   assert.equal(soShow({ angles: { bottom: [null, null, 90, null, null, null] } }),
-    "C3@300=U1 Db3@240=U2 Eb3@90=U6 Bb3@180=U3 Db4@60=U4 Ab5@120=U5");
+    "C3@300=U1 Db3@240=U2 Eb3@90=U6 Bb3@180=U4 Db4@60=U3 Ab5@120=U5");
   assert.equal(soShow({ angles: { bottom: [null, null, null, 30, null, null] } }),
-    "C3@300=U1 Db3@240=U2 Eb3@0=U3 Bb3@30=U4 Db4@60=U5 Ab5@120=U6");
+    "C3@300=U1 Db3@240=U2 Eb3@0=U3 Bb3@30=U5 Db4@60=U6 Ab5@120=U4");
 });
 
-test("SO: distance wraps through 0 degrees: Eb3 at 355 reads U3, and C3 at 20 with Eb3 at 0 reads C3 U4 and Eb3 U2", () => {
+test("SO: distance wraps through 0 degrees: Eb3 at 355 reads U3, and C3 at 20 with Eb3 at 0 reads C3 U3 and Eb3 U1", () => {
   assert.equal(soShow({ angles: { bottom: [null, null, 355, null, null, null] } }),
     "C3@300=U1 Db3@240=U2 Eb3@355=U3 Bb3@180=U4 Db4@60=U5 Ab5@120=U6");
   assert.equal(soShow({ angles: { bottom: [20, null, null, null, null, null] } }),
-    "C3@20=U4 Db3@240=U1 Eb3@0=U2 Bb3@180=U3 Db4@60=U5 Ab5@120=U6");
+    "C3@20=U3 Db3@240=U2 Eb3@0=U1 Bb3@180=U4 Db4@60=U5 Ab5@120=U6");
 });
 
 test("SO: under MIRROR BOTTOM the swap labels against the unmirrored home: Db3 at 120 reads U6 and Db4 at 300 reads U1", () => {
@@ -2209,7 +2211,7 @@ test("SO: rim seats and a bottom angles swap together label both rings by positi
   assert.notDeepEqual(plainRim(both), plainRim(soSolve({})));
 });
 
-test("SO: across every accepted single slide on Pygmy the bottom labels are the distance order of the final angles and depend only on them", () => {
+test("SO: across every accepted single slide on Pygmy the bottom labels are a zigzag of the final angles and depend only on them", () => {
   for (const mirrorBottom of [false, true]) {
     const home = soBottom(soSolve({ mirrorBottom })).map((n) => n.angle);
     let accepted = 0;
@@ -2221,7 +2223,7 @@ test("SO: across every accepted single slide on Pygmy the bottom labels are the 
         if (!r.ok) continue;
         accepted += 1;
         const notes = soBottom(r);
-        assert.deepEqual(notes.map((n) => n.label), bnRank(notes.map((n) => n.angle)), `note ${i} to ${a}`);
+        assertBottomZigzag(notes);
         const again = soBottom(soSolve({ mirrorBottom, angles: { bottom: entries.slice().reverse() } }));
         assert.equal(soByAngle(again), soByAngle(notes), `final angles only: note ${i} to ${a}`);
       }
@@ -2265,8 +2267,8 @@ test("MN: under angles, MIRROR BOTTOM moves only the null-entry notes, explicit 
   assert.equal(on[0].angle, 270);
   assert.equal(on[5].angle, 90);
   assert.deepEqual(on.filter((n, i) => n.angle !== off[i].angle).map((n) => n.name), ["Db3", "Eb3", "Bb3", "Db4"]);
-  assert.deepEqual(on.map((n) => n.label), bnRank(on.map((n) => n.angle)));
-  assert.deepEqual(off.map((n) => n.label), bnRank(off.map((n) => n.angle)));
+  assertBottomZigzag(on);
+  assertBottomZigzag(off);
 });
 
 test("SO: a swap from any accepted bottom layout trades only the two swapped labels, pinned at C3 140 and Bb3 105, with MIRROR BOTTOM off and on", () => {
@@ -2274,8 +2276,8 @@ test("SO: a swap from any accepted bottom layout trades only the two swapped lab
   const swapped = state.slice();
   swapped[0] = state[3];
   swapped[3] = state[0];
-  assert.equal(soShow({ angles: { bottom: state } }), "C3@140=U3 Db3@80=U6 Eb3@305=U1 Bb3@105=U5 Db4@65=U4 Ab5@340=U2");
-  assert.equal(soShow({ angles: { bottom: swapped } }), "C3@105=U5 Db3@80=U6 Eb3@305=U1 Bb3@140=U3 Db4@65=U4 Ab5@340=U2");
+  assert.equal(soShow({ angles: { bottom: state } }), "C3@140=U2 Db3@80=U6 Eb3@305=U1 Bb3@105=U4 Db4@65=U5 Ab5@340=U3");
+  assert.equal(soShow({ angles: { bottom: swapped } }), "C3@105=U4 Db3@80=U6 Eb3@305=U1 Bb3@140=U2 Db4@65=U5 Ab5@340=U3");
   for (const mirrorBottom of [false, true]) {
     const rand = soLcg(777);
     let checked = 0;
@@ -2321,13 +2323,13 @@ test("MN3: reflectAngles reflects explicit entries across the vertical axis, kee
   }
 });
 
-test("BN-L7: Pygmy C3 slid 300 -> 285 shows U1; with MIRROR BOTTOM on C3 is drawn at 255 and reads U1, Db3 at 300 reads U2", () => {
+test("BN-L7: Pygmy C3 slid 300 -> 285 shows U1; with MIRROR BOTTOM on C3 is drawn at 255 and reads U2, Db3 at 300 reads U1", () => {
   assert.equal(soLine(soSolve({ angles: { bottom: [285, null, null, null, null, null] } })),
     "C3@285=U1 Db3@240=U2 Eb3@0=U3 Bb3@180=U4 Db4@60=U5 Ab5@120=U6");
   const entries = mn3Reflect([285, null, null, null, null, null]);
   assert.deepEqual(entries, [255, null, null, null, null, null]);
   assert.equal(soLine(soSolve({ mirrorBottom: true, angles: { bottom: entries } })),
-    "C3@255=U1 Db3@300=U2 Eb3@180=U4 Bb3@0=U3 Db4@120=U6 Ab5@60=U5");
+    "C3@255=U2 Db3@300=U1 Eb3@180=U4 Bb3@0=U3 Db4@120=U6 Ab5@60=U5");
 });
 
 test("MN3: a reflected layout is the mirror image: every note at 180 minus its angle, in either frame, and reflecting back restores the identical solve", () => {
@@ -2360,13 +2362,13 @@ test("MN3 release safety: records and v6 links with MIRROR BOTTOM and angles dra
     assert.ok(parsed.ok, c.id);
     const recordSolved = MN3E.layout.solve(parsed.value, c.record.o);
     const fromRecord = mn3Line(recordSolved);
-    assert.deepEqual(soBottom(recordSolved).map((n) => n.label), bnRank(soBottom(recordSolved).map((n) => n.angle)), `numbers by position ${c.id}`);
+    assertBottomZigzag(soBottom(recordSolved));
     assert.equal(mn3Angles(fromRecord), mn3Angles(c.mainExpected), `angles vs main ${c.id}`);
     const decoded = MN3E.share.decode(c.link);
     assert.ok(decoded.ok, `${c.id} ${decoded.code}`);
     const linkSolved = MN3E.layout.solve(decoded.value, {});
     const fromLink = mn3Line(linkSolved);
-    assert.deepEqual(soBottom(linkSolved).map((n) => n.label), bnRank(soBottom(linkSolved).map((n) => n.angle)), `link numbers by position ${c.id}`);
+    assertBottomZigzag(soBottom(linkSolved));
     assert.equal(mn3Angles(fromLink), mn3Angles(c.mainLinkExpected), `link angles vs main ${c.id}`);
     assert.equal(MN3E.share.encode({ fields: parsed.value.fields, options: c.record.o }).value, c.link, `encode ${c.id}`);
   }
@@ -3214,6 +3216,24 @@ test("BN-L1: untouched rings of 1 to 116 notes read U1, U2, ... by index, and mi
   }
 });
 
+test("Custom underside labels alternate right first while keeping every angle", () => {
+  const parsed = HPE.core.parseSeed("(D3) [D#3] A3 Bb3 C4 D4 E4 F4 G4 A4 C5 D5 [G#5] [A5]");
+  assert.ok(parsed.ok);
+  for (const [angles, labels] of [
+    [[350, 205, 220], ["U1", "U3", "U2"]],
+    [[350, 190, 220], ["U1", "U3", "U2"]],
+    [HPE.layout.reflectAngles({ bottom: [350, 205, 220] }).bottom, ["U2", "U3", "U1"]],
+    [[90, 270, 320], ["U3", "U1", "U2"]],
+    [[350, 185, 220], ["U1", "U3", "U2"]],
+  ]) {
+    const result = HPE.layout.solve(parsed.value, { angles: { bottom: angles } });
+    assert.ok(result.ok, JSON.stringify(angles));
+    const notes = soBottom(result);
+    assert.deepEqual(notes.map(note => note.angle), angles, "custom coordinates");
+    assert.deepEqual(notes.map(note => note.label), labels, "right-first U labels");
+  }
+});
+
 test("BN-L3: a bottom note drawn at 270 reads U1 and one drawn at 90 reads the last number", () => {
   const notes = soBottom(soSolve({ angles: { bottom: [270, null, null, null, null, 90] } }));
   assert.equal(notes[0].label, "U1");
@@ -3239,7 +3259,7 @@ test("BN-L5: a lone bottom note reads U1 at every accepted angle", () => {
   assert.ok(accepted > 20);
 });
 
-test("BN-L8: saved records and v6 links with bottom angles keep their angles and read by distance order", () => {
+test("BN-L8: saved records and v6 links with bottom angles keep their angles and read in the same zigzag", () => {
   for (const c of mn3Fixture.cases) {
     const parsed = MN3E.core.parseSeed(c.record.s, {});
     const fromRecord = soBottom(MN3E.layout.solve(parsed.value, c.record.o));
@@ -3248,7 +3268,8 @@ test("BN-L8: saved records and v6 links with bottom angles keep their angles and
     const fromLink = soBottom(MN3E.layout.solve(decoded.value, {}));
     assert.deepEqual(fromLink.map((n) => n.angle), fromRecord.map((n) => n.angle), c.id);
     assert.deepEqual(fromLink.map((n) => n.angle), c.mainExpected.split(" ").map((x) => Number(x.split("@")[1].split("=")[0])), `angles as before ${c.id}`);
-    assert.deepEqual(fromLink.map((n) => n.label), bnRank(fromLink.map((n) => n.angle)), c.id);
+    assertBottomZigzag(fromLink);
+    assert.deepEqual(fromLink.map(n => n.label), fromRecord.map(n => n.label), c.id);
   }
 });
 

@@ -165,7 +165,7 @@ function run() {
         return true;
       `);
     }
-    async function lift(selector) {
+    async function lift(selector, sourcePoint) {
       await b.waitFor(`(() => {
         const node = document.querySelector(${JSON.stringify(selector)});
         if (!node) return false;
@@ -173,7 +173,7 @@ function run() {
         const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
         return node.matches(".ehit") ? !!hit?.closest("#editor-pan") : node === hit || node.contains(hit);
       })()`, { label: "the drag source to be exposed" });
-      const point = await center(selector);
+      const point = sourcePoint || await center(selector);
       await touch("touchStart", point);
       await touch("touchMove", { x: point.x, y: point.y - 20 });
       await b.waitFor(`!!editorDrag?.live &&
@@ -236,6 +236,13 @@ function run() {
     const angleSnapshot = () => b.eval(`
       const solved = editorSolve(editorSession.history.present);
       return Object.fromEntries(["rim", "inner", "bottom"].map(ring => [ring, editorAnglesOf(solved, ring)]));
+    `);
+    const bottomOnPan = () => b.eval(`
+      return [...document.querySelectorAll('#editor-pan [data-editor-drawn-zone="bottom"]')].map(field => {
+        const spot = field.querySelector("circle"), labels = field.querySelectorAll("text");
+        const angle = Math.round(Math.atan2(-Number(spot.getAttribute("cy")), Number(spot.getAttribute("cx"))) * 180 / Math.PI);
+        return [labels[0].textContent.replace(/\\s/g, ""), labels[1].textContent, (angle + 360) % 360];
+      });
     `);
     async function clickReady(selector) {
       await b.waitFor(`(() => {
@@ -659,6 +666,57 @@ function run() {
       const record = await saveAndReopen(9);
       assert.deepEqual(record.o.angles.bottom, [200]);
       assert.deepEqual(await angleSnapshot(), moved);
+
+      await fixture("(D3) [D#3] A3 Bb3 C4 D4 E4 F4 G4 A4 C5 D5 [G#5] [A5]", {
+        angles: { bottom: [290, 205, 220] }
+      }, 3, 640, 450);
+      await b.click("#drawerexp-handle");
+      const original = await bottomOnPan();
+      const originalAngles = await angleSnapshot();
+      async function moveBottom(index, angle, steps) {
+        const point = await b.eval(`
+          const field = document.querySelectorAll('#editor-pan [data-editor-drawn-zone="bottom"]')[${index}];
+          const r = field.querySelector("circle").getBoundingClientRect();
+          return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+        `);
+        await lift(`#editor-pan .ehit[data-ring="bottom"][data-i="${index}"]`, point);
+        assert.deepEqual(await b.eval('return editorDrag.src.ref'), { ring: "bottom", i: index });
+        await aim("bottom", angle);
+        await touch("touchEnd");
+        await b.waitFor(`editorSession.history.past.length === ${steps} &&
+          !editorDrag && !editorEl("editor").matches(".dragging, .settling")`, {
+          label: "the underside drop to commit and settle"
+        });
+      }
+      await moveBottom(0, 350, 1);
+      const first = [["D#3", "U1", 350], ["G#5", "U3", 205], ["A5", "U2", 220]];
+      assert.deepEqual(await bottomOnPan(), first, "the first drag must update the rendered labels immediately");
+      await moveBottom(1, 190, 2);
+      const second = [["D#3", "U1", 350], ["G#5", "U3", 190], ["A5", "U2", 220]];
+      assert.deepEqual(await bottomOnPan(), second);
+      const expectedAngles = { ...originalAngles, bottom: [350, 190, 220] };
+      assert.deepEqual(await angleSnapshot(), expectedAngles);
+      await clickReady("#editor-undo");
+      assert.deepEqual(await bottomOnPan(), first);
+      await clickReady("#editor-undo");
+      assert.deepEqual(await bottomOnPan(), original);
+      await clickReady("#editor-more");
+      await clickReady("#editor-redo");
+      assert.deepEqual(await bottomOnPan(), first);
+      const sharedBottom = await b.eval(`
+        const shared = editorExport(editorSession.history.present);
+        if (!shared.code) throw Error(shared.reason);
+        const restored = editorLoadShare(shared.code);
+        if (!restored.ok) throw Error(restored.reason);
+        const solved = editorSolve(restored.value);
+        if (!solved.ok) throw Error(solved.reason);
+        return Object.values(solved.value.fields).filter(field => field[3] === "bottom")
+          .map(([note, octave, , , angle, label]) => [note + octave, label, angle]);
+      `);
+      assert.deepEqual(sharedBottom, first);
+      const saved = await saveAndReopen(4);
+      assert.deepEqual(saved.o.angles.bottom, [350, 205, 220]);
+      assert.deepEqual(await bottomOnPan(), first);
     });
 
     test("EDITOR-RC-NEOTONE-SAVE: a Neotone move occupies the chosen slot after reload", async () => {
@@ -1068,13 +1126,6 @@ function run() {
         await b.send("Input.insertText", { text: line });
         await b.key("Enter", "Enter", 13);
       };
-      const bottomOnPan = () => b.eval(`
-        return [...document.querySelectorAll('#editor-pan [data-editor-drawn-zone="bottom"]')].map(field => {
-          const spot = field.querySelector("circle"), labels = field.querySelectorAll("text");
-          const angle = Math.round(Math.atan2(-Number(spot.getAttribute("cy")), Number(spot.getAttribute("cx"))) * 180 / Math.PI);
-          return [labels[0].textContent.replace(/\\s/g, ""), labels[1].textContent, (angle + 360) % 360];
-        });
-      `);
       const expected = [["B2", "U1", 290], ["E3", "U2", 250], ["F3", "U3", 340]];
       assert.equal(await border(), "dashed");
       await typeLine(seed);

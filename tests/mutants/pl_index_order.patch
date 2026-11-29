@@ -1,5 +1,5 @@
-# kills: BN-L6: a slide that crosses a note renumbers by position, no swap back: Eb3 to 90 reads Eb3 U6, Bb3 U3 and Db4 U4
-# suite: node --test --test-name-pattern ^BN.L6..a.slide.that.crosses.a.note.renumbers.by.position..no.swap.back..Eb3.to.90.reads.Eb3.U6..Bb3.U3.and.Db4.U4$ tests/layout.test.js
+# kills: BN-L1: untouched rings of 1 to 116 notes read U1, U2, ... by index, and mirrored rings carry the mirror-off number at each drawn angle, both anchors
+# suite: node --test --test-name-pattern ^BN.L1..untouched.rings.of.1.to.116.notes.read.U1..U2......by.index..and.mirrored.rings.carry.the.mirror.off.number.at.each.drawn.angle..both.anchors$ tests/layout.test.js
 # Bottom labels stay in index order instead of position order.
 diff --git a/src/engine/layout.js b/src/engine/layout.js
 --- a/src/engine/layout.js
