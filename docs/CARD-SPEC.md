@@ -104,9 +104,9 @@ exactly where its diagram has it.
   and seats); an overlap is never allowed (floor = smallest multiple of 5 above
   the touching angle, at most 15); `seats.bottom` and `angles` never coexist.
   Seat numbers belong to the seat (rule N, owner 2026-10-23): a swap trades only
-  the two labels, U numbers follow distance from bottom centre (right first on a tie), and
-  the first slide on a seated ring folds seats into angles keeping every seat's
-  number.
+  the two labels at their existing positions. A slide on a seated ring folds
+  seats into angles. Corrected layouts then number U positions using the
+  right-first zigzag above.
 
 ## Verified card conventions
 

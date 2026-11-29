@@ -930,7 +930,8 @@ Wire note: a v6 link spells index n as `palette-(n+1)`, read for `palette-2` to 
   reflects the explicit entries too through `HPE.layout.reflectAngles(angles)`
   (pure; each explicit `a` becomes `norm(180 - a)`, null stays null, it is its own
   inverse; owner 2026-10-31), so every note swaps sides and numbers stay with
-  positions (U numbers follow the drawn position, nearest bottom centre first). MN2's rule S
+  positions (U numbers follow the drawn position, using the custom zigzag above
+  when an explicit angle is present). MN2's rule S
   (`holdForMirror`, hold the orphans) is SUPERSEDED and removed. Records and links
   need no conversion: `angles` always meant the drawn angle in its own frame, so
   RECORD_VERSION and the wire VERSION do not change. Tests: "MN3: reflectAngles
@@ -953,7 +954,10 @@ Wire note: a v6 link spells index n as `palette-(n+1)`, read for `palette-2` to 
   [0, 360) or `null` for the solved angle, validated by `layout.readAngles`
   (any other shape is `BAD_NOTE`; an absent or all-null list reads as absent).
   The override is written last, after `mirrorBottom` and `seats`, into slot 4 of
-  the bottom fields, then relabels slot 5 of the bottom fields by distance from bottom centre, right first on a tie (nearest bottom centre; "SO: the five built-ins solve to byte-identical fields with no angles, all-null angles and their home angles written explicitly"); geometry is computed from the default placement, so
+  the bottom fields. Slot 5 then uses the Standard custom underside zigzag
+  above. Writing built-in home angles explicitly gives the same field values
+  as the default layout in the built-in fixtures. Geometry is computed from
+  the default placement, so
   `geom` is byte-identical with and without it. A floor applies to the
   effective list (`layout.bottomClash`): two bottom notes closer than the
   smallest multiple of 5 strictly above their touching angle (capped by the
