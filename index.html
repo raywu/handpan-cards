@@ -15703,22 +15703,27 @@ function installEditorDrawer() {
   #editor-pan .eslot.unavailable{opacity:.45}
   @media(max-height:600px){#scale-sheet.onepanel #editor{gap:1px;padding-top:4px}}
   @media(min-width:640px) and (orientation:portrait){#scale-sheet.onepanel #editor{max-width:100%}#editor>.editor-head,#editor>.editor-line{width:min(100%,492px);align-self:center}}
-  #editor[data-phone-landscape]>.editor-line{position:absolute;top:var(--split-line-top);left:50%;right:max(8px,env(safe-area-inset-right,0px));margin:0;width:auto}
-  #editor[data-phone-landscape] .panexp-stage{width:calc(50% - 8px - env(safe-area-inset-left,0px));margin:0 0 0 env(safe-area-inset-left,0px)}
-  #editor[data-phone-landscape] .editor-toolbar{left:50%!important;padding-right:max(8px,env(safe-area-inset-right,0px))}
-  #editor[data-phone-landscape]>.editor-head{padding-inline:env(safe-area-inset-left,0px) env(safe-area-inset-right,0px)}
-  #editor[data-phone-landscape] .drawerexp{left:50%;top:var(--split-top);transform:none;box-shadow:none;border-top:0}
-  #editor[data-phone-landscape] .drawerexp-chrome{display:none}
-  #editor[data-phone-landscape] .drawerexp-body{height:100%;max-height:none;padding-inline:8px max(8px,env(safe-area-inset-right,0px))}
-  #editor[data-phone-landscape] .editor-statusrow{inset:auto calc(50% + 8px) var(--split-status-bottom) max(8px,env(safe-area-inset-left,0px))!important}
-  #editor[data-phone-landscape] #editor-status:not(:empty){max-height:var(--split-feedback);overflow:auto;overscroll-behavior:contain;pointer-events:none}
-  #editor[data-phone-landscape] #editor-status[tabindex="0"]{pointer-events:auto}
-  #editor[data-phone-landscape].dragging #editor-status:not(:has(button)){opacity:.3}
-  #editor[data-phone-landscape].dragging #editor-tabs,#editor[data-phone-landscape].dragging #editor-panels,
-  #editor[data-phone-landscape].dragging #editor-layout,#editor[data-phone-landscape].dragging #editor-tray{opacity:1;visibility:visible}
-  #editor[data-phone-landscape] #editor-title{flex:0 1 10rem}
-  #editor[data-phone-landscape] .editor-head #editor-name{flex:1 1 10rem;min-width:44px;text-overflow:ellipsis}
-  #editor[data-phone-landscape] #editor-menu{max-height:var(--split-menu-max);overflow:auto;overscroll-behavior:contain}
+  #editor[data-drawer-layout="compact"]{--dock-start:50%;--dock-gap:8px}
+  #editor[data-drawer-layout="wide"]{--dock-start:calc(100% - 360px);--dock-gap:28px}
+  #editor[data-drawer-layout="compact"]>.editor-line{position:absolute;top:var(--split-line-top);left:50%;right:max(8px,env(safe-area-inset-right,0px));margin:0;width:auto}
+  #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]) .panexp-stage{width:calc(var(--dock-start) - var(--dock-gap) - env(safe-area-inset-left,0px));margin:0 0 0 env(safe-area-inset-left,0px)}
+  #editor[data-drawer-layout="wide"] .panexp-stage{margin-top:12px}
+  #editor[data-drawer-layout="wide"] .editor-toolbar{bottom:var(--wide-actions-bottom,0px)!important}
+  #editor[data-drawer-layout="wide"] .drawerexp{bottom:calc(var(--rail-height,60px) + var(--wide-actions-bottom,0px))}
+  #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]) .editor-toolbar{left:var(--dock-start)!important;padding-right:max(8px,env(safe-area-inset-right,0px))}
+  #editor[data-drawer-layout="compact"]>.editor-head{padding-inline:env(safe-area-inset-left,0px) env(safe-area-inset-right,0px)}
+  #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]) .drawerexp{left:var(--dock-start);top:var(--split-top);transform:none;box-shadow:none;border-top:0}
+  #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]) .drawerexp-chrome{display:none}
+  #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]) .drawerexp-body{height:100%;max-height:none;padding-inline:8px max(8px,env(safe-area-inset-right,0px))}
+  #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]) .editor-statusrow{inset:auto calc(100% - var(--dock-start) + var(--dock-gap)) var(--split-status-bottom) max(8px,env(safe-area-inset-left,0px))!important}
+  #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]) #editor-status:not(:empty){max-height:var(--split-feedback);overflow:auto;overscroll-behavior:contain;pointer-events:none}
+  #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]) #editor-status[tabindex="0"]{pointer-events:auto}
+  #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]).dragging #editor-status:not(:has(button)){opacity:.3}
+  #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]).dragging #editor-tabs,#editor[data-drawer-layout]:not([data-drawer-layout="stacked"]).dragging #editor-panels,
+  #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]).dragging #editor-layout,#editor[data-drawer-layout]:not([data-drawer-layout="stacked"]).dragging #editor-tray{opacity:1;visibility:visible}
+  #editor[data-drawer-layout="compact"] #editor-title{flex:0 1 10rem}
+  #editor[data-drawer-layout="compact"] .editor-head #editor-name{flex:1 1 10rem;min-width:44px;text-overflow:ellipsis}
+  #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]) #editor-menu{max-height:var(--split-menu-max);overflow:auto;overscroll-behavior:contain}
   @media(prefers-reduced-motion:reduce){#editor .drawerexp{transition:none}}
   `;document.head.append(style);
   const api=window.drawerExperiment={root,mode:'focused',zoom:1.2,disposed:false,state:'OPEN'};
@@ -15726,19 +15731,28 @@ function installEditorDrawer() {
   const nameField=root.querySelector('#editor-name'), nameRow=nameField.parentElement;
   const nameHome=document.createComment('scale name');nameField.before(nameHome);
   const head=root.querySelector('.editor-head');
-  function syncSplit(){
-    const split=editorPhoneLandscape();
-    if(split===root.hasAttribute('data-phone-landscape'))return;
+  let stackedExpanded=true;
+  const docked=()=>editorDocked(root);
+  function syncLayoutMode(){
+    const previous=root.dataset.drawerLayout;
+    const next=editorDrawerLayout();
+    if(next===previous)return false;
     const hadHandleFocus=document.activeElement===handle;
-    root.toggleAttribute('data-phone-landscape',split);
-    if(split&&!expanded)setExpanded(true,{immediate:true});
-    if(split&&hadHandleFocus)root.querySelector('#editor-tab-'+editorSession.tab)?.focus({preventScroll:true});
-    const focused=document.activeElement===nameField;
-    // Moving an active input would blur it and commit its draft. Relocate on blur.
-    if(!focused)placeName();
+    const editingControl=body.contains(document.activeElement)&&document.activeElement.matches("input:not([type=checkbox])");
+    if(previous==='stacked')stackedExpanded=dragRest?.expanded??expanded;
+    if(previous&&editorDrag)editorDragCancel();
+    dragRest=null;
+    tapRest=null;
+    root.dataset.drawerLayout=next;
+    if(docked())setExpanded(true,{immediate:true});
+    else if(previous)setExpanded(stackedExpanded||editingControl,{immediate:true});
+    if(docked()&&hadHandleFocus)root.querySelector('#editor-tab-'+editorSession.tab)?.focus({preventScroll:true});
+    // Relocating a focused input would commit its draft on blur.
+    if(document.activeElement!==nameField)placeName();
+    return true;
   }
   function placeName(){
-    const split=editorPhoneLandscape();
+    const split=root.dataset.drawerLayout==='compact';
     if(split&&nameField.parentElement!==head){head.insertBefore(nameField,head.lastElementChild);return true;}
     if(!split&&nameField.parentElement!==nameRow){nameHome.after(nameField);return true;}
     return false;
@@ -15792,9 +15806,10 @@ function installEditorDrawer() {
     const rail=toolbar.getBoundingClientRect(),area=root.getBoundingClientRect();
     const desc=root.querySelector('#editor-status').getBoundingClientRect();
     const header=chrome.getBoundingClientRect();
+    const wide=root.dataset.drawerLayout==='wide';
     const top=Math.max(area.top,root.querySelector('.editor-line').getBoundingClientRect().bottom)+4;
     const overlapsX=r=>anchor.x>=r.left&&anchor.x<=r.right;
-    const bottom=Math.min(rail.top,overlapsX(desc)?desc.top:Infinity,overlapsX(header)?header.top:Infinity)-4;
+    const bottom=Math.min(wide&&!overlapsX(rail)?area.bottom:rail.top,overlapsX(desc)?desc.top:Infinity,overlapsX(header)?header.top:Infinity)-4;
     if(anchor.y<top||anchor.y>bottom||anchor.x<area.left||anchor.x>area.right)return;
     const marker=document.createElement('div');
     marker.className='placement-rejected-marker';
@@ -15906,7 +15921,7 @@ function installEditorDrawer() {
     drawer.style.setProperty('--drawerexp-offset',expanded?'0px':body.getBoundingClientRect().height+'px');
   }
   function setExpanded(next,{focus=false,immediate=false}={}){
-    if(editorPhoneLandscape()&&(!next||expanded))return;
+    if(docked()&&(!next||expanded))return;
     const was=expanded;expanded=!!next;if(expanded){placement=null;dropName=null;}syncReminder();const g=++generation;clearTimeout(timer);
     if(!expanded&&editorSession.hint)editorSetAreas(false);
     if(!expanded&&body.contains(document.activeElement))handle.focus({preventScroll:true});
@@ -15918,11 +15933,13 @@ function installEditorDrawer() {
     if(focus&&was!==expanded)handle.focus({preventScroll:true});
   }
   let lineFocusWidth=null, splitBottom=0;
-  function layout(){
+  function layout(resetStacked=false){
     if(!root.isConnected)return;
+    const modeChanged=syncLayoutMode();
     const vh=visualViewport?.height||innerHeight, rr=root.getBoundingClientRect();
-    syncSplit();
-    const split=editorPhoneLandscape();
+    const split=docked();
+    const wide=root.dataset.drawerLayout==='wide';
+    if(resetStacked&&!modeChanged&&!split){dragRest=null;setExpanded(true,{immediate:true});}
     root.style.setProperty('--split-line-top',(head.getBoundingClientRect().bottom-rr.top+2)+'px');
     const top=root.querySelector('.editor-line').getBoundingClientRect().bottom-rr.top+6;
     const splitFeedback=Math.max(24,Math.min(48,Math.floor((vh-rr.top-top-toolbar.offsetHeight)*.32)));
@@ -15932,7 +15949,12 @@ function installEditorDrawer() {
       root.style.setProperty('--split-status-bottom',Math.max(4,rr.bottom-splitBottom+4)+'px');
     }
     root.style.setProperty('--split-top',top+'px');
-    root.style.setProperty('--split-feedback',splitFeedback+'px');
+    if(wide){
+      const bodyPadding=parseFloat(getComputedStyle(body).paddingBottom);
+      const controlsBottom=rr.top+top+region.offsetHeight+bodyPadding+toolbar.offsetHeight;
+      root.style.setProperty('--wide-actions-bottom',Math.max(0,Math.floor(rr.bottom-controlsBottom))+'px');
+    }
+    root.style.setProperty('--split-feedback',(wide?Math.max(56, splitFeedback):splitFeedback)+'px');
     root.style.setProperty('--split-menu-max',Math.max(44,toolbar.getBoundingClientRect().top-rr.top-16)+'px');
     const feedbackBanner=root.querySelector('#editor-status');
     if(split&&feedbackBanner.scrollHeight>feedbackBanner.clientHeight)feedbackBanner.tabIndex=0;
@@ -15956,10 +15978,15 @@ function installEditorDrawer() {
       ? toolbar.getBoundingClientRect().top - chrome.offsetHeight - stageBounds.top - 4 : Infinity;
     const h = Math.min(restingShell * frame.h / 200, canvasWidth * frame.h / frame.w,
       Math.max(80, vh - rr.top - top - 56), availableHeight, clearHandleHeight);
-    if(lineFocusWidth!==innerWidth||!stage.style.height){
-      const splitHeight=Math.min(canvasWidth * frame.h / frame.w, splitBottom-stageBounds.top-5);
+    if(modeChanged||lineFocusWidth!==innerWidth||!stage.style.height){
+      const dockCap=wide?480 * frame.h / 200:Infinity;
+      const splitHeight=Math.min(dockCap,canvasWidth * frame.h / frame.w, splitBottom-stageBounds.top-5);
       stage.style.height=`${split?Math.max(1,splitHeight):Math.max(80,h)}px`;
       if(lineFocusWidth!==null)lineFocusWidth=innerWidth;
+    }
+    if(wide){
+      const feedbackBottom=stageBounds.top+stage.offsetHeight+feedbackBanner.offsetHeight+8;
+      root.style.setProperty('--split-status-bottom',Math.max(4,rr.bottom-Math.min(splitBottom,feedbackBottom)+4)+'px');
     }
     if(!revealed)box.style.transform='none';
     if(editorSession.hint)editorPlaceAreas();
@@ -15972,10 +15999,10 @@ function installEditorDrawer() {
     const previous=transform||{x:0,y:0,z:1};
     const top=(matrix.f+matrix.d*frame.y-r.top-previous.y)/previous.z;
     const bottom=(matrix.f+matrix.d*(frame.y+frame.h)-r.top-previous.y)/previous.z;
-    const band=(editorPhoneLandscape()?r.top:root.querySelector('.editor-line').getBoundingClientRect().bottom)+4;
+    const band=(docked()?r.top:root.querySelector('.editor-line').getBoundingClientRect().bottom)+4;
     const obstacles=[toolbar,chrome,...(root.querySelector('#editor-status').textContent.trim()?[status]:[])];
     const overlapsPan=el=>{const b=el.getBoundingClientRect();return b.left<r.right&&b.right>r.left;};
-    const split=editorPhoneLandscape();
+    const split=docked();
     const limit=lowestClearance=Math.min(lowestClearance,...(split
       ? [splitBottom-4]
       : obstacles.filter(overlapsPan).map(el=>el.getBoundingClientRect().top-4)));
@@ -15997,7 +16024,7 @@ function installEditorDrawer() {
     const r=ghost.getBoundingClientRect(), rail=toolbar.getBoundingClientRect();
     const dx=r.left<4?4-r.left:r.right>innerWidth-4?innerWidth-4-r.right:0;
     const lo=stage.getBoundingClientRect().top+4;
-    const ceiling=editorPhoneLandscape()?(r.right>rail.left?Math.min(splitBottom,rail.top):splitBottom):chrome.getBoundingClientRect().top;
+    const ceiling=docked()?(r.right>rail.left?Math.min(splitBottom,rail.top):splitBottom):chrome.getBoundingClientRect().top;
     const hi=ceiling-4, dy=r.top<lo?lo-r.top:r.bottom>hi?hi-r.bottom:0;
     ghost.style.left=(parseFloat(ghost.style.left)+dx)+'px';
     ghost.style.top=(parseFloat(ghost.style.top)+dy)+'px';
@@ -16005,7 +16032,7 @@ function installEditorDrawer() {
   api.covered=e=>{
     const banner=root.querySelector('#editor-status');
     const obstacles=[drawer,toolbar];
-    if(editorPhoneLandscape()){
+    if(docked()){
       if(banner.tabIndex===0)obstacles.push(banner);
       else obstacles.push(...banner.querySelectorAll('button:not([hidden])'));
     }else if(banner.textContent.trim())obstacles.push(status);
@@ -16040,10 +16067,10 @@ function installEditorDrawer() {
       if(r.right>cover.left&&r.left<cover.right&&r.bottom>cover.top&&r.top<Math.min(innerHeight,cover.bottom))setExpanded(false,{immediate:true});
     }
   }
-  function key(e){clearRejection();if(editorPhoneLandscape())return;const s=editorSession;if(e.key==='Escape'&&drawer.contains(e.target)&&!e.target.closest?.('#editor-form')&&expanded&&!s.hint&&!s.dialog&&!s.menu&&!s.editing&&!s.naming&&!s.held&&!s.sel&&!editorDrag){e.preventDefault();e.stopImmediatePropagation();setExpanded(false,{focus:true});}}
+  function key(e){clearRejection();if(docked())return;const s=editorSession;if(e.key==='Escape'&&drawer.contains(e.target)&&!e.target.closest?.('#editor-form')&&expanded&&!s.hint&&!s.dialog&&!s.menu&&!s.editing&&!s.naming&&!s.held&&!s.sel&&!editorDrag){e.preventDefault();e.stopImmediatePropagation();setExpanded(false,{focus:true});}}
 
-  function resize(){api.clearPlacement();const changedWidth=innerWidth!==lastWidth;const rotation=changedWidth||(lineFocusWidth===null&&(innerWidth>innerHeight)!==lastOrientation);lastWidth=innerWidth;if(rotation)lastOrientation=innerWidth>innerHeight;gesture=null;if(rotation){dragRest=null;setExpanded(true,{immediate:true});}layout();}
-  function lineBlur(){lineFocusWidth=null;requestAnimationFrame(layout);}
+  function resize(){api.clearPlacement();const changedWidth=innerWidth!==lastWidth;const rotation=changedWidth||(lineFocusWidth===null&&(innerWidth>innerHeight)!==lastOrientation);lastWidth=innerWidth;if(rotation)lastOrientation=innerWidth>innerHeight;gesture=null;layout(rotation);}
+  function lineBlur(){lineFocusWidth=null;requestAnimationFrame(()=>layout());}
   scaleLine.addEventListener('blur',lineBlur);
   root.addEventListener('focusin',focusIn);root.addEventListener('keydown',key,true);window.addEventListener('resize',resize);visualViewport?.addEventListener('resize',onVisualResize);
   function onVisualResize(){
@@ -16082,13 +16109,13 @@ function installEditorDrawer() {
       const keepClosed=placement?.drag===rest.drag||rest.rejected;
       setExpanded(keepClosed?false:rest.expanded,{immediate:true});
       body.scrollTop=rest.scroll;
-      if(keepClosed&&!editorPhoneLandscape()&&(!rest.focus?.isConnected||body.contains(rest.focus)))handle.focus({preventScroll:true});
-      else if(rest.focus?.isConnected&&(!body.contains(rest.focus)||editorPhoneLandscape()||!keepClosed&&rest.expanded))rest.focus.focus({preventScroll:true});
+      if(keepClosed&&!docked()&&(!rest.focus?.isConnected||body.contains(rest.focus)))handle.focus({preventScroll:true});
+      else if(rest.focus?.isConnected&&(!body.contains(rest.focus)||docked()||!keepClosed&&rest.expanded))rest.focus.focus({preventScroll:true});
     }
     if(!root.classList.contains('settling')){layout();showDrop();showRejection();}
   });classObserver.observe(root,{attributes:true,attributeFilter:['class']});
   const panObserver=new MutationObserver(()=>{if(root.classList.contains('dragging'))feedback();else layout();});panObserver.observe(document.getElementById('editor-pan'),{childList:true,subtree:true});
-  const statusObserver=new MutationObserver(()=>{syncReminder();sync();if(editorPhoneLandscape())layout();});statusObserver.observe(document.getElementById('editor-status'),{childList:true,subtree:true});
+  const statusObserver=new MutationObserver(()=>{syncReminder();sync();if(docked())layout();});statusObserver.observe(document.getElementById('editor-status'),{childList:true,subtree:true});
   const lifetime=new MutationObserver(()=>{if(!root.isConnected)api.dispose();});lifetime.observe(document.body,{childList:true,subtree:true});
   api.dispose=()=>{if(api.disposed)return;api.disposed=true;clearRejection();clearTimeout(timer);generation++;classObserver.disconnect();panObserver.disconnect();statusObserver.disconnect();lifetime.disconnect();scaleLine.removeEventListener('blur',lineBlur);root.removeEventListener('pointerdown',onEditStart,true);root.removeEventListener('focusin',focusIn);root.removeEventListener('keydown',key,true);window.removeEventListener('resize',resize);visualViewport?.removeEventListener('resize',onVisualResize);style.remove();};
   api.focusField=id=>{const field=document.getElementById(id);if(!field||!body.contains(field))return false;const panel=field.closest('[role=tabpanel]');if(panel?.hidden)editorSetTab(panel.id==='editor-panel-scale'?'scale':'layout',false);setExpanded(true,{immediate:true});field.focus({preventScroll:true});return document.activeElement===field;};api.layout=layout;api.setExpanded=setExpanded;api.expanded=true;layout();setExpanded(true,{immediate:true});return api;
@@ -16281,7 +16308,7 @@ function editorRenderBody() {
     save.setAttribute("aria-describedby", explanation.id);
   } else save.removeAttribute("aria-describedby");
   if (!error) editorGuidedOfferButtons(status, s, m);
-  if (statusFocus) (editorEl(statusFocus) || editorEl(editorPhoneLandscape() ? "editor-more" : "drawerexp-handle"))?.focus({ preventScroll: true });
+  if (statusFocus) (editorEl(statusFocus) || editorEl(editorDocked() ? "editor-more" : "drawerexp-handle"))?.focus({ preventScroll: true });
   const solved = editorSolve(m);
   const box = editorEl("editor-pan");
   const had = box.contains(document.activeElement) && document.activeElement.dataset ? document.activeElement.dataset.fk : null;
@@ -16545,8 +16572,16 @@ function editorRenderTabs() {
     if (had) tog.focus();
   }
 }
-// Short landscape keeps the visual editor and its independently scrollable controls side by side.
-const editorPhoneLandscape = () => matchMedia("(orientation:landscape) and (max-height:500px) and (min-width:560px)").matches;
+// Both landscape modes share one dock. Short viewports keep the compact header and feedback.
+function editorDrawerLayout() {
+  if (!matchMedia("(orientation:landscape)").matches) return "stacked";
+  if (matchMedia("(max-height:500px) and (min-width:560px)").matches) return "compact";
+  return matchMedia("(min-width:900px)").matches ? "wide" : "stacked";
+}
+const editorDocked = (root = editorEl("editor")) => {
+  const mode = root?.dataset.drawerLayout;
+  return mode === "compact" || mode === "wide";
+};
 // The region rests scrolled to its end so the tray sits above the toolbar, but never past the name row clearing the sticky strip; a render re-pins only when it was already there.
 function editorRegionRest(rg) {
   const row = editorEl("editor-panel-scale").querySelector(".editor-hintrow");
@@ -16565,7 +16600,7 @@ function editorPlaceAreas() {
   if (areas.hidden) return;
   const parts = getComputedStyle(rg).display === "contents" ? [editorEl("editor-tabs"), editorEl("editor-panels")] : [rg];
   const rs = parts.map((e) => e.getBoundingClientRect()), box = ebox;
-  const splitPane = ed.hasAttribute("data-phone-landscape") ? editorEl("drawerexp-body").getBoundingClientRect() : null;
+  const splitPane = editorDocked() ? editorEl("drawerexp-body").getBoundingClientRect() : null;
   const top = Math.max(Math.min(...rs.map((r) => r.top)), splitPane?.top ?? box.top + ed.clientTop);
   const bottom = Math.min(Math.max(...rs.map((r) => r.bottom)), splitPane?.bottom ?? Infinity);
   const left = Math.min(...rs.map((r) => r.left)), right = Math.max(...rs.map((r) => r.right));
@@ -18257,7 +18292,7 @@ function editorDragEnd(e) {
 }
 function editorSaveIntoView() {
   const save = editorEl("editor-save");
-  if (save && editorPhoneLandscape()) save.scrollIntoView({ block: "nearest" });
+  if (save && editorDocked()) save.scrollIntoView({ block: "nearest" });
 }
 function editorDragUp(e) {
   if (editorDrag && e.pointerId === editorDrag.id) editorDragEnd(e.type === "pointerup" ? e : null);
@@ -18353,13 +18388,17 @@ function editorHintCovers(el) {
 }
 function editorTabStops() {
   const scope = editorEl(editorSession.dialog ? "editor-dialog" : "editor");
-  return [...scope.querySelectorAll("button, input, [tabindex]")].filter((el) => el.tabIndex >= 0 && isStop(el) && !el.closest("[inert],[hidden]") && !editorHintCovers(el));
+  const stops = [...scope.querySelectorAll("button, input, [tabindex]")].filter((el) =>
+    el.tabIndex >= 0 && isStop(el) && !el.closest("[inert],[hidden]") && !editorHintCovers(el));
+  if (scope.dataset.drawerLayout !== "wide") return stops;
+  const toolbar = scope.querySelector(".editor-toolbar");
+  return [...stops.filter((el) => !toolbar.contains(el)), ...stops.filter((el) => toolbar.contains(el))];
 }
 function editorSetPanType(kind) {
   if (!editorCommitForm()) return;
   if (!editorDo((m) => editorPanType(m, kind))) return;
   editorSession.zone = null;
-  if (!editorPhoneLandscape()) editorSession.tab = "scale";
+  if (editorEl("editor").dataset.drawerLayout !== "compact") editorSession.tab = "scale";
   editorRender();
 }
 function editorWire() {
