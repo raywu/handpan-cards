@@ -57,3 +57,22 @@ For publication, create a fast-forward atop the current shared RC alias.
 Keep its Coffee preview files and publisher rules, verify the Coffee route
 hash, and verify the editor index against the CI-reviewed bytes. Review
 approved subject to these amendments.
+
+## Verification checkpoint
+
+The browser case failed with the exact reported ranking on 48b89b86:
+B2/U2/20°, E3/U3/160°, F3/U1/270°. The candidate paints B2/U1/290°,
+E3/U2/250°, F3/U3/340° for both the incremental edit and the fresh paste
+at 380×667. It keeps those positions through Undo/Redo and Save/reopen.
+The required case also covers share, and the form case covers adding the
+first underside pitches to a top-only draft. The shell matrix checks every
+one-to-eight-note prefix, lower-pitch entry, removal, a mirrored pair
+and manual angles. Explicit manual movement clears the transient marker
+even if the note later returns to its original guide.
+
+Independent implementation review passed after fixing escape handling in
+the SVG assertion and protecting that return-to-guide manual case.
+The 22 selected editor browser checks and all eight frozen-render checks
+passed. Both new mutation checks failed for their intended assertions.
+The next action is exact-head validate on editor PR #1049, followed by
+byte-verified publication and hosted cases.
