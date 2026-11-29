@@ -1,6 +1,6 @@
 # kills: LS: with RESET SEEDED SCALES showing, the short-landscape menu scrolls vertically, never spills into a third column, stays two columns and leaves #lang-select tappable (REAL fonts)
 # suite: node --test --test-name-pattern ^LS:.with.RESET.SEEDED tests/e2e.test.js
-# Restoring the old column layout with RESET showing can make the settings scroll sideways.
+# With RESET showing, move Resources and Language beyond the viewport.
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
@@ -8,7 +8,7 @@ diff --git a/index.html b/index.html
     layout. Balanced columns can otherwise spill sideways above the footer. */
  @media (min-width:740px) and (min-height:300px) and (max-height:430px) {
    #settings-panel { --support-grid:1; }
-+  #settings-panel:has(#deck-restore:not([hidden])) { overflow-y:hidden; }
++  #settings-panel:has(#deck-restore:not([hidden])) > .panel-col { transform:translateX(100vw); }
    #settings-panel:not(:has(#panel-seq-note:not([hidden]), #deck-restore:not([hidden]))) {
      display:grid; column-count:auto; row-gap:var(--sp-2);
    }
