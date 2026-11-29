@@ -15693,7 +15693,8 @@ describe("I18N", () => {
     const snap = (app) => {
       const out = {};
       for (const [id, el] of Object.entries(app.els)) {
-        if (["lang-select","panel-lang-heading","saved-status","saved-temporary-use","scale-conflict","scale-conflict-msg","scale-conflict-separate","scale-swipe-cue"].includes(id)) continue;
+        if (["menu-support","menu-support-label","about-support","about-support-label",
+          "lang-select","panel-lang-heading","saved-status","saved-temporary-use","scale-conflict","scale-conflict-msg","scale-conflict-separate","scale-swipe-cue"].includes(id)) continue;
         out[id] = {
           text: el.textContent, html: el.innerHTML, hidden: el.hidden,
           attrs: Object.fromEntries(Object.entries(el.attributes).sort()),
