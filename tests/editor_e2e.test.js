@@ -5311,22 +5311,29 @@ function run() {
     });
 
     test("drag ux E6: a resize during a live drag cancels it, clears dragging and places nothing", async () => {
-      await setup(SCALE_);
-      const before = await model(), depth = await dragHistory();
-      await liftFrom(await chipAt("B"), await noteAt("rim", 0));
-      await waitDrag();
-      await aimDrag("rim", 22.5);
-      await b.setViewport(844, 390, true);
-      await waitRelease(true);
-      const after = await dragFrame();
-      assert.deepStrictEqual([after.inert, after.visible, after.saveHit, after.zoom], [false, true, true, 1]);
-      await exposeDrawerControl('.tray-note[data-name="B"]', key => b.click(key));
-      const chip = await chipAt("B");
-      assert.equal(await b.eval(`return document.querySelector('.tray-note[data-name="B"]')
-        .contains(document.elementFromPoint(${chip.x}, ${chip.y}));`), true);
-      await touch("touchEnd");
-      assert.deepStrictEqual(await model(), before);
-      assert.strictEqual(await dragHistory(), depth);
+      for (const [width, height, mode] of [[390, 800, "stacked"], [844, 390, "compact"]]) {
+        await setup(SCALE_);
+        const before = await model(), depth = await dragHistory();
+        try {
+          await liftFrom(await chipAt("B"), await noteAt("rim", 0));
+          await waitDrag();
+          await aimDrag("rim", 22.5);
+          await b.setViewport(width, height, true);
+          await waitRelease(true);
+          assert.equal(await b.eval('return editorAppliedLayout();'), mode);
+          const after = await dragFrame();
+          assert.deepStrictEqual([after.inert, after.visible, after.saveHit, after.zoom], [false, true, true, 1]);
+          await exposeDrawerControl('.tray-note[data-name="B"]', key => b.click(key));
+          const chip = await chipAt("B");
+          assert.equal(await b.eval(`return document.querySelector('.tray-note[data-name="B"]')
+            .contains(document.elementFromPoint(${chip.x}, ${chip.y}));`), true);
+          await touch("touchEnd");
+        } finally {
+          if (await live()) await touch("touchCancel");
+        }
+        assert.deepStrictEqual(await model(), before);
+        assert.strictEqual(await dragHistory(), depth);
+      }
     });
 
     test("drag ux E6b: a page hidden during a live drag cancels it", async () => {
