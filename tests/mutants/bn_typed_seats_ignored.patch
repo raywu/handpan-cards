@@ -4,12 +4,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -13652,7 +13652,7 @@
+@@ -14846,7 +14846,7 @@ function editorTypedBottom(m, target, typed) {
    if (!others || editorDingOf(m) !== editorDingOf(target)) return null;
    const was0 = HPE.core.parseSeed(editorLineText(m), m.options);
    const before = was0.ok ? HPE.core.typedSeats(was0.value) : null;
 -  if (["rim", "inner"].some((r) => editorTypedKey(typed, r) !== editorTypedKey(before, r))) return null;
 +
    const was = editorNames(m, "bottom"), now = editorNames(target, "bottom");
-   if (was.filter((n) => now.includes(n)).join("\n") !== now.filter((n) => was.includes(n)).join("\n")) return null;
-   const removed = was.map((n, i) => (now.includes(n) ? -1 : i)).filter((i) => i >= 0);
+   const automatic = !was.length || (m.typedBottomPitches?.join("\n") === was.join("\n") &&
+     editorBottomGuideAngles(m.options, EDITOR_BOTTOM_GUIDE_ORDER).slice(0, was.length).join(",") ===

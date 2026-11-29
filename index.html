@@ -13755,6 +13755,7 @@ function editorSettle(m, notice) {
 function editorWithAngle(m, ring, i, angle) {
   const next = editorClone(m);
   const list = (next.options.angles && next.options.angles[ring]) || Array.from({ length: ringIds(m.fields, ring).length }, () => null);
+  if (ring === "bottom" && list[i] !== angle) delete next.typedBottomPitches;
   list[i] = angle;
   next.options.angles = { ...next.options.angles, [ring]: list };
   if (next.options.seats) delete next.options.seats[ring];
@@ -14678,10 +14679,12 @@ function editorPush(m, fields) {
 // Balanced geometry is the offline Standard 10/4/8 engine solve used by the approved mock.
 // Balanced underside guides sit on the engine's five-degree angle grid.
 const EDITOR_BOTTOM_GUIDE_ANGLES = [20, 70, 110, 160, 200, 250, 290, 340];
-function editorBottomGuideAngles(options) {
+const EDITOR_BOTTOM_GUIDE_ORDER = [...EDITOR_BOTTOM_GUIDE_ANGLES].sort((a, b) =>
+  editorBottomGap(a) - editorBottomGap(b) || turnTo(a - 270) - turnTo(b - 270));
+function editorBottomGuideAngles(options, angles = EDITOR_BOTTOM_GUIDE_ANGLES) {
   return HPE.layout.resolveMirrors(options).bottom
-    ? EDITOR_BOTTOM_GUIDE_ANGLES.map(angle => turnTo(180 - angle))
-    : EDITOR_BOTTOM_GUIDE_ANGLES;
+    ? angles.map(angle => turnTo(180 - angle))
+    : angles;
 }
 function editorTargetDing(geom, model) {
   return { y: geom.ding_dy, r: geom.r_ding };
@@ -14767,7 +14770,7 @@ const editorIsEmpty = (m) => !Object.keys(m.fields).length;
 const editorCanSave = (m) => !editorIsEmpty(m);
 const editorKindOf = (m) => (m.options.profile ? "neotone" : "standard");
 const editorBare = (m) => {
-  const { view, stage, layoutHints, modeLayouts, orderedGuides, ...rest } = m;
+  const { view, stage, layoutHints, modeLayouts, orderedGuides, typedBottomPitches, ...rest } = m;
   const o = { ...rest.options };
   if (editorIsEmpty(m)) delete o.profile;
   if (o.anchor === "one") delete o.anchor;
@@ -14834,17 +14837,25 @@ function editorTypedOrder(m, typed) {
   const solved = editorSolve(next);
   return solved.ok ? { ok: true, value: next } : solved;
 }
-/** A typed line that changes only bottom names: the removed notes go first, then each added note
- *  lands at the widest-stretch midpoint, so the kept notes never move. Null when the line is not
- *  a clean remove/add (kept notes reordered, or a removal and an addition in one gap). */
+/** Keep the other rings in place during a bottom-only text edit. Typed
+ *  guides retain pitch order. A manual layout keeps its drawn angles and
+ *  places new notes in the widest gap. */
 function editorTypedBottom(m, target, typed) {
-  if (m.options.profile || editorIsEmpty(m) || !editorFrozenCase(m, "bottom")) return null;
+  if (m.options.profile || editorIsEmpty(m)) return null;
   const others = ["rim", "inner"].every((r) => editorNames(m, r).join("\n") === editorNames(target, r).join("\n"));
   if (!others || editorDingOf(m) !== editorDingOf(target)) return null;
   const was0 = HPE.core.parseSeed(editorLineText(m), m.options);
   const before = was0.ok ? HPE.core.typedSeats(was0.value) : null;
   if (["rim", "inner"].some((r) => editorTypedKey(typed, r) !== editorTypedKey(before, r))) return null;
   const was = editorNames(m, "bottom"), now = editorNames(target, "bottom");
+  const automatic = !was.length || (m.typedBottomPitches?.join("\n") === was.join("\n") &&
+    editorBottomGuideAngles(m.options, EDITOR_BOTTOM_GUIDE_ORDER).slice(0, was.length).join(",") ===
+      m.options.angles?.bottom?.join(","));
+  if (automatic) {
+    const ranked = editorRankTypedBottom({ ...m, fields: target.fields });
+    if (ranked) return { ok: true, value: ranked };
+  }
+  if (!editorFrozenCase(m, "bottom")) return null;
   if (was.filter((n) => now.includes(n)).join("\n") !== now.filter((n) => was.includes(n)).join("\n")) return null;
   const removed = was.map((n, i) => (now.includes(n) ? -1 : i)).filter((i) => i >= 0);
   const added = now.map((n, j) => (was.includes(n) ? -1 : j)).filter((j) => j >= 0);
@@ -14933,7 +14944,21 @@ function editorTypedGuided(next, solved, zones = editorGuidedZones, previous = n
   }
   return next;
 }
+function editorRankTypedBottom(next) {
+  const names = editorNames(next, "bottom");
+  if (!names.length || names.length > EDITOR_BOTTOM_GUIDE_ORDER.length || next.options.seats?.bottom) return null;
+  const angles = editorBottomGuideAngles(next.options, EDITOR_BOTTOM_GUIDE_ORDER).slice(0, names.length);
+  const candidate = {
+    ...next,
+    typedBottomPitches: names,
+    options: { ...next.options, angles: { ...next.options.angles, bottom: angles } },
+    pins: [...next.pins.filter(pin => pin.ring !== "bottom"), ...names.map((_, i) => ({ ring: "bottom", i }))],
+  };
+  return editorSolve(candidate).ok ? candidate : null;
+}
 function editorTypedBottomGuides(next, solved) {
+  const ranked = editorRankTypedBottom(next);
+  if (ranked) return ranked;
   const before = editorAnglesOf(solved, "bottom");
   const positions = editorBottomGuideAngles(next.options);
   if (!before.length || before.length > positions.length || next.options.seats?.bottom) return next;

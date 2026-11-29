@@ -938,20 +938,47 @@ function run() {
 
     test("EDITOR-RC-TYPED-GUIDED: direct Standard scale entry uses Guided seats and neutral guides do not overlap notes", async () => {
       const seed = "[B2] (D3) [E3] A3 C4 | D4";
+      const withF = "[B2] (D3) [E3] [F3] A3 C4 | D4";
       await fixture("", {}, 4, 667, 380);
       const border = () => b.eval('return getComputedStyle(editorEl("editor-line")).borderTopStyle');
+      const typeLine = async line => {
+        await clickReady("#editor-line");
+        assert.equal(await border(), "solid");
+        await b.eval('editorEl("editor-line").select(); return true;');
+        await b.send("Input.insertText", { text: line });
+        await b.key("Enter", "Enter", 13);
+      };
+      const bottomOnPan = () => b.eval(`
+        return [...document.querySelectorAll('#editor-pan [data-editor-drawn-zone="bottom"]')].map(field => {
+          const spot = field.querySelector("circle"), labels = field.querySelectorAll("text");
+          const angle = Math.round(Math.atan2(-Number(spot.getAttribute("cy")), Number(spot.getAttribute("cx"))) * 180 / Math.PI);
+          return [labels[0].textContent.replace(/\\s/g, ""), labels[1].textContent, (angle + 360) % 360];
+        });
+      `);
+      const expected = [["B2", "U1", 290], ["E3", "U2", 250], ["F3", "U3", 340]];
       assert.equal(await border(), "dashed");
-      await clickReady("#editor-line");
-      assert.equal(await border(), "solid");
-      await b.send("Input.insertText", { text: seed });
-      await b.key("Enter", "Enter", 13);
+      await typeLine(seed);
       await b.waitFor("editorSession.history.past.length === 1", { label: "typed scale to commit" });
+      const pair = await bottomOnPan();
+      await typeLine(withF);
+      await b.waitFor("editorSession.history.past.length === 2", { label: "the added F3 to commit" });
+      assert.deepEqual(await bottomOnPan(), expected, "the third typed pitch must not take U1");
+      assert.deepEqual(pair, expected.slice(0, 2));
+      await clickReady("#editor-undo");
+      assert.deepEqual(await bottomOnPan(), pair);
+      await clickReady("#editor-more");
+      await clickReady("#editor-redo");
+      assert.deepEqual(await bottomOnPan(), expected);
+
+      await fixture("", {}, 4, 667, 380);
+      await typeLine(withF);
+      await b.waitFor("editorSession.history.past.length === 1", { label: "fresh typed triple to commit" });
+      assert.deepEqual(await bottomOnPan(), expected);
       const placed = await model();
       assert.deepEqual(placed.options.guided, { rim: { size: 7, seats: [0, 1], basis: "one" }, inner: { size: 1, seats: [0], basis: "inner" } });
       const underside = placed.options.angles.bottom;
-      assert.equal(underside.length, 2);
-      assert.ok(underside.every(angle => [20, 70, 110, 160, 200, 250, 290, 340].includes(angle)));
-      assert.equal(await b.eval('return editorEl("editor-pan").querySelectorAll(".balanced-outline.bottom").length'), 6);
+      assert.deepEqual(underside, [290, 250, 340]);
+      assert.equal(await b.eval('return editorEl("editor-pan").querySelectorAll(".balanced-outline.bottom").length'), 5);
       assert.equal(await border(), "dashed");
       await clickReady("#editor-undo");
       await b.waitFor("editorSession.history.past.length === 0", { label: "Undo to restore the empty pan" });
@@ -967,6 +994,7 @@ function run() {
       `);
       assert.deepEqual(shared, { guided: placed.options.guided, bottom: underside });
       await saveAndReopen(9);
+      assert.deepEqual(await bottomOnPan(), expected);
       assert.deepEqual((await model()).options.angles.bottom, underside);
       assert.deepEqual((await model()).options.guided, placed.options.guided);
 
@@ -1100,7 +1128,7 @@ function run() {
       await fixture("", {}, 4, 667, 380);
       await clickReady("#editor-more");
       await clickReady("#editor-form-toggle");
-      for (const [field, notes] of [["ding", "D3"], ["inner", "D4"], ["top", "A3 C4"]]) {
+      for (const [field, notes] of [["ding", "D3"], ["inner", "D4"], ["top", "A3 C4"], ["bottom", "B2 E3 F3"]]) {
         await clickReady("#editor-form-" + field);
         await b.send("Input.insertText", { text: notes });
         await b.key("Enter", "Enter", 13);
@@ -1108,6 +1136,7 @@ function run() {
       const direct = await model();
       assert.deepEqual(direct.options.guided,
         { rim: { size: 7, seats: [0, 1], basis: "one" }, inner: { size: 1, seats: [0], basis: "inner" } });
+      assert.deepEqual(direct.options.angles.bottom, [290, 250, 340]);
 
       await fixture("(D3) A3 B3 C4 E4");
       await clickReady("#editor-more");
@@ -2222,7 +2251,7 @@ function run() {
     const bnRows = async () => Object.fromEntries((await b.eval(BN_ROWS)).map((r) => [r.n, r]));
 
     test("BN-E1 (QA video 1): a note added next to E3 on the side nearer bottom centre reads U1; E3 stays at its angle and reads U2", async () => {
-      await setup("[E3] " + SCALE);
+      await setupLegacy("[E3] " + SCALE);
       const before = await bnRows();
       assert.strictEqual(before.E3.l, "U1");
       await b.click("#editor-oct-down");

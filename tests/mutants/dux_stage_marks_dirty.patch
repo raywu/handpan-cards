@@ -4,9 +4,9 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -14765,7 +14765,6 @@ const editorKindOf = (m) => (m.options.profile ? "neotone" : "standard");
+@@ -14772,7 +14772,6 @@ const editorKindOf = (m) => (m.options.profile ? "neotone" : "standard");
  const editorBare = (m) => {
-   const { view, stage, layoutHints, modeLayouts, orderedGuides, ...rest } = m;
+   const { view, stage, layoutHints, modeLayouts, orderedGuides, typedBottomPitches, ...rest } = m;
    const o = { ...rest.options };
 -  if (editorIsEmpty(m)) delete o.profile;
    if (o.anchor === "one") delete o.anchor;
