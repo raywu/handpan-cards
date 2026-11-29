@@ -1,10 +1,10 @@
-# kills: Tab cycles exactly the seventeen progression stops in the modal at every viewport class
-# suite: node --test --test-name-pattern Tab.cycles.exactly.the.seventeen.progression.stops tests/e2e.test.js
+# kills: Tab cycles exactly the progression stops including support in the modal at every viewport class
+# suite: node --test --test-name-pattern Tab.cycles.exactly.the.progression.stops tests/e2e.test.js
 # D2 step 4. panelStops() drops #tier-basic, so a keyboard user tabbing the panel skips the BASIC button (replaces sqe_panelstops_misses_modeS, #modeS is gone).
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -19506,7 +19506,7 @@ function panelStops() {
+@@ -17434,7 +17434,7 @@ function panelStops() {
    const col = document.querySelector("#settings-panel > .panel-col");
    const grid = typeof getComputedStyle === "function" && !!col && getComputedStyle(col).display === "flex";
    return [settingsTrigger, syncEl("sync-open"), document.getElementById("modeA"), document.getElementById("modeB"),
@@ -12,4 +12,4 @@ diff --git a/index.html b/index.html
 +          document.getElementById("tier-intermediate"),
            document.getElementById("tier-advanced"), document.getElementById("seq-source-link"),
            // LS2: in the two-column grid modes Print sits above Scales and
-           // Language closes the list, so Tab follows what the eye sees.
+           // Tab follows the visual order and ends at the pinned support link.

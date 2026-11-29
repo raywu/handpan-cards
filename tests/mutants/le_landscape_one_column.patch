@@ -1,15 +1,14 @@
-# kills: LE: at 844x390, 740x360 and 926x428 the open settings panel fits with no scroll in every locale, ABOUT alone in its row, and Tab order unchanged
+# kills: LE: at 844x390, 740x360 and 926x428 the settings panel keeps two reachable columns in every locale with ABOUT alone in its row
 # suite: node --test --test-name-pattern ^LE:.at.844x390 tests/e2e.test.js
-# Lane LE. The landscape settings panel falls back to one CSS column.
+# The short landscape grid has three tracks, placing controls outside the intended two columns.
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -410,7 +410,7 @@ a.mode{text-decoration:none}
- }
- /* LE: wide landscape phones lay the groups out in two balanced CSS columns. */
- @media (min-height:360px) and (max-height:520px) and (min-width:740px){
--  #settings-panel{display:block; column-count:2; column-gap:var(--sp-4); column-fill:balance;
-+  #settings-panel{display:block; column-count:1; column-gap:var(--sp-4); column-fill:balance;
-     padding:9px max(62px, calc(env(safe-area-inset-right) + 50px)) 9px max(62px, calc(env(safe-area-inset-left) + 50px))}
-   #settings-panel .panel-group{break-inside:avoid; margin-bottom:var(--sp-4)}
-   #settings-panel > #sync-open{position:static; margin-bottom:var(--sp-4); break-inside:avoid}
+@@ -1683,6 +1683,7 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
+    layout. Balanced columns can otherwise spill sideways above the footer. */
+ @media (min-width:740px) and (min-height:300px) and (max-height:430px) {
+   #settings-panel { --support-grid:1; }
++  #settings-panel:not([hidden]) { grid-template-columns:repeat(3, minmax(0, 1fr)); }
+   #settings-panel:not(:has(#panel-seq-note:not([hidden]), #deck-restore:not([hidden]))) {
+     display:grid; column-count:auto; row-gap:var(--sp-2);
+   }

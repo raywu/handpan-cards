@@ -1,4 +1,6 @@
 {
+  "support.label": "Kauf mir einen Kaffee",
+  "support.aria": "Kauf mir einen Kaffee (öffnet sich in einem neuen Tab)",
   "header.share_copy": "Link kopieren",
   "header.share": "Link teilen",
   "header.settings": "Einstellungen",

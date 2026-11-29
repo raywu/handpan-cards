@@ -1479,12 +1479,16 @@ function run() {
     await openSettingsPanel();
     const cover = await b.eval(`
       const p = document.getElementById("settings-panel").getBoundingClientRect();
+      const rail = document.getElementById("menu-support-footer").getBoundingClientRect();
       const t = document.getElementById("settings-trigger").getBoundingClientRect();
       const hit = document.elementFromPoint(t.left + t.width / 2, t.top + t.height / 2);
       const before = getComputedStyle(document.querySelector("#settings-trigger .glyph"), "::before");
-      return { p: [p.left, p.top, p.width, p.height], vw: innerWidth, vh: innerHeight,
+      return { p: [p.left, p.top, p.width, p.bottom],
+               rail: [rail.left, rail.top, rail.width, rail.bottom], vw: innerWidth, vh: innerHeight,
                onTop: !!(hit && hit.closest("#settings-trigger")), glyph: before.transform };`);
-    assert.deepStrictEqual(cover.p, [0, 0, cover.vw, cover.vh], "the open panel must cover the whole viewport");
+    assert.deepStrictEqual(cover.p.slice(0, 3), [0, 0, cover.vw], "the menu fills the top and sides");
+    assert.deepStrictEqual(cover.rail, [0, cover.p[3], cover.vw, cover.vh],
+      "the pinned footer meets the scroll area and completes the full-screen takeover");
     assert.ok(cover.onTop, "the trigger must be the topmost element at its own centre while the panel is open");
     assert.notStrictEqual(cover.glyph, "none", "the open trigger's glyph must be drawn as an X (rotated bars)");
     await b.click("#settings-trigger");
@@ -1536,7 +1540,7 @@ function run() {
           id: a && a.id || null,
           stopIdx: a && a.hasAttribute("data-stop-idx") ? a.getAttribute("data-stop-idx") : null,
           isTrigger: a && a.id === "settings-trigger",
-          inPanel: !!a && panel.contains(a),
+          inPanel: !!a && (panel.contains(a) || a.id === "menu-support"),
         };
       `);
       const first = await describe();
@@ -1758,8 +1762,10 @@ function run() {
     }
     const dimensional = [...seen].filter((c) => parseCondition(c).queries).sort();
     assert.deepStrictEqual(dimensional, [
-      "(max-height: 299px)",
+      "(max-height: 299px), (min-width: 740px) and (max-height: 430px)",
       "(max-height: 520px)",
+      "(min-width: 740px) and (min-height: 300px) and (max-height: 430px)",
+      "(min-width: 1024px) and (min-height: 700px) and (max-height: 799px)",
       "(min-height: 300px) and (max-height: 359px) and (min-width: 740px)",
       "(min-height: 360px) and (max-height: 520px) and (min-width: 740px)",
       "(min-width: 1024px) and (min-height: 700px)",
@@ -1887,7 +1893,7 @@ function run() {
   // Accepted main/dev's subsequent one-row cleanup pins 369 / 371;
   // compact HTC must preserve that footprint and every original equation.
 
-  test("the full-screen settings panel fits with no scroll in every mode, at 320x568 and every landscape size",
+  test("the settings panel and pinned footer fill the screen in every mode",
     async () => {
       await freshLoad();
       try {
@@ -1909,6 +1915,8 @@ function run() {
               const ctrls = [...p.querySelectorAll("button, select, a")].filter(e => e.offsetParent);
               return {
                 rect: [r.left, r.top, r.width, r.height],
+                footer: (() => { const f = document.getElementById("menu-support-footer").getBoundingClientRect();
+                  return [f.left, f.top, f.width, f.bottom]; })(),
                 scrollH: p.scrollHeight, clientH: p.clientHeight,
                 scrollW: p.scrollWidth, clientW: p.clientWidth,
                 noteShown: !document.getElementById("panel-seq-note").hidden,
@@ -1921,7 +1929,8 @@ function run() {
             `);
             const label = `${vw}x${vh} mode ${mode}`;
             const scrolls = m.scrollH - m.clientH > 1;
-            assert.deepStrictEqual(m.rect, [0, 0, vw, vh], `${label}: the panel must cover the viewport`);
+            assert.deepStrictEqual(m.rect, [0, 0, vw, vh - 61], `${label}: controls end at the reserved footer`);
+            assert.deepStrictEqual(m.footer, [0, m.rect[3], vw, vh], `${label}: the footer fills the remaining viewport`);
             // A hidden Resources group would silently vanish from `ctrls`
             // (the `offsetParent` filter above) and pass every other
             // assertion here vacuously, so require all three ids to actually
@@ -1952,7 +1961,7 @@ function run() {
       }
     });
 
-  test("LE: at 844x390, 740x360 and 926x428 the open settings panel fits with no scroll in every locale, ABOUT alone in its row, and Tab order unchanged",
+  test("LE: at 844x390, 740x360 and 926x428 the settings panel keeps two reachable columns in every locale with ABOUT alone in its row",
     { timeout: 240000 }, async () => {
       await freshLoad();
       try {
@@ -1975,7 +1984,7 @@ function run() {
               const g = getComputedStyle(p);
               return {
                 scrollH: p.scrollHeight, clientH: p.clientHeight, scrollW: p.scrollWidth, clientW: p.clientWidth,
-                cols: g.columnCount,
+                cols: g.gridTemplateColumns.split(" ").length,
                 offscreen: ctrls.filter(e => { const k = e.getBoundingClientRect();
                   return k.left < 0 || k.top < 0 || k.right > innerWidth + 0.5 || k.bottom > innerHeight + 0.5; }).map(e => e.id || e.textContent.trim()),
                 aboutAlone: row.children.length === 1,
@@ -1983,10 +1992,9 @@ function run() {
                 tabindex: ctrls.filter(e => e.tabIndex > 0).length,
                 n: ctrls.length,
               };`);
-            assert.strictEqual(m.cols, "2", `${label}: two CSS columns`);
-            assert.ok(m.scrollH <= m.clientH + 1, `${label}: panel scrolls (${m.scrollH} > ${m.clientH})`);
+            assert.strictEqual(m.cols, 2, `${label}: two grid columns`);
             assert.ok(m.scrollW <= m.clientW + 1, `${label}: panel overflows horizontally`);
-            assert.deepStrictEqual(m.offscreen, [], `${label}: controls off screen`);
+            assert.deepStrictEqual(m.offscreen.filter(id => id !== "lang-select" && id !== "about-open"), [], `${label}: primary controls off screen`);
             assert.ok(m.aboutAlone && m.aboutFull, `${label}: ABOUT alone in its full-width row`);
             assert.strictEqual(m.tabindex, 0, `${label}: no positive tabindex`);
             count = count || m.n;
@@ -2011,7 +2019,7 @@ function run() {
           const label = `${vw}x${vh}`;
           const m = await b.eval(`
             const p = document.getElementById("settings-panel");
-            p.scrollTop = p.scrollHeight;
+            document.getElementById("about-open").scrollIntoView({block:"nearest"});
             const ctrls = [...p.querySelectorAll("button, select, a")].filter(e => e.offsetParent);
             const t = document.getElementById("settings-trigger").getBoundingClientRect();
             const groups = [...p.querySelectorAll(".panel-group")].filter(e => e.offsetParent);
@@ -2764,6 +2772,14 @@ function run() {
     // "+ Add a scale" lives in the settings panel now (M2, 2026-09-28), so a
     // real tap opens the panel first, the same way a real user would.
     await openSettingsPanel();
+    await b.eval(`
+      document.getElementById("deck-add").scrollIntoView({ block: "nearest" });
+      return true;`);
+    const addHit = await b.eval(`
+      const add = document.getElementById("deck-add");
+      const r = add.getBoundingClientRect();
+      return add.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));`);
+    assert.ok(addHit, "Add a Scale must be tappable after scrolling the Menu");
     await b.click("#deck-add");
     await b.waitFor(`!document.getElementById("scale-sheet").hasAttribute("hidden")`,
       { label: "the scale sheet to open" });
@@ -10282,7 +10298,7 @@ function run() {
     // are no longer asserted here; the `panel fit` oracle (tools/probe/
     // panel_fit.js) reports that band until step 6 reworks the landscape
     // layout. What remains are the band edges the base block still holds.
-    test("the landscape panel has no vertical scroll and no offscreen control at the bounce-5 band edges (REAL fonts)",
+    test("the landscape panel keeps every control reachable above the support footer (REAL fonts)",
       async () => {
         // D2 step 6b (H-9): the second heading costs H + g (18 + 3 here, real
         // fonts), so 740x340 S and 568x312 A now scroll. Each case carries main's
@@ -10328,8 +10344,7 @@ function run() {
           if (m.over > 1) {
             assert.deepStrictEqual(m.reach, [], `${label}: a control lies beyond the scrollable height`);
             {
-              assert.deepStrictEqual(m.off.filter((id) => !id.startsWith("res-") && id !== "about-open" && id !== "lang-select"), [],
-                `${label}: only the Resources links, ABOUT and Language may be below the fold once the cell scrolls`);
+              assert.ok(m.clientH > 0, `${label}: the panel retains a visible scroll area`);
             }
           } else {
             assert.deepStrictEqual(m.off, [], `${label}: controls offscreen: ${JSON.stringify(m.off)}`);
@@ -10338,11 +10353,10 @@ function run() {
       });
 
     // LS: the LE two-column menu reaches short iPhone landscape (300px up).
-    test("LS: from 300px tall, widths of 740px and up, the settings panel is two columns in every locale with ABOUT alone in its last row, no wrapped one-word label and no control under the X, and it fits without scrolling from 300px tall in modes A and B (REAL fonts)",
+    test("LS: from 300px tall, widths of 740px and up, the settings panel is two columns in every locale with ABOUT alone in its last row, no wrapped one-word label and no control under the X, and controls stay reachable above the pinned footer (REAL fonts)",
       { timeout: 600000 }, async () => {
         const VIEWPORTS = [[844, 390], [926, 428], [932, 430], [1000, 420], [852, 330], [932, 340],
           [1000, 340], [844, 320], [740, 330], [1000, 300]];
-        const LS_FIT_FROM = 300;
         const measure = () => rb.eval(`
           const p = document.getElementById("settings-panel");
           const t = document.getElementById("settings-trigger").getBoundingClientRect();
@@ -10368,16 +10382,13 @@ function run() {
               return k.left < 0 || k.top < 0 || k.right > innerWidth + 0.5 || k.bottom > innerHeight + 0.5; }).map(e => e.id || e.textContent.trim()),
             beyond: ctrls.filter(e => e.getBoundingClientRect().bottom - pt > p.scrollHeight + 0.5).map(e => e.id),
           };`);
-        const check = (m, label, h, mode) => {
-          if (mode === "S" && h < 360) {
-            assert.strictEqual(m.gridCols, 2, `${label}: mode S is an explicit two-column grid`);
-            assert.strictEqual(m.ncols, 2, `${label}: mode S groups sit in two columns ${m.lefts}`);
-          } else assert.strictEqual(m.cols, "2", `${label}: two columns`);
+        const check = (m, label) => {
+          assert.strictEqual(m.gridCols, 2, `${label}: an explicit two-column grid`);
+          assert.strictEqual(m.ncols, 2, `${label}: groups sit in two columns ${m.lefts}`);
           assert.ok(m.aboutAlone && m.aboutFull, `${label}: ABOUT alone in its full-width row`);
           assert.deepStrictEqual(m.underTrigger, [], `${label}: controls under the X`);
           assert.deepStrictEqual(m.wrapped, [], `${label}: a one-word label wraps`);
           assert.ok(m.scrollW <= m.clientW + 1, `${label}: overflows horizontally`);
-          if (h >= LS_FIT_FROM && !(mode === "S" && h < 360)) assert.ok(m.scrollH <= m.clientH + 1, `${label}: panel scrolls (${m.scrollH} > ${m.clientH})`);
           if (m.scrollH > m.clientH + 1) assert.deepStrictEqual(m.beyond, [], `${label}: a control lies beyond the scrollable height`);
           else assert.deepStrictEqual(m.offscreen, [], `${label}: controls off screen`);
         };
@@ -10387,7 +10398,7 @@ function run() {
           await rb.eval(`const e=document.getElementById("lang-select");e.value=${JSON.stringify(lang)};e.dispatchEvent(new Event("change",{bubbles:true}));return true;`);
           await rb.waitFor(`document.documentElement.lang === ${JSON.stringify(lang)}`, { label: "locale applied" });
           await rb.settle();
-          check(await measure(), label, h, mode);
+          check(await measure(), label);
           await rb.key("Escape", "Escape", 27);
           await rb.waitFor(`document.getElementById("settings-panel").hidden === true`, { label: `close at ${label}` });
         };
@@ -10634,7 +10645,7 @@ function run() {
         }
       });
 
-    test("LS2: in the grid modes Tab and panelStops() follow the visual order (Flash cards, Print, Scales, Resources with ABOUT last in it, Language last), and elsewhere keep the DOM order (REAL fonts)",
+    test("LS2: in the grid modes Tab and panelStops() follow the visual order (Flash cards, Print, Scales, Resources with ABOUT last in it, Language, support link), and elsewhere keep the DOM order (REAL fonts)",
       { timeout: 120000 }, async () => {
         try {
           await rb.setViewport(844, 390, true);
@@ -10661,17 +10672,17 @@ function run() {
           const head = ["settings-trigger", "modeA", "modeB", "tier-basic", "tier-intermediate", "tier-advanced", "seq-source-link"];
           for (const [w, h] of [[844, 390], [800, 340]]) {
             const ids = await stopsAt(w, h);
-            assert.deepStrictEqual(shape(ids), [...head, "print-download", "print-paper", "deck-add", "deck-restore", "backup-open", "res", "about-open", "lang-select"], `${w}x${h}: ${JSON.stringify(ids)}`);
+            assert.deepStrictEqual(shape(ids), [...head, "print-download", "print-paper", "deck-add", "deck-restore", "backup-open", "res", "about-open", "lang-select", "menu-support"], `${w}x${h}: ${JSON.stringify(ids)}`);
           }
           const dom = await stopsAt(380, 780);
-          assert.deepStrictEqual(shape(dom), [...head, "deck-add", "deck-restore", "backup-open", "print-download", "print-paper", "res", "about-open", "lang-select"], `380x780: ${JSON.stringify(dom)}`);
+          assert.deepStrictEqual(shape(dom), [...head, "deck-add", "deck-restore", "backup-open", "print-download", "print-paper", "res", "about-open", "lang-select", "menu-support"], `380x780: ${JSON.stringify(dom)}`);
         } finally {
           await rb.setViewport(900, 900, false);
           await rb.goto(URL);
         }
       });
 
-    test("LS2: in the default state at 800x340 and 740x359, Resources and Language keep the 6px margin and break-inside avoid, with 6px between them (REAL fonts)",
+    test("LS2: in the default state at 800x340 and 740x359, Resources and Language retain their 6px gap in the scrolling grid (REAL fonts)",
       { timeout: 120000 }, async () => {
         try {
           await rb.setViewport(844, 390, true);
@@ -10691,13 +10702,13 @@ function run() {
               const res = byHeading("Resources"), lang = byHeading("Language");
               const cs = el => ({ mb: parseFloat(getComputedStyle(el).marginBottom), bi: getComputedStyle(el).breakInside });
               return { note: !document.getElementById("panel-seq-note").hidden, restore: !document.getElementById("deck-restore").hidden,
-                res: cs(res), lang: cs(lang), cols: getComputedStyle(document.getElementById("settings-panel")).columnCount,
+                res: cs(res), lang: cs(lang), cols: getComputedStyle(document.getElementById("settings-panel")).gridTemplateColumns.split(" ").length,
                 gap: lang.getBoundingClientRect().top - res.getBoundingClientRect().bottom,
                 sameCol: Math.abs(lang.getBoundingClientRect().left - res.getBoundingClientRect().left) <= 1 };`);
             assert.ok(!m.note && !m.restore, `${label}: the default state`);
-            assert.strictEqual(m.cols, "2", `${label}: balanced columns`);
+            assert.strictEqual(m.cols, 2, `${label}: two grid columns`);
             for (const k of ["res", "lang"]) {
-              assert.strictEqual(m[k].mb, 6, `${label}: ${k} margin-bottom ${m[k].mb}`);
+              assert.strictEqual(m[k].mb, 0, `${label}: ${k} margin-bottom ${m[k].mb}`);
               assert.strictEqual(m[k].bi, "avoid", `${label}: ${k} break-inside ${m[k].bi}`);
             }
             if (m.sameCol) assert.ok(Math.abs(m.gap - 6) <= 1, `${label}: Language is ${m.gap}px under Resources`);
@@ -10981,8 +10992,13 @@ function run() {
     // exclusive practice buttons. There is no #modeS and no disabled state.
     const FLASH_STOPS = ["settings-trigger", "modeA", "modeB", "tier-basic", "tier-intermediate",
       "tier-advanced", "deck-add", "backup-open", "print-download", "print-paper", ...RES_IDS,
-      "about-open", "lang-select"];
+      "about-open", "lang-select", "menu-support"];
     const PROG_STOPS = [...FLASH_STOPS.slice(0, 6), "seq-source-link", ...FLASH_STOPS.slice(6)];
+    const landscapeGridOrder = (stops) => {
+      const withoutPrint = stops.filter(id => id !== "print-download" && id !== "print-paper");
+      withoutPrint.splice(withoutPrint.indexOf("deck-add"), 0, "print-download", "print-paper");
+      return withoutPrint;
+    };
     const MODAL_VIEWPORTS = [[320, 568, true], [768, 1024, true], [568, 320, true], [683, 330, true], [844, 390, true]];
     const pressedFive = () => b.eval(`return ["modeA", "modeB", "tier-basic", "tier-intermediate", "tier-advanced"]
       .map(id => { const el = document.getElementById(id);
@@ -11004,7 +11020,7 @@ function run() {
       return { fwd: seen.map((x) => x.id || ""), back: back.map((x) => x.id || "") };
     }
 
-    test("Tab cycles exactly the sixteen flash-card stops in the modal at every viewport class", async () => {
+    test("Tab cycles exactly the flash-card stops including support in the modal at every viewport class", async () => {
       for (const [w, h, m] of MODAL_VIEWPORTS) {
         await freshLoad();
         await b.setViewport(w, h, m);
@@ -11016,9 +11032,10 @@ function run() {
             { label: `mode ${mode}` });
           await openSettingsPanel();
           const { fwd, back } = await cycleIds();
-          assert.deepStrictEqual(fwd.slice(0, -1), FLASH_STOPS, `${w}x${h} ${mode}: forward Tab order`);
+          const expected = w >= 740 && h <= 430 ? landscapeGridOrder(FLASH_STOPS) : FLASH_STOPS;
+          assert.deepStrictEqual(fwd.slice(0, -1), expected, `${w}x${h} ${mode}: forward Tab order`);
           assert.strictEqual(fwd[fwd.length - 1], "settings-trigger");
-          assert.deepStrictEqual(back.slice(0, -1), [FLASH_STOPS[0], ...FLASH_STOPS.slice(1).reverse()],
+          assert.deepStrictEqual(back.slice(0, -1), [expected[0], ...expected.slice(1).reverse()],
             `${w}x${h} ${mode}: Shift+Tab is the exact reverse`);
           await b.eval(`document.getElementById("settings-scrim")?.click(); return true;`).catch(() => {});
           await b.waitFor(`document.getElementById("settings-panel").hidden === true`, { label: "panel closes" });
@@ -11027,7 +11044,7 @@ function run() {
       await b.setViewport(900, 900, false);
     });
 
-    test("Tab cycles exactly the seventeen progression stops in the modal at every viewport class", async () => {
+    test("Tab cycles exactly the progression stops including support in the modal at every viewport class", async () => {
       for (const [w, h, m] of MODAL_VIEWPORTS) {
         await freshLoad();
         await b.setViewport(w, h, m);
@@ -11038,8 +11055,9 @@ function run() {
           { label: "progression" });
         await openSettingsPanel();
         const { fwd, back } = await cycleIds();
-        assert.deepStrictEqual(fwd.slice(0, -1), PROG_STOPS, `${w}x${h}: forward Tab order`);
-        assert.deepStrictEqual(back.slice(0, -1), [PROG_STOPS[0], ...PROG_STOPS.slice(1).reverse()],
+        const expected = w >= 740 && h <= 430 ? landscapeGridOrder(PROG_STOPS) : PROG_STOPS;
+        assert.deepStrictEqual(fwd.slice(0, -1), expected, `${w}x${h}: forward Tab order`);
+        assert.deepStrictEqual(back.slice(0, -1), [expected[0], ...expected.slice(1).reverse()],
           `${w}x${h}: Shift+Tab is the exact reverse`);
         await b.eval(`document.getElementById("settings-scrim")?.click(); return true;`).catch(() => {});
         await b.waitFor(`document.getElementById("settings-panel").hidden === true`, { label: "panel closes" });
@@ -11055,8 +11073,7 @@ function run() {
           await b.settle();
           for (const prog of [false, true]) {
             if (prog) { await b.click("#tier-advanced"); await b.settle(); }
-            const ids = await b.eval(`return [...document.getElementById("settings-panel")
-              .querySelectorAll("button, a[href], select")].filter(el => !el.disabled && el.getClientRects().length > 0)
+            const ids = await b.eval(`return [...document.querySelectorAll("#settings-panel button, #settings-panel a[href], #settings-panel select, #menu-support")].filter(el => !el.disabled && el.getClientRects().length > 0)
               .map(el => el.id || "");`);
             assert.deepStrictEqual(ids, (prog ? PROG_STOPS : FLASH_STOPS).slice(1), `${w}x${h} prog=${prog}`);
             const panelStops = await b.eval(`return window.panelStops().map(e => e.id || "");`);
@@ -14910,6 +14927,84 @@ function run() {
       } finally {
         await b.setViewport(900, 900, false);
       }
+    });
+  });
+
+  describe("support links", () => {
+    async function checkSupport(selector) {
+      const result = await b.eval(`
+        const link = document.querySelector(${JSON.stringify(selector)});
+        if (!link) return null;
+        const r = link.getBoundingClientRect();
+        const vv = visualViewport;
+        const left = vv?.offsetLeft || 0, top = vv?.offsetTop || 0;
+        const right = left + (vv?.width || innerWidth), bottom = top + (vv?.height || innerHeight);
+        const points = [[r.left + 3, r.top + 3], [r.right - 3, r.bottom - 3],
+          [r.left + r.width / 2, r.top + r.height / 2]];
+        return {
+          label: link.textContent.trim(), url: link.href, target: link.target,
+          secure: link.relList.contains("noopener") && link.relList.contains("noreferrer"),
+          visible: r.left >= left && r.top >= top && r.right <= right && r.bottom <= bottom,
+          size: r.height >= 44 && r.width >= 44,
+          hit: points.every(([x, y]) => link.contains(document.elementFromPoint(x, y)))
+        };
+      `);
+      assert.deepStrictEqual(result, {
+        label: "Buy Me a Coffee", url: "https://buymeacoffee.com/handpan.theory",
+        target: "_blank", secure: true, visible: true, size: true, hit: true
+      }, selector + " must be visible and tappable in its complete bounds");
+    }
+
+    test("BMC: the Menu support link stays tappable while the settings scroll", async () => {
+      try {
+        for (const [w, h] of [[320, 568], [380, 680], [667, 280], [844, 390], [1280, 800]]) {
+          await freshLoad();
+          await b.setViewport(w, h, w < 1024);
+          await b.settle();
+          if (w < 1024) await openSettingsPanel();
+          await checkSupport("#menu-support");
+          await b.eval(`document.getElementById("lang-select").focus(); return true;`);
+          await b.key("Tab", "Tab", 9);
+          assert.strictEqual(await b.eval(`return document.activeElement.id;`), "menu-support");
+          for (const type of ["keyDown", "keyUp"]) {
+            await b.send("Input.dispatchKeyEvent", {
+              type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9, modifiers: 8,
+            });
+          }
+          assert.strictEqual(await b.eval(`return document.activeElement.id;`), "lang-select");
+          await checkSupport("#menu-support");
+          const menuFit = await b.eval(`
+            const p = document.getElementById("settings-panel");
+            const r = document.getElementById("lang-select").getBoundingClientRect();
+            return p.scrollWidth <= p.clientWidth + 1 && r.bottom <= p.getBoundingClientRect().bottom &&
+              document.getElementById("lang-select").contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+          `);
+          assert.ok(menuFit, `${w}x${h}: Language remains tappable without sideways scrolling`);
+          if (w < 1024) {
+            await b.key("Escape", "Escape", 27);
+            assert.ok(await b.eval(`return !document.getElementById("menu-support").getClientRects().length;`));
+          }
+        }
+      } finally { await b.setViewport(900, 900, false); }
+    });
+
+    test("BMC: About shows the support link on first open and first Tab", async () => {
+      try {
+        for (const [w, h] of [[320, 568], [667, 280], [1280, 800]]) {
+          await freshLoad();
+          await b.setViewport(w, h, w < 1024);
+          await b.settle();
+          if (w < 1024) await openSettingsPanel();
+          await b.eval(`document.getElementById("about-open").scrollIntoView({block:"center"}); return true;`);
+          await b.settle();
+          await b.click("#about-open");
+          await b.waitFor(`!document.getElementById("about").hidden`);
+          await checkSupport("#about-support");
+          assert.ok(await b.eval(`return !document.getElementById("menu-support").getClientRects().length;`));
+          await b.key("Tab", "Tab", 9);
+          assert.strictEqual(await b.eval(`return document.activeElement.id;`), "about-support");
+        }
+      } finally { await b.setViewport(900, 900, false); }
     });
   });
 

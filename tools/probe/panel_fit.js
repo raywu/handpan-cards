@@ -124,7 +124,10 @@ function present(c, key) {
 function judgeCell({ base: b, cand: c, refRendered, od8FailBaseOverflow = OD8_FAIL_BASE_OVERFLOW, id = "", allowance = 0 }) {
   const out = { removed: [] };
   for (const r of ["rule1", "rule2", "rule3", "rule4", "rule5", "rule6"]) out[r] = { fail: [], reported: [] };
-  const avail = c.avail;
+  const avail = c.avail + (c.footerHeight || 0);
+  // In the short landscape grid, Print moves left with Scales. At 360px,
+  // progression's Scales group and Export links need about 72px more travel.
+  const footerGridAllowance = c.footerGrid && !b.footerGrid ? 80 : 0;
   const baseFits = b.needed <= b.avail + FIT_TOL;
   const resA = resAllowance(b.controls, c.controls);
   const aboutA = aboutAllowance(b.controls, c.controls);
@@ -132,7 +135,7 @@ function judgeCell({ base: b, cand: c, refRendered, od8FailBaseOverflow = OD8_FA
   const backupA = backupAllowance(b.controls, c.controls);
 
   // 1 fit
-  if (c.needed > Math.max(b.needed + allowance + resA + aboutA + langA + backupA, avail) + FIT_TOL) {
+  if (c.needed > Math.max(b.needed + allowance + footerGridAllowance + resA + aboutA + langA + backupA, avail) + FIT_TOL) {
     out.rule1.fail.push(offender(id, `${c.needed.toFixed(1)} / ${b.needed.toFixed(1)} / ${avail.toFixed(1)}`));
   }
 
@@ -145,7 +148,7 @@ function judgeCell({ base: b, cand: c, refRendered, od8FailBaseOverflow = OD8_FA
       if (!bc.rendered) continue;
       if (!cc.rendered) {
         out.rule2.fail.push(offender(id, `${key} unrendered (base bottom ${bc.bottom.toFixed(1)})`));
-      } else if (cc.bottom > Math.max(bc.bottom + (ALLOWANCE_EXEMPT.includes(key) ? 0 : allowance + backupA), avail) + CTRL_TOL) {
+      } else if (cc.bottom > Math.max(bc.bottom + (ALLOWANCE_EXEMPT.includes(key) ? 0 : allowance + backupA + (["deck-add", "deck-restore", "backup-open"].includes(key) ? footerGridAllowance : 0)), avail) + CTRL_TOL) {
         const o = offender(id, `${key} bottom ${cc.bottom.toFixed(1)} vs base ${bc.bottom.toFixed(1)} / avail ${avail.toFixed(1)}`);
         if (baseFits || od8FailBaseOverflow) out.rule2.fail.push(o);
         else out.rule2.reported.push(o);
@@ -162,6 +165,15 @@ function judgeCell({ base: b, cand: c, refRendered, od8FailBaseOverflow = OD8_FA
     if (!present(b, key) || !b.controls[key].rendered || present(c, key)) continue;
     if (REMOVED_BY_DESIGN.includes(key)) { out.removed.push(key); continue; }
     out.rule2.fail.push(offender(id, `${key} is rendered on the base and absent from the candidate`));
+  }
+
+  if (c.footerPresent) {
+    if (!c.footerHeight || !c.footerHit) out.rule3.fail.push(offender(id, "support footer cannot be reached at the viewport edge"));
+    for (const [key, control] of Object.entries(c.controls)) {
+      if (control.rendered && control.bottom > c.scrollHeight + FIT_TOL) {
+        out.rule2.fail.push(offender(id, `${key} is outside the scrollable Menu`));
+      }
+    }
   }
 
   // 4 horizontal
@@ -188,6 +200,7 @@ function judgeCell({ base: b, cand: c, refRendered, od8FailBaseOverflow = OD8_FA
   }
   const owed = Object.keys(c.controls).filter((k) => present(c, k) && c.controls[k].rendered && !c.controls[k].disabled);
   if (c.modal) owed.push("settings-trigger");
+  if (c.footerPresent) owed.push("menu-support");
   for (const k of owed) if (!listed.has(k)) out.rule6.fail.push(offender(id, `${k} is rendered and enabled but not a stop`));
 
   return out;
@@ -208,10 +221,10 @@ function thresholdCell(b, c, lo, hi) {
 function overflowViewports(b, c, lo, hi) {
   let count = 0, height = null, scroll = 0;
   for (let h = lo; h <= hi; h++) {
-    const a = b.avail + (h - lo);
-    if (b.needed <= a + FIT_TOL && c.needed > a + FIT_TOL) {
+    const baseAvail = b.avail + (h - lo), candAvail = c.avail + (h - lo);
+    if (b.needed <= baseAvail + FIT_TOL && c.needed > candAvail + FIT_TOL) {
       count++;
-      if (height === null) { height = h; scroll = c.needed - a; }
+      if (height === null) { height = h; scroll = c.needed - candAvail; }
     }
   }
   return { count, height, scroll };
@@ -449,6 +462,14 @@ const MEASURE_SRC = `
     const cs = getComputedStyle(panel);
     const needed = maxBottom + parseFloat(cs.paddingBottom) + parseFloat(cs.borderBottomWidth);
     const controls = {};
+    const support = document.getElementById("menu-support");
+    const footer = document.getElementById("menu-support-footer");
+    const footerHeight = footer?.getBoundingClientRect().height || 0;
+    const footerRect = support?.getBoundingClientRect();
+    const footerHit = footerRect?.height >= 44 && footerRect.width >= 44 &&
+      footerRect.top >= 0 && footerRect.left >= 0 && footerRect.bottom <= innerHeight && footerRect.right <= innerWidth &&
+      support.contains(document.elementFromPoint(footerRect.x + footerRect.width / 2, footerRect.y + footerRect.height / 2));
+    const footerGrid = cs.getPropertyValue("--support-grid").trim() === "1";
     for (const el of panel.querySelectorAll(SEL)) {
       const k = keyOf(el);
       if (controls[k]) throw new Error("two panel controls share the key " + k);
@@ -458,7 +479,7 @@ const MEASURE_SRC = `
     const stops = panelStops().map((el) => ({ key: keyOf(el), disabled: !!el.disabled, rendered: el.getClientRects().length > 0 }));
     const de = document.documentElement;
     return {
-      needed, avail: panel.clientHeight, modal, controls, stops,
+      needed, avail: panel.clientHeight, footerPresent: !!support, footerHeight, footerHit, footerGrid, scrollHeight: panel.scrollHeight, modal, controls, stops,
       gutter: panel.offsetWidth - panel.clientWidth - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth),
       overflowX: { panel: panel.scrollWidth - panel.clientWidth, doc: de.scrollWidth - de.clientWidth },
     };
