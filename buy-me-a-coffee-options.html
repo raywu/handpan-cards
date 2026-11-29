@@ -28,6 +28,15 @@ main:has(#desktop:checked) { max-width: 85rem; }
 }
 .screens section { min-width: 0; }
 .screens img { display: none; width: 100%; height: auto; margin-top: 7px; border: 1px solid #b4ab9d; border-radius: 8px; }
+#menu .screen-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; }
+#menu .live-menu { display: none; align-content: center; min-height: 44px; color: #57459d; text-underline-offset: .2em; }
+main:has(#a:checked) .live-menu[data-style="outline"],
+main:has(#b:checked) .live-menu[data-style="quiet"],
+main:has(#c:checked) .live-menu[data-style="outline"] { display: inline-grid; }
+main:has(#phone:checked) #menu img[data-device="phone"] {
+  width: min(100%, calc((100svh - 60px) * 390 / 844));
+  margin-inline: auto;
+}
 main:has(#phone:checked):has(#a:checked) img[data-device="phone"][data-option~="a"],
 main:has(#phone:checked):has(#b:checked) img[data-device="phone"][data-option~="b"],
 main:has(#phone:checked):has(#c:checked) img[data-device="phone"][data-option~="c"],
@@ -52,7 +61,12 @@ main:has(#desktop:checked):has(#c:checked) img[data-device="desktop"][data-optio
 </div>
 <nav aria-label="Jump to preview"><a href="#menu">Menu</a><a href="#about">About</a></nav>
 <div class="screens">
-<section id="menu" aria-labelledby="menu-title"><h2 id="menu-title">Menu</h2>
+<section id="menu" aria-labelledby="menu-title">
+  <div class="screen-heading">
+    <h2 id="menu-title">Menu</h2>
+    <a class="live-menu" data-style="outline" href="buy-me-a-coffee-mock?surface=menu&amp;style=outline">Open interactive Menu</a>
+    <a class="live-menu" data-style="quiet" href="buy-me-a-coffee-mock?surface=menu&amp;style=quiet">Open interactive Menu</a>
+  </div>
   <img src="buy-me-a-coffee-preview-assets/phone-menu-outline.webp" width="390" height="844" data-device="phone" data-option="a c" alt="Menu on iPhone with Buy Me a Coffee as an outlined button">
   <img src="buy-me-a-coffee-preview-assets/phone-menu-quiet.webp" width="390" height="844" data-device="phone" data-option="b" alt="Menu on iPhone with Buy Me a Coffee as an underlined link">
   <img src="buy-me-a-coffee-preview-assets/desktop-menu-outline.webp" width="1280" height="800" data-device="desktop" data-option="a c" alt="Menu on desktop with Buy Me a Coffee as an outlined button">
