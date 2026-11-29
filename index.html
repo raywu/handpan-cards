@@ -16718,6 +16718,14 @@ function closeAbout() {
   history.back();
 }
 aboutOpenBtn.onclick = openAbout;
+for (const placement of ["menu", "about"]) {
+  const link = document.getElementById(placement + "-support");
+  const trackSupport = () => track("buy_me_a_coffee_click", { link_placement: placement });
+  link.addEventListener("click", trackSupport);
+  link.addEventListener("auxclick", (event) => {
+    if (event.button === 1) trackSupport();
+  });
+}
 aboutCloseBtn.onclick = closeAbout;
 // A #deck= link inside About: the deck already shown closes About like BACK;
 // any other replaces the #about entry with the deck's route, so one Back
