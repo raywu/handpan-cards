@@ -3,117 +3,67 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>Buy Me a Coffee mockups · Handpan Theory</title>
+<title>Buy Me a Coffee in context · Handpan Theory</title>
 <style>
 * { box-sizing: border-box; }
 body { margin: 0; color: #242424; background: #fffdf7; font: 16px/1.45 system-ui, sans-serif; }
-main { max-width: 54rem; margin: auto; padding: clamp(12px, 4vw, 32px); }
-h1,h2,h3,h4 { margin: 0; font-family: Georgia, serif; font-weight: 400; }
+main { margin: auto; padding: clamp(12px, 3vw, 28px); }
+h1,h2 { margin: 0; font-family: Georgia, serif; font-weight: 400; }
 h1 { font-size: clamp(27px, 5vw, 40px); }
-h2 { font-size: 19px; margin-bottom: 5px; color: #534d43; }
-h3 { font-size: clamp(23px, 5vw, 31px); line-height: 1.13; border-bottom: 1px solid #8a847b; padding-bottom: 7px; }
-h4 { font-size: 21px; margin-top: 3px; }
-fieldset { border: 0; margin: 8px 0 0; padding: 0; min-inline-size: 0; }
+h2 { font-size: 23px; }
+.controls { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+fieldset { border: 0; margin: 9px 0 0; padding: 0; min-inline-size: 0; }
 legend { padding: 0; font-weight: 600; margin-bottom: 4px; }
 input { position: absolute; inline-size: 1px; block-size: 1px; opacity: 0; }
-label { min-height: 44px; display: inline-grid; align-items: center; margin: 2px 2px 2px 0; border: 1px solid #8a847b; border-radius: 8px; padding: 5px 9px; cursor: pointer; font-size: .86rem; }
-input:checked + label { background: #6756b5; color: #fff; border-color: #6756b5; }
+label { min-height: 44px; display: inline-grid; align-items: center; margin: 2px 2px 2px 0; border: 1px solid #8a847b; border-radius: 8px; padding: 5px 9px; cursor: pointer; font-size: .88rem; }
+input:checked + label { background: #6756b5; color: white; border-color: #6756b5; }
 input:focus-visible + label, a:focus-visible { outline: 2px solid #242424; outline-offset: 2px; }
-.pair { display: none; gap: 10px 16px; margin-top: 9px; }
-#a:checked ~ .option-a, #b:checked ~ .option-b, #c:checked ~ .option-c { display: grid; }
-@media (min-width: 620px) { .pair { grid-template-columns: 1fr 1fr; } }
-.preview { background: #f6f4ed; border: 1px solid #b4ab9d; border-radius: 10px; overflow: hidden; }
-.settings { padding: 7px 12px; }
-.settings p { margin: 0 0 2px; font: 13px Georgia, serif; color: #5e5850; }
-.row { display: flex; gap: 5px; margin-bottom: 5px; }
-.row span { flex: 1; display: grid; place-items: center; border: 1px solid #8a847b; border-radius: 6px; padding: 4px 2px; min-height: 27px; background: white; text-align: center; font-size: .62rem; font-weight: 700; }
-.row .active { background: #6756b5; border-color: #6756b5; color: white; }
-.menu-footer { display: flex; justify-content: center; border-top: 1px solid #c4bcae; padding: 5px; }
-.about { padding: 10px 12px; }
-.about p { margin: 6px 0; }
-.support { display: inline-flex; align-items: center; justify-content: center; gap: .6rem; min-height: 44px; border-radius: 8px; color: #363027; font-size: .9rem; font-weight: 700; }
-.support.outlined { background: #f1e8d9; border: 1px solid #a18d6d; padding: 4px 13px; text-decoration: none; }
-.support.outlined:hover { background: #ebdfca; }
-.support.quiet span { text-decoration: underline; text-underline-offset: .2em; }
-.support.quiet { text-decoration: none; }
-.support svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+nav { display: flex; gap: 16px; }
+nav a { align-content: center; min-height: 44px; color: #57459d; text-underline-offset: .2em; }
+.screens { display: grid; gap: 24px; margin-top: 8px; }
+main:has(#phone:checked) { max-width: 55rem; }
+main:has(#desktop:checked) { max-width: 85rem; }
+@media (min-width: 780px) {
+  main:has(#phone:checked) .screens { grid-template-columns: 1fr 1fr; }
+}
+.screens section { min-width: 0; }
+.screens img { display: none; width: 100%; height: auto; margin-top: 7px; border: 1px solid #b4ab9d; border-radius: 8px; }
+main:has(#phone:checked):has(#a:checked) img[data-device="phone"][data-option~="a"],
+main:has(#phone:checked):has(#b:checked) img[data-device="phone"][data-option~="b"],
+main:has(#phone:checked):has(#c:checked) img[data-device="phone"][data-option~="c"],
+main:has(#desktop:checked):has(#a:checked) img[data-device="desktop"][data-option~="a"],
+main:has(#desktop:checked):has(#b:checked) img[data-device="desktop"][data-option~="b"],
+main:has(#desktop:checked):has(#c:checked) img[data-device="desktop"][data-option~="c"] { display: block; }
 </style>
 <main>
-<h1>Buy Me a Coffee mockups</h1>
-<fieldset>
-  <legend>Choose a treatment</legend>
-  <input id="a" type="radio" name="treatment" checked><label for="a">A · Menu button, About link</label>
-  <input id="b" type="radio" name="treatment"><label for="b">B · Both links</label>
-  <input id="c" type="radio" name="treatment"><label for="c">C · Both buttons</label>
-
-    <section class="pair option-a" aria-label="Option A">
-      <section class="surface">
-        <h2>Menu</h2>
-        <div class="preview menu">
-          <div class="settings" aria-hidden="true">
-            <p>Flash cards</p>
-            <div class="row"><span class="active">NAME → NOTES</span><span>NOTES → NAME</span></div>
-            <p>Resources</p>
-            <div class="row"><span>EXPLORE SCALES</span><span>ABOUT</span></div>
-          </div>
-          <div class="menu-footer"><a class="support outlined" href="https://buymeacoffee.com/handpan.theory" target="_blank" rel="noopener noreferrer" aria-label="Buy Me a Coffee (opens in a new tab)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8h13v4.5a5 5 0 0 1-5 5h-3a5 5 0 0 1-5-5zM16.5 8h2.4a2.5 2.5 0 0 1 0 5h-2.4M3 21h16M7.5 3v2m5-2v2"/></svg><span>Buy Me a Coffee</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 12 12 4M5.5 4H12v6.5"/></svg></a></div>
-        </div>
-      </section>
-      <section class="surface">
-        <h2>About</h2>
-        <div class="preview about">
-          <h3>About Handpan Theory</h3>
-          <p>A free chord and progression practice tool for your own handpan scale.</p>
-          <a class="support quiet" href="https://buymeacoffee.com/handpan.theory" target="_blank" rel="noopener noreferrer" aria-label="Buy Me a Coffee (opens in a new tab)"><span>Buy Me a Coffee</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 12 12 4M5.5 4H12v6.5"/></svg></a>
-          <h4>How it works</h4>
-        </div>
-      </section>
-    </section>
-    <section class="pair option-b" aria-label="Option B">
-      <section class="surface">
-        <h2>Menu</h2>
-        <div class="preview menu">
-          <div class="settings" aria-hidden="true">
-            <p>Flash cards</p>
-            <div class="row"><span class="active">NAME → NOTES</span><span>NOTES → NAME</span></div>
-            <p>Resources</p>
-            <div class="row"><span>EXPLORE SCALES</span><span>ABOUT</span></div>
-          </div>
-          <div class="menu-footer"><a class="support quiet" href="https://buymeacoffee.com/handpan.theory" target="_blank" rel="noopener noreferrer" aria-label="Buy Me a Coffee (opens in a new tab)"><span>Buy Me a Coffee</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 12 12 4M5.5 4H12v6.5"/></svg></a></div>
-        </div>
-      </section>
-      <section class="surface">
-        <h2>About</h2>
-        <div class="preview about">
-          <h3>About Handpan Theory</h3>
-          <p>A free chord and progression practice tool for your own handpan scale.</p>
-          <a class="support quiet" href="https://buymeacoffee.com/handpan.theory" target="_blank" rel="noopener noreferrer" aria-label="Buy Me a Coffee (opens in a new tab)"><span>Buy Me a Coffee</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 12 12 4M5.5 4H12v6.5"/></svg></a>
-          <h4>How it works</h4>
-        </div>
-      </section>
-    </section>
-    <section class="pair option-c" aria-label="Option C">
-      <section class="surface">
-        <h2>Menu</h2>
-        <div class="preview menu">
-          <div class="settings" aria-hidden="true">
-            <p>Flash cards</p>
-            <div class="row"><span class="active">NAME → NOTES</span><span>NOTES → NAME</span></div>
-            <p>Resources</p>
-            <div class="row"><span>EXPLORE SCALES</span><span>ABOUT</span></div>
-          </div>
-          <div class="menu-footer"><a class="support outlined" href="https://buymeacoffee.com/handpan.theory" target="_blank" rel="noopener noreferrer" aria-label="Buy Me a Coffee (opens in a new tab)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8h13v4.5a5 5 0 0 1-5 5h-3a5 5 0 0 1-5-5zM16.5 8h2.4a2.5 2.5 0 0 1 0 5h-2.4M3 21h16M7.5 3v2m5-2v2"/></svg><span>Buy Me a Coffee</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 12 12 4M5.5 4H12v6.5"/></svg></a></div>
-        </div>
-      </section>
-      <section class="surface">
-        <h2>About</h2>
-        <div class="preview about">
-          <h3>About Handpan Theory</h3>
-          <p>A free chord and progression practice tool for your own handpan scale.</p>
-          <a class="support outlined" href="https://buymeacoffee.com/handpan.theory" target="_blank" rel="noopener noreferrer" aria-label="Buy Me a Coffee (opens in a new tab)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8h13v4.5a5 5 0 0 1-5 5h-3a5 5 0 0 1-5-5zM16.5 8h2.4a2.5 2.5 0 0 1 0 5h-2.4M3 21h16M7.5 3v2m5-2v2"/></svg><span>Buy Me a Coffee</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 12 12 4M5.5 4H12v6.5"/></svg></a>
-          <h4>How it works</h4>
-        </div>
-      </section>
-    </section></fieldset>
+<h1>Buy Me a Coffee in context</h1>
+<div class="controls">
+  <fieldset>
+    <legend>Treatment</legend>
+    <input id="a" type="radio" name="treatment" checked><label for="a">A · Menu button, About link</label>
+    <input id="b" type="radio" name="treatment"><label for="b">B · Both links</label>
+    <input id="c" type="radio" name="treatment"><label for="c">C · Both buttons</label>
+  </fieldset>
+  <fieldset>
+    <legend>Screen</legend>
+    <input id="phone" type="radio" name="screen" checked><label for="phone">iPhone</label>
+    <input id="desktop" type="radio" name="screen"><label for="desktop">Desktop</label>
+  </fieldset>
+</div>
+<nav aria-label="Jump to preview"><a href="#menu">Menu</a><a href="#about">About</a></nav>
+<div class="screens">
+<section id="menu" aria-labelledby="menu-title"><h2 id="menu-title">Menu</h2>
+  <img src="buy-me-a-coffee-preview-assets/phone-menu-outline.webp" width="390" height="844" data-device="phone" data-option="a c" alt="Menu on iPhone with Buy Me a Coffee as an outlined button">
+  <img src="buy-me-a-coffee-preview-assets/phone-menu-quiet.webp" width="390" height="844" data-device="phone" data-option="b" alt="Menu on iPhone with Buy Me a Coffee as an underlined link">
+  <img src="buy-me-a-coffee-preview-assets/desktop-menu-outline.webp" width="1280" height="800" data-device="desktop" data-option="a c" alt="Menu on desktop with Buy Me a Coffee as an outlined button">
+  <img src="buy-me-a-coffee-preview-assets/desktop-menu-quiet.webp" width="1280" height="800" data-device="desktop" data-option="b" alt="Menu on desktop with Buy Me a Coffee as an underlined link">
+</section>
+<section id="about" aria-labelledby="about-title"><h2 id="about-title">About</h2>
+  <img src="buy-me-a-coffee-preview-assets/phone-about-outline.webp" width="390" height="2502" data-device="phone" data-option="c" alt="About on iPhone with Buy Me a Coffee as an outlined button">
+  <img src="buy-me-a-coffee-preview-assets/phone-about-quiet.webp" width="390" height="2502" data-device="phone" data-option="a b" alt="About on iPhone with Buy Me a Coffee as an underlined link">
+  <img src="buy-me-a-coffee-preview-assets/desktop-about-outline.webp" width="1280" height="2322" data-device="desktop" data-option="c" alt="About on desktop with Buy Me a Coffee as an outlined button">
+  <img src="buy-me-a-coffee-preview-assets/desktop-about-quiet.webp" width="1280" height="2322" data-device="desktop" data-option="a b" alt="About on desktop with Buy Me a Coffee as an underlined link">
+</section>
+</div>
 </main>
 </html>
