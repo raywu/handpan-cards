@@ -176,7 +176,8 @@ function run() {
       const point = await center(selector);
       await touch("touchStart", point);
       await touch("touchMove", { x: point.x, y: point.y - 20 });
-      await b.waitFor("!!editorDrag?.live && (editorPhoneLandscape() || !drawerExperiment.expanded)",
+      await b.waitFor(`!!editorDrag?.live &&
+        (editorEl("editor").dataset.drawerLayout !== "stacked" || !drawerExperiment.expanded)`,
         { label: "the touch drag to lift and clear the drawer" });
     }
     async function aim(ring, angle, landing = angle) {
@@ -802,7 +803,7 @@ function run() {
       assert.equal(await savedCount(), 0);
     });
 
-    test("EDITOR-RC-LANDSCAPE: short phone landscape keeps controls and the full pan accessible", async () => {
+    test("EDITOR-RC-LANDSCAPE: compact and wide docks keep controls and the full pan accessible", async () => {
       await fixture("(D3) A3 C4 E4", {}, 3, 320, 568);
       const frame = () => b.eval(`
         const rect = selector => document.querySelector(selector).getBoundingClientRect();
@@ -862,11 +863,130 @@ function run() {
       } finally {
         if (touching) await touch("touchCancel");
       }
-      await b.waitFor('!editorPhoneLandscape() && !!editorEl("drawerexp-handle").getClientRects().length',
-        { label: "the portrait drawer to return" });
+      await b.waitFor('!editorDocked() && !editorEl("editor").matches(".dragging, .settling") && !!editorEl("drawerexp-handle").getClientRects().length',
+        { label: "the portrait drawer to return and the interrupted drag to settle" });
       assert.deepEqual(await model(), placed);
       await clickReady("#drawerexp-handle");
       await b.waitFor('editorEl("drawerexp-body").inert', { label: "the portrait drawer to collapse" });
+
+      async function resize(w, h, mode) {
+        await b.setViewport(w, h, w < 700);
+        await b.waitFor(`editorEl("editor").dataset.drawerLayout === ${JSON.stringify(mode)}`,
+          { label: w + "×" + h + " to show " + mode });
+        await b.settle();
+      }
+      const wide = () => b.eval(`
+        const drawer = editorEl("drawerexp"), region = editorEl("drawerexp-body");
+        const rail = drawer.getBoundingClientRect();
+        const svg = document.querySelector("#editor-pan svg");
+        const {x, y, width, height} = svg.getBBox(), transform = svg.getScreenCTM();
+        const first = new DOMPoint(x, y).matrixTransform(transform);
+        const last = new DOMPoint(x + width, y + height).matrixTransform(transform);
+        const rim = svg.querySelector('circle[r="100"]').getBoundingClientRect();
+        const status = editorEl("editor-status").getBoundingClientRect();
+        const feedbackClear = !status.height || status.left >= last.x || status.right <= first.x ||
+          status.top >= last.y || status.bottom <= first.y;
+        const hit = button => {
+          const r = button.getBoundingClientRect();
+          return button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        };
+        const keys = [...editorEl("editor-notes").querySelectorAll(".tray-note")];
+        return {
+          railWidth: rail.width, panFits: first.x >= -1 && last.x <= rail.left + 1 &&
+            first.y >= -1 && last.y <= innerHeight + 1,
+          feedbackClear,
+          rimSize: rim.width, open: drawerExperiment.expanded && !region.inert,
+          gripHidden: !editorEl("drawerexp-handle").getClientRects().length,
+          nameInRail: drawer.contains(editorEl("editor-name")),
+          noPageScroll: document.documentElement.scrollWidth <= innerWidth &&
+            document.documentElement.scrollHeight <= innerHeight,
+          actions: ["editor-undo", "editor-save", "editor-more"].map(id => hit(editorEl(id))),
+          keysSized: keys.length === 12 && keys.every(key => {
+            const r = key.getBoundingClientRect();
+            return r.width >= 44 && r.height >= 44 && r.left >= rail.left - 1 && r.right <= rail.right + 1;
+          })
+        };
+      `);
+      for (const [w, h, mode] of [
+        [899, 500, "compact"], [900, 500, "compact"], [899, 501, "stacked"],
+        [900, 501, "wide"], [1024, 700, "wide"], [1280, 800, "wide"],
+        [1440, 900, "wide"], [2560, 1324, "wide"],
+      ]) {
+        await resize(w, h, mode);
+        if (mode !== "wide") continue;
+        const measured = await wide();
+        const { railWidth, rimSize, ...invariants } = measured;
+        assert.ok(Math.abs(railWidth - 360) < 1 && rimSize > 0 && rimSize <= 481, JSON.stringify(measured));
+        assert.deepEqual(invariants, {
+          panFits: true, feedbackClear: true, open: true, gripHidden: true, nameInRail: true,
+          noPageScroll: true, actions: [true, true, true], keysSized: true,
+        }, w + "×" + h);
+      }
+      await resize(820, 1180, "stacked");
+      await b.waitFor('editorEl("drawerexp-body").inert', { label: "the prior collapsed drawer state to return" });
+      assert.deepEqual(await model(), placed, "resize leaves the draft intact");
+      await clickReady("#drawerexp-handle");
+      await b.waitFor('!editorEl("drawerexp-body").inert', { label: "the stacked tray to open" });
+      await clickReady("#editor-name");
+      await b.send("Input.insertText", { text: "A longer name carried into the desktop dock" });
+      const focusedName = await b.eval('return editorEl("editor-name").value;');
+      await resize(1280, 800, "wide");
+      assert.equal(await b.eval("return document.activeElement.id;"), "editor-name");
+      assert.equal(await b.eval('return editorEl("editor-name").value;'), focusedName);
+      await b.key("Enter", "Enter", 13);
+      const pitchBefore = await text();
+      const mouse = (type, point, buttons) => b.send("Input.dispatchMouseEvent",
+        { type, ...point, button: "left", buttons, clickCount: 1 });
+      const tray = await center('.tray-note[data-name="F"]');
+      await mouse("mousePressed", tray, 1);
+      try {
+        await mouse("mouseMoved", { x: tray.x - 25, y: tray.y }, 1);
+        await b.waitFor('!!editorDrag?.live', { label: "the desktop drag to lift" });
+        await mouse("mouseMoved", await center('#editor-pan .ehit[data-ring="ding"]'), 1);
+        assert.equal((await wide()).open, true, "dragging leaves the dock open");
+        await mouse("mouseReleased", await center('#editor-pan .ehit[data-ring="ding"]'), 0);
+      } finally {
+        if (await b.eval('!!editorDrag')) await mouse("mouseReleased", tray, 0);
+      }
+      await b.waitFor('!editorDrag && !editorEl("editor").matches(".dragging, .settling")',
+        { label: "the desktop drop to settle" });
+      assert.match(await text(), /\(F3\)/);
+      await clickReady("#editor-undo");
+      assert.equal(await text(), pitchBefore);
+      await clickReady("#editor-more");
+      await clickReady("#editor-redo");
+      assert.match(await text(), /\(F3\)/);
+      const beforeCancel = await model();
+      const undoDepth = () => b.eval("return editorSession.history.past.length;");
+      const beforeUndoDepth = await undoDepth();
+      const existing = await center('#editor-pan .ehit[data-ring="ding"]');
+      await mouse("mousePressed", existing, 1);
+      try {
+        await mouse("mouseMoved", { x: existing.x - 30, y: existing.y }, 1);
+        await b.waitFor('editorDrag?.live && editorDrag.src.from === "pan"', { label: "the placed Ding to lift" });
+        await resize(899, 700, "stacked");
+      } finally {
+        await mouse("mouseReleased", existing, 0);
+      }
+      await b.waitFor('!editorDrag && !editorEl("editor").matches(".dragging, .settling") && !editorEl("drawerexp-body").inert',
+        { label: "the placed-note drag to cancel and the prior open drawer state to return" });
+      assert.deepEqual(await model(), beforeCancel);
+      assert.equal(await undoDepth(), beforeUndoDepth);
+      await resize(1280, 800, "wide");
+      await clickReady("#editor-type-neotone");
+      assert.equal(await b.eval('return editorEl("editor-type-neotone").getAttribute("aria-pressed");'), "true");
+      const neotone = await wide();
+      assert.ok(neotone.open && neotone.panFits, JSON.stringify(neotone));
+      const undoActive = await b.eval('editorEl("editor-undo").focus(); return document.activeElement.id;');
+      assert.equal(undoActive, "editor-undo");
+      for (const action of ["editor-save", "editor-more"]) {
+        await b.key("Tab", "Tab", 9);
+        assert.equal(await b.eval("return document.activeElement.id;"), action);
+      }
+      const saved = await savedCount();
+      await clickReady("#editor-save");
+      await b.waitFor('editorEl("scale-sheet").hidden', { label: "Save to close the desktop editor" });
+      assert.equal(await savedCount(), saved + 1);
     });
 
     for (const neotone of [false, true]) {
@@ -1175,7 +1295,7 @@ function run() {
     const frame = () => b.eval(`
       const root = document.getElementById("editor");
       const ids = ["editor-back", "editor-line", "drawerexp-handle", "editor-undo", "editor-more",
-        "editor-save", "editor-tab-scale", "editor-tab-layout"];
+        "editor-save", "editor-tab-scale", "editor-tab-layout"].filter(id => document.getElementById(id).getClientRects().length);
       const box = id => document.getElementById(id).getBoundingClientRect();
       const buttons = ids.filter(id => id !== "editor-line");
       return {
@@ -1214,12 +1334,12 @@ function run() {
       assert.deepEqual(result.outerScroll, [1280, 800]);
       assert.deepEqual(result.inside, []);
       assert.deepEqual(result.covered, []);
-      await b.click("#drawerexp-handle");
-      await b.waitFor('drawerExperiment.state === "SHUT"', { label: "the desktop drawer to close" });
+      assert.equal(result.expanded, true, "the desktop dock is open");
       const r = await b.eval(`
         const shell = document.querySelector('#editor-pan svg > circle[r="100"]').getBoundingClientRect();
-        const handle = document.getElementById("drawerexp-handle").getBoundingClientRect();
-        return { width: shell.width, height: shell.height, clear: shell.top >= 0 && shell.bottom <= handle.top };
+        const drawer = editorEl("drawerexp").getBoundingClientRect();
+        return { width: shell.width, height: shell.height, clear: shell.top >= 0 &&
+          shell.bottom <= innerHeight + 1 && shell.right <= drawer.left + 1 };
       `);
       assert.ok(r.width > 0 && r.width <= 480 && Math.abs(r.width - r.height) < 1 && r.clear, JSON.stringify(r));
     });
@@ -4211,7 +4331,8 @@ function run() {
       });
 
       test("OQA tablet landscape: full rim respects viewport height and cap with reachable drawer actions", async () => {
-        for (const [w, h] of [[1180, 820], [1366, 1024], [1440, 960]]) await checkTabletDrawer(w, h);
+        // Landscape windows below the dock threshold still use the stacked drawer.
+        for (const [w, h] of [[820, 610], [880, 670], [899, 700]]) await checkTabletDrawer(w, h);
       });
     });
     });
@@ -5194,22 +5315,29 @@ function run() {
     });
 
     test("drag ux E6: a resize during a live drag cancels it, clears dragging and places nothing", async () => {
-      await setup(SCALE_);
-      const before = await model(), depth = await dragHistory();
-      await liftFrom(await chipAt("B"), await noteAt("rim", 0));
-      await waitDrag();
-      await aimDrag("rim", 22.5);
-      await b.setViewport(844, 390, true);
-      await waitRelease(true);
-      const after = await dragFrame();
-      assert.deepStrictEqual([after.inert, after.visible, after.saveHit, after.zoom], [false, true, true, 1]);
-      await exposeDrawerControl('.tray-note[data-name="B"]', key => b.click(key));
-      const chip = await chipAt("B");
-      assert.equal(await b.eval(`return document.querySelector('.tray-note[data-name="B"]')
-        .contains(document.elementFromPoint(${chip.x}, ${chip.y}));`), true);
-      await touch("touchEnd");
-      assert.deepStrictEqual(await model(), before);
-      assert.strictEqual(await dragHistory(), depth);
+      for (const [width, height, mode] of [[390, 800, "stacked"], [844, 390, "compact"]]) {
+        await setup(SCALE_);
+        const before = await model(), depth = await dragHistory();
+        try {
+          await liftFrom(await chipAt("B"), await noteAt("rim", 0));
+          await waitDrag();
+          await aimDrag("rim", 22.5);
+          await b.setViewport(width, height, true);
+          await waitRelease(true);
+          assert.equal(await b.eval('return editorAppliedLayout();'), mode);
+          const after = await dragFrame();
+          assert.deepStrictEqual([after.inert, after.visible, after.saveHit, after.zoom], [false, true, true, 1]);
+          await exposeDrawerControl('.tray-note[data-name="B"]', key => b.click(key));
+          const chip = await chipAt("B");
+          assert.equal(await b.eval(`return document.querySelector('.tray-note[data-name="B"]')
+            .contains(document.elementFromPoint(${chip.x}, ${chip.y}));`), true);
+          await touch("touchEnd");
+        } finally {
+          if (await live()) await touch("touchCancel");
+        }
+        assert.deepStrictEqual(await model(), before);
+        assert.strictEqual(await dragHistory(), depth);
+      }
     });
 
     test("drag ux E6b: a page hidden during a live drag cancels it", async () => {
@@ -6368,6 +6496,7 @@ function run() {
       const hit = document.elementFromPoint((sr.left + sr.right) / 2, (sr.top + sr.bottom) / 2);
       return {
         bounds, line: box(editorEl("editor-line")), drawer: box(editorEl("drawerexp-handle")),
+        dock: box(editorEl("drawerexp")),
         tabs: box(editorEl("editor-tabs")), save: sr, saveHit: save.contains(hit),
         text: status.textContent.trim(), role: status.getAttribute("role"),
         live: status.getAttribute("aria-live"), atomic: status.getAttribute("aria-atomic"),
@@ -6403,12 +6532,13 @@ function run() {
 
     test("EMP: landscape 1280x800 keeps the floating status below the line and the Save button reachable", async () => {
       await setup(FULL, 1280, 800);
-      await closeFeedbackDrawer();
+      await b.waitFor('editorEl("editor").dataset.drawerLayout === "wide"', { label: "the desktop dock" });
       const before = await feedbackGeometry();
       await b.eval(`editorSession.error = t("editor.full.rim", { max: 12 }); editorRender(); return true;`);
       const r = await feedbackGeometry();
       assert.ok(r.text && r.floating && !r.clipped, JSON.stringify(r));
-      assert.ok(r.bounds.top >= r.line.bottom - 1 && r.bounds.bottom <= r.drawer.top + 1, JSON.stringify(r));
+      assert.ok(r.bounds.top >= r.line.bottom - 1 && r.bounds.bottom <= 801 &&
+        r.bounds.right <= r.dock.left + 1, JSON.stringify(r));
       assert.deepStrictEqual(r.line, before.line, "the floating banner does not move the scale line");
       assert.deepStrictEqual(r.tabs, before.tabs, "the floating banner does not move the drawer tabs");
       assert.deepStrictEqual(r.save, before.save, "the floating banner does not move the pinned Save button");
@@ -6641,10 +6771,9 @@ function run() {
 
     test("P0 guards: the large screen caps pan size and short stacked screens clear the drawer", async () => {
       await open(1280, 800);
-      await b.click("#drawerexp-handle");
-      await b.waitFor('drawerExperiment.state === "SHUT"', { label: "the full rim to be exposed" });
+      await b.waitFor('editorEl("editor").dataset.drawerLayout === "wide"', { label: "the desktop dock" });
       let r = await panFrame();
-      assert.ok(r.whole && r.round && r.rail && r.diameter >= 380 && r.diameter <= 481, JSON.stringify(r));
+      assert.ok(r.whole && r.round && r.split && r.rail && r.diameter >= 320 && r.diameter <= 481, JSON.stringify(r));
       for (const [w, h] of [[375, 360], [360, 330], [540, 400]]) {
         await open(w, h);
         await b.click("#drawerexp-handle");
@@ -7253,7 +7382,7 @@ function run() {
       await b.click("#drawerexp-handle");
       await b.waitFor('drawerExperiment.state === "SHUT"', { label: "the stacked drawer to close" });
       await b.setViewport(844, 480, true);
-      await b.waitFor('editorPhoneLandscape() && !editorEl("drawerexp-body").inert',
+      await b.waitFor('editorDocked() && !editorEl("drawerexp-body").inert',
         { label: "split controls to become accessible" });
       assert.equal(await b.eval('return drawerExperiment.state;'), "OPEN");
       await b.click("#editor-tab-layout");
@@ -7379,8 +7508,38 @@ function run() {
       assert.ok(g.status.left >= 0 && g.status.right <= g.tabs.left + 0.5);
     });
 
-    test("SO: short landscape long feedback scrolls from the keyboard with Save and the tray reachable", async () => {
-      await open(568, 320);
+    async function longFeedback(w, h, lang) {
+      await fresh(w, h);
+      if (lang !== "en") {
+        await b.eval(`
+          const select = document.getElementById("lang-select");
+          select.value = ${JSON.stringify(lang)};
+          select.dispatchEvent(new Event("change", { bubbles: true }));
+          return true;
+        `);
+        await b.waitFor(`document.documentElement.lang === ${JSON.stringify(lang)}`, { label: lang });
+      }
+      await openAdd();
+      await b.eval("return document.fonts.ready.then(() => true);");
+      if (w === 900) {
+        const guides = () => b.eval(`
+          const banner = editorEl("editor-status").getBoundingClientRect();
+          const circles = [...document.querySelectorAll("#editor-pan .balanced-outline.bottom")];
+          const covered = circles.some(circle => {
+            const r = circle.getBoundingClientRect();
+            return r.left < banner.right && r.right > banner.left && r.top < banner.bottom && r.bottom > banner.top;
+          });
+          return { count: circles.length, covered, visible: banner.height > 0 && banner.top >= 0 && banner.bottom <= innerHeight + 1 };
+        `);
+        const idle = await guides();
+        assert.ok(idle.count >= 2 && !idle.covered && idle.visible, JSON.stringify(idle));
+        await b.click('.tray-note[data-name="F"]');
+        await b.waitFor('!!editorSession.held', { label: "a tray pitch to be held" });
+        const held = await guides();
+        assert.ok(held.count >= 2 && !held.covered && held.visible, JSON.stringify(held));
+        await b.key("Escape", "Escape", 27);
+      }
+      const initial = await geo();
       await b.eval(`
         const s = editorSession;
         s.error = t("editor.crowded", { pt: "5.5", floor: "6" }).repeat(4);
@@ -7392,11 +7551,55 @@ function run() {
       await b.key("End", "End", 35);
       await b.waitFor('editorEl("editor-status").scrollTop > 0', { label: "the keyboard to scroll the status" });
       await b.click("#editor-tab-scale");
-      const buttons = await b.eval(`return ["#editor-save", ".tray-note"].map(selector => {
+      const buttons = await b.eval(`return ["#editor-save", "#editor-more", ".tray-note"].map(selector => {
         const node = document.querySelector(selector), r = node.getBoundingClientRect();
         return node.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
       });`);
-      assert.deepEqual(buttons, [true, true]);
+      assert.deepEqual(buttons, [true, true, true]);
+      const final = await geo();
+      assert.deepEqual(final.line, initial.line);
+      assert.deepEqual(final.tabs, initial.tabs);
+      if (w === 900) {
+        const toolbarBottom = await b.eval('return editorEl("editor-save").closest(".editor-toolbar").getBoundingClientRect().bottom;');
+        assert.ok(final.status.left >= final.tabs.left - 1 && final.status.top >= toolbarBottom, JSON.stringify(final));
+      } else assert.ok(final.status.right <= final.tabs.left + 1, JSON.stringify(final));
+      assert.ok(final.status.bottom <= h + 1, JSON.stringify(final));
+    }
+
+    test("SO: short landscape long feedback scrolls from the keyboard with Save and the tray reachable",
+      () => longFeedback(568, 320, "en"));
+    test("SO: wide dock keeps German long feedback scrollable and the actions reachable with fallback fonts",
+      () => longFeedback(900, 501, "de"));
+
+    test("SO: compact feedback stops intercepting placement when a short drag notice replaces a long error", async () => {
+      await open(844, 390);
+      await b.eval(`
+        editorSession.error = t("editor.crowded", { pt: "5.5", floor: "6" }).repeat(4);
+        editorRender();
+        return true;
+      `);
+      await b.waitFor('editorEl("editor-status").tabIndex === 0', { label: "the long error to be scrollable" });
+      const start = await b.eval(`
+        const key = document.querySelector(".tray-note");
+        const r = key.getBoundingClientRect();
+        return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      `);
+      const mouse = (type, point, buttons) => b.send("Input.dispatchMouseEvent",
+        { type, ...point, button: "left", buttons, clickCount: 1 });
+      await mouse("mousePressed", start, 1);
+      try {
+        await mouse("mouseMoved", { x: start.x - 20, y: start.y }, 1);
+        await b.waitFor('editorDrag?.live', { label: "the tray note to lift" });
+        const feedback = await b.eval(`
+          const banner = editorEl("editor-status");
+          const r = banner.getBoundingClientRect();
+          return { overflow: banner.scrollHeight > banner.clientHeight, tab: banner.tabIndex,
+            covered: drawerExperiment.covered({ clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 }) };
+        `);
+        assert.deepEqual(feedback, { overflow: false, tab: -1, covered: false });
+      } finally {
+        await mouse("mouseReleased", { x: 1, y: 1 }, 0);
+      }
     });
 
     test("SO: landscape tabs are clickable again once the message is cleared by the app", async () => {
@@ -7450,6 +7653,8 @@ function run() {
       let saved = null;
       before(async () => { saved = b; b = await launch({ foregroundSettle: true, realFonts: true }); });
       after(async () => { const mine = b; b = saved; await mine.close(); });
+      test("SO: wide dock keeps German long feedback scrollable and the actions reachable with real fonts",
+        () => longFeedback(900, 501, "de"));
       for (const lang of ["en", "de"]) {
         for (const [w, h] of LANDSCAPE) {
           test(`SO: ${lang} ${w}x${h}: while a message shows a real click at each tab centre switches tabs and the message buttons stay tappable`, async () => {
@@ -8069,8 +8274,8 @@ function run() {
       }
     });
 
-    test("EHK4 1280x800 Placement help reopens the collapsed drawer and covers the tab strip", async () => {
-      await fresh(1280, 800);
+    test("EHK4 899x800 Placement help reopens the collapsed drawer and covers the tab strip", async () => {
+      await fresh(899, 800);
       await openAdd();
       await typeLine(NEO);
       await b.click("#drawerexp-handle");

@@ -5,12 +5,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -17670,7 +17670,7 @@
- }
+@@ -18389,7 +18389,7 @@
  function editorTabStops() {
    const scope = editorEl(editorSession.dialog ? "editor-dialog" : "editor");
--  return [...scope.querySelectorAll("button, input, [tabindex]")].filter((el) => el.tabIndex >= 0 && isStop(el) && !el.closest("[inert],[hidden]") && !editorHintCovers(el));
-+  return [...scope.querySelectorAll("button, input, [tabindex]")].filter((el) => el.tabIndex >= 0 && !el.closest("[inert],[hidden]") && !editorHintCovers(el));
- }
- function editorSetPanType(kind) {
-   if (!editorCommitForm()) return;
+   const stops = [...scope.querySelectorAll("button, input, [tabindex]")].filter((el) =>
+-    el.tabIndex >= 0 && isStop(el) && !el.closest("[inert],[hidden]") && !editorHintCovers(el));
++    el.tabIndex >= 0 && !el.closest("[inert],[hidden]") && !editorHintCovers(el));
+   if (scope.dataset.drawerLayout !== "wide") return stops;
+   const toolbar = scope.querySelector(".editor-toolbar");
+   return [...stops.filter((el) => !toolbar.contains(el)), ...stops.filter((el) => toolbar.contains(el))];

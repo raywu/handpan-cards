@@ -4,12 +4,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -15510,7 +15510,7 @@
-   #editor[data-phone-landscape] .drawerexp{left:50%;top:var(--split-top);transform:none;box-shadow:none;border-top:0}
-   #editor[data-phone-landscape] .drawerexp-chrome{display:none}
-   #editor[data-phone-landscape] .drawerexp-body{height:100%;max-height:none;padding-inline:8px max(8px,env(safe-area-inset-right,0px))}
--  #editor[data-phone-landscape] .editor-statusrow{inset:auto calc(50% + 8px) var(--split-status-bottom) max(8px,env(safe-area-inset-left,0px))!important}
-+  #editor[data-phone-landscape] .editor-statusrow{inset:auto calc(50% + 8px) -24px max(8px,env(safe-area-inset-left,0px))!important}
-   #editor[data-phone-landscape] #editor-status:not(:empty){max-height:var(--split-feedback);overflow:auto;overscroll-behavior:contain;pointer-events:none}
-   #editor[data-phone-landscape] #editor-status[tabindex="0"]{pointer-events:auto}
-   #editor[data-phone-landscape].dragging #editor-status:not(:has(button)){opacity:.3}
+@@ -15715,7 +15715,7 @@ function installEditorDrawer() {
+   #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]) .drawerexp{left:var(--dock-start);top:var(--split-top);transform:none;box-shadow:none;border-top:0}
+   #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]) .drawerexp-chrome{display:none}
+   #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]) .drawerexp-body{height:100%;max-height:none;padding-inline:8px max(8px,env(safe-area-inset-right,0px))}
+-  #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]) .editor-statusrow{inset:auto calc(100% - var(--dock-start) + var(--dock-gap)) var(--split-status-bottom) max(8px,env(safe-area-inset-left,0px))!important}
++  #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]) .editor-statusrow{inset:auto calc(100% - var(--dock-start) + var(--dock-gap)) -24px max(8px,env(safe-area-inset-left,0px))!important}
+   #editor[data-drawer-layout="wide"][data-feedback-in-rail] .editor-statusrow{left:calc(var(--dock-start) + 8px)!important;right:8px!important}
+   #editor[data-drawer-layout="wide"]:not([data-feedback-in-rail]) .editor-statusrow{top:var(--wide-feedback-top)!important;bottom:auto!important}
+   #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]) #editor-status:not(:empty){max-height:var(--split-feedback);overflow:auto;overscroll-behavior:contain;pointer-events:none}

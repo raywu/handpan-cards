@@ -1,0 +1,15 @@
+# kills: SO: compact feedback stops intercepting placement when a short drag notice replaces a long error
+# suite: node --test --test-name-pattern ^SO..compact.feedback.stops.intercepting.placement tests/editor_e2e.test.js
+# fault: Skip clearing an obsolete scroll target during drag and settle.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -15960,7 +15960,7 @@
+     root.style.setProperty('--split-feedback',(wide?wideFeedbackMax:splitFeedback)+'px');
+     root.style.setProperty('--split-menu-max',Math.max(44,toolbar.getBoundingClientRect().top-rr.top-16)+'px');
+     const feedbackBanner=root.querySelector('#editor-status');
+-    syncFeedbackFocus(feedbackBanner);
++    if(!root.classList.contains("dragging"))syncFeedbackFocus(feedbackBanner);
+     drawer.style.setProperty('--drawerexp-body-max',Math.max(88,vh-rr.top-top-chrome.offsetHeight-toolbar.offsetHeight-8)+'px');sync();
+     if(root.classList.contains('dragging')||root.classList.contains('settling'))return;
+     const svg=document.querySelector('#editor-pan svg');if(!svg)return;

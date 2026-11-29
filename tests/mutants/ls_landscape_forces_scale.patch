@@ -4,11 +4,11 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -17676,7 +17676,7 @@
+@@ -18398,7 +18398,7 @@
    if (!editorCommitForm()) return;
    if (!editorDo((m) => editorPanType(m, kind))) return;
    editorSession.zone = null;
--  if (!editorPhoneLandscape()) editorSession.tab = "scale";
+-  if (editorAppliedLayout() !== "compact") editorSession.tab = "scale";
 +  editorSession.tab = "scale";
    editorRender();
  }
