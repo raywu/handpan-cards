@@ -1,0 +1,15 @@
+# kills: BMC: the Menu support link stays tappable while the settings scroll
+# suite: node --test --test-name-pattern ^BMC:.the.Menu.support tests/e2e.test.js
+# A strip overlays the visible link and blocks clicks without changing its geometry.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -1635,7 +1635,7 @@ html.account-open, html.export-open{overflow:hidden}
+   background: #f6f4ed;
+   box-sizing: border-box;
+ }
+-#settings-panel:not([hidden]) + .support-footer { display: grid; }
++#settings-panel:not([hidden]) + .support-footer { display: grid; pointer-events:none; }
+ @media (min-width: 1024px) and (min-height: 700px) {
+   #settings-panel { bottom: calc(var(--support-footer) + var(--sp-1)); }
+   #settings-panel + .support-footer {

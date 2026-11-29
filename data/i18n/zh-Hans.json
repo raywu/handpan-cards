@@ -1,4 +1,6 @@
 {
+  "support.label": "请我喝杯咖啡",
+  "support.aria": "请我喝杯咖啡 (在新标签页打开)",
   "header.share_copy": "复制链接",
   "header.share": "分享链接",
   "header.settings": "设置",
