@@ -812,10 +812,17 @@ class SwipeScriptTest(unittest.TestCase):
 
     def test_js_off_markup_is_unchanged(self):
         s = "<script>" + gen.SWIPE_JS + "</script>\n"
+        available = gen.discover(gen.load_rows())
         for slug in self.fixture_slugs():
             with self.subTest(slug=slug):
                 page = read("scales/%s/index.html" % slug)
                 self.assertEqual(page.count(s), 1)
+                # Language links are tested separately. Keep all other head and body bytes in this oracle.
+                scripts = [script for script in gen.SCRIPTS if slug in available[script]]
+                alternates = gen.hreflang("scales/%s/" % slug, scripts)
+                if alternates:
+                    head, close, body = page.partition("</head>")
+                    page = head.replace(alternates, "", 1) + close + body
                 self.assertEqual(self.without_card_css(page.replace(s, "", 1)),
                                  self.without_card_css(read("%s/%s.html" % (self.FIXTURE_DIR, slug))))
 
