@@ -16849,7 +16849,7 @@ function editorWithOverlay(markup, m, solved, previews = editorGuidedRenderPrevi
     const id = ringIds(fields, issue.ring)[issue.i];
     if (id === undefined || !editorGuidedOriginalVisible(guidedView, issue.ring, issue.i)) continue;
     const [x, y, radius] = editorGuidedPoint(geom, issue.ring, fields[id][4]);
-    out += `<circle class="editor-draft-pitch" data-ring="${issue.ring}" aria-hidden="true" cx="${x}" cy="${y}" r="${radius + 2}"/>`;
+    out += `<circle class="editor-draft-pitch" data-ring="${issue.ring}" data-i="${issue.i}" aria-hidden="true" cx="${x}" cy="${y}" r="${radius + 2}"/>`;
   }
   const standard = editorKindOf(m) === "standard";
   let under = "";
@@ -17211,10 +17211,8 @@ function editorPaintGuidedOriginals(svg, view) {
   for (const ring of editorGuidedZones) {
     svg.querySelectorAll(`[data-editor-drawn-zone="${ring}"]`).forEach((art, i) =>
       art.classList.toggle("guided-original-covered", !editorGuidedOriginalVisible(view, ring, i)));
-    svg.querySelectorAll(`.ehit[data-ring="${ring}"]`).forEach(hit =>
-      hit.classList.toggle("guided-original-covered", !editorGuidedOriginalVisible(view, ring, Number(hit.dataset.i))));
-    svg.querySelectorAll(`.editor-draft-pitch[data-ring="${ring}"]`).forEach(mark =>
-      mark.classList.toggle("guided-original-covered", view.rings.has(ring)));
+    svg.querySelectorAll(`:is(.ehit,.editor-draft-pitch)[data-ring="${ring}"]`).forEach(mark =>
+      mark.classList.toggle("guided-original-covered", !editorGuidedOriginalVisible(view, ring, Number(mark.dataset.i))));
   }
 }
 
@@ -18315,8 +18313,12 @@ function editorDropTarget(e, src, drag = editorDrag) {
     const ordered = drag.preview?.guided.projection.ordered;
     if (ordered && !drag.orderedPointer) drag.orderedPointer = [e.clientX, e.clientY];
     const moved = ordered && Math.hypot(e.clientX - drag.orderedPointer[0], e.clientY - drag.orderedPointer[1]) >= 4;
-    const keepsInsert = ordered && projected?.kind === "note" && !moved &&
-      !(hit.kind === "note" && hit.ring === projected.ring && hit.i === projected.i);
+    // A stationary tray drag may replace the same note at overlapping old
+    // and projected positions. Old geometry identifies that overlap only.
+    const overlapping = ordered && projected?.kind === "note" && !moved;
+    const original = overlapping && editorHitAt(solved.value, pt, true, model);
+    const keepsInsert = overlapping &&
+      !(original.kind === "note" && original.ring === projected.ring && original.i === projected.i);
     if (projected && !keepsInsert) return projected;
     if (active === "inner" && hit.ring === active && src.from === "tray" && e.pointerType === "touch") {
       // Keep the margin in screen pixels as the drawer and drag zoom move.
@@ -18329,6 +18331,16 @@ function editorDropTarget(e, src, drag = editorDrag) {
   }
   if (hit.kind === "spot" && editorGuidedZones.includes(hit.ring)) hit.guidedAngle = turnTo(Math.atan2(pt[1], pt[0]) * 180 / Math.PI);
   return hit.kind === "off" ? { kind: "outside" } : hit;
+}
+function editorGuidedReleaseShown(drag, model, guided, target) {
+  if (!editorGuidedShowsProjection(guided?.projection)) return true;
+  if (guided.insert) return !!target.locked;
+  const view = drag.guidedView;
+  const source = drag.src.ref;
+  if (view?.model !== model || view.origin?.ring !== source.ring || view.origin?.i !== source.i) return false;
+  const painted = view.rings.get(guided.ring);
+  const resolved = editorGuidedFrame(guided, model);
+  return painted?.id === resolved.id && JSON.stringify(painted.marks) === JSON.stringify(resolved.marks);
 }
 function editorDragEnd(e) {
   const d = editorDrag;
@@ -18359,10 +18371,8 @@ function editorDragEnd(e) {
   const src = d.src.from === "tray" ? { from: "tray", name: editorDragName(d.src) } : { from: "pan", ref: d.src.ref };
   const target = e && m === d.model ? editorDropTarget(e, d.src, d) : { kind: "off" };
   const resolved = target.locked ? d.preview : editorDropPlan(m, src, target);
-  // The last pointer event can skip a painted frame. Only commit growth or
-  // reflow when the pointer releases over the insertion the player saw.
-  const plan = !target.locked && resolved.guided?.insert && editorGuidedShowsProjection(resolved.guided.projection)
-    ? { snap: true } : resolved;
+  // A final pointerup can bypass painting, so commit only the reflow shown.
+  const plan = editorGuidedReleaseShown(d, m, resolved.guided, target) ? resolved : { snap: true };
   const movedName = src.from === "tray" ? src.name : editorNameAt(m, src.ref);
   const priorHistory=s.history;
   const dropPoint = e && editorRejectedPoint(m, target, editorPanPoint(e));

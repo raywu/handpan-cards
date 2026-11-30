@@ -506,6 +506,49 @@ function run() {
       await b.waitFor("editorSession.history.past.length === 1", { label: "the keyboard insertion to commit" });
       assert.equal(Object.keys(await fieldAngles("inner")).length, 4);
 
+      await fixture("", {}, 4);
+      await typeLine(seed);
+      await lift(tray);
+      await b.waitFor(`!!document.querySelector(${JSON.stringify(landing)})`,
+        { label: "the typed scale to show its ordered rim projection" });
+      const overlap = await b.eval(`
+        const drag = editorDrag, svg = document.querySelector("#editor-pan svg");
+        const circles = (selector, index) => [...svg.querySelectorAll(selector)].map(node => ({
+          i: Number(index(node)), x: node.cx.baseVal.value, y: node.cy.baseVal.value, r: node.r.baseVal.value
+        }));
+        const originals = circles('.ehit[data-ring="rim"]', node => node.dataset.i);
+        const painted = circles('.guided-reflow[data-guided-zone="rim"][data-replace] circle',
+          node => node.parentElement.dataset.replace);
+        const closest = (fields, x, y) => fields
+          .map(field => ({ ...field, d: Math.hypot(field.x - x, field.y - y) }))
+          .filter(field => field.d < field.r).sort((a, b) => a.d - b.d)[0];
+        const witnesses = {};
+        for (const from of originals) for (const to of painted) for (const fraction of [0.25, 0.5, 0.75]) {
+          const x = from.x + (to.x - from.x) * fraction, y = from.y + (to.y - from.y) * fraction;
+          const original = closest(originals, x, y), projected = closest(painted, x, y);
+          if (!original || !projected) continue;
+          const p = new DOMPoint(x, y).matrixTransform(svg.getScreenCTM());
+          if (!svg.contains(document.elementFromPoint(p.x, p.y))) continue;
+          witnesses[original.i === projected.i ? "same" : "different"] ??= { p, projected: projected.i };
+        }
+        if (!witnesses.same || !witnesses.different) throw Error("The rim fixture must expose both overlaps");
+        const target = (witness, movement) => {
+          const { p } = witness;
+          drag.orderedPointer = [p.x - movement, p.y];
+          const hit = editorDropTarget({ clientX: p.x, clientY: p.y, pointerType: "touch" }, drag.src);
+          return { kind: hit.kind, rightNote: hit.i === witness.projected };
+        };
+        return { same: target(witnesses.same, 0), stationary: target(witnesses.different, 0),
+          moved: target(witnesses.different, 5) };
+      `);
+      assert.deepEqual(overlap, {
+        same: { kind: "note", rightNote: true },
+        stationary: { kind: "preview-gap", rightNote: false },
+        moved: { kind: "note", rightNote: true }
+      }, "ordered insertion makes only a same-note overlap replace immediately");
+      await touch("touchCancel");
+      await b.waitFor('!editorDrag && !editorEl("editor").matches(".dragging, .settling")');
+
       for (const [ring, arrangement, old, index] of [
         ["rim", seed, "C4", 2],
         ["inner", "(D3) A3 | D#4 G#4 A#4", "G#4", 1]
@@ -676,10 +719,20 @@ function run() {
           replacement: false, landing: 1, origin: true, keyboardMovesPastOldNotes: true, historyDepth: 0
         });
         if (aim) {
-          await touch("touchCancel");
+          if (ring === "rim") {
+            const abandoned = oldCenters.find(note => note.name === "D4");
+            await b.eval(`
+              const drag = editorDrag, svg = document.querySelector("#editor-pan svg");
+              const point = new DOMPoint(${abandoned.x}, ${abandoned.y}).matrixTransform(svg.getScreenCTM());
+              const at = { clientX: point.x, clientY: point.y, pointerType: "touch" };
+              window.dispatchEvent(new PointerEvent("pointerup", { ...at, bubbles: true, pointerId: drag.id }));
+              return true;
+            `);
+            await touch("touchEnd");
+          } else await touch("touchCancel");
           await b.waitFor('!editorDrag && !editorEl("editor").matches(".dragging, .settling")');
         } else await b.key("Escape", "Escape", 27);
-        assert.equal(await text(), notation, name + " does not commit a preview");
+        assert.equal(await text(), notation, name + " does not commit an unseen preview");
         assert.deepEqual(await angleSnapshot(), previousAngles, name + " leaves all angles unchanged on cancellation");
         assert.deepEqual(await originalCenters(), oldCenters, name + " restores the original drawing");
         assert.equal(await b.eval("return editorSession.history.past.length"), 0, name + " leaves history untouched");
