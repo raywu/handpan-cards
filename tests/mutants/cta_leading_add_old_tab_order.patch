@@ -3,7 +3,7 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -19503,12 +19503,12 @@ let panelOpen = false;
+@@ -19500,12 +19500,12 @@ let panelOpen = false;
  const desktopMQ = window.matchMedia("(min-width:1024px) and (min-height:700px)");
  function panelStops() {
    const prints = [...settingsPanel.querySelectorAll(".prints button")];
@@ -11,7 +11,7 @@ diff --git a/index.html b/index.html
 +  const scales = [document.getElementById("deck-add"), restoreBtn, document.getElementById("backup-open")];
    const res = [...settingsPanel.querySelectorAll('#settings-panel a.mode[id^="res-"], #about-open')];
    const lang = document.getElementById("lang-select");
-   const col = settingsPanel.querySelector(".panel-col");
+   const col = document.querySelector("#settings-panel .panel-col");
    const grid = typeof getComputedStyle === "function" && !!col && getComputedStyle(col).display === "flex";
 -  return [settingsTrigger, syncEl("sync-open"), document.getElementById("deck-add"),
 +  return [settingsTrigger, syncEl("sync-open"),
