@@ -1347,6 +1347,82 @@ function run() {
       assert.equal(await savedCount(), saved + 1);
     });
 
+    test("DESKTOP-DRAG: a held pointer keeps the pan and placement guide steady", async () => {
+      const url = new URL("#add", base);
+      await b.setViewport(1488, 844, false);
+      await b.send("Storage.clearDataForOrigin", { origin: url.origin, storageTypes: "indexeddb,local_storage" });
+      await b.goto(url.href);
+      await b.waitFor(`editorEl("editor")?.dataset.drawerLayout === "wide" &&
+        !!document.querySelector('#editor .tray-note[data-name="G#"]')`, { label: "the wide Add a scale editor" });
+      await b.settle();
+
+      const frame = () => b.eval(`
+        const rect = selector => {
+          const box = document.querySelector(selector)?.getBoundingClientRect();
+          return box ? [box.x, box.y, box.width, box.height] : null;
+        };
+        return {
+          pan: rect('#editor-pan svg > circle[r="100"]'),
+          guide: rect('#editor-pan .editor-landing') || rect('#editor-pan .guided-landing circle'),
+          ghost: rect('.editor-ghost'),
+        };
+      `);
+      const mouse = (type, point, buttons) => b.send("Input.dispatchMouseEvent",
+        { type, ...point, button: "left", buttons, clickCount: 1 });
+      const pointAt = (x, y) => ({ x: Math.round(left + width * x), y: Math.round(top + height * y) });
+      const stable = (frames, key, point) => {
+        const rects = frames.map(sample => sample[key]);
+        assert.ok(rects.every(rect => !!rect === !!rects[0]), `${key} appeared or vanished at ${JSON.stringify(point)}`);
+        if (!rects[0]) return;
+        const spread = rects[0].map((_, i) => {
+          const values = rects.map(rect => rect[i]);
+          return Math.max(...values) - Math.min(...values);
+        });
+        assert.ok(spread.every(delta => delta <= 1),
+          `${key} shifted more than 1 CSS px at held pointer ${JSON.stringify(point)}: ${JSON.stringify(rects)}`);
+      };
+      const hold = async (point) => {
+        const frames = [];
+        for (let i = 0; i < 5; i += 1) {
+          await mouse("mouseMoved", point, 1);
+          await b.eval(`return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));`);
+          frames.push(await frame());
+        }
+        stable(frames, "pan", point);
+        stable(frames, "guide", point);
+        return frames.at(-1);
+      };
+
+      const [left, top, width, height] = (await frame()).pan;
+      const tray = await center('.tray-note[data-name="G#"]');
+      await mouse("mousePressed", tray, 1);
+      try {
+        await mouse("mouseMoved", { x: tray.x - 24, y: tray.y }, 1);
+        await b.waitFor('!!editorDrag?.live', { label: "the desktop tray note to lift" });
+        const ding = await hold(pointAt(.5, .5));
+        assert.ok(ding.guide && ding.ghost, "the held note shows the Ding placement guide");
+        assert.ok(ding.pan[2] > width, "the pan still zooms during the drag");
+
+        const right = await hold(pointAt(.82, .36));
+        assert.ok(right.ghost && right.ghost[0] > ding.ghost[0] + 50,
+          "the dragged note follows deliberate movement toward the right rim");
+        for (const [x, y] of [[.94, .27], [1.02, .32], [.99, .30], [.98, .28]]) {
+          await hold(pointAt(x, y));
+        }
+
+        const returnPoint = pointAt(.5, .5);
+        const landing = await hold(returnPoint);
+        assert.ok(landing.guide, "returning to the Ding restores its placement guide");
+        const [x, y, w, h] = landing.guide;
+        await mouse("mouseReleased", { x: Math.round(x + w / 2), y: Math.round(y + h / 2) }, 0);
+      } finally {
+        if (await b.eval('!!editorDrag')) await mouse("mouseReleased", { x: 7, y: 7 }, 0);
+      }
+      await b.waitFor('!editorDrag && !editorEl("editor").matches(".dragging, .settling")',
+        { label: "the desktop drop to settle" });
+      assert.equal(await text(), "(G#3)");
+    });
+
     for (const neotone of [false, true]) {
       const mode = neotone ? "Neotone" : "Standard";
       test(`LS touch sizing: ${mode} keeps the pan large under passive feedback`, async (t) => {

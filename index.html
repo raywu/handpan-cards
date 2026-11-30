@@ -16067,7 +16067,8 @@ function installEditorDrawer() {
     let ax=.5,ay=0;if(pointer){ax=Math.max(0,Math.min(1,(pointer.x-r.left)/r.width));ay=Math.max(0,Math.min(1,(pointer.y-r.top)/r.height));}
     const minX=(split?r.left:0)+4-r.left-left*z,maxX=(split?r.right:innerWidth)-4-r.left-right*z;
     const anchorX=-r.width*(z-1)*ax;
-    const x=minX<=maxX?Math.max(minX,Math.min(maxX,anchorX)):anchorX;
+    // A width fit has one valid position even when rounding reverses the bounds.
+    const x=z===fitWidth?(minX+maxX)/2:minX<=maxX?Math.max(minX,Math.min(maxX,anchorX)):anchorX;
     transform={x,y:Math.max(band-r.top-top*z,Math.min(limit-r.top-bottom*z,-r.height*(z-1)*ay)),z};paint();
   }
   function paint(){if(transform)box.style.transform=`translate(${transform.x}px,${transform.y}px) scale(${transform.z})`;}
