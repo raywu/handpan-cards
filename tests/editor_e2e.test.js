@@ -854,6 +854,25 @@ function run() {
       assert.deepEqual((await originalArt(rimArt)).map(([name]) => name),
         beforeRim.map(([name]) => name).filter(name => name !== "C#4"));
       assert.ok((await originalArt(drawnInner)).every(([, visibility]) => visibility === "visible"));
+      const afterToCyclops = await angleSnapshot();
+      const rim = [...afterToCyclops.rim].sort((a, b) => a - b);
+      const rimGaps = rim.map((angle, i) => ((rim[(i + 1) % rim.length] - angle) + 360) % 360);
+      assert.ok(rimGaps.every(gap => Math.abs(gap - 360 / 7) <= 0.1), "the seven survivors evenly fill the rim");
+
+      await lift('#editor-pan .ehit[data-ring="inner"][data-i="0"]');
+      const rimGap = await gapIn("rim");
+      assert.ok(rimGap, "a visible rim gap is reachable");
+      await touch("touchMove", rimGap);
+      const rimLanding = '#editor-pan .guided-landing[data-guided-zone="rim"]';
+      await b.waitFor(`!!document.querySelector('${rimLanding}')`, { label: "the return move shows a rim seat" });
+      await touch("touchMove", await center(rimLanding + " circle"));
+      await touch("touchEnd");
+      await b.waitFor("editorSession.history.past.length === 2", { label: "the return move commits" });
+      const inner = (await angleSnapshot()).inner.sort((a, b) => a - b);
+      assert.equal(inner.length, 3);
+      assert.ok(Math.abs(inner[1] - (inner[0] + inner[2]) / 2) <= 0.1, "the three survivors evenly fill Cyclops");
+      await clickReady("#editor-undo");
+      assert.deepEqual(await angleSnapshot(), afterToCyclops);
       await clickReady("#editor-undo");
       assert.deepEqual(await angleSnapshot(), crossAngles);
       assert.deepEqual(await originalArt(drawnInner), beforeInner);

@@ -4,12 +4,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -17157,7 +17157,7 @@ function editorGuidedCompact(result, ring, previous) {
+@@ -17432,7 +17432,7 @@ function editorGuidedCompact(result, ring, previous, { even = false } = {}) {
    }
    const floor = ring === "rim" ? 7 : 3;
-   const size = Math.max(floor, count);
--  if (!row || !count || size >= row.size || stage.angles?.[ring]) return result;
+   const size = even ? count : Math.max(floor, count);
+-  if (!count || stage.angles?.[ring] || (!even && (!row || size >= row.size))) return result;
 +  return result;
-   // The base rim grid starts at its usual anchor. Expanded grids use their
-   // existing top-centred spacing convention.
-   const basis = ring === "rim" && size === 7 ? row.basis || m.options.anchor || "one" : row.basis;
+   // Small grids use the normal rim anchor or the compact Cyclops arc.
+   // Expanded grids use their current spacing convention.
+   const basis = ring === "rim" && size <= 7 ? row?.basis || m.options.anchor || "one"

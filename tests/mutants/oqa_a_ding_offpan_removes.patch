@@ -4,8 +4,8 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -16920,7 +16920,7 @@
-     }), say: t("editor.say.moved", { name }) };
+@@ -17624,7 +17624,7 @@ function editorDropPlan(m, src, target) {
+     }), ref.ring, x, { even: true }), say: t("editor.say.moved", { name }) };
    }
    if (target.kind === "outside") {
 -    if (ref.ring === "ding") return { step: editorClearDing, say: t("editor.say.removed", { name: editorDingOf(m) }) };

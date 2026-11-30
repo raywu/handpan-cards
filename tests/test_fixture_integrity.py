@@ -730,6 +730,7 @@ RELEASE_SAFETY_FIXTURE_SHA256 = {
     "editor_pan_v6.json": "3f7e27dbaabdd1cf556b7c8bc7feda09a92158058d32c758179abdd4b6769d65",
     "editor_pan_v7.json": "f0c5b416a0782680e98f36ae74cf9a76636240b6fb69345ea576a545942efca9",
     "editor_pan_v8.json": "272358e15e72c1d403332f7de05105d0f58614f796e37d1476a1c179ced916e6",
+    "editor_pan_v9.json": "a4e3c714b4629b40d1c292341e7e02faec102c3ab9efd7bb6f01d8dfbfdb86a6",
     "engine_parity_golden_v1.json": "9f83e3752b922534286ce714cce1991b711dcdaf47b9290a0eea67e9bec5ae7b",
 }
 

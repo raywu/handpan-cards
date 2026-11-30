@@ -4,11 +4,11 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -16941,6 +16941,7 @@
+@@ -17645,6 +17645,7 @@ function editorDropPlan(m, src, target) {
      return EDITOR_PINNABLE.includes(ref.ring) && target.angle !== undefined
        ? { step: (x) => editorSetAngle(x, ref.ring, ref.i, target.angle, true), say: t("editor.say.moved", { name: editorNameAt(m, ref) }) } : snap;
    }
 +  if (ref.ring === "rim" && editorNames(m, "rim").length === 1) return { refuse: t("editor.say.rim_min") };
    const name = editorNameAt(m, ref);
-   return { step: (x) => { const gone = editorRemove(x, ref.ring, ref.i); return gone.ok ? editorPlace(gone.value, target.ring, name, target.angle) : gone; }, say: t("editor.say.moved", { name }) };
- }
+   return { step: (x) => {
+     const gone = editorRemove(x, ref.ring, ref.i, { compact: false });

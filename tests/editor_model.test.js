@@ -1274,6 +1274,79 @@ test("Guided removal contracts expanded rim and Cyclops grids in saved and unfin
   }
 });
 
+test("Guided transfers redistribute the ring they leave in one edit", () => {
+  const app = appBoot();
+  const results = plain(app.get(`(() => {
+    const rows = [];
+    const seed = "[B2] (D3) A3 B3 C4 D4 E4 F4 G4 | D#4 G#4 A#4";
+    for (const mirror of [false, true]) {
+      const original = editorLoad(seed, { mirror, mirrorBottom: false, angles: { bottom: [290] } }).value;
+      for (const ring of ["rim", "inner"]) {
+        const destination = ring === "rim" ? "inner" : "rim";
+        const grown = editorDropPlan(original, { from: "tray", name: "C#4" },
+          { kind: "spot", ring, angle: 90 }).step(original).value;
+        for (const from of [grown, original]) {
+          const i = editorNames(from, ring).indexOf(from === grown ? "C#4" : ring === "rim" ? "G4" : "A#4");
+          const name = editorNameAt(from, { ring, i });
+          const plan = editorDropPlan(from, { from: "pan", ref: { ring, i } },
+            { kind: "spot", ring: destination, angle: 90 });
+          if (!plan.step) throw Error(plan.refuse);
+          const done = editorApply(editorHistoryNew(from), plan.step);
+          if (!done.ok) throw Error(done.reason);
+          const next = done.history.present;
+          const after = editorSolve(next);
+          const arrival = editorNames(next, destination).indexOf(name);
+          const angles = editorAnglesOf(after, ring).sort((a, b) => a - b);
+          const gaps = angles.slice(1).map((angle, i) => angle - angles[i]);
+          if (ring === "rim") gaps.push(360 + angles[0] - angles.at(-1));
+          rows.push({
+            ring, mirror, count: angles.length, sourceSize: next.options.guided?.[ring]?.size,
+            uniform: Math.max(...gaps) - Math.min(...gaps) <= 0.11,
+            landing: editorGuidedGap(editorAnglesOf(after, destination)[arrival], plan.guided.projection.landing) < 1e-6,
+            bottom: editorAnglesOf(after, "bottom"),
+            undo: done.history.past.length === 1 && editorUndo(done.history).present === from
+          });
+        }
+      }
+    }
+    return rows;
+  })()`));
+  assert.equal(results.length, 8);
+  for (const row of results) {
+    assert.equal(row.sourceSize, row.count, JSON.stringify(row));
+    assert.equal(row.uniform, true, JSON.stringify(row));
+    assert.equal(row.landing, true, JSON.stringify(row));
+    assert.deepEqual(row.bottom, [290]);
+    assert.equal(row.undo, true);
+  }
+
+  const otherDepartures = plain(app.get(`(() => {
+    const seed = "[B2] (D3) A3 B3 C4 D4 E4 F4 G4 | D#4 G#4 A#4";
+    const move = (m, ring, i, target) => {
+      const next = editorDropPlan(m, { from: "pan", ref: { ring, i } }, target).step(m);
+      if (!next.ok) throw Error(next.reason);
+      const solved = editorSolve(next.value);
+      return { source: editorAnglesOf(solved, ring), bottom: editorAnglesOf(solved, "bottom"),
+        ding: editorDingOf(next.value), pin: next.value.options.angles?.inner };
+    };
+    const pinned = editorLoad(seed, { angles: { inner: [140, null, null] } }).value;
+    const legacy = editorLoad(seed, { seats: { rim: [1, 0, 2, 3, 4, 5, 6] } }).value;
+    const dingless = editorClearDing(editorLoad(seed).value).value;
+    return {
+      pinned: move(pinned, "inner", 2, { kind: "spot", ring: "rim", angle: 90 }),
+      legacy: move(legacy, "rim", 6, { kind: "spot", ring: "bottom", angle: 120 }),
+      dingless: move(dingless, "inner", 2, { kind: "ding" })
+    };
+  })()`));
+  assert.deepEqual(otherDepartures.pinned.pin, [140, null]);
+  assert.equal(otherDepartures.pinned.source[0], 140);
+  assert.deepEqual(otherDepartures.legacy.source, [210, 270, 330, 150, 30, 90],
+    "a legacy swap keeps the same survivor order when the rim contracts");
+  assert.ok(otherDepartures.legacy.bottom.includes(120), "the underside destination keeps its chosen angle");
+  assert.equal(otherDepartures.dingless.ding, "A#4");
+  assert.deepEqual(otherDepartures.dingless.source, [128, 52], "two Cyclops survivors form a centered pair");
+});
+
 test("Guided removal contracts expanded sparse grids to the default floor", () => {
   const app = appBoot();
   const rows = plain(app.get(`(() => {
