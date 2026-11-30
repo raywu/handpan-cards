@@ -617,7 +617,7 @@ function run() {
     const hang = path.join(dir, "hang.test.js");
     fs.writeFileSync(hang,
       'require("node:test").test("never finishes", () => ' +
-      "new Promise((r) => setTimeout(r, 60000)));\n");
+      "new Promise((r) => setTimeout(r, 12000)));\n");
 
     const probe = [
       "import sys",
