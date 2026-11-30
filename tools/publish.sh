@@ -42,6 +42,3 @@ fi
 if [ "${CF_PAGES_BRANCH:-}" = "claude/rc-upgrade" ] && [ -f buy-me-a-coffee-rc.html ]; then
   cp buy-me-a-coffee-rc.html "$out/buy-me-a-coffee-rc.html"
 fi
-cp functions/routes-manifest.json "$out/_routes.json"
-
-# TRI-100 preview probe: force a build after the isolated function-only check.
