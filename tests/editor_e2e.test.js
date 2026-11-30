@@ -578,27 +578,34 @@ function run() {
       const fullRim = "(D3) A3 B3 C4 D4 E4 F4 G4 | D#4 G#4 A#4";
       const fullRimSurvivors = ["A3", "B3", "C4", "D4", "E4", "F4", "G4"];
       const cases = [
-        { name: "Cyclops to rim by touch", notation: fullRim, ring: "rim", aim: [80.86, 0], survivors: fullRimSurvivors },
+        {
+          name: "Cyclops to rim by touch", notation: fullRim, ring: "rim", aim: [80.86, 0],
+          survivors: fullRimSurvivors, abandonedNames: ["D4", "E4", "F4", "G4"]
+        },
         {
           name: "Compact Cyclops pair by touch", notation: "(D3) A3 | D#4 G#4", ring: "inner", aim: [42.56, 0],
-          options: { guided: { inner: { size: 2, seats: [0, 1], basis: "inner" } } }, survivors: ["G#4"]
+          options: { guided: { inner: { size: 2, seats: [0, 1], basis: "inner" } } },
+          survivors: ["G#4"], abandonedNames: ["G#4"]
         },
         { name: "Cyclops selection by keyboard", notation: fullRim, ring: "rim", survivors: fullRimSurvivors }
       ];
       const result = [];
       const expected = [];
-      for (const { name, notation, ring, aim, options = {}, survivors } of cases) {
+      for (const { name, notation, ring, aim, options = {}, survivors, abandonedNames = [] } of cases) {
         await fixture(notation, options, 4, 667, 380);
         await b.click("#drawerexp-handle");
         const source = '#editor-pan .ehit[data-ring="inner"][data-i="0"]';
-        const oldCenters = await b.eval(`
+        const previousAngles = await angleSnapshot();
+        const originalCenters = () => b.eval(`
           const notes = document.querySelectorAll('#editor-pan [data-editor-drawn-zone="${ring}"]');
           return [...notes].map(note => {
             const circle = note.querySelector("circle");
             return { name: note.querySelector("text").textContent.trim(),
-              x: Number(circle.getAttribute("cx")), y: Number(circle.getAttribute("cy")) };
+              x: Number(circle.getAttribute("cx")), y: Number(circle.getAttribute("cy")),
+              visible: getComputedStyle(note).visibility === "visible" };
           });
         `);
+        const oldCenters = await originalCenters();
         if (aim) {
           await lift(source);
           // Replay the captured SVG point through the live camera. The drop
@@ -620,7 +627,14 @@ function run() {
           const ring = ${JSON.stringify(ring)};
           const names = ${JSON.stringify(survivors)};
           const svg = document.querySelector("#editor-pan svg");
-          const visible = el => getComputedStyle(el).visibility === "visible" && getComputedStyle(el).display !== "none";
+          const visible = el => {
+            if (getComputedStyle(el).visibility !== "visible") return false;
+            for (let node = el; node; node = node.parentElement) {
+              const style = getComputedStyle(node);
+              if (style.display === "none" || Number(style.opacity) === 0) return false;
+            }
+            return true;
+          };
           const nameOf = el => el.querySelector("text")?.textContent.trim();
           const marks = [...document.querySelectorAll(${JSON.stringify(preview)})].filter(visible);
           const circles = marks.map(mark => {
@@ -637,7 +651,7 @@ function run() {
           const originals = [...svg.querySelectorAll('[data-editor-drawn-zone="' + ring + '"]')]
             .filter(note => visible(note) && names.includes(nameOf(note))).map(nameOf);
           return {
-            originals, obsoleteTargets,
+            originals, obsoleteTargets, abandoned: ${!!aim} ? abandoned.map(note => note.name).sort() : [],
             projection: marks.filter(mark => mark.classList.contains("guided-reflow")).map(nameOf).sort(),
             replacement: marks.some(mark => mark.hasAttribute("data-replace")),
             landing: marks.filter(mark => mark.classList.contains("guided-landing")).length,
@@ -658,7 +672,7 @@ function run() {
         const historyDepth = await b.eval("return editorSession.history.past.length");
         result.push({ name, ...seen, keyboardMovesPastOldNotes, historyDepth });
         expected.push({
-          name, originals: [], obsoleteTargets: [], projection: survivors,
+          name, originals: [], obsoleteTargets: [], abandoned: abandonedNames, projection: survivors,
           replacement: false, landing: 1, origin: true, keyboardMovesPastOldNotes: true, historyDepth: 0
         });
         if (aim) {
@@ -666,6 +680,9 @@ function run() {
           await b.waitFor('!editorDrag && !editorEl("editor").matches(".dragging, .settling")');
         } else await b.key("Escape", "Escape", 27);
         assert.equal(await text(), notation, name + " does not commit a preview");
+        assert.deepEqual(await angleSnapshot(), previousAngles, name + " leaves all angles unchanged on cancellation");
+        assert.deepEqual(await originalCenters(), oldCenters, name + " restores the original drawing");
+        assert.equal(await b.eval("return editorSession.history.past.length"), 0, name + " leaves history untouched");
       }
       assert.deepEqual(result, expected, "only displayed destination notes and permitted source/preview roles are live");
     }
