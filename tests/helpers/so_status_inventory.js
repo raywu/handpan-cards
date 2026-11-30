@@ -3,7 +3,7 @@
  * tests/editor_e2e.test.js; tests/editor_shell.test.js keeps ROWS, EXCLUDED and the i18n tables in step. */
 const LONG_NAME = "Celtic Minor Kurd Integral Mutant D3 10n";
 
-const DRIFT = /^(reason\.|editor\.(say\.|full\.|neo\.|crowded$|empty$|dragging$|rebound$|held$|seats_reset$|pins_reset$|ding_bottom_only$)|sheet\.(del_refusal|del_note_seeded|del_note_custom|cannot_trade)$|saved\.)/;
+const DRIFT = /^(reason\.|editor\.(say\.|full\.|neo\.|crowded$|empty$|empty_guide\.|dragging$|rebound$|held$|seats_reset$|pins_reset$|ding_bottom_only$)|sheet\.(del_refusal|del_note_seeded|del_note_custom|cannot_trade)$|saved\.)/;
 
 const VALUES = { A: "C#4", B: "D3", N: "5.5", X: "C#4", a: "C#4", b: "Bb3", angle: "123", ding: "D3", fifth: "A3", floor: "6", max: "12", n: 12,
   name: "C#4", new: "C#4", old: "Bb3", pt: "5.50", seat: "Kurd 9", step: "5", token: "C#44x", zone: "inner" };
@@ -32,13 +32,14 @@ const UNDO = [
 const UNDO_EMPTY = ["editor.say.removed", "editor.say.ding_swap", "editor.say.placed", "editor.pins_reset", "editor.seats_reset"];
 const HELD = ["editor.held"];
 const IDLE = ["editor.empty", "editor.say.stage_need_ding", "editor.say.stage_need_fifth"];
+const EMPTY_GUIDE = ["editor.empty_guide.standard", "editor.empty_guide.neotone"];
 const DRAG = ["editor.dragging"];
 
 const varsOf = (k) => ({ ...VALUES, name: NAMED.test(k) ? LONG_NAME : VALUES.name });
 const rows = (mode, keys) => keys.map((k) => ({ k, mode, vars: varsOf(k) }));
 const ROWS = [
   ...rows("error", ERROR), ...rows("plain", PLAIN), ...rows("undo", UNDO), ...rows("undo-empty", UNDO_EMPTY),
-  ...rows("held", HELD), ...rows("idle", IDLE), ...rows("drag", DRAG),
+  ...rows("held", HELD), ...rows("idle", IDLE), ...rows("empty-guide", EMPTY_GUIDE), ...rows("drag", DRAG),
 ];
 
 const EXCLUDED = {

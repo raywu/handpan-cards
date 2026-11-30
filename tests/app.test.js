@@ -9371,6 +9371,7 @@ describe("I18N", () => {
     const guidedDrawerKeys = [
       "editor.drawer.collapse", "editor.drawer.expand", "editor.next_note", "editor.placement_help",
       "editor.fixed_slots", "editor.fixed_slots_active", "editor.drop_rejected", "editor.drop_not_placed",
+      "editor.empty_guide.standard", "editor.empty_guide.neotone",
       "editor.pitch_repeat", "editor.stage_continue", "editor.switch_cyclops", "editor.scale_prefix",
       "editor.save_needs_ding", "editor.save_needs_rim", "editor.form.fields", "editor.form.tray",
       "editor.form.mutant", "editor.form.changed", "reason.BAD_NOTE.innerLabelRoom", "editor.guided.tap",

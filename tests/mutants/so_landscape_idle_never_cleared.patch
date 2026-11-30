@@ -4,12 +4,13 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -15872,7 +15872,7 @@
+@@ -15872,8 +15872,8 @@
    status.textContent = "";
    delete status.dataset.guidedActions;
    status.removeAttribute("data-kind");
 -  status.removeAttribute("data-idle");
 +  if (s.held) status.setAttribute("data-idle", ""); else status.removeAttribute("data-idle");
+   status.removeAttribute("data-empty-guide");
    if (error) {
      status.setAttribute("data-kind", "error");
      status.textContent = error;

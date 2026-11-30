@@ -1895,6 +1895,161 @@ function run() {
       assert.strictEqual(t1.slots, 0);
     });
 
+    const standardGuide = "Drag a note onto the handpan. The outlines suggest where to place notes. You can add more or fewer.";
+    const neotoneGuide = "Drag a note onto the handpan. You can leave outlines empty.";
+    const guidePresent = () => b.eval('return editorEl("editor-status").matches("[data-idle][data-empty-guide]");');
+
+    test("OUTLINE-HINT: an empty visual Add draft explains each mode and restores the hint on undo", async () => {
+      await fresh(380, 800);
+      await openAdd(3);
+      assert.equal(await statusText(), standardGuide);
+      assert.equal(await saveDisabled(), true);
+      const dragStart = await b.eval(`
+        const chip = document.querySelector('.tray-note[data-name="D"]');
+        chip.scrollIntoView({ block: "nearest" });
+        const r = chip.getBoundingClientRect();
+        return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      `);
+      const touch = (type, point) => b.send("Input.dispatchTouchEvent", {
+        type, touchPoints: point ? [{ ...point, id: 1 }] : [],
+      });
+      await touch("touchStart", dragStart);
+      try {
+        await touch("touchMove", { x: dragStart.x, y: dragStart.y - 30 });
+        await b.waitFor("!!editorDrag?.live", { label: "the native note drag to start" });
+        assert.equal(await guidePresent(), false, "the drag banner deactivates the idle guide");
+        assert.match(await statusText(), /Dragging D3/);
+      } finally {
+        await touch("touchCancel");
+      }
+      await b.waitFor('!editorDrag && !document.getElementById("editor").classList.contains("settling")',
+        { label: "the cancelled drag to settle" });
+      assert.equal(await statusText(), standardGuide);
+      await b.click("#editor-type-neotone");
+      assert.equal(await statusText(), neotoneGuide);
+      assert.equal((await targets()).slots, 18);
+      for (const [kind, copy] of [["neotone", neotoneGuide], ["standard", standardGuide]]) {
+        if (kind === "standard") await b.click("#editor-type-standard");
+        if (!(await b.eval("return drawerExperiment.expanded;"))) await b.click("#drawerexp-handle");
+        await b.waitFor('drawerExperiment.state === "OPEN"', { label: "the tray to open" });
+        await b.click('.tray-note[data-name="D"]');
+        assert.equal(await guidePresent(), false, "holding a pitch replaces the hint");
+        assert.match(await statusText(), /D3/);
+        await tapPoint(await dingAt(), true);
+        assert.equal((await stageOf()).ding, "D3");
+        assert.equal(await guidePresent(), false, "a staged ding counts as a note");
+        assert.match(await statusText(), /rim note/i);
+        await b.click("#editor-undo");
+        assert.equal(await statusText(), copy, "Undo restores the idle empty hint");
+      }
+    });
+
+    test("OUTLINE-HINT: placement, form and Save guidance take precedence", async () => {
+      await fresh(380, 800);
+      await openAdd(3);
+      await b.click("#editor-line");
+      assert.equal(await guidePresent(), false, "typing hides the placement hint");
+      await b.key("Escape", "Escape", 27);
+      assert.equal(await statusText(), standardGuide);
+
+      const openMenu = () => b.click("#editor-more");
+      await openMenu();
+      await b.click("#editor-form-toggle");
+      assert.equal(await guidePresent(), false, "the scale input form keeps its existing prompt");
+      await openMenu();
+      await b.click("#editor-form-toggle");
+      assert.equal(await statusText(), standardGuide);
+
+      await b.click('.tray-note[data-name="D"]');
+      await tapPoint(await dingAt(), true);
+      await b.click("#editor-back");
+      assert.equal(await dialogOpen(), true);
+      const dialog = await b.eval(`return { text: editorEl("editor-dlg-body").textContent,
+        expected: t("editor.save_needs_rim"), disabled: editorEl("editor-dlg-save").disabled };`);
+      assert.equal(dialog.text, dialog.expected);
+      assert.equal(dialog.disabled, true);
+      await b.click("#editor-dlg-keep");
+      await tapPoint(await dingAt(), true);
+      await openMenu();
+      await b.click("#editor-remove");
+      assert.equal(await guidePresent(), false, "a removal confirmation takes precedence");
+      assert.match(await statusText(), /^D3 removed\./);
+      assert.ok(!(await stageOf()).ding);
+    });
+
+    async function checkOutlineHintFit(viewports, fontMode) {
+      for (const [w, h] of viewports) {
+        await fresh(w, h);
+        const langs = (w === 320 || h === 280) ? ["en", "de", "es", "fr", "it", "ja", "zh-Hans", "zh-Hant"] : ["en"];
+        for (const lang of langs) {
+          await b.eval(`if (editorSession) closeScaleSheet(); setLang(${JSON.stringify(lang)}); return document.fonts.ready.then(() => true);`);
+          await openAdd(3);
+          for (const kind of ["standard", "neotone"]) {
+            if (kind === "neotone") await b.click("#editor-type-neotone");
+            const result = await b.eval(`return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => {
+              const root = editorEl("editor"), status = editorEl("editor-status");
+              const pan = editorEl("editor-pan"), rail = root.querySelector(".editor-toolbar");
+              const bounds = status.getBoundingClientRect();
+              const rect = el => [...["left", "top", "right", "bottom"].map(key => el.getBoundingClientRect()[key])];
+              const frame = () => [rect(pan), rect(rail), rect(editorEl("editor-tabs"))];
+              const within = (x, y) => x >= 0 && x < innerWidth && y >= 0 && y < innerHeight;
+              const covers = (x, y) => x >= bounds.left && x <= bounds.right && y >= bounds.top && y <= bounds.bottom;
+              const anyVisible = selector => [...pan.querySelectorAll(selector)].some(node => {
+                const r = node.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+                return r.width > 0 && within(x, y) && !covers(x, y) && pan.contains(document.elementFromPoint(x, y));
+              });
+              const actionable = id => {
+                const node = editorEl(id), r = node.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+                return within(x, y) && node.contains(document.elementFromPoint(x, y));
+              };
+              const range = document.createRange();
+              range.selectNodeContents(status);
+              const glyphs = [...range.getClientRects()].filter(r => r.width > 0);
+              const fits = glyphs.length > 0 && glyphs.every(r => r.left >= bounds.left - 1 && r.right <= bounds.right + 1 &&
+                r.top >= bounds.top - 1 && r.bottom <= bounds.bottom + 1 && within(r.left, r.top) && within(r.right, r.bottom));
+              const mode = ${JSON.stringify(kind)};
+              const spans = mode === "standard"
+                ? ['.guided-informational[data-guided-zone="rim"]', '.guided-informational[data-guided-zone="inner"]', '.balanced-outline.bottom']
+                : ['.eslot:not([data-mut]):not(.unavailable)', '.eslot[data-mut]:not(.unavailable)'];
+              const controls = ["editor-undo", "editor-save", "editor-more"];
+              if (root.dataset.drawerLayout === "stacked") controls.push("drawerexp-handle");
+              const metrics = {
+                fits, visible: getComputedStyle(status).clipPath === "none",
+                passive: getComputedStyle(status).pointerEvents === "none" && !status.hasAttribute("tabindex"),
+                controls: controls.every(actionable), layout: root.dataset.drawerLayout,
+                horizontal: status.scrollWidth <= status.clientWidth + 1,
+                vertical: status.scrollHeight <= status.clientHeight + 1,
+                targets: ['.etarget[data-ring="ding"]', ...spans].map(anyVisible),
+                glyphLines: glyphs.length, banner: rect(status), text: status.textContent.trim(),
+              };
+              const withHint = frame();
+              status.removeAttribute("data-empty-guide");
+              status.textContent = t("editor.empty");
+              const withOldPrompt = frame();
+              editorRender();
+              resolve({ ...metrics, withHint, withOldPrompt });
+            })));`);
+            const detail = `${fontMode} ${lang} ${kind} ${w}x${h}: ${JSON.stringify(result)}`;
+            assert.ok(result.fits && result.visible && result.passive && result.horizontal && result.vertical && result.controls, detail);
+            assert.deepEqual(result.withHint, result.withOldPrompt, "the overlay keeps the pan, tabs and action rail in place: " + detail);
+            if (result.layout === "compact") assert.ok(result.targets.every(Boolean), "each offered region keeps a visible target: " + detail);
+          }
+        }
+      }
+    }
+    test("OUTLINE-HINT: the complete hint fits at rest", async () => {
+      await checkOutlineHintFit([[320, 568], [380, 800], [667, 280], [844, 390], [1280, 800]], "fallback");
+      const fallbackBrowser = b;
+      const realBrowser = await launch({ foregroundSettle: true, realFonts: true });
+      b = realBrowser;
+      try {
+        await checkOutlineHintFit([[320, 568], [667, 280]], "real fonts");
+      } finally {
+        b = fallbackBrowser;
+        await realBrowser.close();
+      }
+    });
+
     for (const [w, h] of [[375, 667], [360, 640]]) {
       test(`the empty pan targets stay at least 24px across at ${w}x${h}, Standard and Neotone`, async () => {
         await fresh(w, h);
@@ -7987,15 +8142,23 @@ function run() {
     `);
     const look = () => b.eval(`
       const note = document.getElementById("editor-status");
-      return { text: note.textContent, idle: note.hasAttribute("data-idle"), clip: getComputedStyle(note).clipPath };
+      return { text: note.textContent, idle: note.hasAttribute("data-idle"), guide: note.hasAttribute("data-empty-guide"), clip: getComputedStyle(note).clipPath };
     `);
 
     for (const [w, h] of [[844, 390], [667, 375]]) {
       test(`SO: landscape idle status row takes no height at ${w}x${h}`, async () => {
         await open(w, h);
         const message = await look();
-        assert.ok(message.idle && message.text && message.clip !== "none");
+        assert.ok(message.idle && message.guide && message.text && message.clip === "none");
         const frame = await geo();
+        await b.eval(`
+          const s = editorSession;
+          s.history = editorHistoryNew(editorWithStage(s.history.present, { ...editorBlankStage("standard"), ding: "D3" }));
+          editorRender();
+          return true;
+        `);
+        const partial = await look();
+        assert.ok(partial.idle && !partial.guide && partial.text && partial.clip !== "none");
         assert.ok(frame.line.bottom <= frame.tabs.top + 0.5);
         await b.click("#editor-tab-layout");
         assert.equal(await b.eval("return editorSession.tab;"), "layout");
@@ -8122,11 +8285,11 @@ function run() {
       test(`SO: en ${w}x${h}: the idle prompt gives way to visible hold and drag feedback`, async () => {
         await open(w, h);
         const idle = await look();
-        assert.ok(idle.text && idle.idle && idle.clip !== "none", JSON.stringify(idle));
+        assert.ok(idle.text && idle.idle && idle.guide && idle.clip === "none", JSON.stringify(idle));
         await seedMessageScale();
         await b.eval(`document.querySelector('.tray-note[data-name="F"]').click(); return true;`);
         const held = await look();
-        assert.ok(held.text && !held.idle && held.clip === "none", JSON.stringify(held));
+        assert.ok(held.text && !held.idle && !held.guide && held.clip === "none", JSON.stringify(held));
         await b.key("Escape", "Escape", 27);
         const source = await b.eval(`
           const chip = document.querySelector(".tray-note");
@@ -8143,7 +8306,7 @@ function run() {
         const dragging = await b.eval('return document.getElementById("editor").classList.contains("dragging");');
         const message = await look();
         await b.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: source.x - 60, y: source.y - 36, button: "left", buttons: 0, clickCount: 1 });
-        assert.ok(dragging && message.text && !message.idle && message.clip === "none", JSON.stringify(message));
+        assert.ok(dragging && message.text && !message.idle && !message.guide && message.clip === "none", JSON.stringify(message));
       });
     }
 
@@ -8264,7 +8427,8 @@ function run() {
       const RENDER_ROW = `
         const ROW = __ROW__;
         const s = editorSession, st = document.getElementById("editor-status"), ed = document.getElementById("editor"), K = window.__so;
-        s.error = ""; s.say = ""; s.plainSay = ""; s.notice = false; if (s.held) editorCancelHold();
+        s.error = ""; s.say = ""; s.plainSay = ""; s.notice = false; s.formMode = false;
+        if (s.held) editorCancelHold();
         s.history = { ...s.history, present: K.full }; editorRender(); ed.scrollTop = 0;
         const text = t(ROW.k, Object.assign({}, ROW.vars, { zone: t("editor.zone.inner") }));
         if (ROW.mode === "error") s.error = text;
@@ -8272,7 +8436,12 @@ function run() {
         else if (ROW.mode === "undo") { s.say = text; s.plainSay = ""; }
         else if (ROW.mode === "undo-empty") { s.history = { ...s.history, present: K.empty }; if (ROW.k === "editor.pins_reset") s.notice = true; else s.say = text; }
         else if (ROW.mode === "held") document.querySelector('.tray-note[data-name="F"]').click();
-        else if (ROW.mode === "idle") s.history = { ...s.history, present: K.idle[ROW.k] };
+        else if (ROW.mode === "idle") {
+          s.history = { ...s.history, present: K.idle[ROW.k] };
+          s.formMode = ROW.k === "editor.empty";
+        } else if (ROW.mode === "empty-guide") {
+          s.history = { ...s.history, present: ROW.k.endsWith(".neotone") ? K.emptyNeo : K.empty };
+        }
         if (ROW.mode === "drag") { editorRender(); st.removeAttribute("data-kind"); st.removeAttribute("data-idle"); st.textContent = text; } else editorRender();
         const idleKey = {
           "editor.say.stage_need_ding": "editor.save_needs_ding",
@@ -8312,6 +8481,7 @@ function run() {
             }
           }
           resolve({ text: status.textContent.trim(), idle: status.hasAttribute("data-idle"),
+            emptyGuide: status.hasAttribute("data-empty-guide"),
             clippedAway: getComputedStyle(status).clipPath !== "none", top: bounds.top, bottom: bounds.bottom,
             left: bounds.left, right: bounds.right, viewport: innerWidth, seam: drawer.left, rail: innerHeight,
             scrollable: status.tabIndex === 0 && getComputedStyle(status).overflowY === "auto" && status.scrollHeight > status.clientHeight,
@@ -8325,7 +8495,7 @@ function run() {
           assert.ok(expected.some(copy => result.text.includes(copy)), "localized feedback is shown. " + detail);
         assert.ok(result.actions, "banner actions remain hittable. " + detail);
         assert.ok(result.rimClear, "the pan stays inside the viewport. " + detail);
-        assert.equal(result.clippedAway, result.idle, "only the landscape idle hint is visually hidden. " + detail);
+        assert.equal(result.clippedAway, result.idle && !result.emptyGuide, "only generic landscape idle hints are visually hidden. " + detail);
         assert.equal(result.horizontalOverflow, false, "feedback wraps in its column. " + detail);
         assert.ok(result.scrollable || result.clipped === 0, "the whole message fits or is keyboard-scrollable. " + detail);
         assert.ok(result.px >= 12, "the message is at least 12px. " + detail);
@@ -8337,7 +8507,8 @@ function run() {
       }
       const SETUP_ROWS = `const s = editorSession, empty = editorEmptyModel(), full = s.history.present;
         const stage = (extra) => editorWithStage(empty, { ...editorBlankStage("standard"), ...extra });
-        window.__so = { full, empty, idle: { "editor.empty": empty, "editor.say.stage_need_ding": stage({ rim: ["A3"] }), "editor.say.stage_need_fifth": stage({ ding: "D3" }) } };
+        const emptyNeo = editorWithStage(empty, editorBlankStage("neotone"));
+        window.__so = { full, empty, emptyNeo, idle: { "editor.empty": empty, "editor.say.stage_need_ding": stage({ rim: ["A3"] }), "editor.say.stage_need_fifth": stage({ ding: "D3" }) } };
         return document.fonts.ready.then(() => true);`;
       for (const lang of ["en", "de", "es", "fr", "it", "ja", "zh-Hans", "zh-Hant"]) {
         for (const [w, h] of [[844, 390], [667, 375], [932, 430], [568, 320]]) {
