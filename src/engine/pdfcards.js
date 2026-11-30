@@ -182,7 +182,16 @@ HPE.pdfcards = (function () {
     return size;
   }
 
-  function noteText(c, x, y, name, octv, font, size, color, centre) {
+  function rootUnderline(c, x, y, w, size) {
+    c.saveState();
+    c.setStrokeColor(BLACK);
+    c.setLineWidth(Math.max(0.4, size * 0.09));
+    c.setDash();
+    c.line(x, y - size * 0.39, x + w, y - size * 0.39);
+    c.restoreState();
+  }
+
+  function noteText(c, x, y, name, octv, font, size, color, centre, rootMark) {
     var w = noteW(name, octv, font, size);
     if (centre === undefined || centre) x -= w / 2;
     c.setFillColor(color || BLACK);
@@ -191,6 +200,7 @@ HPE.pdfcards = (function () {
     c.setFont(font, size * rule().OCTAVE_RATIO);
     c.drawString(x + stringWidth(name, font, size), y - size * 0.20,
                  String(octv));
+    if (rootMark) rootUnderline(c, x, y, w, size);
     return w;
   }
 
@@ -298,7 +308,12 @@ HPE.pdfcards = (function () {
     }
   }
 
-  function bottomLines(c, x, y, w, fields, roots, meta, yNames, yNums) {
+  function voicingBand(c, x, y, w, size, pitch) {
+    c.setFillColor(pitch.fill);
+    c.p.rect(x, y - size * 0.28, w, size * 0.28, "f*");
+  }
+
+  function bottomLines(c, x, y, w, fields, roots, meta, yNames, yNums, pitches) {
     var size = 11.0, total = 0.0, i, f, nm, ov;
     while (size > 4.4) {
       total = 0.0;
@@ -316,8 +331,10 @@ HPE.pdfcards = (function () {
       f = fields[i];
       nm = meta[f][0];
       ov = meta[f][1];
-      var col = roots.indexOf(f) >= 0 ? BLUE : GREEN;
-      px += noteText(c, px, yNames, nm, ov, "Notes", size, col, false);
+      var pitch = pitches && pitches[f];
+      var col = pitch ? INK : roots.indexOf(f) >= 0 ? BLUE : GREEN;
+      if (pitch) voicingBand(c, px, yNames, noteW(nm, ov, "Notes", size), size, pitch);
+      px += noteText(c, px, yNames, nm, ov, "Notes", size, col, false, pitch && pitch.root);
       if (i < fields.length - 1) {
         c.setFillColor(SEP);
         c.setFont("Notes", size);
@@ -340,10 +357,14 @@ HPE.pdfcards = (function () {
     for (i = 0; i < fields.length; i++) {
       f = fields[i];
       var lab = meta[f][5];
-      c.setFillColor(roots.indexOf(f) >= 0 ? BLUE : GREEN);
+      var labelW = tw(lab, "Notes", s2);
+      var numberPitch = pitches && pitches[f];
+      if (numberPitch) voicingBand(c, px, yNums, labelW, s2, numberPitch);
+      c.setFillColor(numberPitch ? INK : roots.indexOf(f) >= 0 ? BLUE : GREEN);
       c.setFont("Notes", s2);
       c.drawString(px, yNums, lab);
-      px += tw(lab, "Notes", s2);
+      if (numberPitch && numberPitch.root) rootUnderline(c, px, yNums, labelW, s2);
+      px += labelW;
       if (i < fields.length - 1) {
         c.setFillColor(SEP);
         c.drawString(px, yNums, " - ");
@@ -353,9 +374,9 @@ HPE.pdfcards = (function () {
   }
 
   // ---- diagram (tools/hifi.py's draw_ring) --------------------------------
-  function drawRing(c, x, y, r, state) {
+  function drawRing(c, x, y, r, state, pitch) {
     c.setDash();
-    c.setFillColor(WHITE);
+    c.setFillColor(pitch ? pitch.fill : WHITE);
     c.setStrokeColor(BLACK);
     c.setLineWidth(0.65);
     if (state === "off-bottom") {
@@ -367,6 +388,11 @@ HPE.pdfcards = (function () {
     }
     c.circle(x, y, r, 1, 1);
     if (state === "off") return;
+    if (pitch) {
+      c.setLineWidth(0.8);
+      c.circle(x, y, r * 0.82, 1, 0);
+      return;
+    }
     var col = (state === "root" || state === "ding-root") ? BLUE : GREEN;
     c.setStrokeColor(col);
     c.setLineWidth(r * 0.24);
@@ -571,7 +597,7 @@ HPE.pdfcards = (function () {
     return neoFit(nm, oct, plan.lensSize * Rp, plan.lensCap * Rp, LENS_FIT_FLOOR) / Rp;
   }
 
-  function neoDrawPan(c, cx, cy, R, spec, active, roots, numbers) {
+  function neoDrawPan(c, cx, cy, R, spec, active, roots, numbers, pitches) {
     var pd = PROFILE_DRAW, g = spec._geom, stk = pd.stroke;
     var plan = neoPlan(spec, g, function (id) {
       var i = Number(id);
@@ -579,9 +605,11 @@ HPE.pdfcards = (function () {
     });
     var out = R * stk.outline;
     function colour(s) { return s === "root" ? BLUE : GREEN; }
-    function name(x, y, nm, oct, size, cap, floor) {
-      var fs = neoFit(nm, oct, size * R, cap * R, floor);
-      noteText(c, x, y - fs * 0.34, nm, oct, "Label", fs, INK);
+    function fieldPitch(field) { return pitches && field && pitches[field.id]; }
+    function name(x, y, field, size, cap, floor) {
+      var fs = neoFit(field.name, field.oct, size * R, cap * R, floor);
+      var pitch = fieldPitch(field);
+      noteText(c, x, y - fs * 0.34, field.name, field.oct, "Label", fs, INK, true, pitch && pitch.root);
     }
     function pos(u, th) {
       var a = th * Math.PI / 180;
@@ -592,35 +620,42 @@ HPE.pdfcards = (function () {
 
     var dr = R * g.r_ding;
     c.setDash(); c.setFillColor(WHITE); c.setStrokeColor(BLACK);
-    c.setLineWidth(out);
+    var dingPitch = fieldPitch(plan.ding);
+    c.setLineWidth(dingPitch ? out * 1.8 : out);
     var dingLit = plan.ding.st !== "off";
-    if (plan.hasMut && dingLit) c.setFillColor(lensTint(colour(plan.ding.st)));
+    if (dingPitch) c.setFillColor(dingPitch.fill);
+    else if (plan.hasMut && dingLit) c.setFillColor(lensTint(colour(plan.ding.st)));
     c.circle(cx, cy - R * (g.ding_dy || 0), dr, 1, 1);
-    if (dingLit && !plan.hasMut) {
+    if (dingLit && !plan.hasMut && !dingPitch) {
       c.setStrokeColor(colour(plan.ding.st));
       c.setLineWidth(R * stk.main_band);
       c.circle(cx, cy - R * (g.ding_dy || 0),
                dr - R * (stk.decor + stk.main_band / 2), 1, 0);
     }
-    name(cx, cy - R * (g.ding_dy || 0), plan.ding.name, plan.ding.oct,
+    name(cx, cy - R * (g.ding_dy || 0), plan.ding,
          plan.dingSize, plan.dingCap, plan.nameFloor);
 
     c.setLineJoin(1);
     plan.tones.forEach(function (t) {
       var th = t.theta, p = pos(t.orbit, th), rr = R * t.r;
+      var mainPitch = fieldPitch(t.main), lensPitch = fieldPitch(t.lens);
       c.setDash();
-      c.setFillColor(plan.hasMut && t.main && t.main.st !== "off" ? lensTint(colour(t.main.st)) : WHITE);
+      c.setFillColor(mainPitch ? mainPitch.fill :
+        plan.hasMut && t.main && t.main.st !== "off" ? lensTint(colour(t.main.st)) : WHITE);
       c.setStrokeColor(BLACK);
-      c.setLineWidth(out);
+      var mainOutline = mainPitch ? out * 1.8 : out;
+      c.setLineWidth(mainOutline);
       c.circle(p[0], p[1], rr, 1, 1);
       if (plan.hasMut) {
         var f = plan.fig;
-        c.setFillColor(t.lens ? (t.lens.st !== "off" ? lensTint(colour(t.lens.st)) : WHITE) : LENS_EMPTY);
+        c.setFillColor(lensPitch ? lensPitch.fill :
+          t.lens ? (t.lens.st !== "off" ? lensTint(colour(t.lens.st)) : WHITE) : LENS_EMPTY);
         c.pathOps(neoPoint(f.lens, cx, cy, R, th, 1), 0, 1);
-        c.setStrokeColor(BLACK); c.setLineWidth(out);
+        c.setStrokeColor(BLACK); c.setLineWidth(mainOutline);
         c.circle(p[0], p[1], rr, 1, 0);
+        if (pitches) c.setLineWidth(lensPitch ? out * 1.8 : out);
         c.pathOps(neoPoint(f.lens, cx, cy, R, th, 1), 1, 0);
-      } else if (t.main.st !== "off") {
+      } else if (t.main.st !== "off" && !mainPitch) {
         c.setStrokeColor(colour(t.main.st)); c.setLineWidth(R * stk.main_band);
         c.circle(p[0], p[1], rr - R * (stk.decor + stk.main_band / 2), 1, 0);
       }
@@ -629,12 +664,12 @@ HPE.pdfcards = (function () {
     plan.tones.forEach(function (t) {
       if (t.main) {
         var q = pos(plan.nameU(t), t.theta);
-        name(q[0], q[1], t.main.name, t.main.oct, plan.nameSize(t),
+        name(q[0], q[1], t.main, plan.nameSize(t),
              plan.nameCap(t), plan.nameFloor);
       }
       if (t.lens) {
         var l = pos(plan.lensNameU, t.theta);
-        name(l[0], l[1], t.lens.name, t.lens.oct, plan.lensSize,
+        name(l[0], l[1], t.lens, plan.lensSize,
              plan.lensCap, LENS_FIT_FLOOR);
       }
     });
@@ -651,12 +686,12 @@ HPE.pdfcards = (function () {
       }
       if (t.lens) {
         num(plan.mnumU, t.lens.label, Math.max(plan.mnumSize(t) * R, 3.6),
-            ORANGE, "LabelSB");
+            pitches ? BLACK : ORANGE, "LabelSB");
       }
     });
   }
 
-  function drawPan(c, cx, cy, R, spec, active, roots, numbers) {
+  function drawPan(c, cx, cy, R, spec, active, roots, numbers, pitches) {
     active = active || [];
     roots = roots || [];
     numbers = numbers === undefined ? true : numbers;
@@ -665,7 +700,7 @@ HPE.pdfcards = (function () {
     c.setStrokeColor(BLACK); c.setLineWidth(1.15); c.setDash();
     c.circle(cx, cy, R, 1, 0);
     if (g.place) {
-      neoDrawPan(c, cx, cy, R, spec, active, roots, numbers);
+      neoDrawPan(c, cx, cy, R, spec, active, roots, numbers, pitches);
       return;
     }
     if (g.inner_ring) {
@@ -690,29 +725,30 @@ HPE.pdfcards = (function () {
     fieldOrder(spec).forEach(function (key) {
       var i = Number(key);
       var val = spec[key];
+      var pitch = pitches && pitches[i];
       var nm = val[0], ov = val[1], zone = val[3], ang = val[4], lab = val[5];
       if (zone === "ding") {
         var rr0 = R * g.r_ding;
         var dy = R * (g.ding_dy || 0.0);
-        drawRing(c, cx, cy - dy, rr0, state(i, false));
+        drawRing(c, cx, cy - dy, rr0, state(i, false), pitch);
         var fs0 = fitNote(nm, ov, "Label", labelSize(rr0, zone),
                           rr0 * rule().LABEL_WIDTH_RATIO);
-        noteText(c, cx, cy - dy - rr0 * 0.30, nm, ov, "Label", fs0, INK);
+        noteText(c, cx, cy - dy - rr0 * 0.30, nm, ov, "Label", fs0, INK, true, pitch && pitch.root);
         return;
       }
       var orb = R * g[zone];
       var rr = R * (zone === "bottom" ? g.r_bnote : g.r_note);
       var a = ang * Math.PI / 180;
       var px = cx + orb * Math.cos(a), py = cy + orb * Math.sin(a);
-      drawRing(c, px, py, rr, state(i, zone === "bottom"));
+      drawRing(c, px, py, rr, state(i, zone === "bottom"), pitch);
       var fs = fitNote(nm, ov, "Label", labelSize(rr, zone),
                        rr * rule().LABEL_WIDTH_RATIO);
-      noteText(c, px, py - rr * 0.30, nm, ov, "Label", fs, INK);
+      noteText(c, px, py - rr * 0.30, nm, ov, "Label", fs, INK, true, pitch && pitch.root);
       if (numbers) {
         var nr, col, fnt;
         if (zone === "bottom") {
           nr = orb + rr + R * g.n_out;
-          col = ORANGE; fnt = "LabelSB";
+          col = pitches ? BLACK : ORANGE; fnt = "LabelSB";
         } else if (zone === "rim" && g.rim_num_out) {
           nr = orb + rr + R * g.n_in;
           col = INK; fnt = "Label";
@@ -778,7 +814,7 @@ HPE.pdfcards = (function () {
     }).map(function (w) { return CARD_WARNINGS[w.code]; });
   }
 
-  function chordCard(c, x, y, deck, num, chord) {
+  function chordCard(c, x, y, deck, num, chord, pitchPalette) {
     var main = chord[0], sup = chord[1], subtitle = chord[2];
     var fields = chord[3], roots = chord[4];
     var spec = deck.spec;
@@ -793,6 +829,14 @@ HPE.pdfcards = (function () {
     var rootsAll = every.filter(function (k) {
       return core().pc(spec[k][2]) === rootPc;
     });
+    var pitches = null;
+    if (pitchPalette) {
+      pitches = {};
+      activeAll.forEach(function (id) {
+        var pc = core().pc(spec[id][2]);
+        pitches[id] = { fill: pitchPalette[pc], root: pc === rootPc };
+      });
+    }
     var ga = (deck.grad || [null, null])[0];
     duoFrame(c, x, y, CW, CH, undefined, undefined, ga);
     var warnW = Math.max.apply(null, [0].concat(cardWarnings(deck).map(function (l) {
@@ -805,7 +849,7 @@ HPE.pdfcards = (function () {
     }
     sideCredit(c, x, y, CW, CH, printCredit(deck));
     urlMark(c, x, y, CW, CH);
-    drawPan(c, x + CW / 2, y + deck.cy, deck.R, spec, activeAll, rootsAll);
+    drawPan(c, x + CW / 2, y + deck.cy, deck.R, spec, activeAll, rootsAll, undefined, pitches);
 
     var nb = spec._geom && spec._geom.place ? 0 :
         fields.filter(function (f) { return spec[f][3] === "bottom"; }).length;
@@ -815,7 +859,7 @@ HPE.pdfcards = (function () {
               "LabelSB", 4.6, 0.7, "c", ORANGE);
     }
     bottomLines(c, x, y, CW, fields, roots, spec,
-                y + deck.y_note, y + deck.y_num);
+                y + deck.y_note, y + deck.y_num, pitches);
 
     // Owner decision 2026-09-15: a pan-wide warning belongs on the CARDS.
     // The shop variant ships chord cards and nothing else, so a warning drawn
@@ -941,6 +985,21 @@ HPE.pdfcards = (function () {
     return list;
   }
 
+  function checkedPitchPalette(colors) {
+    if (colors === undefined || colors === false) return null;
+    if (!Array.isArray(colors) || colors.length !== 12) {
+      throw new Error("pdfcards.build: pitchColors needs twelve #RRGGBB colors");
+    }
+    return Array.from(colors, function (hex) {
+      if (typeof hex !== "string" || !/^#[0-9a-f]{6}$/i.test(hex)) {
+        throw new Error("pdfcards.build: pitchColors needs twelve #RRGGBB colors");
+      }
+      return [1, 3, 5].map(function (offset) {
+        return parseInt(hex.slice(offset, offset + 2), 16) / 255;
+      });
+    });
+  }
+
   // ---- build (tools/hifi.py's build()) -------------------------------------
   function build(deck, opts) {
     opts = opts || {};
@@ -950,6 +1009,7 @@ HPE.pdfcards = (function () {
     // The "full" variant (anything but "shop": title card, legend card, blank
     // padding) is not used by the app since 2026-10-08; kept, and tested.
     var chordsOnly = opts.variant === "shop";
+    var pitchPalette = chordsOnly ? checkedPitchPalette(opts.pitchColors) : null;
     var paper = PAPER[opts.paper] ? opts.paper : "letter";
     var page = pageSize(paper);
 
@@ -1002,7 +1062,7 @@ HPE.pdfcards = (function () {
       }
       var slot = S[idx % 9];
       var x = slot[0], y = slot[1];
-      if (entry[0] === "chord") chordCard(c, x, y, deck, entry[1][0], entry[1][1]);
+      if (entry[0] === "chord") chordCard(c, x, y, deck, entry[1][0], entry[1][1], pitchPalette);
       else if (entry[0] === "title") titleCard(c, x, y, deck);
       else if (entry[0] === "legend") legendCard(c, x, y, deck);
       else if (entry[0] === "blank") blankCard(c, x, y, deck);

@@ -601,5 +601,106 @@ class SweepCoverageTest(unittest.TestCase):
         self.assertEqual(set(calls), {(c, "shop") for c in CASES})
 
 
+PITCH_FIXTURE_RENDERER = """
+const fs = require('node:fs');
+const path = require('node:path');
+const { loadEngine } = require('./tools/engine_loader');
+const H = loadEngine(['core', 'fontdata', 'pdf', 'pdfdeck', 'pdfcards']);
+const [fixture, color, out] = process.argv.slice(1);
+const isBuiltin = fixture === 'pygmy';
+const row = isBuiltin && require('./data/decks.json').find(deck => deck.id === fixture);
+const deck = isBuiltin ? H.pdfdeck.fromBuiltin(row, row.print) :
+  H.pdfdeck.fromGenerated(require(path.resolve(fixture)));
+const opts = { variant: 'shop', cards: [0], paper: isBuiltin ? 'letter' : 'a4' };
+if (color === 'pitch') opts.pitchColors = [
+  '#7dc7f4', '#bea2ea', '#e9c454', '#f28d9e', '#73d4ba', '#f2a36e',
+  '#9eacf1', '#b6d971', '#dd97d2', '#d8ba9c', '#8dbdbe', '#e9df83'
+];
+fs.writeFileSync(out, Buffer.from(H.pdfcards.build(deck, opts)));
+"""
+
+
+@unittest.skipIf(fitz is None, "pymupdf is required")
+class PitchColorPDFTest(unittest.TestCase):
+    """Read printable shop cards and sample known paint inside the fields."""
+
+    def render(self, fixture, paper):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        out = {}
+        for display in ("classic", "pitch"):
+            path = os.path.join(directory.name, f"{display}.pdf")
+            subprocess.run([NODE, "-e", PITCH_FIXTURE_RENDERER, fixture, display, path],
+                           cwd=paths.ROOT, check=True, capture_output=True, timeout=30)
+            doc = fitz.open(path)
+            self.addCleanup(doc.close)
+            self.assertFalse(doc.is_repaired)
+            self.assertEqual(doc.page_count, 1)
+            self.assertEqual(tuple(round(v, 2) for v in doc[0].rect), paper)
+            out[display] = (doc, path)
+        self.assertEqual(_glyphs(out["classic"][1], nd=3), _glyphs(out["pitch"][1], nd=3))
+        return out["classic"][0][0], out["pitch"][0][0]
+
+    def assert_rgb(self, pixmap, x, y, expected):
+        pixel = pixmap.pixel(round(x * 4), round(y * 4))
+        # PDF RGB operands round to four decimals before the reader quantizes.
+        self.assertTrue(all(abs(a - b) <= 1 for a, b in zip(pixel, expected)),
+                        (x, y, pixel, expected))
+
+    def field_at(self, page, bbox, kind):
+        matches = [d for d in page.get_drawings() if d["type"] == kind and
+                   len(d["items"]) == 4 and
+                   all(abs(a - b) < 0.03 for a, b in zip(d["rect"], bbox))]
+        self.assertEqual(len(matches), 1, (bbox, kind))
+        return matches[0]
+
+    def test_pitch_pdf_standard_root_underside_and_voicing(self):
+        classic, colored = self.render("pygmy", (0, 0, 612, 792))
+        pixmap = colored.get_pixmap(matrix=fitz.Matrix(4, 4))
+        self.assert_rgb(pixmap, 116.2, 143, (242, 163, 110))  # F3 Ding, root
+        for x, y in ((153.7, 158), (88.35, 103.3), (150.7, 197.5)):
+            self.assert_rgb(pixmap, x, y, (125, 199, 244))  # C4 rim, C5 rim, C3 underside
+        self.assert_rgb(pixmap, 131, 177.2, (255, 255, 255))  # inactive G3
+        for x, rgb in ((90, (242, 163, 110)), (110, (221, 151, 210)), (140, (125, 199, 244))):
+            self.assert_rgb(pixmap, x, 235.2, rgb)  # F4, Ab4, C5 voicing strip
+
+        # Ding and inactive underside field keep their exact existing bounds.
+        for bbox in ((104.8, 139.15, 127.6, 161.95), (74.57, 194.63, 88.83, 208.88)):
+            self.assertEqual(self.field_at(classic, bbox, "fs")["rect"],
+                             self.field_at(colored, bbox, "fs")["rect"])
+        underside = self.field_at(colored, (74.57, 194.63, 88.83, 208.88), "fs")
+        self.assertEqual(underside["dashes"], "[ 1.6 1.6 ] 0")
+        gray = colored.get_pixmap(matrix=fitz.Matrix(4, 4), colorspace=fitz.csGRAY)
+        self.assertLess(gray.pixel(round(116.2 * 4), round(157.12 * 4))[0], 50)  # black root underline
+        self.assertGreater(gray.pixel(round(153.7 * 4), round(158 * 4))[0], 100)  # active tone
+        self.assertEqual(gray.pixel(round(131 * 4), round(177.2 * 4))[0], 255)  # inactive
+
+    def test_pitch_pdf_neotone_mutants_isolate_fill_and_outline(self):
+        classic, colored = self.render(PROFILE_CASES["profile_pygmy"], (0, 0, 595.28, 841.89))
+        pixmap = colored.get_pixmap(matrix=fitz.Matrix(4, 4))
+        self.assert_rgb(pixmap, 103, 204, (125, 199, 244))  # active C3 lens
+        self.assert_rgb(pixmap, 103, 216, (255, 255, 255))  # adjoining inactive main
+        self.assert_rgb(pixmap, 78, 203, (221, 151, 210))  # next active main
+        self.assert_rgb(pixmap, 83, 192, (255, 255, 255))  # its inactive lens
+        self.assert_rgb(pixmap, 145, 145, (243, 241, 245))  # empty M7 lens
+
+        active = (98.03, 198.24, 117.65, 208.81)
+        for empty in ((74.43, 186.83, 90.36, 201.70), (135.45, 135.66, 148.79, 152.65)):
+            self.assertEqual(self.field_at(colored, empty, "s")["width"],
+                             self.field_at(classic, empty, "s")["width"])
+        self.assertGreater(self.field_at(colored, active, "s")["width"],
+                           self.field_at(classic, active, "s")["width"])
+
+    def test_pitch_pdf_neotone_without_mutants_colors_main_and_ding(self):
+        classic, colored = self.render(PROFILE_CASES["profile_kurd9"], (0, 0, 595.28, 841.89))
+        pixmap = colored.get_pixmap(matrix=fitz.Matrix(4, 4))
+        self.assert_rgb(pixmap, 108, 156, (233, 196, 84))  # D3 Ding
+        self.assert_rgb(pixmap, 62, 166, (233, 196, 84))  # D4 rim, same pitch class
+        self.assert_rgb(pixmap, 156, 160, (255, 255, 255))  # inactive rim
+        bbox = (95.48, 151.59, 120.2, 176.30)
+        self.assertEqual(self.field_at(classic, bbox, "fs")["rect"],
+                         self.field_at(colored, bbox, "fs")["rect"])
+
+
 if __name__ == "__main__":
     unittest.main()
