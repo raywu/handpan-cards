@@ -4,12 +4,8 @@
 diff --git a/tools/probe/panel_fit.js b/tools/probe/panel_fit.js
 --- a/tools/probe/panel_fit.js
 +++ b/tools/probe/panel_fit.js
-@@ -135,7 +135,7 @@ function judgeCell({ base: b, cand: c, refRendered, od8FailBaseOverflow = OD8_FA
-   const backupA = backupAllowance(b.controls, c.controls);
- 
+@@ -153,3 +153,3 @@ function judgeCell({ base: b, cand: c, refRendered, od8FailBaseOverflow = OD8_FA
    // 1 fit
--  if (c.needed > Math.max(b.needed + allowance + footerGridAllowance + resA + aboutA + langA + backupA, avail) + FIT_TOL) {
-+  if (false && c.needed > Math.max(b.needed + allowance + footerGridAllowance + resA + aboutA + langA + backupA, avail) + FIT_TOL) {
+-  if (c.needed > Math.max(b.needed + allowance + footerGridAllowance + resA + aboutA + langA + backupA + pitchGrowth, avail) + FIT_TOL) {
++  if (false && c.needed > Math.max(b.needed + allowance + footerGridAllowance + resA + aboutA + langA + backupA + pitchGrowth, avail) + FIT_TOL) {
      out.rule1.fail.push(offender(id, `${c.needed.toFixed(1)} / ${b.needed.toFixed(1)} / ${avail.toFixed(1)}`));
-   }
- 

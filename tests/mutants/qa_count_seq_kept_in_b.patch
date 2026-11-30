@@ -9,8 +9,8 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -11383,7 +11383,6 @@ function render() {
-     back.innerHTML = faceHTML(d, ch, n, "answerB");
+@@ -13638,7 +13638,6 @@ function render() {
+     back.innerHTML = faceHTML(d, ch, n, "answerB", pitchColors);
    }
    if (!inSeq) {
 -    document.getElementById("count").classList.remove("seq");

@@ -7,12 +7,12 @@
 diff --git a/src/engine/pdfcards.js b/src/engine/pdfcards.js
 --- a/src/engine/pdfcards.js
 +++ b/src/engine/pdfcards.js
-@@ -286,7 +286,7 @@ HPE.pdfcards = (function () {
+@@ -376,7 +376,7 @@
    // ---- diagram (tools/hifi.py's draw_ring) --------------------------------
-   function drawRing(c, x, y, r, state) {
+   function drawRing(c, x, y, r, state, pitch) {
      c.setDash();
--    c.setFillColor(WHITE);
-+    c.setFillColor([0.98, 0.98, 0.98]);
+-    c.setFillColor(pitch ? pitch.fill : WHITE);
++    c.setFillColor(pitch ? pitch.fill : [0.98, 0.98, 0.98]);
      c.setStrokeColor(BLACK);
      c.setLineWidth(0.65);
      if (state === "off-bottom") {

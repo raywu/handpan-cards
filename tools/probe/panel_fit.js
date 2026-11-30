@@ -94,6 +94,20 @@ function langAllowance(baseControls, candControls) {
   return "lang-select" in candControls && !("lang-select" in baseControls) ? LANG_ALLOWANCE_PX : 0;
 }
 
+// The multilingual Practice display section measured up to 165.56px with
+// real fonts. Only the rollout carries this allowance, and only for the
+// measured movement of controls below that section.
+const PITCH_DISPLAY_CAP_PX = 166;
+const PITCH_DISPLAY_DOWNSTREAM = ["deck-restore", "backup-open", "print-download",
+  "print-paper", "res-explore", "res-handpan-101", "about-open", "lang-select"];
+
+function pitchDisplayAllowance(base, cand) {
+  const info = cand.pitchDisplay;
+  if (base.pitchDisplay || !info || !cand.controls["pitch-color-toggle"]?.rendered) return null;
+  if (!(info.footprint > 0 && info.footprint <= PITCH_DISPLAY_CAP_PX)) return null;
+  return info;
+}
+
 // LS (short iPhone landscape): mode S, with the progression note, takes an explicit
 // two-column grid at 300 to 359px tall and 740px wide and up, and may scroll there.
 // The base's auto-fit grid fits at 845px and up only by splitting a long label mid-word.
@@ -133,9 +147,11 @@ function judgeCell({ base: b, cand: c, refRendered, od8FailBaseOverflow = OD8_FA
   const aboutA = aboutAllowance(b.controls, c.controls);
   const langA = langAllowance(b.controls, c.controls);
   const backupA = backupAllowance(b.controls, c.controls);
+  const pitchA = pitchDisplayAllowance(b, c);
+  const pitchGrowth = pitchA ? Math.max(0, Math.min(c.needed - pitchA.neededWithout, pitchA.footprint)) : 0;
 
   // 1 fit
-  if (c.needed > Math.max(b.needed + allowance + footerGridAllowance + resA + aboutA + langA + backupA, avail) + FIT_TOL) {
+  if (c.needed > Math.max(b.needed + allowance + footerGridAllowance + resA + aboutA + langA + backupA + pitchGrowth, avail) + FIT_TOL) {
     out.rule1.fail.push(offender(id, `${c.needed.toFixed(1)} / ${b.needed.toFixed(1)} / ${avail.toFixed(1)}`));
   }
 
@@ -148,13 +164,20 @@ function judgeCell({ base: b, cand: c, refRendered, od8FailBaseOverflow = OD8_FA
       if (!bc.rendered) continue;
       if (!cc.rendered) {
         out.rule2.fail.push(offender(id, `${key} unrendered (base bottom ${bc.bottom.toFixed(1)})`));
-      } else if (cc.bottom > Math.max(bc.bottom + (ALLOWANCE_EXEMPT.includes(key) ? 0 : allowance + backupA + (["deck-add", "deck-restore", "backup-open"].includes(key) ? footerGridAllowance : 0)), avail) + CTRL_TOL) {
+      } else {
+        const displacement = pitchA && PITCH_DISPLAY_DOWNSTREAM.includes(key)
+          ? Math.max(0, Math.min(cc.bottom - (pitchA.bottomsWithout[key] ?? cc.bottom), pitchA.footprint))
+          : 0;
+        const existing = ALLOWANCE_EXEMPT.includes(key) ? 0 : allowance + backupA
+          + (["deck-add", "deck-restore", "backup-open"].includes(key) ? footerGridAllowance : 0);
+        if (cc.bottom - displacement <= Math.max(bc.bottom + existing, avail) + CTRL_TOL) continue;
         const o = offender(id, `${key} bottom ${cc.bottom.toFixed(1)} vs base ${bc.bottom.toFixed(1)} / avail ${avail.toFixed(1)}`);
         if (baseFits || od8FailBaseOverflow) out.rule2.fail.push(o);
         else out.rule2.reported.push(o);
       }
     } else if (cc.rendered && cc.bottom > Math.max(avail, isRes(key) ? b.needed + resA : key === "about-open" ? b.needed + aboutA : key === "lang-select" ? b.needed + langA : key === "backup-open" ? b.needed + backupA : 0) + CTRL_TOL) {
       // 3 new control
+      if (key === "pitch-color-toggle" && pitchA?.reachable && cc.bottom <= avail + pitchA.footprint + CTRL_TOL) continue;
       const o = offender(id, `${key} bottom ${cc.bottom.toFixed(1)} vs avail ${avail.toFixed(1)}`);
       (baseFits ? out.rule3.fail : out.rule3.reported).push(o);
     }
@@ -452,15 +475,17 @@ const MEASURE_SRC = `
     panel.scrollTop = 0;
     const modal = !desktopMQ.matches;
     const top = panel.getBoundingClientRect().top;
-    let maxBottom = 0;
-    for (const el of panel.querySelectorAll("*")) {
-      if (el.getClientRects().length === 0) continue;
-      const r = el.getBoundingClientRect();
-      if (r.width === 0 && r.height === 0) continue;
-      if (r.bottom - top > maxBottom) maxBottom = r.bottom - top;
-    }
     const cs = getComputedStyle(panel);
-    const needed = maxBottom + parseFloat(cs.paddingBottom) + parseFloat(cs.borderBottomWidth);
+    const naturalHeight = () => {
+      let bottom = 0;
+      for (const el of panel.querySelectorAll("*")) {
+        if (!el.getClientRects().length) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width || r.height) bottom = Math.max(bottom, r.bottom - top);
+      }
+      return bottom + parseFloat(cs.paddingBottom) + parseFloat(cs.borderBottomWidth);
+    };
+    const needed = naturalHeight();
     const controls = {};
     const support = document.getElementById("menu-support");
     const footer = document.getElementById("menu-support-footer");
@@ -476,10 +501,40 @@ const MEASURE_SRC = `
       const r = el.getBoundingClientRect();
       controls[k] = { exists: true, rendered: rendered(el), disabled: !!el.disabled, bottom: r.bottom - top };
     }
+    const pitchSection = document.getElementById("pitch-color-setting");
+    const toggle = document.getElementById("pitch-color-toggle");
+    let pitchDisplay = null;
+    if (pitchSection && toggle && rendered(toggle)) {
+      const style = getComputedStyle(pitchSection);
+      const footprint = pitchSection.getBoundingClientRect().height
+        + parseFloat(style.marginBlockStart) + parseFloat(style.marginBlockEnd)
+        + (parseFloat(getComputedStyle(pitchSection.parentElement).rowGap) || 0);
+      const initial = toggle.getBoundingClientRect();
+      if (initial.bottom > panel.getBoundingClientRect().bottom) {
+        panel.scrollTop += initial.bottom - panel.getBoundingClientRect().bottom;
+      }
+      const r = toggle.getBoundingClientRect(), scrollport = panel.getBoundingClientRect();
+      const reachable = r.width >= 44 && r.height >= 44 && r.top >= scrollport.top
+        && r.bottom <= scrollport.bottom + 0.5
+        && toggle.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      panel.scrollTop = 0;
+      const saved = pitchSection.style.display;
+      try {
+        pitchSection.style.display = "none";
+        const bottomsWithout = {};
+        for (const el of panel.querySelectorAll(SEL)) {
+          if (rendered(el)) bottomsWithout[keyOf(el)] = el.getBoundingClientRect().bottom - top;
+        }
+        pitchDisplay = { footprint, reachable, neededWithout: naturalHeight(), bottomsWithout };
+      } finally {
+        pitchSection.style.display = saved;
+        panel.scrollTop = 0;
+      }
+    }
     const stops = panelStops().map((el) => ({ key: keyOf(el), disabled: !!el.disabled, rendered: el.getClientRects().length > 0 }));
     const de = document.documentElement;
     return {
-      needed, avail: panel.clientHeight, footerPresent: !!support, footerHeight, footerHit, footerGrid, scrollHeight: panel.scrollHeight, modal, controls, stops,
+      needed, avail: panel.clientHeight, footerPresent: !!support, footerHeight, footerHit, footerGrid, scrollHeight: panel.scrollHeight, modal, controls, stops, pitchDisplay,
       gutter: panel.offsetWidth - panel.clientWidth - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth),
       overflowX: { panel: panel.scrollWidth - panel.clientWidth, doc: de.scrollWidth - de.clientWidth },
     };

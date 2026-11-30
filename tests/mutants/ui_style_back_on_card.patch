@@ -5,7 +5,7 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -11328,7 +11328,9 @@ function faceHTML(d, ch, n, kind) {
+@@ -13582,7 +13582,9 @@ function faceHTML(d, ch, n, kind, pitchColors) {
       <div class="hint">${tHtml("card.hint_notes")}</div></div>`;
      case "backS":
        return headerHTML(d, ch, n) +
@@ -15,4 +15,4 @@ diff --git a/index.html b/index.html
 +        + `<div class="style-tip">${SEQ_STYLE_COPY[seq.style][1]}</div>`;
      case "questionB":
        return headerHTML(d, { ...ch, subtitle: t("card.which_chord") }, n, true) +
-         `<div class="diagwrap">${pan(d, ch)}</div>
+         `<div class="diagwrap">${pan(d, ch, sheet)}</div>

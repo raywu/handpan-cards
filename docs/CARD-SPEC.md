@@ -264,7 +264,10 @@ bottom`. `chords[].fields` is the canonical voicing in spelling order.
   upward when it would cross the panel bottom, and Escape closes only the menu. An option whose set
   is empty is disabled. Filenames: `<Name>_CHORD_ONLY_EASY_<paper>.pdf`,
   `<Name>_CHORD_ONLY_EASY_MEDIUM_<paper>.pdf`; ALL keeps the old name and passes no `cards`, so its
-  bytes are unchanged. `pdf_download` carries `cards` = `easy` / `easy_medium` / `all`
+  bytes retain the Classic treatment when Color-code notes is off. When enabled
+  under Screen and PDF cards, DOWNLOAD PDF uses the same chromatic note colors
+  as the practice cards, including across octaves and Neotone lenses. The app's
+  native browser print retains Classic. `pdf_download` carries `cards` = `easy` / `easy_medium` / `all`
   (`tests/app.test.js` "PDF tier menu (lane U)").
 - **The paper choice is a menu too** (owner 2026-11-08, from an iPhone screenshot where the native
   select opened the grey system popup beside our white menu): `#print-paper` (button, label =
