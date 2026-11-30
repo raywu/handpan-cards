@@ -4,12 +4,10 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -1446,7 +1446,7 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
- }
+@@ -1448,5 +1448,5 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
  @media (min-width:740px) and (min-height:360px) and (max-height:430px) {
    #settings-panel:has(#panel-seq-note:not([hidden])):has(#deck-restore:not([hidden])),
--  #settings-panel:has(#panel-seq-note:not([hidden])):has(#deck-restore:not([hidden])) > .panel-col { row-gap:var(--sp-4); row-gap:calc(var(--sp-4) + var(--sp-2)); }
+-  #settings-panel:has(#panel-seq-note:not([hidden])):has(#deck-restore:not([hidden])) > :where(.settings-flow) > .panel-col { row-gap:var(--sp-4); row-gap:calc(var(--sp-4) + var(--sp-2)); }
 +  #settings-panel:has(#panel-seq-note:not([hidden])):has(#deck-restore:not([hidden])) { row-gap:var(--sp-4); row-gap:calc(var(--sp-4) + var(--sp-2)); }
  }
  /* Moving Add out of Scales trades the old inner gap for a panel gap.
-    Keep the same vertical budget while giving Add its own leading row. */

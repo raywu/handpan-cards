@@ -1,0 +1,13 @@
+# kills: PDF-PITCH-DOWNLOAD: a built-in Standard Letter All PDF inherits the Menu toggle
+# suite: node --test --test-name-pattern PDF-PITCH-DOWNLOAD:.a.built-in.Standard tests/e2e.test.js
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -13458,7 +13458,6 @@ function downloadDeckPDF(variant, btn, option = "all") {
+   try {
+     pdfDeck.auto_name = printNameSource(d).auto_name;
+     const options = cards ? { variant, paper: printPaper, cards } : { variant, paper: printPaper };
+-    if (variant === "shop" && pitchColorEnabled) options.pitchColors = PITCH_COLORS;
+     const bytes = HPE.pdfcards.build(pdfDeck, options);
+     const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+     if (isIOS(navigator.userAgent)) {

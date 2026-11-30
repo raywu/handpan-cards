@@ -4,7 +4,7 @@
 diff --git a/src/engine/pdfcards.js b/src/engine/pdfcards.js
 --- a/src/engine/pdfcards.js
 +++ b/src/engine/pdfcards.js
-@@ -465,7 +465,7 @@
+@@ -856,7 +856,7 @@ HPE.pdfcards = (function () {
      if (nb) {
        tracked(c, x + CW / 2, y + deck.y_note + 13,
                nb + " BOTTOM NOTE" + (nb > 1 ? "S" : ""),
@@ -12,4 +12,4 @@ diff --git a/src/engine/pdfcards.js b/src/engine/pdfcards.js
 +              "LabelSB", 4.6, 0.7, "c", SEP);
      }
      bottomLines(c, x, y, CW, fields, roots, spec,
-                 y + deck.y_note, y + deck.y_num);
+                 y + deck.y_note, y + deck.y_num, pitches);
