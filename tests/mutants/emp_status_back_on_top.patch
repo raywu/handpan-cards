@@ -4,7 +4,7 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -15393,7 +15393,7 @@
+@@ -15911,7 +15911,7 @@ function installEditorDrawer() {
    #editor.dragging .editor-toolbar,#editor.settling .editor-toolbar{opacity:1;visibility:visible;transition:none}
    #editor .editor-toolbar #editor-save{flex:2 1 0}
    #editor .editor-toolbar #editor-undo{flex:1 1 0}
@@ -12,4 +12,4 @@ diff --git a/index.html b/index.html
 +  #editor .editor-statusrow{position:absolute!important;inset:0 12px auto!important;transform:none!important;z-index:9;min-height:0!important;height:auto!important;width:auto;margin:0!important;pointer-events:none}
    #editor #editor-status{position:relative!important;inset:auto!important;min-height:0;padding:0;margin:0;width:100%;pointer-events:none}
    #editor #editor-status:not(:empty){padding:6px 8px 8px;box-sizing:border-box;background:#242424;color:#F6F4ED;border-radius:12px;box-shadow:0 5px 16px #0003;line-height:1.3}
-   #editor #editor-status[data-kind=error]{background:#242424;color:#fff;display:block;text-indent:20px}
+   #editor #editor-status[data-idle][data-empty-guide]{box-shadow:none}
