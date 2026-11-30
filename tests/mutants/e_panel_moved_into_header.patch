@@ -4,11 +4,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -1521,2 +1521,89 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
+@@ -1567,2 +1567,102 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
    <button type="button" id="saved-temporary-use" class="mode" hidden>USE THIS TAB TEMPORARILY</button>
 +<div id="settings-scrim" hidden></div>
 +<div id="settings-panel" aria-labelledby="settings-title" aria-owns="menu-support-footer" hidden>
 +  <h2 id="settings-title" class="sr-only">Settings</h2>
++  <div class="settings-flow">
 +  <button class="mode" type="button" id="sync-open" aria-haspopup="dialog" hidden><span id="sync-entry-main">Sign in</span><span id="sync-entry-sub" aria-hidden="true">Save your scales</span><span id="sync-entry-err" aria-hidden="true" hidden>Not saved to account</span></button>
 +  <div class="panel-group" id="panel-add-row">
 +    <button class="mode" type="button" id="deck-add" aria-haspopup="dialog">+ ADD A SCALE</button>
@@ -32,6 +33,15 @@ diff --git a/index.html b/index.html
 +      <a id="seq-source-link" href="https://www.youtube.com/shorts/YcmgdgZTpHc"
 +         target="_blank" rel="noopener">Watch on YouTube</a>
 +    </p>
++    <div id="pitch-color-setting">
++      <h3 class="panel-heading" id="pitch-color-heading">Practice display</h3>
++      <button class="mode" type="button" id="pitch-color-toggle" aria-pressed="false"
++              aria-labelledby="pitch-color-label" aria-describedby="pitch-color-scope">
++        <span id="pitch-color-label">Color notes by pitch</span>
++        <span id="pitch-color-state" aria-hidden="true">Off</span>
++      </button>
++      <p id="pitch-color-scope">Pitch colors stay consistent across octaves and scales.</p>
++    </div>
 +  </div>
 +  <div class="panel-group" id="panel-scales-group">
 +    <h3 class="panel-heading">Scales</h3>
@@ -40,6 +50,8 @@ diff --git a/index.html b/index.html
 +      <button class="mode" type="button" id="backup-open" aria-haspopup="dialog">Export scale links</button>
 +    </div>
 +  </div>
++  </div>
++  <div class="settings-flow">
 +  <div class="panel-group" id="panel-print-group">
 +    <h3 class="panel-heading">Print this scale</h3>
 +    <div class="prints">
@@ -85,6 +97,7 @@ diff --git a/index.html b/index.html
 +  </div>
 +  <div class="panel-group"><h3 class="panel-heading" id="panel-lang-heading">Language</h3><select id="lang-select" aria-labelledby="panel-lang-heading"></select></div>
 +  </div>
++  </div>
 +</div>
 +
 +<aside class="support-footer" id="menu-support-footer"><a class="support-link" id="menu-support" href="https://buymeacoffee.com/handpan.theory" target="_blank" rel="noopener noreferrer" aria-label="Buy Me a Coffee (opens in a new tab)">
@@ -94,11 +107,12 @@ diff --git a/index.html b/index.html
 +</a></aside>
 +
  </header>
-@@ -1708,89 +1795,2 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
+@@ -1754,102 +1854,2 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
       the static sidebar is correctly plain, non-modal markup. -->
 -<div id="settings-scrim" hidden></div>
 -<div id="settings-panel" aria-labelledby="settings-title" aria-owns="menu-support-footer" hidden>
 -  <h2 id="settings-title" class="sr-only">Settings</h2>
+-  <div class="settings-flow">
 -  <button class="mode" type="button" id="sync-open" aria-haspopup="dialog" hidden><span id="sync-entry-main">Sign in</span><span id="sync-entry-sub" aria-hidden="true">Save your scales</span><span id="sync-entry-err" aria-hidden="true" hidden>Not saved to account</span></button>
 -  <div class="panel-group" id="panel-add-row">
 -    <button class="mode" type="button" id="deck-add" aria-haspopup="dialog">+ ADD A SCALE</button>
@@ -122,6 +136,15 @@ diff --git a/index.html b/index.html
 -      <a id="seq-source-link" href="https://www.youtube.com/shorts/YcmgdgZTpHc"
 -         target="_blank" rel="noopener">Watch on YouTube</a>
 -    </p>
+-    <div id="pitch-color-setting">
+-      <h3 class="panel-heading" id="pitch-color-heading">Practice display</h3>
+-      <button class="mode" type="button" id="pitch-color-toggle" aria-pressed="false"
+-              aria-labelledby="pitch-color-label" aria-describedby="pitch-color-scope">
+-        <span id="pitch-color-label">Color notes by pitch</span>
+-        <span id="pitch-color-state" aria-hidden="true">Off</span>
+-      </button>
+-      <p id="pitch-color-scope">Pitch colors stay consistent across octaves and scales.</p>
+-    </div>
 -  </div>
 -  <div class="panel-group" id="panel-scales-group">
 -    <h3 class="panel-heading">Scales</h3>
@@ -130,6 +153,8 @@ diff --git a/index.html b/index.html
 -      <button class="mode" type="button" id="backup-open" aria-haspopup="dialog">Export scale links</button>
 -    </div>
 -  </div>
+-  </div>
+-  <div class="settings-flow">
 -  <div class="panel-group" id="panel-print-group">
 -    <h3 class="panel-heading">Print this scale</h3>
 -    <div class="prints">
@@ -174,6 +199,7 @@ diff --git a/index.html b/index.html
 -    </div>
 -  </div>
 -  <div class="panel-group"><h3 class="panel-heading" id="panel-lang-heading">Language</h3><select id="lang-select" aria-labelledby="panel-lang-heading"></select></div>
+-  </div>
 -  </div>
 -</div>
 -

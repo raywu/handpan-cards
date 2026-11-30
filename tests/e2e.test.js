@@ -440,6 +440,101 @@ function run() {
     );
   }
 
+  async function measureMenuControl(browser, id, reveal = false) {
+    return browser.eval(`
+      const target = document.getElementById(${JSON.stringify(id)});
+      if (${reveal}) target.scrollIntoView({ block: "center", inline: "nearest" });
+      const r = target.getBoundingClientRect();
+      const panel = document.getElementById("settings-panel");
+      const bounds = panel.getBoundingClientRect();
+      const points = [[r.left + 4, r.top + 4], [r.right - 4, r.top + 4],
+        [r.left + 4, r.bottom - 4], [r.right - 4, r.bottom - 4],
+        [r.x + r.width / 2, r.y + r.height / 2]];
+      return {
+        box: [r.left, r.top, r.width, r.height],
+        hit: r.width >= 44 && r.height >= 44 && r.left >= 0 && r.right <= innerWidth
+          && r.top >= 0 && r.bottom <= innerHeight
+          && (!panel.contains(target) || (r.top >= bounds.top - 0.5 && r.bottom <= bounds.bottom + 0.5))
+          && points.every(([x, y]) => target.contains(document.elementFromPoint(x, y))),
+        focus: document.activeElement.id,
+        scrollTop: panel.scrollTop,
+      };
+    `);
+  }
+
+  // Reveal the actual launcher before a native click.
+  async function revealMenuControl(browser, id, label) {
+    const control = await measureMenuControl(browser, id, true);
+    assert.ok(control.hit, `${label}: #${id} has a full tappable target after scrolling`);
+  }
+
+  // The reviewed Practice display allowance is 166 CSS px. A first-open
+  // exception requires the old action to move down by the new section's
+  // measured footprint or less, with all unrelated dimensions preserved.
+  const PRACTICE_DISPLAY_MAX = 166;
+  const PRACTICE_DISPLAY_FOLLOWS = new Set(["deck-restore", "backup-open",
+    "print-download", "print-paper", "res-explore", "res-handpan-101", "about-open", "lang-select"]);
+  async function checkCompactPracticeFold(label, originallyAllowed) {
+    const m = await b.eval(`
+      const panel = document.getElementById("settings-panel");
+      const section = document.getElementById("pitch-color-setting");
+      panel.scrollTop = 0;
+      const box = e => {
+        const { left, top, right, bottom, width, height } = e.getBoundingClientRect();
+        return { left, top, right, bottom, width, height };
+      };
+      const ctrls = [...panel.querySelectorAll("button, select, a")]
+        .filter(e => e.offsetParent && !section.contains(e));
+      const positions = () => Object.fromEntries(ctrls.map(e => [e.id, box(e)]));
+      const actual = positions();
+      const computed = getComputedStyle(section);
+      const footprint = box(section).height + parseFloat(computed.marginBlockStart)
+        + parseFloat(computed.marginBlockEnd) + parseFloat(getComputedStyle(section.parentElement).rowGap);
+      const hit = id => {
+        const e = document.getElementById(id), r = box(e);
+        const viewport = box(panel);
+        const fullyInPanel = !panel.contains(e) || (r.top >= viewport.top && r.bottom <= viewport.bottom);
+        return fullyInPanel && r.width >= 44 && r.height >= 44 &&
+          e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+      };
+      const first = ["settings-trigger", "deck-add", "modeA", "modeB", "tier-basic",
+        "tier-intermediate", "tier-advanced", "menu-support"].filter(id => !hit(id));
+      const display = section.style.display;
+      let suppressed;
+      let suppressedScrolls;
+      try {
+        section.style.display = "none";
+        suppressed = positions();
+        suppressedScrolls = panel.scrollHeight - panel.clientHeight > 1;
+      } finally {
+        section.style.display = display;
+        panel.scrollTop = 0;
+      }
+      return { actual, suppressed, suppressedScrolls, footprint, first, width: innerWidth, height: innerHeight };
+    `);
+    assert.deepStrictEqual(m.first, [], `${label}: first-open Add, Close, Coffee and modes stay tappable`);
+    assert.ok(m.footprint > 0 && m.footprint <= PRACTICE_DISPLAY_MAX,
+      `${label}: Practice display footprint ${m.footprint}px exceeds the approved cap`);
+    const offscreen = r => r.left < 0 || r.top < 0 || r.right > m.width + 0.5 || r.bottom > m.height + 0.5;
+    const mustFit = id => !originallyAllowed(id, m.suppressedScrolls);
+    assert.deepStrictEqual(Object.entries(m.suppressed)
+      .filter(([id, rect]) => mustFit(id) && offscreen(rect)).map(([id]) => id), [],
+    `${label}: an original first-open control moved offscreen independently of Practice display`);
+    const displaced = Object.entries(m.actual).filter(([id, rect]) => mustFit(id) && offscreen(rect));
+    for (const [id, actual] of displaced) {
+      const without = m.suppressed[id];
+      const dy = actual.bottom - without.bottom;
+      assert.ok(PRACTICE_DISPLAY_FOLLOWS.has(id) && actual.left >= 0 && actual.top >= 0 &&
+        actual.right <= m.width + 0.5 && actual.bottom > m.height + 0.5 && dy > 0 && dy <= m.footprint + 0.5 &&
+        Math.abs(actual.top - without.top - dy) <= 0.5 && Math.abs(actual.left - without.left) <= 0.5 &&
+        Math.abs(actual.width - without.width) <= 0.5,
+      `${label}: #${id} slipped offscreen for a reason other than the bounded Practice display push`);
+    }
+    for (const id of ["pitch-color-toggle", ...displaced.map(([id]) => id)])
+      await revealMenuControl(b, id, label);
+    await b.eval('document.getElementById("settings-panel").scrollTop = 0; return true;');
+  }
+
   // Polls, so it is immune to render timing; reports what it actually saw.
   async function expectCount(text, label) {
     try {
@@ -1601,6 +1696,41 @@ function run() {
   const RES_IDS = RESOURCES.map((r) => r.id);
   const RES_IDS_JS = JSON.stringify(RES_IDS);
 
+  async function assertDesktopPracticeOverflow(browser, label, exactFitWithoutDisplay) {
+    const m = await browser.eval(`
+      const panel = document.getElementById("settings-panel");
+      const section = document.getElementById("pitch-color-setting");
+      const scrollTop = panel.scrollTop;
+      panel.scrollTop = 0;
+      const extraHeight = () => panel.scrollHeight - panel.clientHeight;
+      const live = extraHeight();
+      const style = getComputedStyle(section);
+      const footprint = section.getBoundingClientRect().height + parseFloat(style.marginBlockStart)
+        + parseFloat(style.marginBlockEnd) + parseFloat(getComputedStyle(section.parentElement).rowGap);
+      const panelTop = panel.getBoundingClientRect().top;
+      const unreachable = [...panel.querySelectorAll("button, a, select")].filter(el => el.getClientRects().length)
+        .filter(el => el.getBoundingClientRect().bottom - panelTop > panel.scrollHeight + 0.5).map(el => el.id);
+      const resources = ${RES_IDS_JS}.every(id => document.getElementById(id)?.getClientRects().length > 0);
+      const originalDisplay = section.style.display;
+      try {
+        section.style.display = "none";
+        return { live, withoutDisplay: extraHeight(), footprint, unreachable, resources };
+      } finally {
+        section.style.display = originalDisplay;
+        panel.scrollTop = scrollTop;
+      }
+    `);
+    if (exactFitWithoutDisplay) {
+      assert.ok(m.withoutDisplay <= 1,
+        `${label}: the original sidebar overflows by ${m.withoutDisplay}px with Practice display suppressed`);
+    }
+    const extraScroll = m.live - m.withoutDisplay;
+    assert.ok(m.footprint > 0 && extraScroll <= Math.min(m.footprint, 110) + 1,
+      `${label}: Practice display adds ${extraScroll}px scroll (section footprint ${m.footprint}px, approved budget 110px)`);
+    assert.deepStrictEqual(m.unreachable, [], `${label}: a control lies beyond the scrollable height`);
+    assert.ok(m.resources, `${label}: the Resources links are not all rendered in the sidebar`);
+  }
+
   test("Tab is trapped inside the settings panel and cycles every stop, wrapping both ways",
     async () => {
       await freshLoad();
@@ -1812,11 +1942,13 @@ function run() {
     }
     const dimensional = [...seen].filter((c) => parseCondition(c).queries).sort();
     assert.deepStrictEqual(dimensional, [
-      "(max-height: 299px), (min-width: 740px) and (max-height: 430px)",
+      "(max-height: 299px), (min-width: 740px) and (max-height: 520px)",
       "(max-height: 520px)",
       "(max-width: 739px) and (min-height: 300px) and (max-height: 520px)",
       "(min-width: 740px) and (max-height: 520px)",
       "(min-width: 740px) and (min-height: 300px) and (max-height: 430px)",
+      "(min-width: 740px) and (min-height: 300px) and (max-height: 520px)",
+      "(min-width: 740px) and (min-height: 431px) and (max-height: 520px)",
       "(min-width: 1024px) and (min-height: 700px) and (max-height: 799px)",
       "(min-height: 300px) and (max-height: 359px) and (min-width: 740px)",
       "(min-height: 360px) and (max-height: 520px) and (min-width: 740px)",
@@ -1972,15 +2104,12 @@ function run() {
                 scrollH: p.scrollHeight, clientH: p.clientHeight,
                 scrollW: p.scrollWidth, clientW: p.clientWidth,
                 noteShown: !document.getElementById("panel-seq-note").hidden,
-                offscreen: ctrls.filter(e => { const k = e.getBoundingClientRect();
-                  return k.left < 0 || k.top < 0 || k.right > innerWidth + 0.5 || k.bottom > innerHeight + 0.5; }).map(e => e.id || e.textContent.trim()),
                 underTrigger: ctrls.filter(e => hit(e.getBoundingClientRect(), t)).map(e => e.id || e.textContent.trim()),
                 short: ctrls.filter(e => e.getBoundingClientRect().height < 44).map(e => e.id || e.textContent.trim()),
                 resIds: ctrls.filter(e => e.id && e.id.startsWith("res-")).map(e => e.id),
               };
             `);
             const label = `${vw}x${vh} mode ${mode}`;
-            const scrolls = m.scrollH - m.clientH > 1;
             assert.deepStrictEqual(m.rect, [0, 0, vw, vh - 61], `${label}: controls end at the reserved footer`);
             assert.deepStrictEqual(m.footer, [0, m.rect[3], vw, vh], `${label}: the footer fills the remaining viewport`);
             // A hidden Resources group would silently vanish from `ctrls`
@@ -1990,15 +2119,8 @@ function run() {
             assert.deepStrictEqual(m.resIds.slice().sort(), RES_IDS.slice().sort(),
               `${label}: the Resources links are not all visible/measured`);
             assert.strictEqual(m.noteShown, mode === "S", `${label}: the credit note shows only in mode S`);
-            if (scrolls) {
-              assert.deepStrictEqual(m.offscreen.filter((id) => !id.startsWith("res-") && id !== "about-open" && id !== "lang-select"), [],
-                `${label}: only the Resources links, ABOUT and Language may be below the fold`);
-            } else {
-              assert.ok(m.scrollH <= m.clientH + 1,
-                `${label}: panel content (${m.scrollH}px) overflows its own box (${m.clientH}px) vertically`);
-              assert.deepStrictEqual(m.offscreen.slice().sort(), [],
-                `${label}: controls off screen`);
-            }
+            await checkCompactPracticeFold(label, (id, scrolls) => scrolls &&
+              (id.startsWith("res-") || id === "about-open" || id === "lang-select"));
             assert.ok(m.scrollW <= m.clientW + 1,
               `${label}: panel content (${m.scrollW}px) overflows its own box (${m.clientW}px) horizontally`);
             assert.deepStrictEqual(m.underTrigger, [], `${label}: controls under the X trigger`);
@@ -2037,8 +2159,6 @@ function run() {
               return {
                 scrollH: p.scrollHeight, clientH: p.clientHeight, scrollW: p.scrollWidth, clientW: p.clientWidth,
                 cols: g.gridTemplateColumns.split(" ").length,
-                offscreen: ctrls.filter(e => { const k = e.getBoundingClientRect();
-                  return k.left < 0 || k.top < 0 || k.right > innerWidth + 0.5 || k.bottom > innerHeight + 0.5; }).map(e => e.id || e.textContent.trim()),
                 aboutAlone: row.children.length === 1,
                 aboutFull: Math.abs(about.getBoundingClientRect().width - row.getBoundingClientRect().width) <= 1,
                 tabindex: ctrls.filter(e => e.tabIndex > 0).length,
@@ -2046,7 +2166,7 @@ function run() {
               };`);
             assert.strictEqual(m.cols, 2, `${label}: two grid columns`);
             assert.ok(m.scrollW <= m.clientW + 1, `${label}: panel overflows horizontally`);
-            assert.deepStrictEqual(m.offscreen.filter(id => id !== "lang-select" && id !== "about-open"), [], `${label}: primary controls off screen`);
+            await checkCompactPracticeFold(label, id => id === "lang-select" || id === "about-open");
             assert.ok(m.aboutAlone && m.aboutFull, `${label}: ABOUT alone in its full-width row`);
             assert.strictEqual(m.tabindex, 0, `${label}: no positive tabindex`);
             count = count || m.n;
@@ -2188,14 +2308,7 @@ function run() {
       }
     });
 
-  // R186-1: the HORIZONTAL test above only ever asserted scrollW <= clientW,
-  // despite its own comment citing a VERTICAL baseline (scrollHeight ===
-  // clientHeight at 1024x700 before the Resources group existed). This is
-  // the test that actually checks that baseline still holds: no NEW vertical
-  // scroll from the Resources group, in modes A, B and S. A rename of the
-  // HORIZONTAL test is a non-goal (it would break the mutant `# suite:`
-  // pattern that targets it by name), so this is a new, separate test.
-  test("the desktop sidebar at 1024x700 gains no new VERTICAL scroll from the Resources group, in modes A, B and S",
+  test("the desktop sidebar at 1024x700 bounds VERTICAL scroll from Practice display in modes A, B and S",
     async () => {
       await freshLoad();
       try {
@@ -2204,40 +2317,7 @@ function run() {
         for (const mode of ["A", "B", "S"]) {
           await b.click(`#${modeBtn(mode)}`);
           await b.settle();
-          const m = await b.eval(`
-            const p = document.getElementById("settings-panel");
-            const resIds = ${RES_IDS_JS};
-            return {
-              scrollH: p.scrollHeight, clientH: p.clientHeight,
-              resVisible: resIds.every(id => {
-                const el = document.getElementById(id);
-                return el && el.getClientRects().length > 0;
-              }),
-            };
-          `);
-          const label = `1024x700 mode ${mode}`;
-          if (mode === "S") {
-            // D2 step 6b (H-9): progression at 1024x700 needed 673.75 (macOS; 669.75 on the Linux runner) of 688 on
-            // main (fallback fonts, which this harness loads) and now needs the
-            // second heading's H + g more, so it scrolls by exactly that much
-            // less main's spare: two-sided within 1px, and every control is
-            // still reachable by scrolling (its bottom is inside scrollHeight).
-            const unreachable = await b.eval(`
-              const p = document.getElementById("settings-panel");
-              const top = p.getBoundingClientRect().top - p.scrollTop;
-              return [...p.querySelectorAll("button, a")].filter(e => e.getClientRects().length)
-                .filter(e => e.getBoundingClientRect().bottom - top > p.scrollHeight + 0.5).map(e => e.id);`);
-            assert.deepStrictEqual(unreachable, [], `${label}: a control lies beyond the scrollable height`);
-          } else {
-            // Every control stays reachable by scrolling.
-            const unreachable = await b.eval(`
-              const p = document.getElementById("settings-panel");
-              const top = p.getBoundingClientRect().top - p.scrollTop;
-              return [...p.querySelectorAll("button, a")].filter(e => e.getClientRects().length)
-                .filter(e => e.getBoundingClientRect().bottom - top > p.scrollHeight + 0.5).map(e => e.id);`);
-            assert.deepStrictEqual(unreachable, [], `${label}: a control lies beyond the scrollable height`);
-          }
-          assert.ok(m.resVisible, `${label}: the Resources links are not all rendered in the sidebar`);
+          await assertDesktopPracticeOverflow(b, `1024x700 mode ${mode}`, false);
         }
       } finally {
         await b.setViewport(900, 900, false);
@@ -2258,7 +2338,7 @@ function run() {
   // 1024 and 1280 wide, in all three modes - modes A/B are included so a
   // future fix that over-corrects for mode S and reintroduces an A/B
   // regression is also caught.
-  test("the desktop sidebar has no vertical scroll at 1024x746/750/757 and 1280x746 (reviewer FAIL #2 mode-S gap), in modes A, B and S",
+  test("the desktop sidebar bounds Practice display overflow at 1024x746/750/757 and 1280x746 in modes A, B and S",
     async () => {
       await freshLoad();
       try {
@@ -2268,23 +2348,7 @@ function run() {
           for (const mode of ["A", "B", "S"]) {
             await b.click(`#${modeBtn(mode)}`);
             await b.settle();
-            const m = await b.eval(`
-              const p = document.getElementById("settings-panel");
-              const resIds = ${RES_IDS_JS};
-              return {
-                scrollH: p.scrollHeight, clientH: p.clientHeight,
-                resVisible: resIds.every(id => {
-                  const el = document.getElementById(id);
-                  return el && el.getClientRects().length > 0;
-                }),
-              };
-            `);
-            const label = `${w}x${h} mode ${mode}`;
-            if (mode !== "S") {
-              assert.ok(m.scrollH <= m.clientH + 1,
-                `${label}: the sidebar (${m.scrollH}px) overflows its own box (${m.clientH}px) vertically by ${m.scrollH - m.clientH}px`);
-            }
-            assert.ok(m.resVisible, `${label}: the Resources links are not all rendered in the sidebar`);
+            await assertDesktopPracticeOverflow(b, `${w}x${h} mode ${mode}`, mode !== "S");
           }
         }
       } finally {
@@ -2503,6 +2567,7 @@ function run() {
                   return { id: i.id, h: r.height, top: r.top, left: r.left, right: r.right, spill: i.scrollWidth - i.clientWidth, hit: hit === i || i.contains(hit) }; }),
               };
             })()`;
+            await revealMenuControl(b, "print-download", label);
             const closed = await b.eval(`return ${MEASURE};`);
             assert.strictEqual(closed.open, false, `${label}: menu starts closed`);
             await b.click("#print-download");
@@ -2511,6 +2576,8 @@ function run() {
             assert.strictEqual(m.expanded, "true", `${label}: aria-expanded`);
             assert.strictEqual(m.rowH, closed.rowH, `${label}: opening the menu changed the row height`);
             assert.strictEqual(m.trigW, closed.trigW, `${label}: opening the menu changed the trigger width`);
+            assert.deepStrictEqual([m.rowTop, m.rowBottom], [closed.rowTop, closed.rowBottom],
+              `${label}: opening the menu moved the print row`);
             assert.strictEqual(m.panelHidden, false, `${label}: opening the menu closed the panel`);
             assert.deepStrictEqual(m.items.map((i) => i.id), ["print-pdf-easy", "print-pdf-easy_medium", "print-pdf-all"]);
             for (const i of m.items) {
@@ -2529,10 +2596,12 @@ function run() {
               const trig = document.getElementById("print-paper"), menu = document.getElementById("print-paper-menu");
               const row = document.querySelector("#settings-panel .prints").getBoundingClientRect();
               return { open: !!menu.offsetParent, expanded: trig.getAttribute("aria-expanded"), rowH: row.height,
+                rowTop: row.top, rowBottom: row.bottom,
                 other: !!document.getElementById("print-menu").offsetParent, focus: document.activeElement.id,
                 items: [...menu.querySelectorAll("button")].map(i => { const r = i.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
                   return { id: i.id, h: r.height, top: r.top, left: r.left, right: r.right, spill: i.scrollWidth - i.clientWidth, hit: hit === i || i.contains(hit) }; }) };
             })()`;
+            await revealMenuControl(b, "print-paper", label);
             const pClosed = await b.eval(`return ${PAPER};`);
             assert.strictEqual(pClosed.open, false, `${label}: paper menu starts closed`);
             await b.click("#print-download");
@@ -2543,6 +2612,8 @@ function run() {
             assert.strictEqual(pm.other, false, `${label}: opening the paper menu left the download menu open`);
             assert.strictEqual(pm.expanded, "true", `${label}: paper aria-expanded`);
             assert.strictEqual(pm.rowH, pClosed.rowH, `${label}: opening the paper menu changed the row height`);
+            assert.deepStrictEqual([pm.rowTop, pm.rowBottom], [pClosed.rowTop, pClosed.rowBottom],
+              `${label}: opening the paper menu moved the print row`);
             assert.deepStrictEqual(pm.items.map((i) => i.id), ["print-paper-letter", "print-paper-a4"]);
             for (const i of pm.items) {
               assert.ok(i.h >= 44, `${label}: ${i.id} is under the 44px target (${i.h})`);
@@ -2729,7 +2800,8 @@ function run() {
   // AD8 (owner: "All buttons should center text"). Every visible button and
   // link in the panel, per line of its label: the text rect sits centred in the
   // control's box within 1px. #seq-source-link is excluded: it is inline text in
-  // a note paragraph, not a boxed control. A <select>'s shown value is not a text
+  // a note paragraph, not a boxed control. Practice display has its own
+  // start-label/end-state alignment check. A <select>'s shown value is not a text
   // node, so no Range can measure it: for the select this asserts only the
   // computed text-align / text-align-last, which proves the CSS asks for a
   // centred value (and Chrome honours it), not the rendered pixel position.
@@ -2743,7 +2815,8 @@ function run() {
           await openSettingsPanel();
           const m = await b.eval(`
             const p = document.getElementById("settings-panel");
-            const ctrls = [...p.querySelectorAll("button, a")].filter(e => e.offsetParent && e.id !== "seq-source-link");
+            const ctrls = [...p.querySelectorAll("button, a")].filter(e => e.offsetParent &&
+              e.id !== "seq-source-link" && e.id !== "pitch-color-toggle");
             const bad = [];
             for (const e of ctrls) {
               const k = e.getBoundingClientRect(), g = document.createRange(); g.selectNodeContents(e);
@@ -2759,12 +2832,32 @@ function run() {
                 if (Math.abs(d) > 2) bad.push((e.id || e.textContent.trim()) + " off by " + (d / 2).toFixed(2));
               }
             }
-            return { n: ctrls.length, bad, paper: ctrls.some(e => e.id === "print-paper"),
+            const toggle = document.getElementById("pitch-color-toggle");
+            const label = document.getElementById("pitch-color-label");
+            const state = document.getElementById("pitch-color-state");
+            const tb = toggle.getBoundingClientRect();
+            const lb = label.getBoundingClientRect();
+            const sb = state.getBoundingClientRect();
+            const tc = getComputedStyle(toggle);
+            const left = tb.left + parseFloat(tc.paddingLeft) + parseFloat(tc.borderLeftWidth);
+            const right = tb.right - parseFloat(tc.paddingRight) - parseFloat(tc.borderRightWidth);
+            const split = {
+              label: label.textContent.trim(), state: state.textContent.trim(),
+              children: label.parentElement === toggle && state.parentElement === toggle,
+              separated: lb.right < sb.left && lb.width > 0 && sb.width > 0,
+              leftGap: lb.left - left, rightGap: right - sb.right,
+              centre: ((lb.top + lb.bottom) - (sb.top + sb.bottom)) / 2,
+            };
+            return { n: ctrls.length, bad, split, paper: ctrls.some(e => e.id === "print-paper"),
               selects: p.querySelectorAll(".prints select").length };
           `);
           const label = `${vw}x${vh}`;
           assert.ok(m.n >= 10, `${label}: expected the panel's buttons and links to be measured, got ${m.n}`);
           assert.deepStrictEqual(m.bad, [], `${label}: labels not centred in their controls`);
+          assert.ok(m.split.children && m.split.separated && m.split.label === "Color notes by pitch" &&
+            m.split.state === "Off" && Math.abs(m.split.leftGap) <= 1 &&
+            Math.abs(m.split.rightGap) <= 1 && Math.abs(m.split.centre) <= 1,
+          `${label}: Practice display places the label at the start and the state chip at the end: ${JSON.stringify(m.split)}`);
           assert.strictEqual(m.paper, true, `${label}: the paper button was not measured for centring`);
           assert.strictEqual(m.selects, 0, `${label}: the print row holds a native select again`);
           await b.key("Escape", "Escape", 27);
@@ -6817,7 +6910,7 @@ function run() {
     });
     after(async () => { if (rb) await rb.close(); });
 
-    async function panelOverflow(w, h, mode, mobile) {
+    async function selectPanelMode(w, h, mode, mobile) {
       await rb.setViewport(w, h, mobile);
       await rb.settle();
       if (mobile) {
@@ -6834,25 +6927,7 @@ function run() {
           { label: "panel reopen" });
       }
       await rb.settle();
-      const m = await rb.eval(`
-        const p = document.getElementById("settings-panel");
-        const resIds = ${RES_IDS_JS};
-        return {
-          scrollH: p.scrollHeight, clientH: p.clientHeight,
-          resVisible: resIds.every(id => {
-            const el = document.getElementById(id);
-            return el && el.getClientRects().length > 0;
-          }),
-        };
-      `);
-      if (mobile) {
-        await rb.click("#settings-trigger");
-        await rb.waitFor(`getComputedStyle(document.getElementById("settings-panel")).display === "none"`,
-          { label: "panel close for next case" });
-      }
-      return m;
     }
-
 
     // The desktop sidebar cells reviewer #3 measured with real fonts:
     // 1024/1280 wide, heights 746-760 (overflow +16px->+2px under the OLD
@@ -6861,7 +6936,7 @@ function run() {
     // real fonts' own 762px exact-fit). Widened to 765px, every one of these
     // is a real-font exact fit (0px overflow) - see index.html's "narrow-
     // height budget" comment for the measurement this bound is now based on.
-    test("the desktop sidebar has no vertical scroll under REAL fonts at the heights reviewer #3 measured",
+    test("the desktop sidebar bounds Practice display overflow under REAL fonts at the heights reviewer #3 measured",
       async () => {
         const cases = [
           [1024, 746], [1024, 750], [1024, 754], [1024, 758], [1024, 760],
@@ -6869,11 +6944,8 @@ function run() {
         ];
         for (const [w, h] of cases) {
           for (const mode of ["A", "B"]) {
-            const m = await panelOverflow(w, h, mode, false);
-            const label = `${w}x${h} mode ${mode} (real fonts)`;
-            assert.ok(m.scrollH <= m.clientH + 1,
-              `${label}: the sidebar (${m.scrollH}px) overflows its own box (${m.clientH}px) by ${m.scrollH - m.clientH}px`);
-            assert.ok(m.resVisible, `${label}: the Resources links are not all rendered in the sidebar`);
+            await selectPanelMode(w, h, mode, false);
+            await assertDesktopPracticeOverflow(rb, `${w}x${h} mode ${mode} (real fonts)`, true);
           }
         }
       });
@@ -6884,8 +6956,12 @@ function run() {
     // full-screen portrait panel, not the fixed sidebar).
     test("the 320x568 full-screen panel has no vertical scroll under REAL fonts in mode S",
       async () => {
-        const m = await panelOverflow(320, 568, "S", true);
-        assert.ok(m.resVisible, "320x568 mode S (real fonts): the Resources links are not all rendered");
+        await selectPanelMode(320, 568, "S", true);
+        const resources = await rb.eval(`return ${RES_IDS_JS}.every(id => document.getElementById(id)?.getClientRects().length > 0);`);
+        await rb.click("#settings-trigger");
+        await rb.waitFor(`getComputedStyle(document.getElementById("settings-panel")).display === "none"`,
+          { label: "panel close for next case" });
+        assert.ok(resources, "320x568 mode S (real fonts): the Resources links are not all rendered");
       });
 
     // Bounce 5 (reviewer FAIL #4): adding the Difficulty panel-group shifted
@@ -7151,8 +7227,11 @@ function run() {
             await rb.settle();
             await rb.click("#settings-trigger");
             await rb.waitFor(`getComputedStyle(document.getElementById("settings-panel")).display !== "none"`, { label: "panel open" });
+            await revealMenuControl(rb, "backup-open", `${w}x${h}: Export`);
             await rb.click("#backup-open");
             await rb.waitFor(`!document.getElementById("export").hidden`, { label: "export page open" });
+            assert.strictEqual(await rb.eval("return document.activeElement.id;"), "export-close",
+              `${w}x${h}: opening Export focuses its Back control`);
             await rb.eval(`for (const id of ["backup-share", "backup-copy", "backup-download"]) document.getElementById(id).disabled = false; return true;`);
             const m = await rb.eval(`
               const ids = exportStops().map(e => e.id);
@@ -7277,7 +7356,7 @@ function run() {
             return ids;
           };
           const shape = (ids) => ids.map((id) => (id.startsWith("res-") ? "res" : id)).filter((id, i, a) => id !== "res" || a[i - 1] !== "res");
-          const head = ["settings-trigger", "deck-add", "modeA", "modeB", "tier-basic", "tier-intermediate", "tier-advanced", "seq-source-link"];
+          const head = ["settings-trigger", "deck-add", "modeA", "modeB", "tier-basic", "tier-intermediate", "tier-advanced", "seq-source-link", "pitch-color-toggle"];
           for (const [w, h] of [[844, 390], [800, 340]]) {
             const ids = await stopsAt(w, h);
             assert.deepStrictEqual(shape(ids), [...head, "print-download", "print-paper", "deck-restore", "backup-open", "res", "about-open", "lang-select", "menu-support"], `${w}x${h}: ${JSON.stringify(ids)}`);
@@ -7599,7 +7678,7 @@ function run() {
     // D2 re-plan step 4 (owner's five-button design, §4.2a): five mutually
     // exclusive practice buttons. There is no #modeS and no disabled state.
     const FLASH_STOPS = ["settings-trigger", "deck-add", "modeA", "modeB", "tier-basic", "tier-intermediate",
-      "tier-advanced", "backup-open", "print-download", "print-paper", ...RES_IDS,
+      "tier-advanced", "pitch-color-toggle", "backup-open", "print-download", "print-paper", ...RES_IDS,
       "about-open", "lang-select", "menu-support"];
     const PROG_STOPS = [...FLASH_STOPS.slice(0, 7), "seq-source-link", ...FLASH_STOPS.slice(7)];
     const landscapeGridOrder = (stops) => {
@@ -7679,13 +7758,44 @@ function run() {
           await freshLoad();
           await b.setViewport(w, h, false);
           await b.settle();
-          for (const prog of [false, true]) {
-            if (prog) { await b.click("#tier-advanced"); await b.settle(); }
+          for (const mode of w === 1024 ? ["A", "B", "S"] : ["A", "S"]) {
+            await b.click(mode === "S" ? "#tier-advanced" : `#${modeBtn(mode)}`);
+            await b.settle();
+            const label = `${w}x${h} mode ${mode}`;
             const ids = await b.eval(`return [...document.querySelectorAll("#settings-panel button, #settings-panel a[href], #settings-panel select, #menu-support")].filter(el => !el.disabled && el.getClientRects().length > 0)
               .map(el => el.id || "");`);
-            assert.deepStrictEqual(ids, (prog ? PROG_STOPS : FLASH_STOPS).slice(1), `${w}x${h} prog=${prog}`);
+            const stops = (mode === "S" ? PROG_STOPS : FLASH_STOPS).slice(1);
+            assert.deepStrictEqual(ids, stops, label);
             const panelStops = await b.eval(`return window.panelStops().map(e => e.id || "");`);
-            assert.deepStrictEqual(panelStops, ids, `${w}x${h} prog=${prog}: panelStops agrees`);
+            assert.deepStrictEqual(panelStops, ids, `${label}: panelStops agrees`);
+            if (w !== 1024) continue;
+
+            await b.eval(`
+              document.getElementById("settings-panel").scrollTop = 0;
+              document.getElementById("deck-add").focus();
+              return true;
+            `);
+            for (const id of FLASH_STOPS.slice(1, 7)) {
+              assert.ok((await measureMenuControl(b, id)).hit, `${label}: #${id} is fully tappable at the top`);
+            }
+            const support = await measureMenuControl(b, "menu-support");
+            assert.ok(support.hit, `${label}: Coffee is fully tappable at the top`);
+
+            let scrolled = false;
+            for (const [reverse, order] of [[false, stops.slice(1)], [true, stops.slice(0, -1).reverse()]]) {
+              for (const id of order) {
+                await tabKey(reverse);
+                const current = await measureMenuControl(b, id);
+                const step = `${label}, ${reverse ? "Shift+Tab" : "Tab"} to #${id}`;
+                assert.equal(current.focus, id, step);
+                assert.ok(current.hit, `${step}: keyboard focus reveals the full tappable target`);
+                scrolled ||= current.scrollTop > 0;
+              }
+              const pinned = await measureMenuControl(b, "menu-support");
+              assert.ok(pinned.hit, `${label}: Coffee is fully tappable after keyboard navigation`);
+              assert.deepStrictEqual(pinned.box, support.box, `${label}: Coffee stays pinned`);
+            }
+            assert.ok(scrolled, `${label}: native focus exercised vertical scrolling`);
           }
         }
       } finally { await b.setViewport(900, 900, false); }
@@ -7760,20 +7870,26 @@ function run() {
           const panel = document.getElementById("settings-panel");
           const group = document.getElementById("panel-practice-group");
           const all = [...panel.querySelectorAll("h3")];
-          const inGroup = [...group.querySelectorAll(".panel-heading")];
+          const inGroup = [...group.querySelectorAll(":scope > .panel-heading")];
           const pos = (el) => [...group.querySelectorAll("*")].indexOf(el);
           const second = document.getElementById("panel-prog-heading");
+          const display = document.getElementById("pitch-color-heading");
           return {
             h3Count: all.length, h3Texts: all.map((h) => h.textContent.trim()),
             groupHeadings: inGroup.map((h) => [h.tagName, h.className, h.textContent.trim()]),
             order: second ? [pos(inGroup[0]) < pos(document.getElementById("modeA")), pos(document.getElementById("modeB")) < pos(second), pos(second) < pos(document.getElementById("tier-basic"))] : null,
             secondRendered: !!second && second.getClientRects().length > 0,
+            display: [display.tagName, display.className, display.textContent.trim(), display.tabIndex,
+              display.parentElement.id, pos(document.getElementById("tier-advanced")) < pos(display),
+              pos(display) < pos(document.getElementById("pitch-color-toggle"))],
             stops: [inGroup.map((h) => h.tabIndex)],
           };`);
         assert.deepStrictEqual(r.groupHeadings, [["H3", "panel-heading", "Flash cards"], ["H3", "panel-heading", "Chord progression"]], `mode ${mode}`);
         assert.deepStrictEqual(r.order, [true, true, true], `mode ${mode}: Flash cards before modeA, Chord progression between modeB and the tiers`);
         assert.strictEqual(r.secondRendered, true, `mode ${mode}: the second heading renders in both states`);
-        assert.strictEqual(r.h3Count, 6, `mode ${mode}: six h3 in all`);
+        assert.strictEqual(r.h3Count, 7, `mode ${mode}: six original h3 and Practice display`);
+        assert.deepStrictEqual(r.display, ["H3", "panel-heading", "Practice display", -1, "pitch-color-setting", true, true],
+          `mode ${mode}: Practice display is a distinct heading after the practice mode controls`);
         assert.ok(!r.h3Texts.includes("Practice"), `mode ${mode}: no heading is named Practice`);
         assert.ok(r.stops[0].every((t) => t === -1), `mode ${mode}: a heading is a Tab stop`);
       }
@@ -7794,7 +7910,7 @@ function run() {
       after(async () => { for (const br of Object.values(fontsFor)) await br.close(); });
 
       const probe = `
-        const hs = [...document.getElementById("panel-practice-group").querySelectorAll(".panel-heading")];
+        const hs = [...document.getElementById("panel-practice-group").querySelectorAll(":scope > .panel-heading")];
         const scales = document.querySelector("#panel-scales-group .panel-heading");
         const style = (el) => { const c = getComputedStyle(el); return [c.fontFamily, c.fontSize, c.fontWeight, c.color, c.letterSpacing, c.textTransform].join("|"); };
         const lines = (el) => { const r = document.createRange(); r.selectNodeContents(el);
@@ -11362,6 +11478,183 @@ function run() {
       } finally { await b.setViewport(900, 900, false); }
     });
 
+    test("PITCH-MENU: Practice display is opt-in and keeps the current card", async () => {
+      const control = "#pitch-color-toggle";
+      const pressed = () => b.eval(`return document.querySelector("${control}").getAttribute("aria-pressed");`);
+      const currentCard = () => b.eval(`return {selection: selection.id, mode, flipped, idx, chord: order[idx], hash: location.hash};`);
+      const revealToggle = () => b.eval(`document.querySelector("${control}").scrollIntoView({block:"nearest"}); return true;`);
+      const stateLabel = () => b.eval('return document.getElementById("pitch-color-state").textContent;');
+      const pitchRoot = () => b.eval('return !!document.querySelector("#card [data-pitch-root-field][text-decoration=underline]");');
+      const colorMarks = () => b.eval(`return document.querySelectorAll("#card [data-pitch-field]").length;`);
+      try {
+        await freshLoad();
+        await b.setViewport(380, 680, true);
+        await b.settle();
+        await b.eval('localStorage.setItem("hpfc", JSON.stringify({futureKey: "keep-me"})); return true;');
+        const before = await currentCard();
+        await openSettingsPanel();
+        assert.ok(await b.eval(`return !!document.querySelector("#settings-panel ${control}");`),
+          "the real Menu has a Practice display control");
+        assert.equal(await pressed(), "false");
+        assert.equal(await colorMarks(), 0);
+        await revealToggle();
+        await b.click(control);
+        assert.equal(await pressed(), "true");
+        assert.equal(await b.eval("return document.activeElement.id"), "pitch-color-toggle");
+        assert.deepStrictEqual(await currentCard(), before);
+        assert.ok(await colorMarks(), "the enabled card renders pitch cues");
+        assert.ok(await pitchRoot(), "the enabled card marks roots without relying on color");
+        assert.equal(await stateLabel(), "On");
+        try {
+          await b.send("Emulation.setEmulatedMedia", { media: "print" });
+          await b.waitFor('!document.querySelector("#card [data-pitch-field]")',
+            { label: "browser print uses the Classic card" });
+          await b.waitFor('document.getElementById("pitch-color-setting").getClientRects().length === 0',
+            { label: "Practice display stays out of browser print" });
+        } finally {
+          await b.send("Emulation.setEmulatedMedia", { media: "" });
+        }
+        await b.waitFor('!!document.querySelector("#card [data-pitch-field]")',
+          { label: "on-screen pitch colors after print preview" });
+        await b.waitFor('document.getElementById("pitch-color-setting").getClientRects().length > 0',
+          { label: "Practice display returns on screen after print preview" });
+        assert.equal(await pressed(), "true");
+        await b.eval(`const language = document.getElementById("lang-select");
+          language.value = "de";
+          language.dispatchEvent(new Event("change"));
+          return true;`);
+        assert.equal(await stateLabel(), "An", "an open Menu repaints the current state in the selected language");
+        assert.equal((await stored()).futureKey, "keep-me");
+        assert.equal((await stored()).pitchColors, true);
+        await b.key("Escape", "Escape", 27);
+        assert.equal(await b.eval("return document.activeElement.id"), "settings-trigger");
+        await navigate();
+        await openSettingsPanel();
+        assert.equal(await pressed(), "true", "reload restores this browser's display preference");
+        await revealToggle();
+        await b.click(control);
+        assert.equal(await pressed(), "false");
+        assert.equal(await stateLabel(), "Aus");
+        assert.equal(await colorMarks(), 0);
+        assert.equal((await stored()).pitchColors, false);
+
+        await b.eval('localStorage.setItem("hpfc", JSON.stringify({pitchColors: "true"})); return true;');
+        await navigate();
+        await openSettingsPanel();
+        assert.equal(await pressed(), "false", "a truthy string cannot enable pitch colors");
+
+        const protectedPrefs = '{"deck":7,"pitchColors":true,"futureKey":"untouched"}';
+        await b.eval(`localStorage.setItem("hpfc", ${JSON.stringify(protectedPrefs)}); return true;`);
+        await navigate();
+        await openSettingsPanel();
+        assert.equal(await pressed(), "false", "invalid saved settings boot in the default display");
+        await revealToggle();
+        await b.click(control);
+        assert.equal(await pressed(), "true", "the current visit can still opt in");
+        assert.equal(await b.eval('return localStorage.getItem("hpfc");'), protectedPrefs);
+      } finally { await b.setViewport(900, 900, false); }
+    });
+
+    test("PITCH-FIT: compact Menu keeps its controls reachable in both keyboard directions", async () => {
+      const cases = [
+        { w: 739, h: 430, mode: "A" },
+        { w: 739, h: 431, mode: "B", account: true },
+        { w: 740, h: 430, mode: "A" },
+        { w: 740, h: 431, mode: "A" },
+        { w: 740, h: 430, mode: "S", reset: true, account: true },
+        { w: 740, h: 431, mode: "S", reset: true, account: true },
+      ];
+      const measure = id => b.eval(`
+        const panel = document.getElementById("settings-panel");
+        const control = document.getElementById(${JSON.stringify(id)});
+        const box = control.getBoundingClientRect();
+        const bounds = panel.getBoundingClientRect();
+        const points = [[box.left + 4, box.top + 4], [box.right - 4, box.bottom - 4],
+          [box.x + box.width / 2, box.y + box.height / 2]];
+        const coffee = document.getElementById("menu-support");
+        const footer = coffee.getBoundingClientRect();
+        const inside = box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight;
+        const insidePanel = !panel.contains(control) || (box.top >= bounds.top && box.bottom <= bounds.bottom);
+        return {
+          focus: document.activeElement.id,
+          bounds: [bounds.left, bounds.top, bounds.right, bounds.bottom],
+          control: [box.left, box.top, box.right, box.bottom],
+          interceptors: points.map(([x, y]) => document.elementFromPoint(x, y)?.id ?? null),
+          hit: inside && insidePanel && box.width >= 44 && box.height >= 44 &&
+            points.every(([x, y]) => control.contains(document.elementFromPoint(x, y))),
+          coffee: [footer.x, footer.y, footer.width, footer.height],
+          coffeeHit: coffee.contains(document.elementFromPoint(footer.x + footer.width / 2, footer.y + footer.height / 2)),
+          spill: panel.scrollWidth - panel.clientWidth,
+          pageSpill: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          scrollTop: panel.scrollTop,
+          scrollLeft: panel.scrollLeft,
+        };
+      `);
+      try {
+        for (const { w, h, mode, reset, account } of cases) {
+          await freshLoad();
+          if (mode !== "A" || reset) {
+            const prefs = { mode, ...(reset ? { hidden: ["amara"] } : {}) };
+            await b.eval(`localStorage.setItem("hpfc", ${JSON.stringify(JSON.stringify(prefs))}); return true;`);
+            if (reset) await clearSavedIdbForLegacyMigrationFixture();
+            await navigate();
+          }
+          await b.setViewport(w, h, true);
+          await b.settle();
+          // The loopback origin has no account service. Reveal the existing
+          // sign-in action just as the CTA layout test does.
+          if (account) await b.eval('document.getElementById("sync-open").hidden = false; return true;');
+          await openSettingsPanel();
+          const label = `${w}×${h} ${mode}${reset ? " with Reset" : ""}${account ? " and Sign in" : ""}`;
+          const close = await measure("settings-trigger");
+          assert.equal(close.focus, "settings-trigger", label + ": first focus is Close");
+          assert.ok(close.hit, label + ": Close is fully tappable on first open");
+          assert.ok((await measure("deck-add")).hit, label + ": Add is fully tappable on first open");
+          await checkSupport("#menu-support");
+          if (w === 740 && h === 431 && !reset) {
+            const columns = await b.eval(`
+              const x = id => document.getElementById(id).getBoundingClientRect().left;
+              return { practice: x("pitch-color-toggle"), backup: x("backup-open"),
+                print: x("print-download"), resources: x("res-explore") };
+            `);
+            assert.ok(Math.abs(columns.practice - columns.backup) <= 1 &&
+              Math.abs(columns.print - columns.resources) <= 1 && columns.print > columns.backup,
+            label + ": Practice and Scales stay left while Print and Resources stay right");
+          }
+
+          const scales = [...(reset ? ["deck-restore"] : []), "backup-open"];
+          const print = ["print-download", "print-paper"];
+          const printOnLeft = w >= 740 && (h <= 430 || (mode === "S" && reset));
+          const order = ["settings-trigger", ...(account ? ["sync-open"] : []), "deck-add",
+            "modeA", "modeB", "tier-basic", "tier-intermediate", "tier-advanced",
+            ...(mode === "S" ? ["seq-source-link"] : []), "pitch-color-toggle",
+            ...(printOnLeft ? [...print, ...scales] : [...scales, ...print]),
+            "res-explore", "res-handpan-101", "about-open", "lang-select", "menu-support"];
+          const directions = [[false, [...order.slice(1), order[0]]], [true, [...order.slice(1).reverse(), order[0]]]];
+          let scrolled = false;
+          for (const [reverse, stops] of directions) {
+            for (const id of stops) {
+              await tabKey(reverse);
+              const current = await measure(id);
+              const at = `${label}, ${reverse ? "Shift+Tab" : "Tab"} to ${id}`;
+              assert.equal(current.focus, id, at);
+              assert.ok(current.hit, at + ": focus scrolls the complete control into a tappable position "
+                + JSON.stringify({ control: current.control, bounds: current.bounds, hits: current.interceptors }));
+              assert.deepStrictEqual(current.coffee, close.coffee, at + ": Coffee stays pinned");
+              assert.ok(current.coffeeHit, at + ": Coffee remains tappable");
+              assert.ok(current.spill <= 1 && current.pageSpill <= 1 && current.scrollLeft === 0,
+                at + ": the Menu scrolls vertically without a sideways spill");
+              scrolled ||= current.scrollTop > 0;
+            }
+          }
+          assert.ok(scrolled, label + ": keyboard navigation exercised the Menu’s vertical scroll");
+          await b.key("Escape", "Escape", 27);
+          await b.waitFor('document.getElementById("settings-panel").hidden');
+          assert.equal(await b.eval("return document.activeElement.id"), "settings-trigger", label + ": Close keeps focus");
+        }
+      } finally { await b.setViewport(900, 900, false); }
+    });
+
     test("CTA-C: Add leads the Menu and stays tappable alongside the pinned support link", async () => {
       try {
         await freshLoad();
@@ -14757,6 +15050,7 @@ function run() {
         await b.click("#settings-trigger");
         await b.waitFor(`getComputedStyle(document.getElementById("settings-panel")).display !== "none"`, { label: "panel open" });
         assert.strictEqual(await inertNow(), true, "pill inert (not hidden) under the panel");
+        await revealMenuControl(b, "about-open", "About from the compact Menu");
         await b.click("#about-open");
         await b.waitFor(`getComputedStyle(document.getElementById("about")).display !== "none"`, { label: "about open" });
         assert.strictEqual(await inertNow(), true, "pill inert (not hidden) under About");

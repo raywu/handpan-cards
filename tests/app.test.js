@@ -3905,6 +3905,39 @@ describe("panel fit judge", () => {
     assert.strictEqual(judge(fits, cell({ needed: 502, avail: 500 })).rule1.fail.length, 1, "avail + 2");
   });
 
+  test("panel fit Practice display allowance is bounded, causal, and expires", () => {
+    const base = withControl(cell({ needed: 440 }), "backup-open", ctl(435));
+    const next = withControl(withControl(base, "backup-open", ctl(545)), "pitch-color-toggle", ctl(520));
+    const pitchDisplay = {
+      footprint: 115,
+      neededWithout: 440,
+      reachable: true,
+      bottomsWithout: { "backup-open": 435, "deck-add": 405 },
+    };
+    const candidate = { ...next, needed: 555, pitchDisplay };
+    const compare = (b, c) => judge(b, c, {
+      refRendered: [...ref, "backup-open", "pitch-color-toggle"],
+    });
+    const failures = (b, c) => {
+      const r = compare(b, c);
+      return [r.rule1.fail.length, r.rule2.fail.length, r.rule3.fail.length];
+    };
+
+    assert.deepEqual(failures(base, candidate), [0, 0, 0], "the measured rollout cost is allowed");
+    assert.deepEqual(failures(base, { ...candidate, pitchDisplay: { ...pitchDisplay, footprint: 167 } }),
+      [1, 1, 1], "a section past the cap gets no allowance");
+    const unrelated = withControl(candidate, "deck-add", ctl(520));
+    assert.equal(compare(base, unrelated).rule2.fail.length, 1, "Add is not downstream");
+    const movedBeforeDisplay = { ...candidate, pitchDisplay: {
+      ...pitchDisplay, bottomsWithout: { ...pitchDisplay.bottomsWithout, "backup-open": 520 },
+    } };
+    assert.equal(compare(base, movedBeforeDisplay).rule2.fail.length, 1, "unrelated Export movement still fails");
+    const unreachable = { ...candidate, pitchDisplay: { ...pitchDisplay, reachable: false } };
+    assert.equal(compare(base, unreachable).rule3.fail.length, 1, "reachability is required");
+    const alreadyAdded = { ...base, pitchDisplay };
+    assert.deepEqual(failures(alreadyAdded, candidate), [1, 1, 1], "the rollout allowance expires");
+  });
+
   test("panel fit rule 2: a control unrendered on the candidate fails, whether or not the base fits", async () => {
     const gone = withControl(cell(), "deck-add", ctl(100, { rendered: false }));
     assert.strictEqual(judge(cell(), gone).rule2.fail.length, 1);
@@ -9350,12 +9383,13 @@ describe("I18N", () => {
     ];
     const removedLegacyKeys = legacySheetKeys.filter(key => !restoredFieldKeys.includes(key));
     const supportKeys = ["support.label", "support.aria"];
-    const postBaselineKeys = [...savedKeys, ...addedKeys, ...guidedDrawerKeys, ...supportKeys];
+    const pitchDisplayKeys = ["heading", "pitch_colors", "scope", "on", "off"].map(key => "practice_display." + key);
+    const postBaselineKeys = [...savedKeys, ...addedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys];
     assert.strictEqual(Object.keys(en).length,
       contract.keyCount + postBaselineKeys.length - retiredKeys.length - removedLegacyKeys.length,
       "frozen base plus approved additions and restorations, less retired keys");
     for (const key of restoredFieldKeys) assert.ok(Object.hasOwn(en, key), key + " is a restored field message");
-    for (const key of [...savedKeys, ...guidedDrawerKeys, ...supportKeys])
+    for (const key of [...savedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys])
       assert.strictEqual(typeof en[key], "string", key + " is a required scalar message");
     const baseKeys = Object.keys(en).filter(key => !postBaselineKeys.includes(key)).concat(retiredKeys,
       removedLegacyKeys.filter(key => !postBaselineKeys.includes(key)));
@@ -14389,8 +14423,8 @@ describe("sign-in page (TRI-28): entry, account page and sign_in event", () => {
   };
   const tracked = (app) => JSON.parse(JSON.stringify(app.get("globalThis.__tracked")));
 
-  test("the entry is a direct child of the settings panel, hidden in markup, with a dialog popup", () => {
-    assert.match(html, /<h2 id="settings-title"[^>]*>[^<]*<\/h2>\s*<button class="mode" type="button" id="sync-open" aria-haspopup="dialog" hidden>/);
+  test("the sign-in entry leads the settings panel, is hidden in markup, and opens a dialog", () => {
+    assert.match(html, /<h2 id="settings-title"[^>]*>[^<]*<\/h2>\s*<div class="settings-flow">\s*<button class="mode" type="button" id="sync-open" aria-haspopup="dialog" hidden>/);
   });
 
   test("signed out the entry says Sign in over Save your scales and is described by the subtext", async () => {
