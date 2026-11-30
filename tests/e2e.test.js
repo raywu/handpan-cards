@@ -7279,7 +7279,7 @@ function run() {
             return ids;
           };
           const shape = (ids) => ids.map((id) => (id.startsWith("res-") ? "res" : id)).filter((id, i, a) => id !== "res" || a[i - 1] !== "res");
-          const head = ["settings-trigger", "deck-add", "modeA", "modeB", "tier-basic", "tier-intermediate", "tier-advanced", "seq-source-link"];
+          const head = ["settings-trigger", "deck-add", "modeA", "modeB", "tier-basic", "tier-intermediate", "tier-advanced", "seq-source-link", "pitch-color-toggle"];
           for (const [w, h] of [[844, 390], [800, 340]]) {
             const ids = await stopsAt(w, h);
             assert.deepStrictEqual(shape(ids), [...head, "print-download", "print-paper", "deck-restore", "backup-open", "res", "about-open", "lang-select", "menu-support"], `${w}x${h}: ${JSON.stringify(ids)}`);
@@ -7601,7 +7601,7 @@ function run() {
     // D2 re-plan step 4 (owner's five-button design, §4.2a): five mutually
     // exclusive practice buttons. There is no #modeS and no disabled state.
     const FLASH_STOPS = ["settings-trigger", "deck-add", "modeA", "modeB", "tier-basic", "tier-intermediate",
-      "tier-advanced", "backup-open", "print-download", "print-paper", ...RES_IDS,
+      "tier-advanced", "pitch-color-toggle", "backup-open", "print-download", "print-paper", ...RES_IDS,
       "about-open", "lang-select", "menu-support"];
     const PROG_STOPS = [...FLASH_STOPS.slice(0, 7), "seq-source-link", ...FLASH_STOPS.slice(7)];
     const landscapeGridOrder = (stops) => {
