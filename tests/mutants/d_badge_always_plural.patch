@@ -3,10 +3,10 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -12042,7 +12042,7 @@ function linesHTML(d, ch) {
-   });
+@@ -13458,7 +13458,7 @@ function linesHTML(d, ch, pitchColors) {
+   const nums = seg(ch.fields, f => voiced(f, esc(d.fields[f][5])));
    const nb = d.geom && d.geom.place ? 0 : ch.fields.filter(f => d.fields[f][3] === "bottom").length;
-   return `<div class="lines">
+   return `<div class="lines"${pitchColors ? " data-pitch-colors" : ""}>
 -    ${nb ? `<div class="badge"${ISLAND()}>${nb} BOTTOM NOTE${nb > 1 ? "S" : ""}</div>` : ""}
 +    ${nb ? `<div class="badge"${ISLAND()}>${nb} BOTTOM NOTES</div>` : ""}
      <div class="notesline"${ISLAND()}>${notes}</div>

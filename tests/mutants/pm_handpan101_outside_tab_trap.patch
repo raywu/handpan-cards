@@ -4,12 +4,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -19363,7 +19363,7 @@ const desktopMQ = window.matchMedia("(min-width:1024px) and (min-height:700px)")
+@@ -19501,7 +19501,7 @@ const desktopMQ = window.matchMedia("(min-width:1024px) and (min-height:700px)")
  function panelStops() {
    const prints = [...settingsPanel.querySelectorAll(".prints button")];
    const scales = [restoreBtn, document.getElementById("backup-open")];
 -  const res = [...settingsPanel.querySelectorAll('#settings-panel a.mode[id^="res-"], #about-open')];
 +  const res = [...settingsPanel.querySelectorAll('#settings-panel a.mode[id^="res-"]:not(#res-handpan-101), #about-open')];
    const lang = document.getElementById("lang-select");
-   const col = document.querySelector("#settings-panel > .panel-col");
+   const col = document.querySelector("#settings-panel .panel-col");
    const grid = typeof getComputedStyle === "function" && !!col && getComputedStyle(col).display === "flex";

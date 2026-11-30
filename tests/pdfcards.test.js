@@ -3,10 +3,15 @@
 // geometry question `paper` introduces.
 const test = require("node:test");
 const assert = require("node:assert");
+const { createHash } = require("node:crypto");
 const { loadEngine } = require("./helpers/engine.js");
 
 const HPE = loadEngine(["core", "fontdata", "pdf", "pdfdeck", "pdfcards"]);
 const P = HPE.pdfcards;
+const PITCH_PALETTE = [
+  "#7dc7f4", "#bea2ea", "#e9c454", "#f28d9e", "#73d4ba", "#f2a36e",
+  "#9eacf1", "#b6d971", "#dd97d2", "#d8ba9c", "#8dbdbe", "#e9df83",
+];
 
 // A page that records what it was asked to draw instead of writing bytes, so
 // a test can read the drawing rather than the PDF.
@@ -114,6 +119,22 @@ test("the shop variant is chord cards only, padded to whole pages", () => {
   assert.ok(full >= 1 && shop >= 1);
   assert.equal(shop, Math.ceil(deck.chords.length / 9));
   assert.equal(full, Math.ceil((deck.chords.length + 2) / 9));
+});
+
+test("PDF-PITCH-DEFAULT: Classic bytes survive an explicit off setting and a colored build", () => {
+  const input = require("../data/decks.json").find((deck) => deck.id === "pygmy");
+  const deck = HPE.pdfdeck.fromBuiltin(input, input.print);
+  const opts = { variant: "shop", paper: "letter", cards: [0, 2] };
+  const classic = P.build(deck, opts);
+  // Fixed legacy download bytes at 89f6f8cd on the same two-card subset.
+  assert.equal(createHash("sha256").update(classic).digest("hex"),
+    "b0d1f5d2d5ff9087e2946e812f7cc3b6fe5e7549d07c168f750ef802a2aa20c7");
+  assert.deepStrictEqual(P.build(deck, { ...opts, pitchColors: false }), classic);
+  assert.notDeepStrictEqual(P.build(deck, { ...opts, pitchColors: PITCH_PALETTE }), classic,
+    "the opt-in must visibly affect the PDF stream");
+  assert.deepStrictEqual(P.build(deck, opts), classic);
+  assert.deepStrictEqual(P.build(deck, { variant: "full", pitchColors: PITCH_PALETTE }),
+    P.build(deck, { variant: "full" }), "the legacy full variant remains Classic");
 });
 
 test("build writes a Letter box for letter and an A4 box for a4", () => {

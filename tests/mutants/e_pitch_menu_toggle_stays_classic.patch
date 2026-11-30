@@ -1,0 +1,14 @@
+# kills: PITCH-MENU: Practice display is opt-in and keeps the current card
+# suite: node --test --test-name-pattern PITCH-MENU: tests/e2e.test.js
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -12882,7 +12882,7 @@ function paintPitchColorState() {
+ }
+ if (pitchColorToggle) {
+   pitchColorToggle.onclick = () => {
+-    pitchColorEnabled = !pitchColorEnabled;
++    pitchColorEnabled = false;
+     updateSettings(next => { next.pitchColors = pitchColorEnabled; });
+     paintPitchColorState();
+     render();

@@ -4,12 +4,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -11377,7 +11377,7 @@ function render() {
+@@ -13632,7 +13632,7 @@ function render() {
      renderSeqRail(d);
    } else if (mode === "A") {
-     front.innerHTML = faceHTML(d, ch, n, "question");
--    back.innerHTML = faceHTML(d, ch, n, "answer");
-+    back.innerHTML = faceHTML(d, ch, n, "answerB");
+     front.innerHTML = faceHTML(d, ch, n, "question", pitchColors);
+-    back.innerHTML = faceHTML(d, ch, n, "answer", pitchColors);
++    back.innerHTML = faceHTML(d, ch, n, "answerB", pitchColors);
    } else {
-     front.innerHTML = faceHTML(d, ch, n, "questionB");
-     back.innerHTML = faceHTML(d, ch, n, "answerB");
+     front.innerHTML = faceHTML(d, ch, n, "questionB", pitchColors);
+     back.innerHTML = faceHTML(d, ch, n, "answerB", pitchColors);

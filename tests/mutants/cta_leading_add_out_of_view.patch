@@ -3,12 +3,10 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -464,7 +464,7 @@ a.mode{text-decoration:none}
- }
+@@ -464,5 +464,5 @@ a.mode{text-decoration:none}
  /* The leading Add action spans the settings grid and follows the account row. */
  @media (max-height:520px){
--  #settings-panel > #panel-add-row{grid-column:1 / -1; grid-row:2}
-+  #settings-panel > #panel-add-row{grid-column:1 / -1; grid-row:7}
+-  #settings-panel > :where(.settings-flow) > #panel-add-row{grid-column:1 / -1; grid-row:2}
++  #settings-panel > :where(.settings-flow) > #panel-add-row{grid-column:1 / -1; grid-row:7}
  }
  /* Desktop: the panel becomes an always-visible sidebar, not a modal (M3,
-    owner follow-up 2026-09-28; verdict and reasons in the plan's O6/addendum).
