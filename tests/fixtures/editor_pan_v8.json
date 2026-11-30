@@ -1,8 +1,8 @@
 {
- "_what": "Recorded editor pan, drag and drop oracle after Guided previews cover obsolete destination notes and hit targets.",
+ "_what": "Recorded editor pan, drag and drop oracle with obsolete Guided targets suppressed and own-ring peers available for swaps before explicit aim.",
  "_why": "CONTRACT rule 2 carve-out: these are recorded outputs of the editor as it stood on the base SHA below, not derived from the implementation under test. Regenerate only with an owner-approved render change, never to make a lane pass.",
  "_regen": "node tools/regen_editor_pan_fixture.js /tmp/editor-pan-candidate.json",
- "_base": "ffeb8db0",
+ "_base": "1b55d280",
  "_geometry_note": "Geometry rows hold .ehit width, height and top-left in SVG coordinates. The frame is compared against the live SVG bounds when fitted, and its viewBox is pinned during drag and settle. Note positions use a 0.25-unit tolerance. Fitted margins allow 0.75 units for re-measuring after the viewport changes. Style rows are sha256/16 of the computed-style records (.editor-panbox transform excluded while dragging and settling). styles.sample/* holds the readable kurd rest record.",
  "specs": [
   {
@@ -186,39 +186,39 @@
  ],
  "sandbox": {
   "kurd/rest": "966a8d9217a5675d7b194532207a24b62291eeb68742e05d6d30247abff1cdb4",
-  "kurd/selected": "4205b5cd368852013a326c05a5c7bbf60435b323b515cdcb1643c899a8c68eb6",
+  "kurd/selected": "7d303bedc29d54bc64806523b044453b60fb0cee7604c18360e5d66ef8fdd052",
   "kurd/held": "6d969d665a2342118a6fd6527605e4aeda02f093aef0c347e4964efa0986e1a0",
   "kurd/zone": "4dbe16d974efca678151a65797fff19f3eabce177f530f61ce29372978fec50e",
   "kurd-palette-3/rest": "966a8d9217a5675d7b194532207a24b62291eeb68742e05d6d30247abff1cdb4",
-  "kurd-palette-3/selected": "4205b5cd368852013a326c05a5c7bbf60435b323b515cdcb1643c899a8c68eb6",
+  "kurd-palette-3/selected": "7d303bedc29d54bc64806523b044453b60fb0cee7604c18360e5d66ef8fdd052",
   "kurd-palette-3/held": "6d969d665a2342118a6fd6527605e4aeda02f093aef0c347e4964efa0986e1a0",
   "kurd-palette-3/zone": "4dbe16d974efca678151a65797fff19f3eabce177f530f61ce29372978fec50e",
   "mirror-top/rest": "70efa43a2b4a178122cc5d60d43fa42d47b60a383aae340512001030b7653511",
-  "mirror-top/selected": "2d88ef9dd434fd74bcdfbc3b64029ef75034bd7ff4520e4109e8b3fb872a5e41",
+  "mirror-top/selected": "0486e870dfe9142dcce918432417510246c3e9a17747f877919a3aad208b3341",
   "mirror-top/held": "ae30452385d53cfee0afddc8f3803f08b9002006df997af98f8973a4200472d5",
   "mirror-top/zone": "30e4c4f519789fbe9e6bd59ec5d42e5fecf3d02e84ea07e6075991b293c8cc88",
   "mirror-bottom/rest": "ac6ba3721edddcf7ed9ff7312de1b23ec47577be57bea88e3ed0eaabd2b98e3f",
-  "mirror-bottom/selected": "a5acfe6f3adf21aa06e8b83e6b9c5f5ec2a55ae529a126d94d87d5150bb35691",
+  "mirror-bottom/selected": "bc6c378a5db2c929028ef9329f4257a141c72a256897195c1289e209596bf610",
   "mirror-bottom/held": "4f87aa828f00d50b73899d57c9dc0c66ba92824dfefe19bfd83fa41f4e1e378b",
   "mirror-bottom/zone": "a5625381ca72e9c223c60f1c5003179188afac7d8e61f505c47d6e63d0f14a06",
   "pinned-cyclops/rest": "1fc584eea69403dac2e3dee47e84beacc045975b2fce033d8ef0aab4f79d709a",
-  "pinned-cyclops/selected": "f408fbd291fe052464d4059cd822ec7e149a8734d934ddfd99c9aae0fcaaa2ae",
+  "pinned-cyclops/selected": "14bc7a8d786d6e498228b6e5af8cc68498dca8bba0ea4a896163a40f531eaf50",
   "pinned-cyclops/held": "3dfa1df7ad29274102734a84a82d66e4103087d2ef9b7b2ef5a8aa15407c545e",
   "pinned-cyclops/zone": "b0b035e0bacff36684856564ce287da9abad737a2c2eae07a2c2cd7ae795859f",
   "pinned-bottom/rest": "98975f1a560ea0266c4c83b922c5a8ebaafcbb29f70ad084c07e2e0a305f7f23",
-  "pinned-bottom/selected": "8c1b9ce119a768009d1c5a35d24a2df0f094128f56526e729e9ba6c39acb4d5d",
+  "pinned-bottom/selected": "be4819dad2ee71fd64a00f54ad6262613f53b2770b5f14a074febc16aecbda3c",
   "pinned-bottom/held": "75ded716bd6e09a813a7fb8d7066cfeabae82dad686d60b044a35d3ad1cbfef6",
   "pinned-bottom/zone": "d9a3abe526265232c16b3a389f0036717c2b47a1beb295797e7b4da063ff69f5",
   "bottom-12/rest": "abf2be7037c68cab24d0aeeb3780c94c4da4a71e4f4c492c515e5077ecd45443",
-  "bottom-12/selected": "0774da0f440dadf3d7d619e2bf4f354eda592398de8246289591cb2d7460becc",
+  "bottom-12/selected": "a1f8ca37f7de7dbe75b3a0fc9059d3a14504d27548001bbcdae0c5cc6d4618fb",
   "bottom-12/held": "6918b138c2fad1f1ec16cf51b2ba57e8e73c5012ae1b17fd10b3d310ae795f00",
   "bottom-12/zone": "527d9f30d7648d89e0b0608148da50274bae3d9d12dd451d201fdcb1207dfe27",
   "rim-at-cap/rest": "06130190d6bd7e1c7c4ef1a64cf017d83c42160a3bbaef240dce3ee815ad5d60",
-  "rim-at-cap/selected": "244b8cd8fd54d0f35e902a58c8055fdcea45cf78941ba3a088d321424f40da18",
+  "rim-at-cap/selected": "4261fd1effc9b868c059db8a6bd05be04e33b7a6aea9e27eb5c20623cdd1d6dc",
   "rim-at-cap/held": "f89b703c9a80ad5706c70bec75bfcdcb94a49f06b2e8bb931c923fde48107d76",
   "rim-at-cap/zone": "35b1cc9c45e357d6df73c46a99cfd103852ed805bbcfe6e3a121e9a327ae15f1",
   "cyclops-at-cap/rest": "65bf7bceffd3020a94abc0fd8df5fa3f33113b253bc0b6e49a655ec83fe627e6",
-  "cyclops-at-cap/selected": "44b7eeb8c18c9bdaa607e28d075a269a1436cc6f62de7f91e6729349c415bbb4",
+  "cyclops-at-cap/selected": "2ca9872b8b3582de33ee327ed10c17b4ce2e6fde67b1817b850538341db9f69c",
   "cyclops-at-cap/held": "854fe018ce7e164c09b7248a4a0b6ad55cdbbd80b5c2b1f84ea005c2f14a11cc",
   "cyclops-at-cap/zone": "8835bd6d45f500695a6bef07e99e0056427063d4c60ff02fa046b1ea9959ae2e",
   "over-cap-load/rest": "64662864102f10979c8f30e9f30b02c54e51f359cf7ee9aa7f0939636e6a3397",
@@ -589,31 +589,31 @@
  },
  "domPan": {
   "kurd/rest": "a1f5ff0f376ffe16e3fcf612fb902837cf58e13b2cff197bc6dc06de9b9e7bde",
-  "kurd/selected": "c4ac0a066331f0edaec1f81ecf90d5b9aca26e78b3118bca110b13e8575132b3",
+  "kurd/selected": "599f67708dc368ad9ec0817dd78fa55cc3f0f41f694c929f67197a8972a1c9bb",
   "kurd/held": "e5d66f9a2f75586f820e7f9b1297e86911e91ea59d6c286503126b80eaf18899",
   "kurd-palette-3/rest": "a1f5ff0f376ffe16e3fcf612fb902837cf58e13b2cff197bc6dc06de9b9e7bde",
-  "kurd-palette-3/selected": "c4ac0a066331f0edaec1f81ecf90d5b9aca26e78b3118bca110b13e8575132b3",
+  "kurd-palette-3/selected": "599f67708dc368ad9ec0817dd78fa55cc3f0f41f694c929f67197a8972a1c9bb",
   "kurd-palette-3/held": "e5d66f9a2f75586f820e7f9b1297e86911e91ea59d6c286503126b80eaf18899",
   "mirror-top/rest": "96123d03ea1dfba959280a098a57f6320ee525579605bfc0d0ba0a77e49100ea",
-  "mirror-top/selected": "447c9a8341bbd5dc9f93b11808f3d79146e3c63c19830024913bd6f05a14c993",
+  "mirror-top/selected": "403a73d10d5e1b3a719a5f426e318b6d355003d21e54397a650bc521cfbc9deb",
   "mirror-top/held": "36188e1b9138729ceff20b52a25579f3a6e8b667771b05baaff1aec806480cdc",
   "mirror-bottom/rest": "3247ab4c1e8240fead1c34d91a4d0df482494657856693d19ac0b3fee1410044",
-  "mirror-bottom/selected": "77f2f40398b97d280485d1cb81df99cb4c7593bd5e006225054b8f46c64669e8",
+  "mirror-bottom/selected": "d6e0ca29e4af74a2b94dc4476b257da3cea1ff5e8c61ac4514b5ec449b3d6d2f",
   "mirror-bottom/held": "b017dd6d32248e963eee14f073a59f8ed76b28878d28648700fed1758b2c1fc8",
   "pinned-cyclops/rest": "cae2e151274aea7910173262001d0fa047cffb37da854eea8744921d2ff5ac8f",
-  "pinned-cyclops/selected": "ca273e9251fb64810fbcfff6f88a0bec4a370bb2aa8d718abf896ef662fc907f",
+  "pinned-cyclops/selected": "6b13e86043d8bdeb13587e5d0ccd09aeff90828ceb4000e615f1b160c54cdab1",
   "pinned-cyclops/held": "4d81bc29cd3e976142fd23fbb29af10ff6c806e4de95ee886ac8e9adb21784b0",
   "pinned-bottom/rest": "2046bf90a672ede2174198a039295b2b33d44b9b0df49f89dd2b1808434fb0a0",
-  "pinned-bottom/selected": "17eeeea83b7da5462f376fab5e639823aad1ce70137b679a36cedf82e35d9e2d",
+  "pinned-bottom/selected": "6e825366ee743c53129bd99515ef56f189d2912aeafdbbc3c4af2c81f2b9e7f9",
   "pinned-bottom/held": "3b64eaaca4ccc9c908ea580a9ac8abed491b67956f81266ba3fba9d52bac2107",
   "bottom-12/rest": "489a363198e6cd4202d90f6948a87768b7b7b4826d192ac0911af2c2d1357d5f",
-  "bottom-12/selected": "7bcae2d208b9b53bbb97d5efe1c6a2da513589bbbf84ecc30cbe6eb2b42aa98f",
+  "bottom-12/selected": "8b52abf12868aa70037c8cfd205317bc24521ca1783f22b0f20c3362eb09e2e5",
   "bottom-12/held": "6e838d7399cc27d0571f6195ae56c64941963b4dbd1b9f44d145e0a0a86578e0",
   "rim-at-cap/rest": "8ef0690e87aa126da61bb34a834d2f606bc1d7a41d1f87cddc61ac6b6999ea84",
-  "rim-at-cap/selected": "1be0baa91161d3872e5ee7f791c3b877c42b907e220547683e543d72f1d15034",
+  "rim-at-cap/selected": "b083f923a79be4836bbf843d0bf0d1fc3f0b223168ac9cb32328b8e73987993a",
   "rim-at-cap/held": "a518f9285d06c89c73db594e790c671952785dfeed10f1013ed66125951d1de2",
   "cyclops-at-cap/rest": "eed3402c9268501d9e3b3d8a8e9a565e56e39d841e2f53efb0398bec3cf8dbd8",
-  "cyclops-at-cap/selected": "ebf3531e81c9ecf9db4ae063e3d3e7ac92942ae0ef899492337461d2ffa39425",
+  "cyclops-at-cap/selected": "aefd87211bc542479274916f435c6f358a63775bca00a82ff7fa615aa1d53fdb",
   "cyclops-at-cap/held": "e533567bfc6315447219acac209029a98c5e18c0f8145930e8a80333dc10c9ae",
   "over-cap-load/rest": "84f473ef9f59add2468a9b2b0b4b87d3692c2266476945cb1f20c2d38c4d02b0",
   "over-cap-load/selected": "41b3dc5e0f44fd4c93a8950af694244d30da93374d318ac3b783de7fb741debd",
@@ -713,8 +713,50 @@
     [
      25.14,
      25.14,
+     -12.57,
+     59.63
+    ],
+    [
+     25.14,
+     25.14,
+     -63.62,
+     38.48
+    ],
+    [
+     25.14,
+     25.14,
      38.48,
      38.48
+    ],
+    [
+     25.14,
+     25.14,
+     -84.77,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     59.63,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     -63.62,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     38.48,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     -12.57,
+     -84.77
     ]
    ]
   },
@@ -951,8 +993,50 @@
     [
      25.14,
      25.14,
+     -12.57,
+     59.63
+    ],
+    [
+     25.14,
+     25.14,
+     -63.62,
+     38.48
+    ],
+    [
+     25.14,
+     25.14,
      38.48,
      38.48
+    ],
+    [
+     25.14,
+     25.14,
+     -84.77,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     59.63,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     -63.62,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     38.48,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     -12.57,
+     -84.77
     ]
    ]
   },
@@ -1201,8 +1285,50 @@
     [
      25.14,
      25.14,
+     -12.57,
+     59.63
+    ],
+    [
+     25.14,
+     25.14,
+     38.48,
+     38.48
+    ],
+    [
+     25.14,
+     25.14,
      -63.62,
      38.48
+    ],
+    [
+     25.14,
+     25.14,
+     59.63,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     -84.77,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     38.48,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     -63.62,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     -12.57,
+     -84.77
     ],
     [
      20.2,
@@ -1499,8 +1625,50 @@
     [
      25.14,
      25.14,
+     -12.57,
+     59.63
+    ],
+    [
+     25.14,
+     25.14,
+     -63.62,
+     38.48
+    ],
+    [
+     25.14,
+     25.14,
      38.48,
      38.48
+    ],
+    [
+     25.14,
+     25.14,
+     -84.77,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     59.63,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     -63.62,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     38.48,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     -12.57,
+     -84.77
     ],
     [
      20.2,
@@ -1785,8 +1953,50 @@
     [
      25.14,
      25.14,
+     -12.57,
+     59.63
+    ],
+    [
+     25.14,
+     25.14,
+     -63.62,
+     38.48
+    ],
+    [
+     25.14,
+     25.14,
      38.48,
      38.48
+    ],
+    [
+     25.14,
+     25.14,
+     -84.77,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     59.63,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     -63.62,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     38.48,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     -12.57,
+     -84.77
     ],
     [
      22.18,
@@ -2059,8 +2269,50 @@
     [
      25.14,
      25.14,
+     -12.57,
+     59.63
+    ],
+    [
+     25.14,
+     25.14,
+     -63.62,
+     38.48
+    ],
+    [
+     25.14,
+     25.14,
      38.48,
      38.48
+    ],
+    [
+     25.14,
+     25.14,
+     -84.77,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     59.63,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     -63.62,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     38.48,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     -12.57,
+     -84.77
     ],
     [
      20.2,
@@ -2417,8 +2669,50 @@
     [
      25.14,
      25.14,
+     -12.57,
+     59.63
+    ],
+    [
+     25.14,
+     25.14,
+     -63.62,
+     38.48
+    ],
+    [
+     25.14,
+     25.14,
      38.48,
      38.48
+    ],
+    [
+     25.14,
+     25.14,
+     -84.77,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     59.63,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     -63.62,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     38.48,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     -12.57,
+     -84.77
     ],
     [
      20.2,
@@ -3015,8 +3309,74 @@
     [
      27.86,
      27.86,
+     -13.93,
+     60.57
+    ],
+    [
+     27.86,
+     27.86,
+     -51.18,
+     50.59
+    ],
+    [
+     27.86,
+     27.86,
      23.32,
      50.59
+    ],
+    [
+     27.86,
+     27.86,
+     -78.45,
+     23.32
+    ],
+    [
+     27.86,
+     27.86,
+     50.59,
+     23.32
+    ],
+    [
+     27.86,
+     27.86,
+     -88.43,
+     -13.93
+    ],
+    [
+     27.86,
+     27.86,
+     60.57,
+     -13.93
+    ],
+    [
+     27.86,
+     27.86,
+     -78.45,
+     -51.18
+    ],
+    [
+     27.86,
+     27.86,
+     50.59,
+     -51.18
+    ],
+    [
+     27.86,
+     27.86,
+     -51.18,
+     -78.45
+    ],
+    [
+     27.86,
+     27.86,
+     23.32,
+     -78.45
+    ],
+    [
+     27.86,
+     27.86,
+     -13.93,
+     -88.43
     ]
    ]
   },
@@ -3373,8 +3733,50 @@
     [
      16.96,
      16.96,
+     -8.48,
+     63.72
+    ],
+    [
+     16.96,
+     16.96,
+     -59.53,
+     42.57
+    ],
+    [
+     16.96,
+     16.96,
      42.57,
      42.57
+    ],
+    [
+     16.96,
+     16.96,
+     -80.68,
+     -8.48
+    ],
+    [
+     16.96,
+     16.96,
+     63.72,
+     -8.48
+    ],
+    [
+     16.96,
+     16.96,
+     -59.53,
+     -59.53
+    ],
+    [
+     16.96,
+     16.96,
+     42.57,
+     -59.53
+    ],
+    [
+     16.96,
+     16.96,
+     -8.48,
+     -80.68
     ],
     [
      14.98,
@@ -5066,8 +5468,50 @@
     [
      25.14,
      25.14,
+     -12.57,
+     59.63
+    ],
+    [
+     25.14,
+     25.14,
+     -63.62,
+     38.48
+    ],
+    [
+     25.14,
+     25.14,
      38.48,
      38.48
+    ],
+    [
+     25.14,
+     25.14,
+     -84.77,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     59.63,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     -63.62,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     38.48,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     -12.57,
+     -84.77
     ]
    ]
   },
@@ -5304,8 +5748,50 @@
     [
      25.14,
      25.14,
+     -12.57,
+     59.63
+    ],
+    [
+     25.14,
+     25.14,
+     -63.62,
+     38.48
+    ],
+    [
+     25.14,
+     25.14,
      38.48,
      38.48
+    ],
+    [
+     25.14,
+     25.14,
+     -84.77,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     59.63,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     -63.62,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     38.48,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     -12.57,
+     -84.77
     ]
    ]
   },
@@ -5554,8 +6040,50 @@
     [
      25.14,
      25.14,
+     -12.57,
+     59.63
+    ],
+    [
+     25.14,
+     25.14,
+     38.48,
+     38.48
+    ],
+    [
+     25.14,
+     25.14,
      -63.62,
      38.48
+    ],
+    [
+     25.14,
+     25.14,
+     59.63,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     -84.77,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     38.48,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     -63.62,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     -12.57,
+     -84.77
     ],
     [
      20.2,
@@ -5852,8 +6380,50 @@
     [
      25.14,
      25.14,
+     -12.57,
+     59.63
+    ],
+    [
+     25.14,
+     25.14,
+     -63.62,
+     38.48
+    ],
+    [
+     25.14,
+     25.14,
      38.48,
      38.48
+    ],
+    [
+     25.14,
+     25.14,
+     -84.77,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     59.63,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     -63.62,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     38.48,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     -12.57,
+     -84.77
     ],
     [
      20.2,
@@ -6138,8 +6708,50 @@
     [
      25.14,
      25.14,
+     -12.57,
+     59.63
+    ],
+    [
+     25.14,
+     25.14,
+     -63.62,
+     38.48
+    ],
+    [
+     25.14,
+     25.14,
      38.48,
      38.48
+    ],
+    [
+     25.14,
+     25.14,
+     -84.77,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     59.63,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     -63.62,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     38.48,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     -12.57,
+     -84.77
     ],
     [
      22.18,
@@ -6412,8 +7024,50 @@
     [
      25.14,
      25.14,
+     -12.57,
+     59.63
+    ],
+    [
+     25.14,
+     25.14,
+     -63.62,
+     38.48
+    ],
+    [
+     25.14,
+     25.14,
      38.48,
      38.48
+    ],
+    [
+     25.14,
+     25.14,
+     -84.77,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     59.63,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     -63.62,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     38.48,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     -12.57,
+     -84.77
     ],
     [
      20.2,
@@ -6770,8 +7424,50 @@
     [
      25.14,
      25.14,
+     -12.57,
+     59.63
+    ],
+    [
+     25.14,
+     25.14,
+     -63.62,
+     38.48
+    ],
+    [
+     25.14,
+     25.14,
      38.48,
      38.48
+    ],
+    [
+     25.14,
+     25.14,
+     -84.77,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     59.63,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     -63.62,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     38.48,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     -12.57,
+     -84.77
     ],
     [
      20.2,
@@ -7368,8 +8064,74 @@
     [
      27.86,
      27.86,
+     -13.93,
+     60.57
+    ],
+    [
+     27.86,
+     27.86,
+     -51.18,
+     50.59
+    ],
+    [
+     27.86,
+     27.86,
      23.32,
      50.59
+    ],
+    [
+     27.86,
+     27.86,
+     -78.45,
+     23.32
+    ],
+    [
+     27.86,
+     27.86,
+     50.59,
+     23.32
+    ],
+    [
+     27.86,
+     27.86,
+     -88.43,
+     -13.93
+    ],
+    [
+     27.86,
+     27.86,
+     60.57,
+     -13.93
+    ],
+    [
+     27.86,
+     27.86,
+     -78.45,
+     -51.18
+    ],
+    [
+     27.86,
+     27.86,
+     50.59,
+     -51.18
+    ],
+    [
+     27.86,
+     27.86,
+     -51.18,
+     -78.45
+    ],
+    [
+     27.86,
+     27.86,
+     23.32,
+     -78.45
+    ],
+    [
+     27.86,
+     27.86,
+     -13.93,
+     -88.43
     ]
    ]
   },
@@ -7726,8 +8488,50 @@
     [
      16.96,
      16.96,
+     -8.48,
+     63.72
+    ],
+    [
+     16.96,
+     16.96,
+     -59.53,
+     42.57
+    ],
+    [
+     16.96,
+     16.96,
      42.57,
      42.57
+    ],
+    [
+     16.96,
+     16.96,
+     -80.68,
+     -8.48
+    ],
+    [
+     16.96,
+     16.96,
+     63.72,
+     -8.48
+    ],
+    [
+     16.96,
+     16.96,
+     -59.53,
+     -59.53
+    ],
+    [
+     16.96,
+     16.96,
+     42.57,
+     -59.53
+    ],
+    [
+     16.96,
+     16.96,
+     -8.48,
+     -80.68
     ],
     [
      14.98,
@@ -9419,8 +10223,50 @@
     [
      25.14,
      25.14,
+     -12.57,
+     59.63
+    ],
+    [
+     25.14,
+     25.14,
+     -63.62,
+     38.48
+    ],
+    [
+     25.14,
+     25.14,
      38.48,
      38.48
+    ],
+    [
+     25.14,
+     25.14,
+     -84.77,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     59.63,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     -63.62,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     38.48,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     -12.57,
+     -84.77
     ]
    ]
   },
@@ -9657,8 +10503,50 @@
     [
      25.14,
      25.14,
+     -12.57,
+     59.63
+    ],
+    [
+     25.14,
+     25.14,
+     -63.62,
+     38.48
+    ],
+    [
+     25.14,
+     25.14,
      38.48,
      38.48
+    ],
+    [
+     25.14,
+     25.14,
+     -84.77,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     59.63,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     -63.62,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     38.48,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     -12.57,
+     -84.77
     ]
    ]
   },
@@ -9907,8 +10795,50 @@
     [
      25.14,
      25.14,
+     -12.57,
+     59.63
+    ],
+    [
+     25.14,
+     25.14,
+     38.48,
+     38.48
+    ],
+    [
+     25.14,
+     25.14,
      -63.62,
      38.48
+    ],
+    [
+     25.14,
+     25.14,
+     59.63,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     -84.77,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     38.48,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     -63.62,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     -12.57,
+     -84.77
     ],
     [
      20.2,
@@ -10205,8 +11135,50 @@
     [
      25.14,
      25.14,
+     -12.57,
+     59.63
+    ],
+    [
+     25.14,
+     25.14,
+     -63.62,
+     38.48
+    ],
+    [
+     25.14,
+     25.14,
      38.48,
      38.48
+    ],
+    [
+     25.14,
+     25.14,
+     -84.77,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     59.63,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     -63.62,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     38.48,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     -12.57,
+     -84.77
     ],
     [
      20.2,
@@ -10491,8 +11463,50 @@
     [
      25.14,
      25.14,
+     -12.57,
+     59.63
+    ],
+    [
+     25.14,
+     25.14,
+     -63.62,
+     38.48
+    ],
+    [
+     25.14,
+     25.14,
      38.48,
      38.48
+    ],
+    [
+     25.14,
+     25.14,
+     -84.77,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     59.63,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     -63.62,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     38.48,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     -12.57,
+     -84.77
     ],
     [
      22.18,
@@ -10765,8 +11779,50 @@
     [
      25.14,
      25.14,
+     -12.57,
+     59.63
+    ],
+    [
+     25.14,
+     25.14,
+     -63.62,
+     38.48
+    ],
+    [
+     25.14,
+     25.14,
      38.48,
      38.48
+    ],
+    [
+     25.14,
+     25.14,
+     -84.77,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     59.63,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     -63.62,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     38.48,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     -12.57,
+     -84.77
     ],
     [
      20.2,
@@ -11123,8 +12179,50 @@
     [
      25.14,
      25.14,
+     -12.57,
+     59.63
+    ],
+    [
+     25.14,
+     25.14,
+     -63.62,
+     38.48
+    ],
+    [
+     25.14,
+     25.14,
      38.48,
      38.48
+    ],
+    [
+     25.14,
+     25.14,
+     -84.77,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     59.63,
+     -12.57
+    ],
+    [
+     25.14,
+     25.14,
+     -63.62,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     38.48,
+     -63.62
+    ],
+    [
+     25.14,
+     25.14,
+     -12.57,
+     -84.77
     ],
     [
      20.2,
@@ -11721,8 +12819,74 @@
     [
      27.86,
      27.86,
+     -13.93,
+     60.57
+    ],
+    [
+     27.86,
+     27.86,
+     -51.18,
+     50.59
+    ],
+    [
+     27.86,
+     27.86,
      23.32,
      50.59
+    ],
+    [
+     27.86,
+     27.86,
+     -78.45,
+     23.32
+    ],
+    [
+     27.86,
+     27.86,
+     50.59,
+     23.32
+    ],
+    [
+     27.86,
+     27.86,
+     -88.43,
+     -13.93
+    ],
+    [
+     27.86,
+     27.86,
+     60.57,
+     -13.93
+    ],
+    [
+     27.86,
+     27.86,
+     -78.45,
+     -51.18
+    ],
+    [
+     27.86,
+     27.86,
+     50.59,
+     -51.18
+    ],
+    [
+     27.86,
+     27.86,
+     -51.18,
+     -78.45
+    ],
+    [
+     27.86,
+     27.86,
+     23.32,
+     -78.45
+    ],
+    [
+     27.86,
+     27.86,
+     -13.93,
+     -88.43
     ]
    ]
   },
@@ -12079,8 +13243,50 @@
     [
      16.96,
      16.96,
+     -8.48,
+     63.72
+    ],
+    [
+     16.96,
+     16.96,
+     -59.53,
+     42.57
+    ],
+    [
+     16.96,
+     16.96,
      42.57,
      42.57
+    ],
+    [
+     16.96,
+     16.96,
+     -80.68,
+     -8.48
+    ],
+    [
+     16.96,
+     16.96,
+     63.72,
+     -8.48
+    ],
+    [
+     16.96,
+     16.96,
+     -59.53,
+     -59.53
+    ],
+    [
+     16.96,
+     16.96,
+     42.57,
+     -59.53
+    ],
+    [
+     16.96,
+     16.96,
+     -8.48,
+     -80.68
     ],
     [
      14.98,
@@ -13962,47 +15168,47 @@
     "display": "inline"
    }
   },
-  "375x667/kurd/selected": "c5a8a812d628f09c",
+  "375x667/kurd/selected": "4c93b531fff525ea",
   "375x667/kurd/held": "7a7e14677fff1878",
   "375x667/kurd/dragging": "79a5d1eb68c8c6f9",
   "375x667/kurd/settling": "79a5d1eb68c8c6f9",
   "375x667/kurd-palette-3/rest": "ad95cecbb73ba7db",
-  "375x667/kurd-palette-3/selected": "c5a8a812d628f09c",
+  "375x667/kurd-palette-3/selected": "4c93b531fff525ea",
   "375x667/kurd-palette-3/held": "7a7e14677fff1878",
   "375x667/kurd-palette-3/dragging": "79a5d1eb68c8c6f9",
   "375x667/kurd-palette-3/settling": "79a5d1eb68c8c6f9",
   "375x667/mirror-top/rest": "ad95cecbb73ba7db",
-  "375x667/mirror-top/selected": "e3f3be4e396c435b",
+  "375x667/mirror-top/selected": "0116707b116d9600",
   "375x667/mirror-top/held": "9eed639af7d12e14",
   "375x667/mirror-top/dragging": "79a5d1eb68c8c6f9",
   "375x667/mirror-top/settling": "79a5d1eb68c8c6f9",
   "375x667/mirror-bottom/rest": "ad95cecbb73ba7db",
-  "375x667/mirror-bottom/selected": "e3f3be4e396c435b",
+  "375x667/mirror-bottom/selected": "0116707b116d9600",
   "375x667/mirror-bottom/held": "9eed639af7d12e14",
   "375x667/mirror-bottom/dragging": "79a5d1eb68c8c6f9",
   "375x667/mirror-bottom/settling": "79a5d1eb68c8c6f9",
   "375x667/pinned-cyclops/rest": "de0f5fe37fafa132",
-  "375x667/pinned-cyclops/selected": "2993cbb909d06613",
+  "375x667/pinned-cyclops/selected": "81074108cf990392",
   "375x667/pinned-cyclops/held": "1bbc2a6aa471e60b",
   "375x667/pinned-cyclops/dragging": "58c8d7d41d983551",
   "375x667/pinned-cyclops/settling": "58c8d7d41d983551",
   "375x667/pinned-bottom/rest": "de0f5fe37fafa132",
-  "375x667/pinned-bottom/selected": "139c0ee6e5d35ff3",
+  "375x667/pinned-bottom/selected": "f8023835c49dda1d",
   "375x667/pinned-bottom/held": "90c2bb114acd65fa",
   "375x667/pinned-bottom/dragging": "58c8d7d41d983551",
   "375x667/pinned-bottom/settling": "58c8d7d41d983551",
   "375x667/bottom-12/rest": "8db3b7f46b7fff6e",
-  "375x667/bottom-12/selected": "b2ec99a0b19955f9",
+  "375x667/bottom-12/selected": "119503cd46cf61c1",
   "375x667/bottom-12/held": "8db3b7f46b7fff6e",
   "375x667/bottom-12/dragging": "f060ddf8f0aee30b",
   "375x667/bottom-12/settling": "f060ddf8f0aee30b",
   "375x667/rim-at-cap/rest": "2ed9092f3c55e5e6",
-  "375x667/rim-at-cap/selected": "6d41a9db987d3b7c",
+  "375x667/rim-at-cap/selected": "19ea21b9e952a66c",
   "375x667/rim-at-cap/held": "1eda3744a4d91dee",
   "375x667/rim-at-cap/dragging": "0bac2fefe2f8269a",
   "375x667/rim-at-cap/settling": "0bac2fefe2f8269a",
   "375x667/cyclops-at-cap/rest": "75b0f7214f30d2be",
-  "375x667/cyclops-at-cap/selected": "c5a8a812d628f09c",
+  "375x667/cyclops-at-cap/selected": "47deec0031fe90a3",
   "375x667/cyclops-at-cap/held": "ad3086e8482a460c",
   "375x667/cyclops-at-cap/dragging": "df0e45c657feae37",
   "375x667/cyclops-at-cap/settling": "df0e45c657feae37",
@@ -14300,47 +15506,47 @@
     "display": "inline"
    }
   },
-  "390x844/kurd/selected": "c5a8a812d628f09c",
+  "390x844/kurd/selected": "4c93b531fff525ea",
   "390x844/kurd/held": "7a7e14677fff1878",
   "390x844/kurd/dragging": "79a5d1eb68c8c6f9",
   "390x844/kurd/settling": "79a5d1eb68c8c6f9",
   "390x844/kurd-palette-3/rest": "ad95cecbb73ba7db",
-  "390x844/kurd-palette-3/selected": "c5a8a812d628f09c",
+  "390x844/kurd-palette-3/selected": "4c93b531fff525ea",
   "390x844/kurd-palette-3/held": "7a7e14677fff1878",
   "390x844/kurd-palette-3/dragging": "79a5d1eb68c8c6f9",
   "390x844/kurd-palette-3/settling": "79a5d1eb68c8c6f9",
   "390x844/mirror-top/rest": "ad95cecbb73ba7db",
-  "390x844/mirror-top/selected": "e3f3be4e396c435b",
+  "390x844/mirror-top/selected": "0116707b116d9600",
   "390x844/mirror-top/held": "9eed639af7d12e14",
   "390x844/mirror-top/dragging": "79a5d1eb68c8c6f9",
   "390x844/mirror-top/settling": "79a5d1eb68c8c6f9",
   "390x844/mirror-bottom/rest": "ad95cecbb73ba7db",
-  "390x844/mirror-bottom/selected": "e3f3be4e396c435b",
+  "390x844/mirror-bottom/selected": "0116707b116d9600",
   "390x844/mirror-bottom/held": "9eed639af7d12e14",
   "390x844/mirror-bottom/dragging": "79a5d1eb68c8c6f9",
   "390x844/mirror-bottom/settling": "79a5d1eb68c8c6f9",
   "390x844/pinned-cyclops/rest": "de0f5fe37fafa132",
-  "390x844/pinned-cyclops/selected": "2993cbb909d06613",
+  "390x844/pinned-cyclops/selected": "81074108cf990392",
   "390x844/pinned-cyclops/held": "1bbc2a6aa471e60b",
   "390x844/pinned-cyclops/dragging": "58c8d7d41d983551",
   "390x844/pinned-cyclops/settling": "58c8d7d41d983551",
   "390x844/pinned-bottom/rest": "de0f5fe37fafa132",
-  "390x844/pinned-bottom/selected": "139c0ee6e5d35ff3",
+  "390x844/pinned-bottom/selected": "f8023835c49dda1d",
   "390x844/pinned-bottom/held": "90c2bb114acd65fa",
   "390x844/pinned-bottom/dragging": "58c8d7d41d983551",
   "390x844/pinned-bottom/settling": "58c8d7d41d983551",
   "390x844/bottom-12/rest": "8db3b7f46b7fff6e",
-  "390x844/bottom-12/selected": "b2ec99a0b19955f9",
+  "390x844/bottom-12/selected": "119503cd46cf61c1",
   "390x844/bottom-12/held": "8db3b7f46b7fff6e",
   "390x844/bottom-12/dragging": "f060ddf8f0aee30b",
   "390x844/bottom-12/settling": "f060ddf8f0aee30b",
   "390x844/rim-at-cap/rest": "2ed9092f3c55e5e6",
-  "390x844/rim-at-cap/selected": "6d41a9db987d3b7c",
+  "390x844/rim-at-cap/selected": "19ea21b9e952a66c",
   "390x844/rim-at-cap/held": "1eda3744a4d91dee",
   "390x844/rim-at-cap/dragging": "0bac2fefe2f8269a",
   "390x844/rim-at-cap/settling": "0bac2fefe2f8269a",
   "390x844/cyclops-at-cap/rest": "75b0f7214f30d2be",
-  "390x844/cyclops-at-cap/selected": "c5a8a812d628f09c",
+  "390x844/cyclops-at-cap/selected": "47deec0031fe90a3",
   "390x844/cyclops-at-cap/held": "ad3086e8482a460c",
   "390x844/cyclops-at-cap/dragging": "df0e45c657feae37",
   "390x844/cyclops-at-cap/settling": "df0e45c657feae37",
@@ -14638,47 +15844,47 @@
     "display": "inline"
    }
   },
-  "900x600/kurd/selected": "c5a8a812d628f09c",
+  "900x600/kurd/selected": "4c93b531fff525ea",
   "900x600/kurd/held": "7a7e14677fff1878",
   "900x600/kurd/dragging": "79a5d1eb68c8c6f9",
   "900x600/kurd/settling": "79a5d1eb68c8c6f9",
   "900x600/kurd-palette-3/rest": "ad95cecbb73ba7db",
-  "900x600/kurd-palette-3/selected": "c5a8a812d628f09c",
+  "900x600/kurd-palette-3/selected": "4c93b531fff525ea",
   "900x600/kurd-palette-3/held": "7a7e14677fff1878",
   "900x600/kurd-palette-3/dragging": "79a5d1eb68c8c6f9",
   "900x600/kurd-palette-3/settling": "79a5d1eb68c8c6f9",
   "900x600/mirror-top/rest": "ad95cecbb73ba7db",
-  "900x600/mirror-top/selected": "e3f3be4e396c435b",
+  "900x600/mirror-top/selected": "0116707b116d9600",
   "900x600/mirror-top/held": "9eed639af7d12e14",
   "900x600/mirror-top/dragging": "79a5d1eb68c8c6f9",
   "900x600/mirror-top/settling": "79a5d1eb68c8c6f9",
   "900x600/mirror-bottom/rest": "ad95cecbb73ba7db",
-  "900x600/mirror-bottom/selected": "e3f3be4e396c435b",
+  "900x600/mirror-bottom/selected": "0116707b116d9600",
   "900x600/mirror-bottom/held": "9eed639af7d12e14",
   "900x600/mirror-bottom/dragging": "79a5d1eb68c8c6f9",
   "900x600/mirror-bottom/settling": "79a5d1eb68c8c6f9",
   "900x600/pinned-cyclops/rest": "de0f5fe37fafa132",
-  "900x600/pinned-cyclops/selected": "2993cbb909d06613",
+  "900x600/pinned-cyclops/selected": "81074108cf990392",
   "900x600/pinned-cyclops/held": "1bbc2a6aa471e60b",
   "900x600/pinned-cyclops/dragging": "58c8d7d41d983551",
   "900x600/pinned-cyclops/settling": "58c8d7d41d983551",
   "900x600/pinned-bottom/rest": "de0f5fe37fafa132",
-  "900x600/pinned-bottom/selected": "139c0ee6e5d35ff3",
+  "900x600/pinned-bottom/selected": "f8023835c49dda1d",
   "900x600/pinned-bottom/held": "90c2bb114acd65fa",
   "900x600/pinned-bottom/dragging": "58c8d7d41d983551",
   "900x600/pinned-bottom/settling": "58c8d7d41d983551",
   "900x600/bottom-12/rest": "8db3b7f46b7fff6e",
-  "900x600/bottom-12/selected": "b2ec99a0b19955f9",
+  "900x600/bottom-12/selected": "119503cd46cf61c1",
   "900x600/bottom-12/held": "8db3b7f46b7fff6e",
   "900x600/bottom-12/dragging": "f060ddf8f0aee30b",
   "900x600/bottom-12/settling": "f060ddf8f0aee30b",
   "900x600/rim-at-cap/rest": "2ed9092f3c55e5e6",
-  "900x600/rim-at-cap/selected": "6d41a9db987d3b7c",
+  "900x600/rim-at-cap/selected": "19ea21b9e952a66c",
   "900x600/rim-at-cap/held": "1eda3744a4d91dee",
   "900x600/rim-at-cap/dragging": "0bac2fefe2f8269a",
   "900x600/rim-at-cap/settling": "0bac2fefe2f8269a",
   "900x600/cyclops-at-cap/rest": "75b0f7214f30d2be",
-  "900x600/cyclops-at-cap/selected": "c5a8a812d628f09c",
+  "900x600/cyclops-at-cap/selected": "47deec0031fe90a3",
   "900x600/cyclops-at-cap/held": "ad3086e8482a460c",
   "900x600/cyclops-at-cap/dragging": "df0e45c657feae37",
   "900x600/cyclops-at-cap/settling": "df0e45c657feae37",

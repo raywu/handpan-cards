@@ -357,7 +357,7 @@ function runBrowser() {
 after(() => {
   if (!REGEN) return;
   const out = {
-    _what: "Recorded editor pan, drag and drop oracle after Guided previews cover obsolete destination notes and hit targets.",
+    _what: "Recorded editor pan, drag and drop oracle with obsolete Guided targets suppressed and own-ring peers available for swaps before explicit aim.",
     _why: "CONTRACT rule 2 carve-out: these are recorded outputs of the editor as it stood on the base SHA below, not derived from the implementation under test. Regenerate only with an owner-approved render change, never to make a lane pass.",
     _regen: "node tools/regen_editor_pan_fixture.js /tmp/editor-pan-candidate.json",
     _base: process.env.EDITOR_FREEZE_SOURCE,

@@ -1,0 +1,15 @@
+# kills: tap-tap swap of two rim notes shows the result and pinned Undo restores the whole step (D4)
+# suite: node --test --test-name-pattern ^tap-tap.swap.of.two.rim.notes tests/editor_e2e.test.js
+# fault: Selecting a placed note activates a reflow in its own ring before the user chooses an empty destination.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -17278,7 +17278,7 @@ function editorGuidedTapPreviews(m) {
+     // their ring only after the player chooses a destination there.
+     const deferred = src.ref?.ring === ring && editorGuidedShowsProjection(guided.projection) &&
+       !Object.hasOwn(session.guidedIntent || {}, ring);
+-    return [deferred ? { ...guided, deferred } : guided];
++    return [guided];
+   });
+   const projections = previews.filter(preview => preview.insert && editorGuidedShowsProjection(preview.projection));
+   if (projections.length < 2) return previews;
