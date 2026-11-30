@@ -8,7 +8,7 @@
 diff --git a/src/engine/pdfcards.js b/src/engine/pdfcards.js
 --- a/src/engine/pdfcards.js
 +++ b/src/engine/pdfcards.js
-@@ -427,9 +427,7 @@ HPE.pdfcards = (function () {
+@@ -809,9 +809,7 @@ HPE.pdfcards = (function () {
    var CARD_WARNINGS = { NO_THIRDS: "NO 3RDS ON THIS PAN" };
 
    function cardWarnings(deck) {
@@ -18,4 +18,4 @@ diff --git a/src/engine/pdfcards.js b/src/engine/pdfcards.js
 +    return [];
    }
 
-   function chordCard(c, x, y, deck, num, chord) {
+   function chordCard(c, x, y, deck, num, chord, pitchPalette) {

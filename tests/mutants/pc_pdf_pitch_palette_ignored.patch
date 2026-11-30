@@ -1,0 +1,13 @@
+# kills: test_pitch_pdf_standard_root_underside_and_voicing
+# suite: python3 -m unittest tests.test_pdf_parity.PitchColorPDFTest.test_pitch_pdf_standard_root_underside_and_voicing
+# fault: Ignore the supplied pitch palette at the renderer boundary.
+diff --git a/src/engine/pdfcards.js b/src/engine/pdfcards.js
+--- a/src/engine/pdfcards.js
++++ b/src/engine/pdfcards.js
+@@ -1010,5 +1010,5 @@
+     // padding) is not used by the app since 2026-10-08; kept, and tested.
+     var chordsOnly = opts.variant === "shop";
+-    var pitchPalette = chordsOnly ? checkedPitchPalette(opts.pitchColors) : null;
++    var pitchPalette = null;
+     var paper = PAPER[opts.paper] ? opts.paper : "letter";
+     var page = pageSize(paper);
