@@ -4,9 +4,9 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -13986,7 +13986,7 @@ function editorRenderBody() {
-   const m = s.history.present;
+@@ -16308,7 +16308,7 @@ function editorRenderBody() {
    const empty = editorIsEmpty(m);
+   const previews = editorDrag?.live ? [] : editorGuidedTapPreviews(m);
    const line = editorEl("editor-line");
 -  if (!s.editing) line.value = editorLineText(m);
 +  line.value = editorLineText(m);

@@ -12,4 +12,4 @@ diff --git a/index.html b/index.html
 +const EDITOR_NUDGE = 10;
  const editorNudgeTarget = (current, dir) => current + dir * EDITOR_NUDGE;
  const editorSeatDigits = (m, id) => parseInt(String(m.fields[id][5]).replace(/\D/g, ""), 10);
- function editorFocusKeys(m) {
+ function editorFocusKeys(m, previews) {
