@@ -2648,6 +2648,41 @@ test("RCF-16: a pin the commit keeps is kept, and the preview shows the angles t
   assert.deepStrictEqual(r.preview, r.commit, "the preview pins the angles the commit gets");
 });
 
+test("RCF-16: preview fallback hits the drawn underside note", () => {
+  const a = app();
+  asSession(a, "new");
+  a.run(RCF16_RUN);
+  const result = plain(a.get(`(() => {
+    const { m, log } = __rcf16([
+      ["ding", "D3"], ["bottom", "B2"], ["bottom", "A2"],
+      ["bottom", "C3"], ["bottom", "E3", 200], ["rm", "bottom", 2],
+    ]);
+    const strict = editorGhostSolve(m, true);
+    const preview = editorGhostSolve(m);
+    if (!preview.ok || !preview.value.geom) {
+      return { log, strict: strict.ok, geometry: false };
+    }
+
+    const { fields, geom } = preview.value;
+    const names = editorNames(m, "bottom");
+    const hits = ringIds(fields, "bottom").map(id => {
+      const field = fields[id];
+      const radians = field[4] * Math.PI / 180;
+      const center = [geom.bottom * Math.cos(radians), geom.bottom * Math.sin(radians)];
+      const ref = editorHitAt(preview.value, center, null, m);
+      return [field[0] + field[1], ref.kind === "note" && ref.ring === "bottom" ? names[ref.i] : null];
+    });
+    hits.sort((left, right) => left[0].localeCompare(right[0]));
+    return { log, strict: strict.ok, geometry: true, hits };
+  })()`));
+
+  assert.deepStrictEqual(result.log, ["ok", "ok", "ok", "ok", "ok", "ok"], "Ding, placements and removal succeed");
+  assert.strictEqual(result.strict, false, "the strict preview cannot draw this draft");
+  assert.strictEqual(result.geometry, true, "the fallback draws the draft with geometry");
+  assert.deepStrictEqual(result.hits, [["A2", "A2"], ["B2", "B2"], ["E3", "E3"]],
+    "each drawn underside note resolves to its own pitch");
+});
+
 test("RCF-16: every preview field's hit ref names the drawn note", () => {
   const a = app();
   asSession(a, "new");
