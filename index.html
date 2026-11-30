@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<meta name="robots" content="noindex,nofollow">
 <meta charset="utf-8">
 <!-- interactive-widget=resizes-content: when the soft keyboard opens, shrink the
      LAYOUT viewport rather than only the visual one, so 100dvh (the scale
@@ -1463,6 +1464,139 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
   #share-copy, #share-url, #saved-status, #saved-temporary-use, #scale-swipe-cue, .move-banner, #strip-add{display:none}
   #strip-add + *{margin-left:auto}
 }
+/* Design comparison, served only from the CTA preview branch. */
+:root[data-cta="A"] #strip-add {
+  background: #8270c9;
+  border-color: #a79ad9;
+  color: #0f0e0b;
+}
+:root[data-cta="A"] #strip-add:hover { background: #9987d9; }
+:root[data-cta="A"] #strip-add:active { background: #8070bd; }
+:root[data-cta="A"] #settings-panel #deck-add {
+  background: #59479e;
+  color: #fff;
+  border-color: #59479e;
+  font-weight: 800;
+}
+:root[data-cta="A"] #settings-panel #deck-add:hover { background: #483783; }
+:root[data-cta="A"] #settings-panel #deck-add:active { background: #3d2d73; }
+:root[data-cta="A"] .support-link { gap: 10px; font-weight: 800; }
+:root[data-cta="B"] #strip-add {
+  background: #1a1814;
+  color: #f6f4ed;
+  border: 2px solid #e5d8bd;
+}
+:root[data-cta="B"] #strip-add:hover { background: #302a20; }
+:root[data-cta="B"] #strip-add:active { background: #3b3226; }
+:root[data-cta="B"] #strip-add:focus-visible { outline-color: #f6f4ed; }
+:root[data-cta="B"] #settings-panel #deck-add {
+  background: #fff;
+  color: #242424;
+  border: 2px solid #39332d;
+  font-weight: 800;
+}
+:root[data-cta="B"] #settings-panel #deck-add:hover,
+:root[data-cta="B"] #settings-panel #deck-add:active { background: #ede8dd; }
+:root[data-cta="B"] #menu-support,
+:root[data-cta="B"] #about-support { background: #ead6b2; border-color: #7b674a; }
+:root[data-cta="B"] #menu-support:hover,
+:root[data-cta="B"] #about-support:hover { background: #e2c99d; }
+:root[data-cta="B"] #menu-support:active,
+:root[data-cta="B"] #about-support:active { background: #dac095; }
+:root[data-cta]:not([data-cta="current"]) #settings-panel #deck-add,
+:root[data-cta]:not([data-cta="current"]) .support-link { min-width: 44px; min-height: 44px; }
+#cta-add-row { grid-column: 1 / -1; width: min(420px, 100%); }
+#settings-panel #cta-add-row #deck-add {
+  width: 100%;
+  background: #242424;
+  color: #fff;
+  border-color: #242424;
+  font-weight: 800;
+}
+#settings-panel #cta-add-row #deck-add:hover { background: #3c362b; }
+#settings-panel #cta-add-row #deck-add:active { background: #171613; }
+/* Preserve the existing landscape columns and their keyboard order. Add
+   occupies the first row after the optional account control. */
+@media (max-height: 299px), (min-width: 740px) and (max-height: 520px) {
+  :root[data-cta="C"] #settings-panel#settings-panel {
+    --cta-account-row: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: none;
+    column-count: auto;
+  }
+  :root[data-cta="C"] #settings-panel:has(> #sync-open:not([hidden])) { --cta-account-row: 1; }
+  :root[data-cta="C"] #settings-panel#settings-panel > #sync-open {
+    position: static;
+    grid-column: 1 / -1;
+    grid-row: 1;
+    margin: 0;
+  }
+  :root[data-cta="C"] #cta-add-row { grid-row: calc(1 + var(--cta-account-row)); }
+  :root[data-cta="C"] #settings-panel#settings-panel > div.panel-group {
+    grid-column: 1;
+    margin-bottom: 0;
+  }
+  :root[data-cta="C"] #settings-panel#settings-panel > div:nth-of-type(1) { grid-row: calc(2 + var(--cta-account-row)); }
+  :root[data-cta="C"] #settings-panel#settings-panel > div:nth-of-type(3) { grid-row: calc(3 + var(--cta-account-row)); }
+  :root[data-cta="C"] #settings-panel#settings-panel > div:nth-of-type(2) { grid-row: calc(4 + var(--cta-account-row)); }
+  :root[data-cta="C"] #settings-panel#settings-panel > .panel-col {
+    display: flex;
+    grid-column: 2;
+    grid-row: calc(2 + var(--cta-account-row)) / span 3;
+    flex-direction: column;
+    gap: var(--sp-2);
+  }
+}
+#cta-preview-trigger, #cta-preview-picker button {
+  min-height: 44px;
+  min-width: 44px;
+  border: 1px solid #8a847b;
+  border-radius: 8px;
+  background: #fff;
+  color: #242424;
+  font: 750 .875rem/1.15 "Nunito Sans", system-ui, sans-serif;
+  cursor: pointer;
+}
+#cta-preview-trigger {
+  position: fixed;
+  z-index: 51;
+  inset: auto auto max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  padding: 0 10px;
+}
+/* On narrow portrait home the transport controls fill the bottom corners.
+   In comparison mode use the non-interactive lockup area instead. */
+@media (max-width: 700px) and (min-height: 521px) {
+  body:not(:has(#settings-trigger[aria-expanded="true"], #about:not([hidden]))) #cta-preview-trigger {
+    inset: max(14px, env(safe-area-inset-top)) auto auto 50%;
+    transform: translateX(-50%);
+  }
+}
+#cta-preview-trigger[hidden], body:has(#scale-sheet:not([hidden]), #account:not([hidden]), #export:not([hidden])) #cta-preview-trigger { display: none; }
+#cta-preview-picker {
+  width: min(25rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  border: 1px solid #8a847b;
+  border-radius: 12px;
+  padding: 1rem;
+  box-sizing: border-box;
+  color: #242424;
+  background: #f6f4ed;
+}
+#cta-preview-picker::backdrop { background: rgb(15 14 11 / 55%); }
+#cta-preview-picker h2 { margin: 0 0 12px; font: 400 1.22rem "Marcellus", Georgia, serif; }
+#cta-preview-picker .cta-preview-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#cta-preview-picker button { padding: 5px 8px; }
+#cta-preview-picker button[aria-pressed="true"] {
+  border-color: #242424;
+  background: #242424;
+  color: #fff;
+}
+#cta-preview-trigger:focus-visible, #cta-preview-picker button:focus-visible {
+  outline: 2px solid #242424;
+  outline-offset: 2px;
+}
+@media print { #cta-preview-trigger, #cta-preview-picker { display: none; } }
 </style>
 </head>
 <body>
@@ -19358,12 +19492,14 @@ let panelOpen = false;
 const desktopMQ = window.matchMedia("(min-width:1024px) and (min-height:700px)");
 function panelStops() {
   const prints = [...settingsPanel.querySelectorAll(".prints button")];
-  const scales = [document.getElementById("deck-add"), restoreBtn, document.getElementById("backup-open")];
+  const add = document.getElementById("deck-add");
+  const leadingAdd = add.parentElement.id === "cta-add-row" ? [add] : [];
+  const scales = [...(leadingAdd.length ? [] : [add]), restoreBtn, document.getElementById("backup-open")];
   const res = [...settingsPanel.querySelectorAll('#settings-panel a.mode[id^="res-"], #about-open')];
   const lang = document.getElementById("lang-select");
   const col = document.querySelector("#settings-panel > .panel-col");
   const grid = typeof getComputedStyle === "function" && !!col && getComputedStyle(col).display === "flex";
-  return [settingsTrigger, syncEl("sync-open"), document.getElementById("modeA"), document.getElementById("modeB"),
+  return [settingsTrigger, syncEl("sync-open"), ...leadingAdd, document.getElementById("modeA"), document.getElementById("modeB"),
           document.getElementById("tier-basic"), document.getElementById("tier-intermediate"),
           document.getElementById("tier-advanced"), document.getElementById("seq-source-link"),
           // LS2: in the two-column grid modes Print sits above Scales and
@@ -20982,6 +21118,97 @@ const savedReady=moveFlow ? moveFlow.then(flow=>Promise.resolve(finishSavedBoot(
   (initialization&&typeof initialization.then==="function" ? initialization.then(finishSavedBoot) : Promise.resolve(finishSavedBoot())).then(renderMoveBanner);
 savedReady.then(syncBoot);
 
+</script>
+<aside id="cta-add-row" hidden></aside>
+<button id="cta-preview-trigger" type="button" aria-haspopup="dialog" hidden>Compare</button>
+<dialog id="cta-preview-picker" aria-labelledby="cta-preview-title">
+  <h2 id="cta-preview-title">Compare button treatments</h2>
+  <div class="cta-preview-choices">
+    <button type="button" value="current">Current</button>
+    <button type="button" value="A">A · Violet Add</button>
+    <button type="button" value="B">B · Outlined Add</button>
+    <button type="button" value="C">C · Leading Add</button>
+    <button type="button" value="close">Close</button>
+  </div>
+</dialog>
+<script>
+(() => {
+  if (typeof URLSearchParams !== "function") return;
+  const params = new URLSearchParams(location.search);
+  const treatments = new Set(["current", "A", "B", "C"]);
+  const compare = params.has("compare") || !params.has("cta");
+  const root = document.documentElement;
+  const menu = document.getElementById("settings-panel");
+  const add = document.getElementById("deck-add");
+  const group = add.parentElement;
+  const row = document.getElementById("cta-add-row");
+  const trigger = document.getElementById("cta-preview-trigger");
+  const picker = document.getElementById("cta-preview-picker");
+  const about = document.getElementById("about");
+  const menuTrigger = document.getElementById("settings-trigger");
+  let returnFocus;
+
+  function showTreatment(value) {
+    if (!treatments.has(value)) return;
+    const focused = document.activeElement === add;
+    root.dataset.cta = value;
+    if (value === "C") {
+      menu.insertBefore(row, menu.querySelector(".panel-group"));
+      row.hidden = false;
+      group.hidden = true;
+      row.append(add);
+    } else if (row.contains(add)) {
+      group.append(add);
+      group.hidden = false;
+      row.hidden = true;
+    }
+    if (focused) add.focus({ preventScroll: true });
+    for (const button of picker.querySelectorAll("button:not([value=close])")) {
+      button.setAttribute("aria-pressed", String(button.value === value));
+    }
+  }
+
+  showTreatment(treatments.has(params.get("cta")) ? params.get("cta") : "current");
+  if (!compare || typeof picker.showModal !== "function") return;
+  trigger.hidden = false;
+  function setReviewFocus() {
+    trigger.tabIndex = menuTrigger.getAttribute("aria-expanded") === "true" || !about.hidden ? -1 : 0;
+  }
+  setReviewFocus();
+  const observer = new MutationObserver(setReviewFocus);
+  observer.observe(menuTrigger, { attributes: true, attributeFilter: ["aria-expanded"] });
+  observer.observe(about, { attributes: true, attributeFilter: ["hidden"] });
+  trigger.addEventListener("pointerdown", event => {
+    returnFocus = document.activeElement;
+    event.preventDefault();
+  });
+  trigger.addEventListener("click", () => {
+    returnFocus ||= document.activeElement;
+    picker.showModal();
+    picker.querySelector('[aria-pressed="true"]').focus();
+  });
+  function closePicker(value) {
+    picker.close();
+    if (treatments.has(value)) {
+      showTreatment(value);
+      const url = new URL(location.href);
+      url.searchParams.set("cta", value);
+      url.searchParams.set("compare", "1");
+      history.replaceState(history.state, "", url);
+    }
+    if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
+    returnFocus = null;
+  }
+  picker.addEventListener("keydown", event => event.stopPropagation());
+  picker.addEventListener("click", event => {
+    const choice = event.target.closest("button");
+    if (choice) closePicker(choice.value);
+  });
+  picker.addEventListener("cancel", event => {
+    event.preventDefault();
+    closePicker();
+  });
+})();
 </script>
 </body>
 </html>
