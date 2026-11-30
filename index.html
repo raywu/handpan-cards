@@ -14328,7 +14328,7 @@ function editorAdd(m, ring, name, angle) {
   parts[ring].push(String(name));
   return editorResize(m, ring, parts, { add: true, ...(ring === "inner" && Number.isFinite(angle) ? { angle } : {}) });
 }
-function editorRemove(m, ring, i) {
+function editorRemove(m, ring, i, { compact = true } = {}) {
   if (!EDITOR_RINGS.includes(ring) || !Number.isInteger(i) || i < 0 || i >= editorNames(m, ring).length) return editorRefusal(ring + i);
   if (m.options.profile) return editorRemoveNeotone(m, ring, i);
   if (ring === "rim" && !editorIsEmpty(m) && editorNames(m, ring).length === 1) {
@@ -14338,11 +14338,12 @@ function editorRemove(m, ring, i) {
   }
   if (editorIsEmpty(m)) {
     const removed = editorStageEdit(m, (st) => { editorStageRemove(st, ring, i); editorStageClearPins(m, st); });
-    return editorGuidedCompact(removed, ring, m);
+    return compact ? editorGuidedCompact(removed, ring, m) : removed;
   }
   const parts = editorPartsOf(m);
   parts[ring].splice(i, 1);
-  return editorGuidedCompact(editorResize(m, ring, parts, { remove: i }), ring, m);
+  const removed = editorResize(m, ring, parts, { remove: i });
+  return compact ? editorGuidedCompact(removed, ring, m) : removed;
 }
 // A Neotone profile names its notes by zone key plus field value and owns 9 main and
 // 9 mutant fields (D19): an edit fills or empties a field and never moves the others.
@@ -17431,22 +17432,34 @@ function editorGuidedCompact(result, ring, previous, { even = false } = {}) {
   }
   const floor = ring === "rim" ? 7 : 3;
   const size = even ? count : Math.max(floor, count);
-  if (!row || !count || size >= row.size || stage.angles?.[ring]) return result;
+  if (!count || stage.angles?.[ring] || (!even && (!row || size >= row.size))) return result;
   // Small grids use the normal rim anchor or the compact Cyclops arc.
   // Expanded grids use their current spacing convention.
-  const basis = ring === "rim" && size <= 7 ? row.basis || m.options.anchor || "one"
-    : ring === "inner" && size < 3 ? "inner" : row.basis;
+  const basis = ring === "rim" && size <= 7 ? row?.basis || m.options.anchor || "one"
+    : ring === "inner" && size < 3 ? "inner" : row?.basis;
   const mirror = HPE.layout.resolveMirrors(m.options).top;
   const positions = editorGuidedPositions(ring, size, basis, mirror);
   const solve = candidate => staged ? editorGhostSolve(candidate, true) : editorSolve(candidate);
   const current = solve(m);
   if (!current.ok) return result;
-  const before = editorAnglesOf(current, ring);
+  let before = editorAnglesOf(current, ring);
+  if (even) {
+    const original = editorSolve(previous);
+    if (!original.ok) return result;
+    const names = editorNames(previous, ring);
+    const angles = editorAnglesOf(original, ring);
+    before = editorNames(m, ring).map(name => angles[names.indexOf(name)]);
+    if (count >= names.length || before.some(angle => !Number.isFinite(angle))) return result;
+  }
   const candidates = editorGuidedSeatChoices(ring, before, positions);
   for (const { seats } of candidates) {
     const next = editorClone(m);
     const target = staged ? editorStageOf(next) : next.options;
-    target.guided[ring] = editorGuidedSeatRow(size, seats, basis);
+    (target.guided ||= {})[ring] = editorGuidedSeatRow(size, seats, basis);
+    if (even && target.seats) {
+      delete target.seats[ring];
+      editorTidy(target, "seats");
+    }
     const placed = solve(next);
     if (placed.ok) return { ...result, value: next, ...(result.solved ? { solved: placed.value } : {}) };
   }
@@ -17634,7 +17647,7 @@ function editorDropPlan(m, src, target) {
   }
   const name = editorNameAt(m, ref);
   return { step: (x) => {
-    const gone = editorRemove(x, ref.ring, ref.i);
+    const gone = editorRemove(x, ref.ring, ref.i, { compact: false });
     if (!gone.ok) return gone;
     const placed = editorPlace(gone.value, target.ring, name, target.angle);
     return editorGuidedCompact(placed, ref.ring, x, { even: true });

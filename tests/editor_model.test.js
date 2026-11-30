@@ -1319,6 +1319,32 @@ test("Guided transfers redistribute the ring they leave in one edit", () => {
     assert.deepEqual(row.bottom, [290]);
     assert.equal(row.undo, true);
   }
+
+  const otherDepartures = plain(app.get(`(() => {
+    const seed = "[B2] (D3) A3 B3 C4 D4 E4 F4 G4 | D#4 G#4 A#4";
+    const move = (m, ring, i, target) => {
+      const next = editorDropPlan(m, { from: "pan", ref: { ring, i } }, target).step(m);
+      if (!next.ok) throw Error(next.reason);
+      const solved = editorSolve(next.value);
+      return { source: editorAnglesOf(solved, ring), bottom: editorAnglesOf(solved, "bottom"),
+        ding: editorDingOf(next.value), pin: next.value.options.angles?.inner };
+    };
+    const pinned = editorLoad(seed, { angles: { inner: [140, null, null] } }).value;
+    const legacy = editorLoad(seed, { seats: { rim: [1, 0, 2, 3, 4, 5, 6] } }).value;
+    const dingless = editorClearDing(editorLoad(seed).value).value;
+    return {
+      pinned: move(pinned, "inner", 2, { kind: "spot", ring: "rim", angle: 90 }),
+      legacy: move(legacy, "rim", 6, { kind: "spot", ring: "bottom", angle: 120 }),
+      dingless: move(dingless, "inner", 2, { kind: "ding" })
+    };
+  })()`));
+  assert.deepEqual(otherDepartures.pinned.pin, [140, null]);
+  assert.equal(otherDepartures.pinned.source[0], 140);
+  assert.deepEqual(otherDepartures.legacy.source, [210, 270, 330, 150, 30, 90],
+    "a legacy swap keeps the same survivor order when the rim contracts");
+  assert.ok(otherDepartures.legacy.bottom.includes(120), "the underside destination keeps its chosen angle");
+  assert.equal(otherDepartures.dingless.ding, "A#4");
+  assert.deepEqual(otherDepartures.dingless.source, [128, 52], "two Cyclops survivors form a centered pair");
 });
 
 test("Guided removal contracts expanded sparse grids to the default floor", () => {
