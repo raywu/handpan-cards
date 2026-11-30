@@ -204,7 +204,7 @@ class RunNodeFileTimeoutTest(unittest.TestCase):
         self.assertIn("TIMED OUT after 2s", output)
 
     def assert_dead(self, pid, what):
-        deadline = time.time() + 15
+        deadline = time.time() + 5
         while process_alive(pid) and time.time() < deadline:
             time.sleep(0.1)
         if process_alive(pid):
