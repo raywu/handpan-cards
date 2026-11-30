@@ -18459,10 +18459,10 @@ function editorPanKey(e) {
     const hit = editorKeyHit(fk);
     if (hit.kind === "spot" && editorGuidedZones.includes(hit.ring) &&
         (s.held || s.sel?.ring === hit.ring)) {
-      editorGuidedReveal(m, editorGuidedTapSource(m), hit);
+      const revealed = editorGuidedReveal(m, editorGuidedTapSource(m), hit);
       const pan = editorEl("editor-pan");
-      const seat = pan.querySelector(`.guided-landing[data-guided-zone="${hit.ring}"][data-fk]`) ||
-        pan.querySelector(`.guided-open[data-guided-zone="${hit.ring}"][data-fk]`);
+      const seat = (s.held || revealed) && (pan.querySelector(`.guided-landing[data-guided-zone="${hit.ring}"][data-fk]`) ||
+        pan.querySelector(`.guided-open[data-guided-zone="${hit.ring}"][data-fk]`));
       if (seat) {
         seat.focus({ preventScroll: true });
         return;

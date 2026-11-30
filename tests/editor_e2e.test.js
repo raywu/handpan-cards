@@ -2874,6 +2874,16 @@ function run() {
         await b.click("#editor-undo");
         assert.deepStrictEqual(await model(), before);
       }
+
+      await setup("(D3) A3 | C4 D4 E4");
+      await exposePanRim();
+      await b.eval(`document.querySelector('#editor-pan [data-fk="inner:0"]').focus(); return true;`);
+      await b.key("Enter", "Enter", 13);
+      await b.eval(`document.querySelector('#editor-pan [data-fk="zone:inner"]').focus(); return true;`);
+      await b.key("Enter", "Enter", 13);
+      assert.equal(await b.eval("return document.activeElement.dataset.fk;"), "zone:inner",
+        "activating an area without a deferred reflow keeps the established focus");
+      assert.match(await status(), /C4 is already on the cyclops/);
     });
 
     test("after a rim swap, Tab reaches pinned Undo without stalling", async () => {
