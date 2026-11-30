@@ -1812,11 +1812,13 @@ function run() {
     }
     const dimensional = [...seen].filter((c) => parseCondition(c).queries).sort();
     assert.deepStrictEqual(dimensional, [
-      "(max-height: 299px), (min-width: 740px) and (max-height: 430px)",
+      "(max-height: 299px), (min-width: 740px) and (max-height: 520px)",
       "(max-height: 520px)",
       "(max-width: 739px) and (min-height: 300px) and (max-height: 520px)",
       "(min-width: 740px) and (max-height: 520px)",
       "(min-width: 740px) and (min-height: 300px) and (max-height: 430px)",
+      "(min-width: 740px) and (min-height: 300px) and (max-height: 520px)",
+      "(min-width: 740px) and (min-height: 431px) and (max-height: 520px)",
       "(min-width: 1024px) and (min-height: 700px) and (max-height: 799px)",
       "(min-height: 300px) and (max-height: 359px) and (min-width: 740px)",
       "(min-height: 360px) and (max-height: 520px) and (min-width: 740px)",
@@ -11359,6 +11361,154 @@ function run() {
         assert.deepStrictEqual(await b.eval("return window.supportActivations"), [
           ["menu-support", true, false], ["menu-support", true, false], ["about-support", true, false],
         ]);
+      } finally { await b.setViewport(900, 900, false); }
+    });
+
+    test("PITCH-MENU: Practice display is opt-in and keeps the current card", async () => {
+      const control = "#pitch-color-toggle";
+      const pressed = () => b.eval(`return document.querySelector("${control}").getAttribute("aria-pressed");`);
+      const currentCard = () => b.eval(`return {selection: selection.id, mode, flipped, idx, chord: order[idx], hash: location.hash};`);
+      const revealToggle = () => b.eval(`document.querySelector("${control}").scrollIntoView({block:"nearest"}); return true;`);
+      const colorMarks = () => b.eval(`return document.querySelectorAll("#card [data-pitch-field]").length;`);
+      try {
+        await freshLoad();
+        await b.setViewport(380, 680, true);
+        await b.settle();
+        await b.eval('localStorage.setItem("hpfc", JSON.stringify({futureKey: "keep-me"})); return true;');
+        const before = await currentCard();
+        await openSettingsPanel();
+        assert.ok(await b.eval(`return !!document.querySelector("#settings-panel ${control}");`),
+          "the real Menu has a Practice display control");
+        assert.equal(await pressed(), "false");
+        assert.equal(await colorMarks(), 0);
+        await revealToggle();
+        await b.click(control);
+        assert.equal(await pressed(), "true");
+        assert.equal(await b.eval("return document.activeElement.id"), "pitch-color-toggle");
+        assert.deepStrictEqual(await currentCard(), before);
+        assert.ok(await colorMarks(), "the enabled card renders pitch cues");
+        assert.equal((await stored()).futureKey, "keep-me");
+        assert.equal((await stored()).pitchColors, true);
+        await b.key("Escape", "Escape", 27);
+        assert.equal(await b.eval("return document.activeElement.id"), "settings-trigger");
+        await navigate();
+        await openSettingsPanel();
+        assert.equal(await pressed(), "true", "reload restores this browser's display preference");
+        await revealToggle();
+        await b.click(control);
+        assert.equal(await pressed(), "false");
+        assert.equal(await colorMarks(), 0);
+        assert.equal((await stored()).pitchColors, false);
+
+        const protectedPrefs = '{"deck":7,"pitchColors":true,"futureKey":"untouched"}';
+        await b.eval(`localStorage.setItem("hpfc", ${JSON.stringify(protectedPrefs)}); return true;`);
+        await navigate();
+        await openSettingsPanel();
+        assert.equal(await pressed(), "false", "invalid saved settings boot in the default display");
+        await revealToggle();
+        await b.click(control);
+        assert.equal(await pressed(), "true", "the current visit can still opt in");
+        assert.equal(await b.eval('return localStorage.getItem("hpfc");'), protectedPrefs);
+      } finally { await b.setViewport(900, 900, false); }
+    });
+
+    test("PITCH-FIT: compact Menu keeps its controls reachable in both keyboard directions", async () => {
+      const cases = [
+        { w: 739, h: 430, mode: "A" },
+        { w: 739, h: 431, mode: "B", account: true },
+        { w: 740, h: 430, mode: "A" },
+        { w: 740, h: 431, mode: "A" },
+        { w: 740, h: 430, mode: "S", reset: true, account: true },
+        { w: 740, h: 431, mode: "S", reset: true, account: true },
+      ];
+      const measure = id => b.eval(`
+        const panel = document.getElementById("settings-panel");
+        const control = document.getElementById(${JSON.stringify(id)});
+        const box = control.getBoundingClientRect();
+        const bounds = panel.getBoundingClientRect();
+        const points = [[box.left + 4, box.top + 4], [box.right - 4, box.bottom - 4],
+          [box.x + box.width / 2, box.y + box.height / 2]];
+        const coffee = document.getElementById("menu-support");
+        const footer = coffee.getBoundingClientRect();
+        const inside = box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight;
+        const insidePanel = !panel.contains(control) || (box.top >= bounds.top && box.bottom <= bounds.bottom);
+        return {
+          focus: document.activeElement.id,
+          bounds: [bounds.left, bounds.top, bounds.right, bounds.bottom],
+          control: [box.left, box.top, box.right, box.bottom],
+          interceptors: points.map(([x, y]) => document.elementFromPoint(x, y)?.id ?? null),
+          hit: inside && insidePanel && box.width >= 44 && box.height >= 44 &&
+            points.every(([x, y]) => control.contains(document.elementFromPoint(x, y))),
+          coffee: [footer.x, footer.y, footer.width, footer.height],
+          coffeeHit: coffee.contains(document.elementFromPoint(footer.x + footer.width / 2, footer.y + footer.height / 2)),
+          spill: panel.scrollWidth - panel.clientWidth,
+          pageSpill: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          scrollTop: panel.scrollTop,
+          scrollLeft: panel.scrollLeft,
+        };
+      `);
+      try {
+        for (const { w, h, mode, reset, account } of cases) {
+          await freshLoad();
+          if (mode !== "A" || reset) {
+            const prefs = { mode, ...(reset ? { hidden: ["amara"] } : {}) };
+            await b.eval(`localStorage.setItem("hpfc", ${JSON.stringify(JSON.stringify(prefs))}); return true;`);
+            if (reset) await clearSavedIdbForLegacyMigrationFixture();
+            await navigate();
+          }
+          await b.setViewport(w, h, true);
+          await b.settle();
+          // The loopback origin has no account service. Reveal the existing
+          // sign-in action just as the CTA layout test does.
+          if (account) await b.eval('document.getElementById("sync-open").hidden = false; return true;');
+          await openSettingsPanel();
+          const label = `${w}×${h} ${mode}${reset ? " with Reset" : ""}${account ? " and Sign in" : ""}`;
+          const close = await measure("settings-trigger");
+          assert.equal(close.focus, "settings-trigger", label + ": first focus is Close");
+          assert.ok(close.hit, label + ": Close is fully tappable on first open");
+          assert.ok((await measure("deck-add")).hit, label + ": Add is fully tappable on first open");
+          await checkSupport("#menu-support");
+          if (w === 740 && h === 431 && !reset) {
+            const columns = await b.eval(`
+              const x = id => document.getElementById(id).getBoundingClientRect().left;
+              return { practice: x("pitch-color-toggle"), backup: x("backup-open"),
+                print: x("print-download"), resources: x("res-explore") };
+            `);
+            assert.ok(Math.abs(columns.practice - columns.backup) <= 1 &&
+              Math.abs(columns.print - columns.resources) <= 1 && columns.print > columns.backup,
+            label + ": Practice and Scales stay left while Print and Resources stay right");
+          }
+
+          const scales = [...(reset ? ["deck-restore"] : []), "backup-open"];
+          const print = ["print-download", "print-paper"];
+          const printOnLeft = w >= 740 && (h <= 430 || (mode === "S" && reset));
+          const order = ["settings-trigger", ...(account ? ["sync-open"] : []), "deck-add",
+            "modeA", "modeB", "tier-basic", "tier-intermediate", "tier-advanced",
+            ...(mode === "S" ? ["seq-source-link"] : []), "pitch-color-toggle",
+            ...(printOnLeft ? [...print, ...scales] : [...scales, ...print]),
+            "res-explore", "res-handpan-101", "about-open", "lang-select", "menu-support"];
+          const directions = [[false, [...order.slice(1), order[0]]], [true, [...order.slice(1).reverse(), order[0]]]];
+          let scrolled = false;
+          for (const [reverse, stops] of directions) {
+            for (const id of stops) {
+              await tabKey(reverse);
+              const current = await measure(id);
+              const at = `${label}, ${reverse ? "Shift+Tab" : "Tab"} to ${id}`;
+              assert.equal(current.focus, id, at);
+              assert.ok(current.hit, at + ": focus scrolls the complete control into a tappable position "
+                + JSON.stringify({ control: current.control, bounds: current.bounds, hits: current.interceptors }));
+              assert.deepStrictEqual(current.coffee, close.coffee, at + ": Coffee stays pinned");
+              assert.ok(current.coffeeHit, at + ": Coffee remains tappable");
+              assert.ok(current.spill <= 1 && current.pageSpill <= 1 && current.scrollLeft === 0,
+                at + ": the Menu scrolls vertically without a sideways spill");
+              scrolled ||= current.scrollTop > 0;
+            }
+          }
+          assert.ok(scrolled, label + ": keyboard navigation exercised the Menu’s vertical scroll");
+          await b.key("Escape", "Escape", 27);
+          await b.waitFor('document.getElementById("settings-panel").hidden');
+          assert.equal(await b.eval("return document.activeElement.id"), "settings-trigger", label + ": Close keeps focus");
+        }
       } finally { await b.setViewport(900, 900, false); }
     });
 

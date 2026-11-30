@@ -54,8 +54,8 @@ FLOORS = {
     "tests/test_site_files.py": 20,
     "tests/test_ci_scope.py": 36,
     # node
-    "tests/app.test.js": 801,
-    "tests/e2e.test.js": 416,
+    "tests/app.test.js": 802,
+    "tests/e2e.test.js": 418,
     "tests/e2e_sync.test.js": 50,
     "tests/harness.test.js": 67,
     # pre-seeded for the scale-engine lanes; each lane raises its own row only.
