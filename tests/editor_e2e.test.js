@@ -34,6 +34,17 @@ function run() {
       return !!control?.closest(".drawerexp-body") && window.drawerExperiment?.expanded === false;
     `);
     if (!needsOpen) return;
+    // CDP samples the handle's center before sending the pointer events.
+    await b.waitFor(`(() => {
+      const drawer = document.getElementById("drawerexp");
+      const handle = document.getElementById("drawerexp-handle");
+      if (!drawer || !handle || window.drawerExperiment?.state !== "SHUT") return false;
+      if (drawer.getAnimations().some(animation =>
+          animation.transitionProperty === "transform" && animation.playState === "running")) return false;
+      const { left, top, width, height } = handle.getBoundingClientRect();
+      return width > 0 && height > 0 &&
+        handle.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+    })()`, { label: "the collapsed drawer handle to settle and receive a pointer" });
     await click("#drawerexp-handle");
     await b.waitFor(`window.drawerExperiment?.expanded === true &&
       !document.getElementById("drawerexp-body").inert &&
