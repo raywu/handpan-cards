@@ -3,8 +3,8 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -10766,3 +10766,3 @@ function selectDeck(wanted, persist = true, trackSelection = true) {
+@@ -12856,3 +12856,3 @@ function selectDeck(wanted, persist = true, trackSelection = true) {
  /* ---------------- helpers ---------------- */
 -const pc = (d, f) => HPE.core.pc(d.fields[f][2]);
 +const pc = (d, f) => d.fields[f][2];
- function chordSets(d, ch) {
+ // Screen-only palette, ordered from C through B.

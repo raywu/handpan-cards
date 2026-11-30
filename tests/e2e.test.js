@@ -11369,6 +11369,8 @@ function run() {
       const pressed = () => b.eval(`return document.querySelector("${control}").getAttribute("aria-pressed");`);
       const currentCard = () => b.eval(`return {selection: selection.id, mode, flipped, idx, chord: order[idx], hash: location.hash};`);
       const revealToggle = () => b.eval(`document.querySelector("${control}").scrollIntoView({block:"nearest"}); return true;`);
+      const stateLabel = () => b.eval('return document.getElementById("pitch-color-state").textContent;');
+      const pitchRoot = () => b.eval('return !!document.querySelector("#card [data-pitch-root-field][text-decoration=underline]");');
       const colorMarks = () => b.eval(`return document.querySelectorAll("#card [data-pitch-field]").length;`);
       try {
         await freshLoad();
@@ -11387,6 +11389,13 @@ function run() {
         assert.equal(await b.eval("return document.activeElement.id"), "pitch-color-toggle");
         assert.deepStrictEqual(await currentCard(), before);
         assert.ok(await colorMarks(), "the enabled card renders pitch cues");
+        assert.ok(await pitchRoot(), "the enabled card marks roots without relying on color");
+        assert.equal(await stateLabel(), "On");
+        await b.eval(`const language = document.getElementById("lang-select");
+          language.value = "de";
+          language.dispatchEvent(new Event("change"));
+          return true;`);
+        assert.equal(await stateLabel(), "An", "an open Menu repaints the current state in the selected language");
         assert.equal((await stored()).futureKey, "keep-me");
         assert.equal((await stored()).pitchColors, true);
         await b.key("Escape", "Escape", 27);
@@ -11397,8 +11406,14 @@ function run() {
         await revealToggle();
         await b.click(control);
         assert.equal(await pressed(), "false");
+        assert.equal(await stateLabel(), "Aus");
         assert.equal(await colorMarks(), 0);
         assert.equal((await stored()).pitchColors, false);
+
+        await b.eval('localStorage.setItem("hpfc", JSON.stringify({pitchColors: "true"})); return true;');
+        await navigate();
+        await openSettingsPanel();
+        assert.equal(await pressed(), "false", "a truthy string cannot enable pitch colors");
 
         const protectedPrefs = '{"deck":7,"pitchColors":true,"futureKey":"untouched"}';
         await b.eval(`localStorage.setItem("hpfc", ${JSON.stringify(protectedPrefs)}); return true;`);

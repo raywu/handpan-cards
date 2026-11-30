@@ -1,0 +1,13 @@
+# kills: PITCH-FIT: compact Menu keeps its controls reachable in both keyboard directions
+# suite: node --test --test-name-pattern PITCH-FIT: tests/e2e.test.js
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -1459,7 +1459,6 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
+ /* In the narrower auto-grid the empty top area can hold Add beside Close
+    when there is no account control. Keep the existing account slot when used. */
+ @media (max-width:739px) and (min-height:300px) and (max-height:520px){
+-  #settings-panel{scroll-padding-block-start:58px}
+   #settings-panel:not(:has(> :where(.settings-flow) > #sync-open:not([hidden]))){padding-top:var(--sp-3)}
+   #settings-panel:not(:has(> :where(.settings-flow) > #sync-open:not([hidden]))) > :where(.settings-flow) > #panel-add-row{
+     grid-row:1; width:min(420px, calc(100% - 58px)); justify-self:start;

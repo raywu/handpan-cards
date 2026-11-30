@@ -16,10 +16,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -1332,5 +1332,5 @@ html.about-open{overflow:hidden}
+@@ -1521,7 +1521,7 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
  @media print{
+   #pitch-color-setting{display:none}
    *{-webkit-print-color-adjust:exact; print-color-adjust:exact}
 -  html,body{height:100%; min-height:0; overflow:visible; background:#fff}
 +  html,body{height:auto; min-height:0; overflow:visible; background:#fff}
    /* The safe-area padding is an on-screen notch reservation and has no meaning
       on paper; left in, it shifts every page by the device's insets. */
+   body{margin:0; padding:0; background:#fff; display:block}

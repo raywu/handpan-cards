@@ -1429,8 +1429,10 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
 #about .about-support-row { margin: 2px 0 12px; }
 /* Give the wide landscape grid the same horizontal clearance as the short
    layout. Balanced columns can otherwise spill sideways above the footer. */
-@media (min-width:740px) and (min-height:300px) and (max-height:520px) {
+@media (min-width:740px) and (min-height:300px) and (max-height:430px) {
   #settings-panel { --support-grid:1; }
+}
+@media (min-width:740px) and (min-height:300px) and (max-height:520px) {
   #settings-panel:not(:has(#panel-seq-note:not([hidden]), #deck-restore:not([hidden]))) {
     display:grid; column-count:auto; row-gap:var(--sp-2);
   }
