@@ -2816,16 +2816,23 @@ test("RCF-F5: fallback preview keeps hit geometry for a pinned bottom note", () 
   assert.deepStrictEqual(pin, { angle: 100, kind: "note", ring: "bottom", name: "G3" });
 });
 
-const RCF6_PROBE = (pinned) => `(() => {
-  editorSession = { kind: "new" };
+const RCF6_ANGLES = `
   const drawn = (m) => { const g = editorGhostSolve(m); return g.ok ? Object.values(g.value.fields).filter((f) => f[3] === "bottom").map((f) => f[0] + f[1] + "@" + Math.round(f[4])) : null; };
-  const want = (m) => { const st = editorStageOf(m); return (st.angles?.bottom || []).map((x, i) => (x === null || x === undefined ? null : st.bottom[i] + "@" + x)).filter(Boolean); };
+  const want = (m) => { const st = editorStageOf(m); return (st.angles?.bottom || []).map((x, i) => (x === null || x === undefined ? null : st.bottom[i] + "@" + x)).filter(Boolean); };`;
+
+const RCF6_PROBE = (pinned) => `(() => {
+  ${RCF6_ANGLES}
   let m = editorEmptyModel(); const log = [];
   for (const [n, g] of [["A2", undefined], ["B2", undefined], [${JSON.stringify(pinned)}, 135], ["C3", undefined]]) {
     const q = editorPlace(m, "bottom", n, g); log.push(q.ok ? "ok" : "NO");
     if (q.ok) m = q.value;
   }
-  const out = { log, want: want(m), drawn: drawn(m) };
+  return { log, want: want(m), drawn: drawn(m) };
+})()`;
+
+const RCF6_SCAN = `(() => {
+  editorSession = { kind: "new" };
+  ${RCF6_ANGLES}
   const walk = { states: 0, bad: [] }, seen = new Set();
   const go = (mm, p, d) => { const k = JSON.stringify(mm.stage); if (seen.has(k)) return; seen.add(k); walk.states++;
     const st = editorStageOf(mm);
@@ -2833,20 +2840,22 @@ const RCF6_PROBE = (pinned) => `(() => {
     if (d >= 4) return;
     for (const b of ["A2", "B2", "C3", "D3", "E3", "G3", "F3"]) if (!st.bottom.includes(b)) for (const g of [undefined, 100, 135, 200, 270]) { const q = editorPlace(mm, "bottom", b, g); if (q.ok && editorIsEmpty(q.value)) go(q.value, p + " " + b + "@" + g, d + 1); } };
   go(editorEmptyModel(), "(no ding)", 0);
-  out.walk = walk;
-  return out;
+  return walk;
 })()`;
 
+// The scan always starts from the same empty draft, independent of the named pin.
+let rcf6Walk;
 for (const pinned of ["D3", "E3", "G3"]) {
   test(`RCF-F6: with no ding set, the preview draws every pinned bottom note at its stored angle (${pinned} at 135)`, () => {
     const a = app();
     asSession(a, "new");
     const r = plain(a.get(RCF6_PROBE(pinned)));
+    const walk = rcf6Walk ??= plain(app().get(RCF6_SCAN));
     assert.deepStrictEqual(r.log, ["ok", "ok", "ok", "ok"], "all four taps accepted: " + r.log);
     assert.ok(r.want.includes("A2@270") && r.want.includes(pinned + "@135"), "pins stored: " + r.want);
     assert.ok(r.drawn && r.want.every((w) => r.drawn.includes(w)), "drawn at pin: want " + r.want + " drawn " + r.drawn);
-    assert.deepStrictEqual(r.walk.bad, [], "no-ding scan, drawn note off its pin");
-    assert.ok(r.walk.states > 50, "states scanned: " + r.walk.states);
+    assert.deepStrictEqual(walk.bad, [], "no-ding scan, drawn note off its pin");
+    assert.ok(walk.states > 50, "states scanned: " + walk.states);
   });
 }
 
