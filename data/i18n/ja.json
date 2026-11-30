@@ -167,6 +167,8 @@
   "editor.dlg.discard": "破棄",
   "editor.dlg.keep": "編集を続ける",
   "editor.empty": "音をハンドパンにドラッグしてください。",
+  "editor.empty_guide.standard": "音をハンドパンにドラッグしてください。輪郭は音を置く位置の目安です。表示された数より多くても少なくてもかまいません。",
+  "editor.empty_guide.neotone": "音をハンドパンにドラッグしてください。空いた輪郭はそのままでかまいません。",
   "editor.say.stage_need_ding": "次にディングを置いてください。",
   "editor.say.stage_need_fifth": "ディング {ding}。その5度上の音を追加してください。",
   "editor.say.ding_first": "{name}がディングです。",

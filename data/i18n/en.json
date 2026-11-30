@@ -171,6 +171,8 @@
   "editor.dlg.discard": "Discard",
   "editor.dlg.keep": "Keep editing",
   "editor.empty": "Drag a note onto the handpan.",
+  "editor.empty_guide.standard": "Drag a note onto the handpan. The outlines suggest where to place notes. You can add more or fewer.",
+  "editor.empty_guide.neotone": "Drag a note onto the handpan. You can leave outlines empty.",
   "editor.say.stage_need_ding": "Now place the ding.",
   "editor.say.stage_need_fifth": "Ding {ding}. Now add a note a fifth above it.",
   "editor.say.ding_first": "{name} is the ding.",

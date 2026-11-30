@@ -171,6 +171,8 @@
   "editor.dlg.discard": "Descartar",
   "editor.dlg.keep": "Seguir editando",
   "editor.empty": "Arrastra una nota al handpan.",
+  "editor.empty_guide.standard": "Arrastra una nota al handpan. Los contornos sugieren dónde colocar las notas. Puedes añadir más o menos notas.",
+  "editor.empty_guide.neotone": "Arrastra una nota al handpan. Puedes dejar contornos vacíos.",
   "editor.say.stage_need_ding": "Ahora coloca el Ding.",
   "editor.say.stage_need_fifth": "Ding {ding}. Ahora añade una nota una quinta por encima.",
   "editor.say.ding_first": "{name} es el Ding.",

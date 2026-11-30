@@ -167,6 +167,8 @@
   "editor.dlg.discard": "捨棄",
   "editor.dlg.keep": "繼續編輯",
   "editor.empty": "將音符拖到手碟上。",
+  "editor.empty_guide.standard": "將音符拖到手碟上。輪廓提示音符可以放在哪裡。你可以放入更多或更少的音符。",
+  "editor.empty_guide.neotone": "將音符拖到手碟上。你可以留空一些輪廓。",
   "editor.say.stage_need_ding": "現在請放 Ding。",
   "editor.say.stage_need_fifth": "Ding {ding}。現在請加入高五度的音。",
   "editor.say.ding_first": "{name} 成為 Ding。",
