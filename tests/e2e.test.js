@@ -1814,6 +1814,8 @@ function run() {
     assert.deepStrictEqual(dimensional, [
       "(max-height: 299px), (min-width: 740px) and (max-height: 430px)",
       "(max-height: 520px)",
+      "(max-width: 739px) and (min-height: 300px) and (max-height: 520px)",
+      "(min-width: 740px) and (max-height: 520px)",
       "(min-width: 740px) and (min-height: 300px) and (max-height: 430px)",
       "(min-width: 1024px) and (min-height: 700px) and (max-height: 799px)",
       "(min-height: 300px) and (max-height: 359px) and (min-width: 740px)",
