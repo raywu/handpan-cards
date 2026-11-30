@@ -2748,6 +2748,39 @@ for (let g = 0; g < 4; g++) {
   });
 }
 
+test("RCF-F5: fallback preview keeps hit geometry for a pinned bottom note", () => {
+  const a = app();
+  asSession(a, "new");
+  a.run(`const focusedGhostCase = (() => {
+    let model = editorReplaceDing(editorEmptyModel(), "C3").value;
+    const accepted = [];
+    for (const [note, angle] of [["A2"], ["B2"], ["D3"], ["G3", 100], ["E3"]]) {
+      const next = editorPlace(model, "bottom", note, angle);
+      accepted.push(next.ok);
+      if (next.ok) model = next.value;
+    }
+    return { model, accepted, strict: editorGhostSolve(model, true), preview: editorGhostSolve(model) };
+  })()`);
+  assert.deepStrictEqual(plain(a.get("focusedGhostCase.accepted")), [true, true, true, true, true],
+    "all five bottom placements are accepted");
+  assert.strictEqual(a.get("focusedGhostCase.strict.ok"), false, "strict preview must need the fallback");
+  assert.strictEqual(a.get("focusedGhostCase.preview.ok"), true, "the fallback preview succeeds");
+  assert.ok(a.get("focusedGhostCase.preview.value.geom"), "fallback preview is missing hit geometry");
+
+  const pin = plain(a.get(`(() => {
+    const { model, preview } = focusedGhostCase;
+    const value = preview.value;
+    const field = Object.values(value.fields).find(f => f[0] + f[1] === "G3");
+    if (!field) return null;
+    const radians = field[4] * Math.PI / 180;
+    const radius = value.geom.bottom;
+    const hit = editorHitAt(value, [radius * Math.cos(radians), radius * Math.sin(radians)], null, model);
+    const name = hit.kind === "note" ? editorNames(model, hit.ring)[hit.i] : null;
+    return { angle: field[4], kind: hit.kind, ring: hit.ring, name };
+  })()`));
+  assert.deepStrictEqual(pin, { angle: 100, kind: "note", ring: "bottom", name: "G3" });
+});
+
 const RCF6_PROBE = (pinned) => `(() => {
   editorSession = { kind: "new" };
   const drawn = (m) => { const g = editorGhostSolve(m); return g.ok ? Object.values(g.value.fields).filter((f) => f[3] === "bottom").map((f) => f[0] + f[1] + "@" + Math.round(f[4])) : null; };
