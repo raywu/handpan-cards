@@ -1,4 +1,6 @@
 {
+  "practice_fullscreen.enter": "全螢幕",
+  "practice_fullscreen.exit": "退出全螢幕",
   "sheet.line_label": "音階：(DING) 外圈音 | 內圈音（選填）",
   "sheet.line_sub": "[音] ＝ 底部音",
   "support.label": "請我喝杯咖啡",

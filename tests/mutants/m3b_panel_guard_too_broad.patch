@@ -12,8 +12,8 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -14687,7 +14687,8 @@ document.addEventListener("keydown", e => {
-   // form controls that do.
+@@ -19979,7 +19979,8 @@ document.addEventListener("keydown", e => {
+   }
    const kt = e.target;
    const ktag = kt && kt.tagName;
 -  if (ktag === "SELECT" || ktag === "INPUT" || ktag === "TEXTAREA") return;

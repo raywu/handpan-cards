@@ -1,4 +1,6 @@
 {
+  "practice_fullscreen.enter": "Schermo intero",
+  "practice_fullscreen.exit": "Esci da schermo intero",
   "sheet.line_label": "SCALA: (DING) NOTE SUPERIORI | NOTE INTERNE OPZIONALI",
   "sheet.line_sub": "[NOTA] = UNA NOTA DI FONDO",
   "support.label": "Offrimi un caffè",

@@ -1,4 +1,6 @@
 {
+  "practice_fullscreen.enter": "全画面表示",
+  "practice_fullscreen.exit": "全画面表示を終了",
   "sheet.line_label": "スケール：(ディング) 外周のノート | 内側のノート（任意）",
   "sheet.line_sub": "[音名] はボトムノート",
   "support.label": "コーヒーをおごる",

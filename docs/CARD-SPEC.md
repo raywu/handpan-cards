@@ -286,6 +286,20 @@ is out of flow and 0px tall (owner 2026-10-20, superseding the guidance plan's
 - The importer (`HPE.importer`) is engine-only: the paste-text
 import UI and the `scale_import` event were removed; do not rebuild them.
 
+## Full Screen practice
+
+The Full screen control sits directly above Next. It opens a focused
+in-page view of the live practice card, keeping the scale, mode, index,
+face, shuffle and pitch-color preference. The card keeps its 63:87
+proportions and reaches at most 720 CSS px on its long edge. Previous, Next,
+shuffle or reroll and the progression rail remain usable. On short
+landscape screens the controls sit beside the card.
+
+Exit full screen, Escape and browser Back return to practice and put focus
+on the original control. Browser Forward restores the focused practice
+view. Entry and exit preserve the scale URL, and neither changes native
+print or Download PDF.
+
 ## Scale editor
 
 The scale editor is one panel: a header (Back, title, Standard / Neotone switch), the notes
