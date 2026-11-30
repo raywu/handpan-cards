@@ -7,6 +7,6 @@ export function onRequest({ request }) {
   });
   return new Response(null, {
     status: 204,
-    headers: { "X-HPT-Tri100-Sentinel": "r1", "Cache-Control": "no-store" }
+    headers: { "X-HPT-Tri100-Sentinel": "r2", "Cache-Control": "no-store" }
   });
 }
