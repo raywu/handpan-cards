@@ -1,5 +1,5 @@
 # kills: Guided transfers redistribute the ring they leave in one edit
-# suite: node --test --test-name-pattern="Guided transfers redistribute" tests/editor_model.test.js
+# suite: node --test --test-name-pattern ^Guided.transfers.redistribute tests/editor_model.test.js
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
