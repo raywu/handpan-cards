@@ -176,6 +176,8 @@
   "editor.dlg.discard": "Scarta",
   "editor.dlg.keep": "Continua a modificare",
   "editor.empty": "Trascina una nota sull’handpan.",
+  "editor.empty_guide.standard": "Trascina una nota sull’handpan. I contorni suggeriscono dove posizionare le note. Puoi aggiungerne di più o di meno.",
+  "editor.empty_guide.neotone": "Trascina una nota sull’handpan. Puoi lasciare alcuni contorni vuoti.",
   "editor.say.stage_need_ding": "Ora posiziona il Ding.",
   "editor.say.stage_need_fifth": "Ding {ding}. Ora aggiungi una nota una quinta sopra.",
   "editor.say.ding_first": "{name} è il Ding.",
