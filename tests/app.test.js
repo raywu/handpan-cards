@@ -6659,6 +6659,28 @@ describe("discoverability: analytics loader", () => {
   const gtagScripts = (app) => app.head.children.filter((c) => /googletagmanager\.com\/gtag\/js/.test(c.src || ""));
   const queue = (app) => JSON.parse(JSON.stringify(Array.from(app.get("window.dataLayer"))));
 
+  test("BMC-GA: Coffee linkouts queue only their fixed placement on eligible hosts", () => {
+    const activateLinks = (app) => {
+      for (const id of ["menu-support", "about-support"]) {
+        const link = app.els[id];
+        link.dispatchEvent({ type: "click", button: 0 });
+        link.dispatchEvent({ type: "auxclick", button: 2 });
+        link.dispatchEvent({ type: "auxclick", button: 1 });
+      }
+      return queue(app).filter((entry) => entry[0] === "event" && entry[1] === "buy_me_a_coffee_click")
+        .map((entry) => [entry[0], entry[1], entry[2]]);
+    };
+    assert.deepStrictEqual(activateLinks(bootGa()), [
+      ["event", "buy_me_a_coffee_click", { link_placement: "menu" }],
+      ["event", "buy_me_a_coffee_click", { link_placement: "menu" }],
+      ["event", "buy_me_a_coffee_click", { link_placement: "about" }],
+      ["event", "buy_me_a_coffee_click", { link_placement: "about" }],
+    ]);
+    const dev = bootGa({ boot: { href: "https://handpan-cards-dev.pages.dev/" } });
+    assert.deepStrictEqual(activateLinks(dev), []);
+    assert.strictEqual(gtagScripts(dev).length, 0);
+  });
+
   test("the shipped measurement id is G-QTYWB2HSSV", async () => {
     assert.ok(INDEX_HTML().includes(GA_LITERAL));
     assert.strictEqual((INDEX_HTML().match(/G-QTYWB2HSSV/g) || []).length, 1, "the id appears once");
