@@ -1814,6 +1814,8 @@ function run() {
     assert.deepStrictEqual(dimensional, [
       "(max-height: 299px), (min-width: 740px) and (max-height: 430px)",
       "(max-height: 520px)",
+      "(max-width: 739px) and (min-height: 300px) and (max-height: 520px)",
+      "(min-width: 740px) and (max-height: 520px)",
       "(min-width: 740px) and (min-height: 300px) and (max-height: 430px)",
       "(min-width: 1024px) and (min-height: 700px) and (max-height: 799px)",
       "(min-height: 300px) and (max-height: 359px) and (min-width: 740px)",
@@ -7188,7 +7190,7 @@ function run() {
               await rb.waitFor(`!document.getElementById("panel-seq-note").hidden`, { label: "progression note" });
             }
             const m = await rb.eval(`
-              const byHeading = t => [...document.querySelectorAll("#settings-panel .panel-group")].find(c => c.querySelector(".panel-heading").textContent === t);
+              const byHeading = t => [...document.querySelectorAll("#settings-panel .panel-group")].find(c => c.querySelector(".panel-heading")?.textContent === t);
               const names = [["Flash cards", "L"], ["Print this scale", "L"], ["Scales", "L"], ["Resources", "R"], ["Language", "R"]];
               const rects = names.map(([t, side]) => { const el = byHeading(t); const r = el.getBoundingClientRect(); return { t, side, left: r.left, top: r.top, bottom: r.bottom, mb: parseFloat(getComputedStyle(el).marginBottom) }; });
               const p = document.getElementById("settings-panel");
@@ -7237,7 +7239,7 @@ function run() {
             await rb.waitFor(`!document.getElementById("panel-seq-note").hidden`, { label: "progression note" });
           }
           const m = await rb.eval(`
-            const g = t => { const r = [...document.querySelectorAll("#settings-panel .panel-group")].find(c => c.querySelector(".panel-heading").textContent === t).getBoundingClientRect(); return { left: r.left, top: r.top, bottom: r.bottom }; };
+            const g = t => { const r = [...document.querySelectorAll("#settings-panel .panel-group")].find(c => c.querySelector(".panel-heading")?.textContent === t).getBoundingClientRect(); return { left: r.left, top: r.top, bottom: r.bottom }; };
             const p = document.getElementById("settings-panel");
             return { note: !document.getElementById("panel-seq-note").hidden, restore: !document.getElementById("deck-restore").hidden,
               f: g("Flash cards"), pr: g("Print this scale"), sc: g("Scales"), re: g("Resources"), la: g("Language"),
@@ -7275,13 +7277,13 @@ function run() {
             return ids;
           };
           const shape = (ids) => ids.map((id) => (id.startsWith("res-") ? "res" : id)).filter((id, i, a) => id !== "res" || a[i - 1] !== "res");
-          const head = ["settings-trigger", "modeA", "modeB", "tier-basic", "tier-intermediate", "tier-advanced", "seq-source-link"];
+          const head = ["settings-trigger", "deck-add", "modeA", "modeB", "tier-basic", "tier-intermediate", "tier-advanced", "seq-source-link"];
           for (const [w, h] of [[844, 390], [800, 340]]) {
             const ids = await stopsAt(w, h);
-            assert.deepStrictEqual(shape(ids), [...head, "print-download", "print-paper", "deck-add", "deck-restore", "backup-open", "res", "about-open", "lang-select", "menu-support"], `${w}x${h}: ${JSON.stringify(ids)}`);
+            assert.deepStrictEqual(shape(ids), [...head, "print-download", "print-paper", "deck-restore", "backup-open", "res", "about-open", "lang-select", "menu-support"], `${w}x${h}: ${JSON.stringify(ids)}`);
           }
           const dom = await stopsAt(380, 780);
-          assert.deepStrictEqual(shape(dom), [...head, "deck-add", "deck-restore", "backup-open", "print-download", "print-paper", "res", "about-open", "lang-select", "menu-support"], `380x780: ${JSON.stringify(dom)}`);
+          assert.deepStrictEqual(shape(dom), [...head, "deck-restore", "backup-open", "print-download", "print-paper", "res", "about-open", "lang-select", "menu-support"], `380x780: ${JSON.stringify(dom)}`);
         } finally {
           await rb.setViewport(900, 900, false);
           await rb.goto(URL);
@@ -7304,7 +7306,7 @@ function run() {
             await rb.waitFor(`getComputedStyle(document.getElementById("settings-panel")).display !== "none"`, { label: "panel open" });
             const label = `${w}x${h}`;
             const m = await rb.eval(`
-              const byHeading = t => [...document.querySelectorAll("#settings-panel .panel-group")].find(c => c.querySelector(".panel-heading").textContent === t);
+              const byHeading = t => [...document.querySelectorAll("#settings-panel .panel-group")].find(c => c.querySelector(".panel-heading")?.textContent === t);
               const res = byHeading("Resources"), lang = byHeading("Language");
               const cs = el => ({ mb: parseFloat(getComputedStyle(el).marginBottom), bi: getComputedStyle(el).breakInside });
               return { note: !document.getElementById("panel-seq-note").hidden, restore: !document.getElementById("deck-restore").hidden,
@@ -7596,13 +7598,13 @@ function run() {
 
     // D2 re-plan step 4 (owner's five-button design, §4.2a): five mutually
     // exclusive practice buttons. There is no #modeS and no disabled state.
-    const FLASH_STOPS = ["settings-trigger", "modeA", "modeB", "tier-basic", "tier-intermediate",
-      "tier-advanced", "deck-add", "backup-open", "print-download", "print-paper", ...RES_IDS,
+    const FLASH_STOPS = ["settings-trigger", "deck-add", "modeA", "modeB", "tier-basic", "tier-intermediate",
+      "tier-advanced", "backup-open", "print-download", "print-paper", ...RES_IDS,
       "about-open", "lang-select", "menu-support"];
-    const PROG_STOPS = [...FLASH_STOPS.slice(0, 6), "seq-source-link", ...FLASH_STOPS.slice(6)];
+    const PROG_STOPS = [...FLASH_STOPS.slice(0, 7), "seq-source-link", ...FLASH_STOPS.slice(7)];
     const landscapeGridOrder = (stops) => {
       const withoutPrint = stops.filter(id => id !== "print-download" && id !== "print-paper");
-      withoutPrint.splice(withoutPrint.indexOf("deck-add"), 0, "print-download", "print-paper");
+      withoutPrint.splice(withoutPrint.indexOf("backup-open"), 0, "print-download", "print-paper");
       return withoutPrint;
     };
     const MODAL_VIEWPORTS = [[320, 568, true], [768, 1024, true], [568, 320, true], [683, 330, true], [844, 390, true]];
@@ -7756,7 +7758,7 @@ function run() {
         await openSettingsPanel();
         const r = await b.eval(`
           const panel = document.getElementById("settings-panel");
-          const group = document.querySelector("#settings-panel > .panel-group");
+          const group = document.getElementById("panel-practice-group");
           const all = [...panel.querySelectorAll("h3")];
           const inGroup = [...group.querySelectorAll(".panel-heading")];
           const pos = (el) => [...group.querySelectorAll("*")].indexOf(el);
@@ -7792,7 +7794,7 @@ function run() {
       after(async () => { for (const br of Object.values(fontsFor)) await br.close(); });
 
       const probe = `
-        const hs = [...document.querySelector("#settings-panel > .panel-group").querySelectorAll(".panel-heading")];
+        const hs = [...document.getElementById("panel-practice-group").querySelectorAll(".panel-heading")];
         const scales = document.querySelector("#panel-scales-group .panel-heading");
         const style = (el) => { const c = getComputedStyle(el); return [c.fontFamily, c.fontSize, c.fontWeight, c.color, c.letterSpacing, c.textTransform].join("|"); };
         const lines = (el) => { const r = document.createRange(); r.selectNodeContents(el);
@@ -11056,10 +11058,15 @@ function run() {
       assert.ok(box.top >= 0 && box.bottom >= 0 && box.left >= 0 && box.right >= 0,
         `#deck-restore sits outside the panel's box: ${JSON.stringify(box)}`);
 
-      await b.eval(`document.getElementById("deck-add").focus(); return true;`);
-      await b.key("Tab", "Tab", 9);
+      await b.eval(`document.getElementById("backup-open").focus(); return true;`);
+      for (const type of ["keyDown", "keyUp"]) {
+        await b.send("Input.dispatchKeyEvent", {
+          type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9,
+          nativeVirtualKeyCode: 9, modifiers: 8,
+        });
+      }
       assert.strictEqual(await b.eval(`return document.activeElement.id;`), "deck-restore",
-        "Tab from + ADD A SCALE does not reach RESET SEEDED SCALES");
+        "Shift+Tab from Export scale links should reach Reset Seeded Scales");
 
       await b.click("#deck-restore");
       await b.waitFor(`document.getElementById("deck-restore").hasAttribute("data-armed")`,
@@ -11352,6 +11359,57 @@ function run() {
         assert.deepStrictEqual(await b.eval("return window.supportActivations"), [
           ["menu-support", true, false], ["menu-support", true, false], ["about-support", true, false],
         ]);
+      } finally { await b.setViewport(900, 900, false); }
+    });
+
+    test("CTA-C: Add leads the Menu and stays tappable alongside the pinned support link", async () => {
+      try {
+        await freshLoad();
+        await b.setViewport(667, 280, true);
+        await b.settle();
+        await openSettingsPanel();
+        const checkLeadingAdd = async (label) => {
+          const visible = await b.eval(`
+            const button = document.getElementById("deck-add");
+            const rect = button.getBoundingClientRect();
+            const panel = document.getElementById("settings-panel").getBoundingClientRect();
+            const points = [[rect.left + 4, rect.top + 4], [rect.right - 4, rect.bottom - 4],
+              [rect.x + rect.width / 2, rect.y + rect.height / 2]];
+            return rect.top >= panel.top && rect.bottom <= panel.bottom &&
+              rect.left >= panel.left && rect.right <= panel.right &&
+              rect.width >= 44 && rect.height >= 44 &&
+              points.every(([x, y]) => button.contains(document.elementFromPoint(x, y)));
+          `);
+          assert.ok(visible, `Add a scale must be tappable on first open at ${label}`);
+          await checkSupport("#menu-support");
+        };
+        await checkLeadingAdd("667x280");
+        await b.key("Tab", "Tab", 9);
+        const focus = await b.eval("return document.activeElement.id");
+        if (focus === "sync-open") await b.key("Tab", "Tab", 9);
+        assert.equal(await b.eval("return document.activeElement.id"), "deck-add");
+        await b.send("Input.dispatchKeyEvent", {
+          type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r",
+        });
+        await b.send("Input.dispatchKeyEvent", {
+          type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13,
+        });
+        await b.waitFor('!document.getElementById("scale-sheet").hidden');
+        await b.click("#editor-back");
+        await b.waitFor('document.getElementById("scale-sheet").hidden');
+        assert.equal(await b.eval("return document.activeElement.id"), "settings-trigger");
+        for (const [w, h] of [[667, 280], [739, 390], [740, 390], [844, 430], [844, 431]]) {
+          await b.setViewport(w, h, true);
+          await freshLoad();
+          await b.eval('document.getElementById("sync-open").hidden = false; return true;');
+          await openSettingsPanel();
+          await checkLeadingAdd(`${w}x${h} with the account action`);
+          await b.key("Tab", "Tab", 9);
+          assert.equal(await b.eval("return document.activeElement.id"), "sync-open");
+          await b.key("Tab", "Tab", 9);
+          assert.equal(await b.eval("return document.activeElement.id"), "deck-add");
+          await b.key("Escape", "Escape", 27);
+        }
       } finally { await b.setViewport(900, 900, false); }
     });
 

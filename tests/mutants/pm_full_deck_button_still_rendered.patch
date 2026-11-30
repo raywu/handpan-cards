@@ -5,8 +5,8 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -1987,6 +1987,7 @@ html.about-open{overflow:hidden}
-   <div class="panel-group">
+@@ -1726,6 +1726,7 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
+   <div class="panel-group" id="panel-print-group">
      <h3 class="panel-heading">Print this scale</h3>
      <div class="prints">
 +      <button type="button" onclick="downloadDeckPDF('full', this); closePanel();">FULL DECK PDF</button>
