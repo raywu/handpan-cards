@@ -6136,10 +6136,10 @@ test("editable defaults: new hidden metadata recognizes built-ins while malforme
   assert.strictEqual(protectedApp.get("savedMode"),"protected");assert.strictEqual(protectedApp.store.hpfc,malformed);assert.strictEqual(protectedApp.store["hpfc.saved-scales.v1"],undefined);assert.deepStrictEqual(labels(protectedApp),BUILTIN_NAMES);
 });
 
-test("editable defaults: #deck-restore follows #deck-add, starts hidden and joins the panel stops only while rendered", async () => {
+test("editable defaults: #deck-restore stays in Scales and joins the panel stops only while rendered", async () => {
   const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
-  assert.match(html, /id="deck-add"[^>]*>[^<]*<\/button>\s*<\/div>\s*<button[^>]*id="deck-restore"[^>]*\bhidden\b[^>]*>RESET SEEDED SCALES<\/button>/,
-    "the restore button is not right after the Scales row, hidden, with its label");
+  assert.match(html, /id="panel-scales-group"[^>]*>\s*<h3[^>]*>Scales<\/h3>\s*<button[^>]*id="deck-restore"[^>]*\bhidden\b[^>]*>RESET SEEDED SCALES<\/button>/,
+    "the restore button belongs in Scales and starts hidden with its label");
   const app = boot();
   app.run("settingsPanel.querySelectorAll = () => []");
   const stops = () => app.get("panelStops().map((e) => e.id)");
@@ -6149,8 +6149,8 @@ test("editable defaults: #deck-restore follows #deck-add, starts hidden and join
   await hideViaSheet(app, "amara", "D AMARA 9");
   assert.ok(!app.els["deck-restore"].hidden, "the reset button stays hidden with a deck deleted");
   const ids = stops();
-  assert.strictEqual(ids[ids.indexOf("deck-add") + 1], "deck-restore",
-    "panelStops() does not list the restore button right after + ADD A SCALE");
+  assert.strictEqual(ids[ids.indexOf("deck-restore") + 1], "backup-open",
+    "panelStops() keeps Reset and Export together in Scales");
 });
 
 /* ------------------------------- 28. seeded decks: SAVE / DELETE, not FORK / HIDE */
@@ -7899,11 +7899,10 @@ describe("share icon", () => {
     assert.ok(!/COPY LINK/.test(btn[0]), "visible text in the icon");
   });
 
-  test("SI: the Scales group holds + ADD A SCALE alone in a full-width row and no share control", async () => {
+  test("SI: the leading Add action has its own row and Scales has no share control", async () => {
     const h = html();
-    const g = h.slice(h.indexOf('id="panel-scales-group"'));
-    const group = g.slice(0, g.indexOf('<div class="panel-group">'));
-    assert.match(group, /<div class="modebar">\s*<button[^>]*id="deck-add"[^>]*>\+ ADD A SCALE<\/button>\s*<\/div>/);
+    assert.match(h, /id="panel-add-row">\s*<button[^>]*id="deck-add"[^>]*>\+ ADD A SCALE<\/button>\s*<\/div>/);
+    const group = h.slice(h.indexOf('id="panel-scales-group"'), h.indexOf('id="panel-print-group"'));
     assert.ok(!/share-copy|share-url|COPY LINK/.test(group));
   });
 

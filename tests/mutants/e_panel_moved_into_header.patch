@@ -4,15 +4,16 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -1744,6 +1744,97 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
-   <nav class="decks" id="decks"></nav>
-   <p id="saved-status" role="status" hidden></p>
+@@ -1521,2 +1521,89 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
    <button type="button" id="saved-temporary-use" class="mode" hidden>USE THIS TAB TEMPORARILY</button>
 +<div id="settings-scrim" hidden></div>
 +<div id="settings-panel" aria-labelledby="settings-title" aria-owns="menu-support-footer" hidden>
 +  <h2 id="settings-title" class="sr-only">Settings</h2>
 +  <button class="mode" type="button" id="sync-open" aria-haspopup="dialog" hidden><span id="sync-entry-main">Sign in</span><span id="sync-entry-sub" aria-hidden="true">Save your scales</span><span id="sync-entry-err" aria-hidden="true" hidden>Not saved to account</span></button>
-+  <div class="panel-group">
++  <div class="panel-group" id="panel-add-row">
++    <button class="mode" type="button" id="deck-add" aria-haspopup="dialog">+ ADD A SCALE</button>
++  </div>
++  <div class="panel-group" id="panel-practice-group">
 +    <h3 class="panel-heading">Flash cards</h3>
 +    <div class="modebar">
 +      <button class="mode on" id="modeA" aria-pressed="true">NAME &rarr; NOTES</button>
@@ -32,21 +33,14 @@ diff --git a/index.html b/index.html
 +         target="_blank" rel="noopener">Watch on YouTube</a>
 +    </p>
 +  </div>
-+  <!-- M2, 2026-09-28: "+ Add a scale" moved out of the deck strip and into its
-+       own "Scales" group, .mode-styled like the panel's other buttons. The id
-+       (deck-add) is kept: hideSheet()/selectDeck()/the tests all anchor on it,
-+       and it still names what the control does. -->
 +  <div class="panel-group" id="panel-scales-group">
 +    <h3 class="panel-heading">Scales</h3>
-+    <div class="modebar">
-+      <button class="mode" type="button" id="deck-add" aria-haspopup="dialog">+ ADD A SCALE</button>
-+    </div>
 +    <button class="mode" type="button" id="deck-restore" hidden>RESET SEEDED SCALES</button>
 +    <div class="modebar">
 +      <button class="mode" type="button" id="backup-open" aria-haspopup="dialog">Export scale links</button>
 +    </div>
 +  </div>
-+  <div class="panel-group">
++  <div class="panel-group" id="panel-print-group">
 +    <h3 class="panel-heading">Print this scale</h3>
 +    <div class="prints">
 +      <button type="button" id="print-download" aria-haspopup="menu" aria-expanded="false" aria-controls="print-menu" onclick="togglePrintMenu();">DOWNLOAD PDF</button>
@@ -100,17 +94,16 @@ diff --git a/index.html b/index.html
 +</a></aside>
 +
  </header>
-
- <main>
-@@ -2177,97 +2268,6 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
-      below-breakpoint, modal presentation. At >=1024x700 the trigger that
-      calls openPanel() is display:none, so the panel never gains them and
+@@ -1708,89 +1795,2 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
       the static sidebar is correctly plain, non-modal markup. -->
 -<div id="settings-scrim" hidden></div>
 -<div id="settings-panel" aria-labelledby="settings-title" aria-owns="menu-support-footer" hidden>
 -  <h2 id="settings-title" class="sr-only">Settings</h2>
 -  <button class="mode" type="button" id="sync-open" aria-haspopup="dialog" hidden><span id="sync-entry-main">Sign in</span><span id="sync-entry-sub" aria-hidden="true">Save your scales</span><span id="sync-entry-err" aria-hidden="true" hidden>Not saved to account</span></button>
--  <div class="panel-group">
+-  <div class="panel-group" id="panel-add-row">
+-    <button class="mode" type="button" id="deck-add" aria-haspopup="dialog">+ ADD A SCALE</button>
+-  </div>
+-  <div class="panel-group" id="panel-practice-group">
 -    <h3 class="panel-heading">Flash cards</h3>
 -    <div class="modebar">
 -      <button class="mode on" id="modeA" aria-pressed="true">NAME &rarr; NOTES</button>
@@ -130,21 +123,14 @@ diff --git a/index.html b/index.html
 -         target="_blank" rel="noopener">Watch on YouTube</a>
 -    </p>
 -  </div>
--  <!-- M2, 2026-09-28: "+ Add a scale" moved out of the deck strip and into its
--       own "Scales" group, .mode-styled like the panel's other buttons. The id
--       (deck-add) is kept: hideSheet()/selectDeck()/the tests all anchor on it,
--       and it still names what the control does. -->
 -  <div class="panel-group" id="panel-scales-group">
 -    <h3 class="panel-heading">Scales</h3>
--    <div class="modebar">
--      <button class="mode" type="button" id="deck-add" aria-haspopup="dialog">+ ADD A SCALE</button>
--    </div>
 -    <button class="mode" type="button" id="deck-restore" hidden>RESET SEEDED SCALES</button>
 -    <div class="modebar">
 -      <button class="mode" type="button" id="backup-open" aria-haspopup="dialog">Export scale links</button>
 -    </div>
 -  </div>
--  <div class="panel-group">
+-  <div class="panel-group" id="panel-print-group">
 -    <h3 class="panel-heading">Print this scale</h3>
 -    <div class="prints">
 -      <button type="button" id="print-download" aria-haspopup="menu" aria-expanded="false" aria-controls="print-menu" onclick="togglePrintMenu();">DOWNLOAD PDF</button>
@@ -198,5 +184,3 @@ diff --git a/index.html b/index.html
 -</a></aside>
 -
  <!-- The scale engine, inlined verbatim from src/engine/*.js. The app is
-      single-file by contract, so these are copies rather than external script
-      references: index.html ships with the engine already in it and needs no
