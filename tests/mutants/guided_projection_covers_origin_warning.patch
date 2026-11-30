@@ -4,7 +4,7 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -17212,7 +17212,8 @@ function editorPaintGuidedOriginals(svg, view) {
+@@ -17212,6 +17212,7 @@ function editorPaintGuidedOriginals(svg, view) {
      svg.querySelectorAll(`[data-editor-drawn-zone="${ring}"]`).forEach((art, i) =>
        art.classList.toggle("guided-original-covered", !editorGuidedOriginalVisible(view, ring, i)));
      svg.querySelectorAll(`:is(.ehit,.editor-draft-pitch)[data-ring="${ring}"]`).forEach(mark =>
@@ -13,4 +13,3 @@ diff --git a/index.html b/index.html
 +        !editorGuidedOriginalVisible(view, ring, Number(mark.dataset.i))));
    }
  }
- 
