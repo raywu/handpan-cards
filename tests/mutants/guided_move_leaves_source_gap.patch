@@ -1,0 +1,13 @@
+# kills: Guided transfers redistribute the ring they leave in one edit
+# suite: node --test --test-name-pattern ^Guided.transfers.redistribute tests/editor_model.test.js
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -17144,7 +17144,6 @@ function editorGuidedPlan(m, src, target) {
+     if (repeatedPitch) return { refuse: t("editor.pitch_repeat") };
+     return { refuse: t("editor.guided.no_room") };
+   }
+-  if (ref && ref.ring !== ring) accepted = editorGuidedCompact(accepted, ref.ring, m, { even: true });
+   if (ref && m.orderedGuides?.length) {
+     const origin = rings[ref.ring]?.find(note => note.id === id)?.angle;
+     if (ref.ring === ring && m.orderedGuides.includes(ring) &&

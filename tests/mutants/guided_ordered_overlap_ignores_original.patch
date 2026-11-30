@@ -1,0 +1,15 @@
+# kills: EDITOR-RC-GUIDED-STABLE: Guided tray reflow keeps one stable drawing while switching between insert and replace
+# suite: node --test --test-name-pattern ^EDITOR.RC.GUIDED.STABLE: tests/editor_e2e.test.js
+# fault: Forget that the stationary projected replacement can be the same note as the original.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -18316,7 +18316,7 @@ function editorDropTarget(e, src, drag = editorDrag) {
+     // A stationary tray drag may replace the same note at overlapping old
+     // and projected positions. Old geometry identifies that overlap only.
+     const overlapping = ordered && projected?.kind === "note" && !moved;
+-    const original = overlapping && editorHitAt(solved.value, pt, true, model);
++    const original = hit;
+     const keepsInsert = overlapping &&
+       !(original.kind === "note" && original.ring === projected.ring && original.i === projected.i);
+     if (projected && !keepsInsert) return projected;

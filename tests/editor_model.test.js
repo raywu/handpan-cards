@@ -47,12 +47,12 @@ test("SE-G1: a v6 record is read exactly when angles.inner is pinned and the rec
   assert.strictEqual(read(app, { v: 9, s: SCALE, o: PIN }).ok, false, "record 9 is protected");
 });
 
-test("SE-G2: newestRecordVersion accepts record 6 whatever PROFILE_ENABLED says and refuses 8", () => {
+test("SE-G2: newestRecordVersion accepts record 6 whatever PROFILE_ENABLED says and refuses 10", () => {
   for (const flag of [true, false]) {
     const app = appBoot();
     app.run(`HPE.core.PROFILE_ENABLED = ${flag}`);
     assert.strictEqual(app.get("checkShareVersion(6).ok"), true, "PROFILE_ENABLED=" + flag);
-    assert.strictEqual(plain(app.get("checkShareVersion(8)")).code, "NEEDS_NEWER_APP");
+    assert.strictEqual(plain(app.get("checkShareVersion(10)")).code, "NEEDS_NEWER_APP");
     assert.strictEqual(read(app, { v: 6, s: SCALE, o: PIN }).ok, true, "PROFILE_ENABLED=" + flag);
   }
 });
@@ -293,15 +293,15 @@ test("U2a-P7: a v7 profile link and a v8 pinned-cyclops link (with at-, ai- and 
   assert.strictEqual(plain(app.get(`editorExport(editorLoadShare(${js(v7)}).value).record`)).v, 5);
 });
 
-test("U2a-P4b: a v10 link is refused through the existing needs-newer path", () => {
+test("U2a-P4b: a v12 link is refused through the existing needs-newer path", () => {
   const app = appBoot();
   const v8 = PIN8(app);
-  const forged = "A" + v8.slice(1);
+  const forged = "C" + v8.slice(1);
   const via = plain(app.get(`(() => { const a = HPE.share.decode(${js(forged)}); const b = editorLoadShare(${js(forged)}); return { a: a.code, b: b.code, ok: b.ok }; })()`));
   assert.strictEqual(via.a, "NEEDS_NEWER_APP");
   assert.strictEqual(via.b, "NEEDS_NEWER_APP");
   assert.strictEqual(via.ok, false);
-  assert.strictEqual(plain(app.get(`editorLoadRecord({ v: 9, s: "(D3) A3 C4", o: {} })`)).code, "NEEDS_NEWER_APP");
+  assert.strictEqual(plain(app.get(`editorLoadRecord({ v: 10, s: "(D3) A3 C4", o: {} })`)).code, "NEEDS_NEWER_APP");
 });
 
 const NOTES = (names) => names.join(" ");
@@ -1045,11 +1045,365 @@ test("BN-M11: freezing an untouched ring keeps every U label for 1 to 12 notes, 
           const after = frozen.ok ? editorSolve(frozen.value) : null;
           const drawn = editorAnglesOf(solved, "bottom");
           const gap = (a, b) => { const d = Math.abs(((a - b) % 360 + 360) % 360); return Math.min(d, 360 - d); };
-          return { ok: !!after && after.ok, same: !!after && after.ok && JSON.stringify(labels(after)) === JSON.stringify(labels(solved)), shift: Math.max(...drawn.map((a, k) => gap(a, angles[k]))) };`);
+          return { ok: !!after && after.ok, same: !!after && after.ok && JSON.stringify(labels(after)) === JSON.stringify(labels(solved)), shift: Math.max(...drawn.map((a, k) => gap(a, angles[k]))), angles };`);
         assert.strictEqual(r.ok, true, `${anchor} mirror=${mirrorBottom} n=${n} solves`);
         assert.strictEqual(r.same, true, `${anchor} mirror=${mirrorBottom} n=${n} keeps every label`);
         assert.ok(r.shift <= 2.5 + 1e-9, `${anchor} mirror=${mirrorBottom} n=${n} shifts ${r.shift}`);
+        if (n === 8) {
+          // On the eight-note ring each half-step pair rounds outward symmetrically.
+          const expected = mirrorBottom
+            ? [245, 295, 200, 340, 155, 25, 110, 70]
+            : [295, 245, 340, 200, 25, 155, 70, 110];
+          assert.deepStrictEqual(r.angles, expected, `${anchor} mirror=${mirrorBottom} half-step positions`);
+        }
       }
     }
   }
+});
+
+// Owner recording investigation: a requested legal seat must be checked before temporary auto seating.
+test("DC-M1: adding the second Cyclops at 130 preserves the legal first pin at 40", () => {
+  const app = appBoot();
+  const r = run(app, `
+    const base = editorLoad("(D3) A3 Bb3 C4 D4 E4 F4 G4 A4 C5").value;
+    const first = editorPlace(base, "inner", "D5", 40).value;
+    const before = JSON.stringify(first);
+    const second = editorPlace(first, "inner", "E5", 130);
+    return { ok: second.ok, reason: second.reason, unchanged: before === JSON.stringify(first),
+      angles: second.ok && second.value.options.angles.inner,
+      pins: second.ok && second.value.pins,
+      solved: second.ok && editorSolve(second.value).ok,
+      roundtrip: second.ok && editorLoadShare(editorExport(second.value).code).value.options.angles.inner };
+  `);
+  assert.strictEqual(r.ok, true, r.reason);
+  assert.deepStrictEqual(r.angles, [40, 130]);
+  assert.deepStrictEqual(r.pins, [{ ring: "inner", i: 0 }, { ring: "inner", i: 1 }]);
+  assert.strictEqual(r.solved, true);
+  assert.strictEqual(r.unchanged, true);
+  assert.deepStrictEqual(r.roundtrip, [40, 130]);
+});
+
+test("DC-M2: real Cyclops collision is refused, while room for an alternate label permits the exact angle", () => {
+  const app = appBoot();
+  const r = run(app, `
+    const base = editorLoad("[D3] [D#3] [E3] [F3] [G3] (D3) A3 Bb3 C4 D4 E4 F4 G4 A4 C5",
+      { angles: { bottom: [0, 90, 180, 270, 60] } }).value;
+    const first = editorPlace(base, "inner", "D#3", 135).value;
+    const before = JSON.stringify(first);
+    const refused = editorPlace(first, "inner", "E3", 115);
+    const alternate = editorPlace(first, "inner", "E3", 20);
+    const altGeom = alternate.ok && editorSolve(alternate.value).value.geom;
+    const altField = alternate.ok && ringIds(alternate.value.fields, "inner")[1];
+    const valid = editorPlace(first, "inner", "E3", 35);
+    return { refused, unchanged: before === JSON.stringify(first), ok: valid.ok,
+      alternate: alternate.ok && alternate.value.options.angles.inner,
+      alternateNumber: !!altGeom.innerLabels?.[altField],
+      alternateBottom: alternate.ok && alternate.value.options.angles.bottom,
+      bottom: valid.ok && valid.value.options.angles.bottom,
+      inner: valid.ok && valid.value.options.angles.inner,
+      pins: valid.ok && valid.value.pins };
+  `);
+  assert.strictEqual(r.refused.ok, false);
+  assert.strictEqual(r.refused.code, "NO_ROOM");
+  assert.strictEqual(r.unchanged, true);
+  assert.strictEqual(r.ok, true);
+  assert.deepStrictEqual(r.bottom, [0, 90, 180, 270, 60]);
+  assert.deepStrictEqual(r.inner, [135, 35]);
+  assert.deepStrictEqual(r.alternate, [135, 20]);
+  assert.equal(r.alternateNumber, true);
+  assert.deepStrictEqual(r.alternateBottom, r.bottom);
+  for (let i = 0; i < 5; i += 1) assert.ok(r.pins.some((p) => p.ring === "bottom" && p.i === i));
+});
+
+test("Guided records reopen exact sparse seats and preserve ordinary bottom pins", () => {
+  const app = appBoot();
+  const data = plain(app.get(`(() => {
+    const seed = editorLoad("[F3] (D3) A3 C4 E4", {
+      guided: { rim: { size: 7, seats: [1, 3, 0] } },
+      angles: { bottom: [270] }
+    });
+    const deck = buildGenerated("[F3] (D3) A3 C4 E4", seed.value.options);
+    if (!deck.ok) return { publish: deck };
+    const encoded = editorExport(seed.value);
+    const local = readSavedRecord(encoded.record);
+    const shared = editorLoadShare(encoded.code);
+    const angles = fields => Object.values(fields).map(note => note[4]);
+    return {
+      version: encoded.record.v, local: local.ok, shared: shared.ok,
+      editor: angles(encoded.solve.value.fields), card: angles(deck.value.fields),
+      reopened: local.ok && angles(local.value.fields),
+      sharedAngles: shared.ok && angles(editorSolve(shared.value).value.fields),
+      mirror: angles(HPE.layout.solve({ fields: seed.value.fields, options: {
+        ...seed.value.options, mirror: true, mirrorBottom: false
+      }}).value.fields),
+      protected: readSavedRecord({ ...encoded.record, v: 8 }).ok
+    };
+  })()`));
+  assert.equal(data.version, 9, JSON.stringify(data));
+  assert.equal(data.local, true);
+  assert.equal(data.shared, true);
+  assert.deepEqual(data.editor, data.card);
+  assert.deepEqual(data.editor, data.reopened);
+  assert.deepEqual(data.editor, data.sharedAngles);
+  assert.equal(data.editor.at(-1), 270);
+  assert.equal(data.mirror.at(-1), 270);
+  data.editor.slice(1, 4).forEach((angle, index) => assert.ok(Math.abs(data.mirror[index + 1] - (540 - angle) % 360) < 1e-9));
+  assert.equal(data.protected, false);
+});
+
+const DRAFT_DROP_CASES = [
+  {
+    title: "DRAFT-DROP-RIM: the last rim note can move to the underside in one Undo step",
+    ref: { ring: "rim", i: 0 },
+    target: { kind: "spot", ring: "bottom", angle: 270 },
+    after: {
+      ding: "D3", notes: { rim: [], inner: ["E4"], bottom: ["F3", "A3"] },
+      angles: { rim: [], inner: [90], bottom: [200, 270] }, saveable: false
+    }
+  },
+  {
+    title: "DRAFT-DROP-DING: removing the Ding preserves the other draft notes and Undo",
+    ref: { ring: "ding", i: 0 },
+    target: { kind: "outside" },
+    after: {
+      ding: "", notes: { rim: ["A3"], inner: ["E4"], bottom: ["F3"] },
+      angles: { rim: [90], inner: [90], bottom: [200] }, saveable: false
+    }
+  }
+];
+
+for (const { title, ref, target, after } of DRAFT_DROP_CASES) {
+  test(title, () => {
+    const app = appBoot();
+    const outcome = plain(app.get(`(() => {
+      const loaded = editorLoad("[F3] (D3) A3 | E4", {
+        angles: { bottom: [200] },
+        guided: { rim: { size: 7, seats: [0] } }
+      });
+      if (!loaded.ok) throw Error(loaded.reason);
+      const start = loaded.value;
+      const snapshot = m => {
+        const solved = editorSolve(m);
+        if (!solved.ok) throw Error(solved.reason);
+        const rings = ["rim", "inner", "bottom"];
+        return {
+          ding: editorDingOf(m),
+          notes: Object.fromEntries(rings.map(ring => [ring, editorNames(m, ring)])),
+          angles: Object.fromEntries(rings.map(ring => [ring, editorAnglesOf(solved, ring)])),
+          saveable: editorCanSave(m)
+        };
+      };
+      const before = snapshot(start);
+      const original = JSON.stringify(start);
+      const history = editorHistoryNew(start);
+      const plan = editorDropPlan(start, { from: "pan", ref: ${JSON.stringify(ref)} }, ${JSON.stringify(target)});
+      if (!plan.step) throw Error(plan.refuse || "Expected the drop to plan one edit");
+      const applied = editorApply(history, plan.step);
+      if (!applied.ok) throw Error(applied.reason);
+      const restored = editorUndo(applied.history);
+      return {
+        before, after: snapshot(applied.history.present), depth: applied.history.past.length,
+        originalUnchanged: JSON.stringify(start) === original,
+        undoRestoresModel: restored.present === start, redoRestoresDraft: editorRedo(restored).present === applied.history.present
+      };
+    })()`));
+    assert.equal(outcome.before.saveable, true);
+    assert.deepEqual(outcome.after, after);
+    assert.equal(outcome.depth, 1);
+    assert.equal(outcome.originalUnchanged, true);
+    assert.equal(outcome.undoRestoresModel, true);
+    assert.equal(outcome.redoRestoresDraft, true);
+  });
+}
+
+test("Guided removal contracts expanded rim and Cyclops grids in saved and unfinished layouts", () => {
+  const app = appBoot();
+  const outcomes = plain(app.get(`(() => {
+    const results = [];
+    const seed = "[B2] (D3) A3 B3 C4 D4 E4 F4 G4 | D#4 G#4 A#4";
+    for (const mirror of [false, true]) {
+      const loaded = editorLoad(seed, { mirror, mirrorBottom: false, angles: { bottom: [290] } });
+      if (!loaded.ok) throw Error(loaded.reason);
+      for (const ring of ["rim", "inner"]) {
+        const original = loaded.value;
+        const plan = editorDropPlan(original, { from: "tray", name: "C#4" }, { kind: "spot", ring, angle: 90 });
+        if (!plan.step) throw Error(plan.refuse);
+        const grown = plan.step(original).value;
+        for (const staged of [false, true]) {
+          const m = staged ? editorClearDing(grown).value : grown;
+          const snapshot = JSON.stringify(m);
+          const other = ring === "rim" ? "inner" : "rim";
+          const before = editorSolve(m);
+          const removing = editorNames(m, ring).indexOf("C#4");
+          const done = editorApply(editorHistoryNew(m), model => editorRemove(model, ring, removing));
+          if (!done.ok) throw Error(done.reason);
+          const next = done.history.present;
+          const undone = editorUndo(done.history);
+          const solved = editorSolve(next);
+          const originalRow = staged ? m.stage.guided[ring] : m.options.guided[ring];
+          const row = staged ? next.stage.guided[ring] : next.options.guided[ring];
+          const reopened = !staged && editorLoadRecord(editorExport(next).record);
+          results.push({
+            ring, staged, originalSize: originalRow.size, size: row.size,
+            uniqueSeats: new Set(row.seats).size,
+            keptNotes: JSON.stringify(editorNames(next, ring)) === JSON.stringify(editorNames(original, ring)),
+            unaffected: JSON.stringify(editorAnglesOf(solved, other)) === JSON.stringify(editorAnglesOf(before, other)),
+            bottom: editorAnglesOf(solved, "bottom"),
+            oneEdit: done.history.past.length === 1 && undone.present === m && editorRedo(undone).present === next,
+            intact: JSON.stringify(m) === snapshot,
+            reopened: staged || reopened.ok && JSON.stringify(editorAnglesOf(editorSolve(reopened.value), ring))
+              === JSON.stringify(editorAnglesOf(solved, ring))
+          });
+        }
+      }
+    }
+    return results;
+  })()`));
+  assert.equal(outcomes.length, 8);
+  for (const result of outcomes) {
+    const size = result.ring === "rim" ? 7 : 3;
+    assert.equal(result.originalSize, size + 1);
+    assert.equal(result.size, size);
+    assert.equal(result.uniqueSeats, size);
+    assert.equal(result.keptNotes, true);
+    assert.equal(result.unaffected, true);
+    assert.deepEqual(result.bottom, [290]);
+    assert.equal(result.oneEdit, true);
+    assert.equal(result.intact, true);
+    assert.equal(result.reopened, true);
+  }
+});
+
+test("Guided transfers redistribute the ring they leave in one edit", () => {
+  const app = appBoot();
+  const results = plain(app.get(`(() => {
+    const rows = [];
+    const seed = "[B2] (D3) A3 B3 C4 D4 E4 F4 G4 | D#4 G#4 A#4";
+    for (const mirror of [false, true]) {
+      const original = editorLoad(seed, { mirror, mirrorBottom: false, angles: { bottom: [290] } }).value;
+      for (const ring of ["rim", "inner"]) {
+        const destination = ring === "rim" ? "inner" : "rim";
+        const grown = editorDropPlan(original, { from: "tray", name: "C#4" },
+          { kind: "spot", ring, angle: 90 }).step(original).value;
+        for (const from of [grown, original]) {
+          const i = editorNames(from, ring).indexOf(from === grown ? "C#4" : ring === "rim" ? "G4" : "A#4");
+          const name = editorNameAt(from, { ring, i });
+          const plan = editorDropPlan(from, { from: "pan", ref: { ring, i } },
+            { kind: "spot", ring: destination, angle: 90 });
+          if (!plan.step) throw Error(plan.refuse);
+          const done = editorApply(editorHistoryNew(from), plan.step);
+          if (!done.ok) throw Error(done.reason);
+          const next = done.history.present;
+          const after = editorSolve(next);
+          const arrival = editorNames(next, destination).indexOf(name);
+          const angles = editorAnglesOf(after, ring).sort((a, b) => a - b);
+          const gaps = angles.slice(1).map((angle, i) => angle - angles[i]);
+          if (ring === "rim") gaps.push(360 + angles[0] - angles.at(-1));
+          rows.push({
+            ring, mirror, count: angles.length, sourceSize: next.options.guided?.[ring]?.size,
+            uniform: Math.max(...gaps) - Math.min(...gaps) <= 0.11,
+            landing: editorGuidedGap(editorAnglesOf(after, destination)[arrival], plan.guided.projection.landing) < 1e-6,
+            bottom: editorAnglesOf(after, "bottom"),
+            undo: done.history.past.length === 1 && editorUndo(done.history).present === from
+          });
+        }
+      }
+    }
+    return rows;
+  })()`));
+  assert.equal(results.length, 8);
+  for (const row of results) {
+    assert.equal(row.sourceSize, row.count, JSON.stringify(row));
+    assert.equal(row.uniform, true, JSON.stringify(row));
+    assert.equal(row.landing, true, JSON.stringify(row));
+    assert.deepEqual(row.bottom, [290]);
+    assert.equal(row.undo, true);
+  }
+
+  const otherDepartures = plain(app.get(`(() => {
+    const seed = "[B2] (D3) A3 B3 C4 D4 E4 F4 G4 | D#4 G#4 A#4";
+    const move = (m, ring, i, target) => {
+      const next = editorDropPlan(m, { from: "pan", ref: { ring, i } }, target).step(m);
+      if (!next.ok) throw Error(next.reason);
+      const solved = editorSolve(next.value);
+      return { source: editorAnglesOf(solved, ring), bottom: editorAnglesOf(solved, "bottom"),
+        ding: editorDingOf(next.value), pin: next.value.options.angles?.inner };
+    };
+    const pinned = editorLoad(seed, { angles: { inner: [140, null, null] } }).value;
+    const legacy = editorLoad(seed, { seats: { rim: [1, 0, 2, 3, 4, 5, 6] } }).value;
+    const dingless = editorClearDing(editorLoad(seed).value).value;
+    return {
+      pinned: move(pinned, "inner", 2, { kind: "spot", ring: "rim", angle: 90 }),
+      legacy: move(legacy, "rim", 6, { kind: "spot", ring: "bottom", angle: 120 }),
+      dingless: move(dingless, "inner", 2, { kind: "ding" })
+    };
+  })()`));
+  assert.deepEqual(otherDepartures.pinned.pin, [140, null]);
+  assert.equal(otherDepartures.pinned.source[0], 140);
+  assert.deepEqual(otherDepartures.legacy.source, [210, 270, 330, 150, 30, 90],
+    "a legacy swap keeps the same survivor order when the rim contracts");
+  assert.ok(otherDepartures.legacy.bottom.includes(120), "the underside destination keeps its chosen angle");
+  assert.equal(otherDepartures.dingless.ding, "A#4");
+  assert.deepEqual(otherDepartures.dingless.source, [128, 52], "two Cyclops survivors form a centered pair");
+});
+
+test("Guided removal contracts expanded sparse grids to the default floor", () => {
+  const app = appBoot();
+  const rows = plain(app.get(`(() => {
+    const seed = "(D3) A3 B3 C4 D4 E4 F4 G4 | D#4 G#4 A#4";
+    return [
+      { ring: "rim", size: 8, seats: [4, 3, 5, 2, 6, 1, 7], name: "G4" },
+      { ring: "inner", size: 4, seats: [0, 1, 3], name: "A#4" }
+    ].map(({ ring, size, seats, name }) => {
+      const start = editorLoad(seed, { guided: { [ring]: { size, seats } } }).value;
+      const next = editorRemove(start, ring, editorNames(start, ring).indexOf(name));
+      if (!next.ok) throw Error(next.reason);
+      const row = next.value.options.guided[ring];
+      return { size: row.size, unique: new Set(row.seats).size, notes: editorNames(next.value, ring) };
+    });
+  })()`));
+  assert.deepEqual(rows, [
+    { size: 7, unique: 6, notes: ["A3", "B3", "C4", "D4", "E4", "F4"] },
+    { size: 3, unique: 2, notes: ["D#4", "G#4"] }
+  ]);
+});
+
+test("Guided Cyclops growth places tray additions at the visible top from either side", () => {
+  const app = appBoot();
+  const outcomes = plain(app.get(`(() => {
+    const seed = "(D3) A3 C4 E4 | D#3 E3 B3";
+    const measures = [];
+    for (const mirror of [false, true]) {
+      let model = editorLoad(seed, { mirror }).value;
+      for (const pitch of ["A6", "B6", "C7"]) {
+        const before = editorSolve(model);
+        const beforeNames = editorNames(model, "inner");
+        const ordered = (solved, names) => names.map((name, i) => [name, editorAnglesOf(solved, "inner")[i]])
+          .sort((a, b) => a[1] - b[1]).map(row => row[0]);
+        const plans = [0, 180].map(angle => editorDropPlan(model, { from: "tray", name: pitch },
+          { kind: "spot", ring: "inner", guidedAngle: angle }));
+        if (plans.some(plan => !plan.guided)) throw Error("the Cyclops opening did not resolve");
+        const next = plans[0].step(model).value;
+        const after = editorSolve(next);
+        const names = editorNames(next, "inner");
+        measures.push({
+          size: next.options.guided.inner.size,
+          landings: plans.map(plan => plan.guided.projection.landing),
+          committed: editorAnglesOf(after, "inner")[names.indexOf(pitch)],
+          sameOrder: JSON.stringify(ordered(before, beforeNames)) ===
+            JSON.stringify(ordered(after, names).filter(name => name !== pitch)),
+          unchanged: ["rim", "bottom"].every(ring => JSON.stringify(editorAnglesOf(before, ring)) ===
+            JSON.stringify(editorAnglesOf(after, ring))),
+        });
+        model = next;
+      }
+    }
+    return measures;
+  })()`));
+  const sizes = [4, 5, 6];
+  const angles = [120, 90, 108];
+  assert.deepEqual(outcomes, Array.from({ length: 6 }, (_, i) => {
+    const angle = angles[i % 3];
+    return { size: sizes[i % 3], landings: [angle, angle], committed: angle, sameOrder: true, unchanged: true };
+  }));
 });

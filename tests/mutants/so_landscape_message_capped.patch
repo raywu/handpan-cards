@@ -1,15 +1,14 @@
 # kills: SO: de 568x320: every editor message in the inventory is fully readable in landscape
-# suite: node --test --test-name-pattern ^SO:.de.568x320..every.editor.message tests/editor_e2e.test.js
-# fault: The landscape message box is capped at 44px with hidden overflow again, so a long message is clipped.
+# suite: node --test --test-name-pattern ^SO..de.568x320..every.editor.message.in.the.inventory.is.fully.readable.in.landscape tests/editor_e2e.test.js
+# fault: Cap multi-line floating banners at 30px so text falls outside their measured bounds.
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -1085,7 +1085,7 @@ body:has(#scale-sheet:not([hidden])) #settings-trigger{visibility:hidden}
-   #editor .editor-statusrow{grid-area:region; align-self:start; height:0; min-height:0; z-index:5}
-   #editor-status{min-height:0}
-   #editor-status{position:absolute; left:0; right:-8px; top:0; bottom:auto; border-radius:8px; pointer-events:none}
--  #editor-status, #editor-status[data-kind="error"]{max-height:none; align-items:flex-start; padding-block:1px; font-size:12px; line-height:14px}
-+  #editor-status, #editor-status[data-kind="error"]{max-height:44px; overflow:hidden; padding-block:1px; font-size:12px; line-height:14px}
-   #scale-sheet.onepanel #editor .editor-statusrow{position:sticky; top:0}
-   #editor-status[data-idle]{clip-path:inset(50%)}
-   #editor-status:not(:empty):not([data-kind="error"]){background:#F6F4ED}
+@@ -15725,6 +15725,7 @@
+   #editor[data-drawer-layout="compact"] .editor-head #editor-name{flex:1 1 10rem;min-width:44px;text-overflow:ellipsis}
+   #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]) #editor-menu{max-height:var(--split-menu-max);overflow:auto;overscroll-behavior:contain}
+   @media(prefers-reduced-motion:reduce){#editor .drawerexp{transition:none}}
++  @media(orientation:landscape) and (max-height:500px) and (min-width:560px){#editor[data-drawer-layout][data-drawer-layout="compact"] #editor-status:not(:empty){max-height:30px;overflow:hidden}}
+   `;document.head.append(style);
+   const api=window.drawerExperiment={root,mode:'focused',zoom:1.2,disposed:false,state:'OPEN'};
+   let frame=null, pointer=null, lowestClearance=Infinity, dragRest=null, transform=null, expanded=true, generation=0,timer=0,lastWidth=innerWidth,lastOrientation=innerWidth>innerHeight;

@@ -28,26 +28,44 @@ function run() {
   const SCALE = "(D3) A3 Bb3 C4 D4 E4 F4 G4 A4 | C5 D5";
   const RIM8 = "A3 Bb3 C4 D4 E4 F4 G4 A4";
 
+  async function exposeDrawerControl(selector, click) {
+    const needsOpen = await b.eval(`
+      const control = document.querySelector(${JSON.stringify(selector)});
+      return !!control?.closest(".drawerexp-body") && window.drawerExperiment?.expanded === false;
+    `);
+    if (!needsOpen) return;
+    await click("#drawerexp-handle");
+    await b.waitFor(`window.drawerExperiment?.expanded === true &&
+      !document.getElementById("drawerexp-body").inert &&
+      document.getElementById("drawerexp").getAnimations().every(animation => animation.playState !== "running")`,
+      { label: "the drawer to restore its controls" });
+  }
+
   before(async () => {
-    server = http.createServer((req, res) => {
-      const rel = decodeURIComponent((req.url || "/").split("?")[0]).replace(/^\/+/, "") || "index.html";
-      const file = path.resolve(REPO, rel);
-      if (!file.startsWith(REPO + path.sep)) { res.writeHead(403).end(); return; }
-      fs.readFile(file, (err, buf) => {
-        if (err) { res.writeHead(404).end(); return; }
-        const html = rel === "index.html";
-        res.writeHead(200, { "Content-Type": html ? "text/html; charset=utf-8" : "application/octet-stream", "Cache-Control": "no-store" });
-        res.end(html ? buf.toString("utf8").replace("const DRAG_ON_TOUCH = true;", () => "const DRAG_ON_TOUCH = " + dragTouch + ";").replace("</head>", () => magPinned ? "<style>#editor.dragging .editor-panbox{transform:none!important}</style></head>" : "</head>") : buf);
+    if (process.env.HPC_EDITOR_HOSTED_URL) {
+      base = process.env.HPC_EDITOR_HOSTED_URL;
+    } else {
+      server = http.createServer((req, res) => {
+        const rel = decodeURIComponent((req.url || "/").split("?")[0]).replace(/^\/+/, "") || "index.html";
+        const file = path.resolve(REPO, rel);
+        if (!file.startsWith(REPO + path.sep)) { res.writeHead(403).end(); return; }
+        fs.readFile(file, (err, buf) => {
+          if (err) { res.writeHead(404).end(); return; }
+          const html = rel === "index.html";
+          res.writeHead(200, { "Content-Type": html ? "text/html; charset=utf-8" : "application/octet-stream", "Cache-Control": "no-store" });
+          res.end(html ? buf.toString("utf8").replace("const DRAG_ON_TOUCH = true;", () => "const DRAG_ON_TOUCH = " + dragTouch + ";").replace("</head>", () => magPinned ? "<style>#editor.dragging .editor-panbox{transform:none!important}</style></head>" : "</head>") : buf);
+        });
       });
-    });
-    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-    base = `http://127.0.0.1:${server.address().port}/index.html`;
+      await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+      base = `http://127.0.0.1:${server.address().port}/index.html`;
+    }
     b = await launch({ foregroundSettle: true });
     assert.ok(b, "browser found but launch() returned null");
     const rawClick = b.click.bind(b);
     b.click = async (selector, ...rest) => {
       const need = /^#editor-(redo|remove|reset|delete)\b/.test(selector) ? ["editor-menu", "editor-more"]
         : /^#editor-(palette|swatches|anchor-)/.test(selector) ? ["editor-panel-layout", "editor-tab-layout"] : null;
+      await exposeDrawerControl(need ? "#" + need[1] : selector, rawClick);
       if (need && await b.eval(`const e = document.getElementById(${JSON.stringify(need[0])}); return !!e && e.hidden;`)) await rawClick("#" + need[1]);
       await b.eval(`const e = document.querySelector(${JSON.stringify(selector)}); if (e && e.closest && e.closest("#editor-region") && !e.closest("#editor-tabs")) e.scrollIntoView({ block: "nearest" }); return true;`);
       return rawClick(selector, ...rest);
@@ -94,44 +112,1587 @@ function run() {
       l.dispatchEvent(new Event("input", { bubbles: true })); return true;`);
     if (commit) await b.key("Enter", "Enter", 13);
   };
+  async function setupLegacy(line, width, height) {
+    await fresh(width, height);
+    await openAdd();
+    await b.eval(`
+      const fixture = editorLoad(${JSON.stringify(line)});
+      if (!fixture.ok) throw Error(fixture.reason);
+      const view = editorSession.history.present.view;
+      const model = { ...fixture.value, view };
+      editorSession.history = editorHistoryNew(model);
+      editorSession.base = model;
+      editorRender();
+      return true;
+    `);
+  }
   const pinInner = () => b.eval(`editorSession.history = editorApply(editorSession.history, (m) => editorSetAngle(m, "inner", 0, 125)).history;
     editorRender(); return editorSession.history.present.pins.length;`);
 
-  describe("D13 layout", () => {
-    const IDS = ["editor-back", "editor-line", "editor-pan", "editor-hint-toggle", "editor-tabs", "editor-tab-scale", "editor-tab-layout", "editor-panels", "editor-undo", "editor-more",
-      "editor-save", "editor-tray"];
+  // Use the same visible editor flows on loopback and the hosted RC.
+  // Model injection is fixture setup only.
+  describe("Editor placement and persistence", () => {
+    before(() => { magPinned = false; });
+    after(() => { magPinned = true; });
+    let touching = false;
+    async function touch(type, point) {
+      await b.send("Input.dispatchTouchEvent", {
+        type, touchPoints: point ? [{ ...point, id: 1, radiusX: 4, radiusY: 4, force: 1 }] : []
+      });
+      touching = type === "touchStart" || type === "touchMove";
+    }
+    afterEach(async () => {
+      if (touching) await touch("touchCancel");
+    });
+    const center = selector => b.eval(`
+      const rect = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
+      return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+    `);
+    async function fixture(text, options = {}, oct = 3, height = 700, width = 390) {
+      await fresh(width, height);
+      await b.click("#strip-add");
+      await b.waitFor("!!window.drawerExperiment && !!document.getElementById('editor-line')",
+        { label: "the hosted editor to open" });
+      await b.eval(`
+        const loaded = ${JSON.stringify(text)} ? editorLoad(${JSON.stringify(text)}, ${JSON.stringify(options)})
+          : { ok: true, value: editorSession.history.present };
+        if (!loaded.ok) throw Error(loaded.reason);
+        const m = loaded.value;
+        m.view = { oct: ${oct}, flats: false };
+        editorSession.history = editorHistoryNew(m);
+        editorSession.base = m;
+        editorRender();
+        return true;
+      `);
+    }
+    async function lift(selector, sourcePoint) {
+      await b.waitFor(`(() => {
+        const node = document.querySelector(${JSON.stringify(selector)});
+        if (!node) return false;
+        const r = node.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        return node.matches(".ehit") ? !!hit?.closest("#editor-pan") : node === hit || node.contains(hit);
+      })()`, { label: "the drag source to be exposed" });
+      const point = sourcePoint || await center(selector);
+      await touch("touchStart", point);
+      await touch("touchMove", { x: point.x, y: point.y - 20 });
+      await b.waitFor(`!!editorDrag?.live &&
+        (editorEl("editor").dataset.drawerLayout !== "stacked" || !drawerExperiment.expanded)`,
+        { label: "the touch drag to lift and clear the drawer" });
+    }
+    async function aim(ring, angle, landing = angle) {
+      let target;
+      for (let attempt = 0; attempt < 10; attempt += 1) {
+        const locked = `#editor-pan .guided-landing[data-insert][data-growth][data-guided-zone="${ring}"] circle`;
+        if (await b.eval(`!!document.querySelector(${JSON.stringify(locked)})`)) {
+          await touch("touchMove", await center(locked));
+          return;
+        }
+        const point = await b.eval(`
+          const svg = document.querySelector("#editor-pan svg");
+          const geom = editorSolve(editorSession.history.present).value.geom;
+          const radius = editorOrbit(geom, "${ring}") * 100 + ${attempt % 2 ? 1.5 : 0};
+          const radians = ${angle} * Math.PI / 180;
+          const p = new DOMPoint(radius * Math.cos(radians), -radius * Math.sin(radians))
+            .matrixTransform(svg.getScreenCTM());
+          return { x: p.x, y: p.y };
+        `);
+        await touch("touchMove", point);
+        await new Promise(resolve => setTimeout(resolve, 60));
+        target = await b.eval(`
+          const drag = editorDrag;
+          const clientX = parseFloat(drag.ghost.style.left);
+          const clientY = parseFloat(drag.ghost.style.top);
+          return Math.hypot(clientX - ${point.x}, clientY - ${point.y}) <= 1.5
+            ? editorDropTarget({ clientX, clientY }, drag.src) : null;
+        `);
+        const actual = target?.guidedAngle ?? target?.angle;
+        // CDP touch coordinate rounding can perturb an unpinned angle.
+        if (target?.kind === "spot" && target.ring === ring && Math.abs(((actual - landing + 540) % 360) - 180) < 0.01) return;
+      }
+      assert.fail("touch did not reach " + ring + " " + angle + " " + JSON.stringify(target));
+    }
+    const gapIn = ring => b.eval(`
+      const ring = ${JSON.stringify(ring)};
+      const svg = document.querySelector("#editor-pan svg");
+      const m = editorSession.history.present;
+      const geom = editorSolve(m).value.geom;
+      const screen = (angle, radius) => {
+        const a = angle * Math.PI / 180;
+        const p = new DOMPoint(radius * Math.cos(a), -radius * Math.sin(a)).matrixTransform(svg.getScreenCTM());
+        return { x: p.x, y: p.y };
+      };
+      for (const radius of [geom[ring] * 112, geom[ring] * 100]) {
+        for (let angle = 0; angle < 360; angle += 5) {
+          if ([-3, 0, 3].every(delta => {
+            const pt = screen(angle + delta, radius);
+            const target = editorDropTarget({ clientX: pt.x, clientY: pt.y }, editorDrag.src);
+            return target.kind === "spot" && target.ring === ring;
+          })) return screen(angle, radius);
+        }
+      }
+      return null;
+    `);
+    const panPointOnScreen = point => b.eval(`
+      const svg = document.querySelector("#editor-pan svg");
+      const target = new DOMPoint(...${JSON.stringify(point)}).matrixTransform(svg.getScreenCTM());
+      return { x: target.x, y: target.y };
+    `);
+    const angleSnapshot = () => b.eval(`
+      const solved = editorSolve(editorSession.history.present);
+      return Object.fromEntries(["rim", "inner", "bottom"].map(ring => [ring, editorAnglesOf(solved, ring)]));
+    `);
+    const bottomOnPan = () => b.eval(`
+      return [...document.querySelectorAll('#editor-pan [data-editor-drawn-zone="bottom"]')].map(field => {
+        const spot = field.querySelector("circle"), labels = field.querySelectorAll("text");
+        const angle = Math.round(Math.atan2(-Number(spot.getAttribute("cy")), Number(spot.getAttribute("cx"))) * 180 / Math.PI);
+        return [labels[0].textContent.replace(/\\s/g, ""), labels[1].textContent, (angle + 360) % 360];
+      });
+    `);
+    async function clickReady(selector) {
+      await b.waitFor(`(() => {
+        const button = document.querySelector(${JSON.stringify(selector)});
+        if (!button || button.disabled) return false;
+        const r = button.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        return hit === button || button.contains(hit);
+      })()`, { label: selector + " to be enabled and hittable" });
+      await b.click(selector);
+    }
+    async function saveAndReopen(version) {
+      const count = await savedCount();
+      await clickReady("#editor-save");
+      await b.waitFor("document.getElementById('scale-sheet').hidden", { label: "Save closes the editor" });
+      assert.equal(await savedCount(), count + 1);
+      const entry = await b.eval("return savedState.entries.at(-1);");
+      assert.equal(entry.record.v, version);
+      const url = new URL(base);
+      url.searchParams.set("editorBrowserReopen", "1");
+      await b.send("Page.navigate", { url: url.href });
+      await b.waitFor(`location.search.includes("editorBrowserReopen=1") && ${APP_READY_EXPR} &&
+        booted === true && savedState.entries.some(row => row.instanceId === ${JSON.stringify(entry.instanceId)})`,
+        { timeout: 15000, label: "the committed record restores on the same hosted page" });
+      await b.click(`#decks .chip[data-selection-id="${entry.instanceId}"]`);
+      await b.waitFor("!!document.getElementById('editor-line')", { label: "the saved editor to reopen" });
+      return entry.record;
+    }
 
-    test("375x667: header, line, pan, area slot, toolbar and tray slot are all reachable with no scroll", async () => {
-      await fresh(375, 667);
-      await openBuiltin();
-      const r = await b.eval(`const de = document.documentElement;
-        const boxes = Object.fromEntries(${JSON.stringify(IDS)}.map((id) => { const e = document.getElementById(id);
-          const q = e.getBoundingClientRect(); return [id, { top: q.top, bottom: q.bottom, left: q.left, right: q.right, w: q.width, h: q.height }]; }));
-        return { sh: de.scrollHeight, sw: de.scrollWidth, boxes, ed: (() => { const e = document.getElementById("editor"); return { sh: e.scrollHeight, ch: e.clientHeight, sw: e.scrollWidth, cw: e.clientWidth }; })() };`);
-      assert.strictEqual(r.sh, 667, "no vertical page scroll");
-      assert.strictEqual(r.sw, 375, "no horizontal page scroll");
-      assert.ok(r.ed.sh <= r.ed.ch && r.ed.sw <= r.ed.cw, "the panel itself does not scroll: " + JSON.stringify(r.ed));
-      for (const [id, q] of Object.entries(r.boxes)) {
-        assert.ok(q.top >= 0 && q.bottom <= 667 && q.left >= 0 && q.right <= 375, id + " is inside the viewport: " + JSON.stringify(q));
+    test("EDITOR-RC-STANDARD-GROW: Guided tap grows each Standard ring and preserves the pitches", async () => {
+      const seed = "(D3) A3 B3 C4 D4 E4 F4 G4 | D#4 G#4 A#4";
+      for (const [ring, count] of [["rim", 8], ["inner", 4]]) {
+        await fixture(seed, {}, 4);
+        await b.click('.tray-note[data-name="C#"]');
+        const mark = `#editor-pan .guided-landing[data-guided-zone="${ring}"]`;
+        await b.waitFor(`!!document.querySelector(${JSON.stringify(mark)})`, { label: "the growth outline to appear" });
+        assert.equal(await b.eval('return editorEl("editor-status").querySelectorAll("button").length;'), 0,
+          "the Guided placement message leaves the drawn target to handle placement");
+        const angle = await b.eval(`return +document.querySelector(${JSON.stringify(mark)}).dataset.angle;`);
+        await b.waitFor(`(() => {
+          const circle = document.querySelector(${JSON.stringify(mark + " circle")});
+          const r = circle?.getBoundingClientRect();
+          return !!r && !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest("#editor-pan");
+        })()`, { label: "the growth target to be exposed" });
+        await touch("touchStart", await center(mark + " circle"));
+        await touch("touchEnd");
+        await b.waitFor("editorSession.history.past.length === 1", { label: "one placement transaction" });
+        const placed = await b.eval(`
+          const m = editorSession.history.present;
+          const notes = editorNames(m, "${ring}");
+          return { notes, angle: editorAnglesOf(editorSolve(m), "${ring}")[notes.indexOf("C#4")],
+            drawer: drawerExperiment.expanded };
+        `);
+        assert.equal(placed.notes.length, count);
+        assert.equal(placed.angle, angle);
+        assert.equal(placed.drawer, false);
+
+        const grown = await angleSnapshot();
+        await b.waitFor('drawerExperiment.state === "SHUT"', { label: "the added note to be exposed" });
+        const inserted = `#editor-pan .ehit[data-ring="${ring}"][data-i="${placed.notes.indexOf("C#4")}"]`;
+        await b.click(inserted);
+        await clickReady("#editor-more");
+        await b.click("#editor-remove");
+        await b.waitFor("editorSession.history.past.length === 2", { label: "one removal transaction" });
+        const compact = await b.eval(`const m = editorSession.history.present;
+          return { count: editorNames(m, "${ring}").length, grid: m.options.guided?.["${ring}"]?.size };`);
+        assert.deepEqual(compact, { count: count - 1, grid: count - 1 });
+        const unaffected = ring === "rim" ? "inner" : "rim";
+        assert.deepEqual((await angleSnapshot())[unaffected], grown[unaffected]);
+
+        await clickUndo();
+        assert.deepEqual(await angleSnapshot(), grown);
+        await clickUndo();
+        assert.equal(await text(), seed);
       }
-      for (const id of ["editor-back", "editor-undo", "editor-more", "editor-save", "editor-tab-scale", "editor-tab-layout"]) {
-        assert.ok(r.boxes[id].h >= 44 && r.boxes[id].w >= 44, id + " is a 44px target: " + JSON.stringify(r.boxes[id]));
-      }
-      const order = ["editor-back", "editor-line", "editor-pan", "editor-tabs", "editor-hint-toggle", "editor-undo"].map((id) => r.boxes[id].top);
-      assert.deepStrictEqual([...order].sort((x, y) => x - y), order, "header, line, pan, status row, tabs, toolbar read top to bottom (the panels scroll under the pinned strip)");
-      assert.strictEqual(await b.eval(`return document.getElementById("editor-areas").hidden;`), true, "the counts and hint start collapsed");
     });
 
-    test("1280x800 renders clean: nothing overflows and every part is in view", async () => {
+    test("EDITOR-RC-CYCLOPS-TOUCH: a near-edge touch keeps the pictured insertion and a wider miss explains it", async () => {
+      const seed = "(D3) A3 Bb3 C4 D4 E4 F4 G4 A4 C5 D5 [G#5] [A5] | D#3 E3 B3";
+      const mark = '#editor-pan .guided-landing[data-insert][data-guided-zone="inner"]';
+      const replacement = '#editor-pan .guided-reflow[data-replace][data-guided-zone="inner"]';
+      for (const [intent, offset] of [["insert", 6], ["miss", 14], ["center", -1], ["replace", -1], ["ding", -1]]) {
+        await fixture(seed, {}, 6, 667, 380);
+        const original = await model();
+        const rings = () => b.eval(`const m = editorSession.history.present;
+          return { rim: editorNames(m, "rim"), bottom: editorNames(m, "bottom"), inner: editorNames(m, "inner"),
+            ding: editorDingOf(m), innerAngles: editorAnglesOf(editorSolve(m), "inner") };`);
+        const priorRings = await rings();
+        await lift('.tray-note[data-name="A"]');
+        // Replay the approach and release in the rendered coordinate frame.
+        // The hit resolver under test does not search for points for this gesture.
+        for (const degrees of [35, 105]) {
+          if (await b.eval(`!!document.querySelector(${JSON.stringify(mark)})`)) break;
+          const approach = await b.eval(`
+            const occupied = document.querySelector('#editor-pan .ehit[data-ring="inner"][data-i="0"]');
+            const radius = Math.hypot(Number(occupied.getAttribute("cx")), Number(occupied.getAttribute("cy")));
+            const angle = ${degrees} * Math.PI / 180;
+            const point = new DOMPoint(radius * Math.cos(angle), -radius * Math.sin(angle))
+              .matrixTransform(occupied.getScreenCTM());
+            return { x: point.x, y: point.y };
+          `);
+          await touch("touchMove", approach);
+          await b.waitFor(`Math.abs(parseFloat(editorDrag.ghost.style.left) - ${approach.x}) < 2`,
+            { label: "the pointer to approach Cyclops" });
+        }
+        await b.waitFor(`!!document.querySelector(${JSON.stringify(mark)})`, { label: "the fourth Cyclops outline" });
+        const landing = await b.eval(`
+          const node = document.querySelector(${JSON.stringify(mark)});
+          const r = node.querySelector("circle").getBoundingClientRect();
+          const delta = ${offset} < 0 ? 0 : r.width / 2 + ${offset};
+          return { x: r.x + r.width / 2 + delta, y: r.y + r.height / 2, angle: Number(node.dataset.angle) };
+        `);
+        assert.equal(landing.angle, 120, "the fourth Cyclops opening prefers the upper-left seat");
+        const replaced = intent === "replace"
+          ? await b.eval(`return document.querySelector(${JSON.stringify(replacement)}).textContent.trim();`)
+          : null;
+        const release = replaced ? await center(replacement + " circle")
+          : intent === "ding" ? await center('#editor-pan .ehit[data-ring="ding"]') : landing;
+        await touch("touchMove", { x: release.x, y: release.y });
+        await b.waitFor(`(() => {
+          const dot = document.querySelector(".editor-drag-contact:not([hidden])");
+          return dot && Math.hypot(parseFloat(dot.style.left) - ${release.x}, parseFloat(dot.style.top) - ${release.y}) < 2;
+        })()`, { label: "the actual touch coordinate marker" });
+        const preview = await b.eval('return editorEl("editor-status").textContent;');
+        if (replaced) assert.equal(preview, `Replace ${replaced} with A6`);
+        else if (intent === "insert" || intent === "center") assert.equal(preview, "Insert A6 in Cyclops");
+        await touch("touchEnd");
+        await b.waitFor("!editorDrag && !document.querySelector('.editor-drag-contact')", { label: "the touch marker to clear" });
+        const result = await rings();
+        const history = await b.eval("return editorSession.history.past.length;");
+        assert.deepEqual(result.rim, priorRings.rim);
+        assert.deepEqual(result.bottom, priorRings.bottom);
+        assert.equal(history, intent === "miss" ? 0 : 1);
+        if (intent === "miss") {
+          assert.equal(await b.eval('return editorEl("editor-status").textContent;'), "Drop on the highlighted Cyclops seat to insert the note.");
+          assert.deepEqual(await model(), original);
+        } else if (intent === "ding") {
+          assert.equal(result.ding, "A6");
+          assert.deepEqual(result.inner, priorRings.inner);
+          assert.match(await b.eval('return editorEl("editor-status").textContent;'), /^D3 removed\. A6 is the ding\./);
+        } else {
+          const expected = priorRings.inner.concat("A6").filter(note => note !== replaced);
+          assert.deepEqual(result.inner.slice().sort(), expected.sort());
+          assert.equal(result.ding, "D3");
+          const seat = replaced ? priorRings.innerAngles[priorRings.inner.indexOf(replaced)] : landing.angle;
+          assert.equal(result.innerAngles[result.inner.indexOf("A6")], seat);
+        }
+        if (intent !== "miss") {
+          await clickReady("#editor-undo");
+          await b.waitFor("editorSession.history.past.length === 0", { label: "Undo to restore the original scale" });
+          assert.deepEqual(await model(), original);
+          assert.equal(await text(), seed);
+        }
+      }
+    });
+
+    test("EDITOR-RC-GUIDED-STABLE: Guided tray reflow keeps one stable drawing while switching between insert and replace", async () => {
+      const seed = "(D3) A3 B3 C4 D4 E4 F4 G4 | D#4 G#4 A#4";
+      const tray = '.tray-note[data-name="C#"]';
+      const zone = '#editor-pan [data-guided-zone="rim"]';
+      const landing = zone + ".guided-landing[data-insert] circle";
+      const survivor = zone + '.guided-reflow[data-replace="2"]';
+      const signature = (ring = "rim") => b.eval(`
+        return [...document.querySelectorAll(${JSON.stringify('#editor-pan [data-guided-zone="' + ring + '"][data-growth]')})]
+          .map(node => [node.dataset.angle, node.dataset.replace ?? null, node.textContent.trim()]);
+      `);
+      const fieldAngles = ring => b.eval(`
+        const fields = Object.values(editorSolve(editorSession.history.present).value.fields);
+        return Object.fromEntries(fields.filter(field => field[3] === ${JSON.stringify(ring)}).map(field => [field[0] + field[1], field[4]]));
+      `);
+      await fixture("(D3) A3 B3 C4 D4 E4 F4 G4 A4 B4 C5 D5 E5", {}, 4);
+      await lift(tray);
+
+      await touch("touchMove", await center('#editor-pan .ehit[data-ring="rim"][data-i="2"]'));
+      await b.waitFor(`document.querySelector('#editor-status').textContent.includes('Replace C4 with C#4')`,
+        { label: "direct replacement when the rim cannot expand" });
+      assert.deepEqual(await signature(), []);
+      const full = await fieldAngles("rim");
+      await touch("touchEnd");
+      await b.waitFor("editorSession.history.past.length === 1", { label: "the full-rim replacement to commit" });
+      const { C4: oldPosition, ...rest } = full;
+      assert.deepEqual(await fieldAngles("rim"), { ...rest, "C#4": oldPosition });
+
+      await fixture(seed, {}, 4);
+      await lift(tray);
+
+      await b.waitFor(`!!document.querySelector(${JSON.stringify(landing)})`, { label: "the insert projection to open at lift" });
+      const stable = await signature();
+      assert.equal(stable.length, 8);
+      assert.equal(await b.eval(`
+        return [...document.querySelectorAll('#editor-pan [data-editor-drawn-zone="rim"], #editor-pan .ehit[data-ring="rim"]')]
+          .every(node => getComputedStyle(node).visibility === "hidden");
+      `), true);
+      const originalCenterMiss = await b.eval(`
+        const pan = document.querySelector('#editor-pan');
+        return [...pan.querySelectorAll('.ehit[data-ring="rim"]')].some(note => {
+          const r = note.getBoundingClientRect();
+          const target = editorDropTarget({ clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 }, editorDrag.src);
+          return target.kind !== "note" || target.i !== Number(note.dataset.i);
+        });
+      `);
+      assert.equal(originalCenterMiss, true, "hidden note centers no longer target their original positions");
+      await touch("touchMove", await center(survivor + " circle"));
+      await b.waitFor(`document.querySelector('#editor-status').textContent.includes('Replace C4 with C#4')`,
+        { label: "the replacement intent" });
+      assert.deepEqual(await signature(), stable);
+      await touch("touchMove", { x: 30, y: 28 });
+      await b.waitFor(`(() => {
+        const drag = editorDrag;
+        if (!drag || Math.abs(parseFloat(drag.ghost.style.left) - 30) > 3) return false;
+        return ["off", "outside"].includes(editorDropTarget({ clientX: 30, clientY: 28 }, drag.src).kind);
+      })()`, { label: "the drag leaves the pan" });
+      assert.deepEqual(await signature(), stable, "moving away does not unlock the projection");
+      const innerGap = await gapIn("inner");
+      assert.ok(innerGap, "an exposed Cyclops approach can switch from the rim");
+      await touch("touchMove", innerGap);
+      await b.waitFor(`!!document.querySelector('#editor-pan .guided-landing[data-guided-zone="inner"][data-insert]')`,
+        { label: "switching to the Cyclops preview" });
+      assert.equal((await signature("inner")).length, 4);
+      assert.deepEqual(await signature(), [], "the rim preview no longer paints while Cyclops is active");
+      const rimGap = await gapIn("rim");
+      assert.ok(rimGap, "an exposed rim approach can switch back from Cyclops");
+      await touch("touchMove", rimGap);
+      await b.waitFor(`!!document.querySelector(${JSON.stringify(landing)})`, { label: "returning to the locked rim preview" });
+      await touch("touchMove", await center(landing));
+      await b.waitFor(`document.querySelector('#editor-status').textContent.includes('Insert C#4 on the rim')`,
+        { label: "the insertion intent" });
+      assert.deepEqual(await signature(), stable);
+      await touch("touchEnd");
+      await b.waitFor("editorSession.history.past.length === 1", { label: "the pictured insertion to commit" });
+      const expected = Object.fromEntries(stable.map(([angle, , name]) => [name, +angle]));
+      assert.deepEqual(await fieldAngles("rim"), expected);
+      await clickReady("#editor-undo");
+      assert.equal(await text(), seed);
+
+      await fixture(seed, {}, 4);
+      await lift(tray);
+
+      const unshown = await gapIn("inner");
+      assert.ok(unshown, "Cyclops has an exposed approach outside the pictured rim preview");
+      await b.eval(`
+        const point = { clientX: ${unshown.x}, clientY: ${unshown.y} };
+        const drag = editorDrag;
+        const target = editorDropTarget(point, drag.src);
+        const proposal = editorDropPlan(drag.model, { from: "tray", name: "C#4" }, target);
+        if (!proposal.guided?.projection.expanded) throw Error("The final pointerup would expand Cyclops without the release guard");
+        window.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: drag.id, ...point }));
+        return true;
+      `);
+      await touch("touchEnd");
+      assert.equal(await text(), seed, "a coalesced last motion cannot commit a layout that was never previewed");
+
+      await fixture(seed, {}, 4);
+      await b.click(tray);
+      await b.waitFor('drawerExperiment.state === "SHUT"', { label: "the keyboard placement preview to be exposed" });
+      await b.eval(`document.querySelector('#editor-pan [data-fk="zone:inner"]').focus(); return true;`);
+      await b.key("Enter", "Enter", 13);
+      assert.equal(await text(), seed, "the Cyclops area action only reveals its preview");
+      assert.equal(await b.eval(`return document.activeElement.matches('.guided-landing[data-insert][data-guided-zone="inner"]');`), true);
+      await b.key("Enter", "Enter", 13);
+      await b.waitFor("editorSession.history.past.length === 1", { label: "the keyboard insertion to commit" });
+      assert.equal(Object.keys(await fieldAngles("inner")).length, 4);
+
+      async function orderedOverlap(arrangement, sameNote, approach = null) {
+        await fixture("", {}, 4);
+        await typeLine(arrangement);
+        await lift(tray);
+        if (approach) {
+          await touch("touchMove", await panPointOnScreen(approach));
+        }
+        await b.waitFor(`!!document.querySelector(${JSON.stringify(landing)})`,
+          { label: "the typed scale to show its ordered rim projection" });
+        const outcome = await b.eval(`
+          const drag = editorDrag, svg = document.querySelector("#editor-pan svg");
+          const circles = (selector, index) => [...svg.querySelectorAll(selector)].map(node => ({
+            i: Number(index(node)), x: node.cx.baseVal.value, y: node.cy.baseVal.value, r: node.r.baseVal.value
+          }));
+          const originals = circles('.ehit[data-ring="rim"]', node => node.dataset.i);
+          const painted = circles('.guided-reflow[data-guided-zone="rim"][data-replace] circle',
+            node => node.parentElement.dataset.replace);
+          const closest = (fields, x, y) => fields
+            .map(field => ({ ...field, d: Math.hypot(field.x - x, field.y - y) }))
+            .filter(field => field.d < field.r).sort((a, b) => a.d - b.d)[0];
+          const target = (point, index, movement) => {
+            drag.orderedPointer = [point.x - movement, point.y];
+            const hit = editorDropTarget({ clientX: point.x, clientY: point.y, pointerType: "touch" }, drag.src);
+            return { kind: hit.kind, rightNote: hit.i === index };
+          };
+          for (const from of originals) for (const to of painted) for (const fraction of [0.25, 0.5, 0.75]) {
+            const x = from.x + (to.x - from.x) * fraction, y = from.y + (to.y - from.y) * fraction;
+            const original = closest(originals, x, y), projected = closest(painted, x, y);
+            if (!original || !projected || (original.i === projected.i) !== ${sameNote}) continue;
+            const point = new DOMPoint(x, y).matrixTransform(svg.getScreenCTM());
+            if (drawerExperiment.covered({ clientX: point.x, clientY: point.y })) continue;
+            return { stationary: target(point, projected.i, 0), moved: target(point, projected.i, 5) };
+          }
+          throw Error("No matching rendered overlap for the ordered rim fixture: " + JSON.stringify({ originals, painted }));
+        `);
+        await touch("touchCancel");
+        await b.waitFor('!editorDrag && !editorEl("editor").matches(".dragging, .settling")');
+        return outcome;
+      }
+      const replaced = { kind: "note", rightNote: true };
+      assert.deepEqual(await orderedOverlap(seed, true), { stationary: replaced, moved: replaced },
+        "the same note under both drawings can be replaced immediately");
+      const sparse = "(D3) A3 B3 C4 D4 E4 | D#4 G#4 A#4";
+      assert.deepEqual(await orderedOverlap(sparse, false, [31.31, -65.06]), {
+        stationary: { kind: "preview-gap", rightNote: false }, moved: replaced
+      }, "a different projected note requires movement before it can be replaced");
+
+      for (const [ring, arrangement, old, index] of [
+        ["rim", seed, "C4", 2],
+        ["inner", "(D3) A3 | D#4 G#4 A#4", "G#4", 1]
+      ]) {
+        await fixture(arrangement, {}, 4);
+        const before = await fieldAngles(ring);
+        const projected = `#editor-pan .guided-reflow[data-guided-zone="${ring}"][data-replace="${index}"]`;
+        await b.click(tray);
+        await b.waitFor(`drawerExperiment.state === "SHUT" && !!document.querySelector(${JSON.stringify(projected)})`,
+          { label: "the reflowed survivor to be exposed" });
+        await touch("touchStart", await center(projected + " circle"));
+        await touch("touchEnd");
+        await b.waitFor("editorSession.history.past.length === 1", { label: "the pictured replacement to commit" });
+        const { [old]: replacedAt, ...remaining } = before;
+        assert.deepEqual(await fieldAngles(ring), { ...remaining, "C#4": replacedAt });
+      }
+    });
+
+    test("Guided low rim placement stays editable after tap and drag", async () => {
+      const seed = "(Eb3) Bb3 C4 | A3";
+      const tray = '.tray-note[data-name="C#"]';
+      const circle = '#editor-pan .guided-landing[data-guided-zone="rim"] circle';
+      for (const drag of [false, true]) {
+        await fixture(seed);
+        const before = await angleSnapshot();
+        if (drag) {
+          await lift(tray);
+
+          const point = await b.eval(`
+            const m = editorSession.history.present;
+            const svg = document.querySelector("#editor-pan svg");
+            const p = new DOMPoint(editorSolve(m).value.geom.rim * 100, 0).matrixTransform(svg.getScreenCTM());
+            return { x: p.x, y: p.y };
+          `);
+          await touch("touchMove", point);
+          await b.waitFor(`!!document.querySelector(${JSON.stringify(circle)})`, { label: "the locked rim preview" });
+          await touch("touchMove", await center(circle));
+          await b.waitFor(`document.querySelector('#editor-status').textContent.includes('Insert C#3 on the rim')`,
+            { label: "the pictured low pitch insert intent" });
+          await touch("touchEnd");
+        } else {
+          await b.click(tray);
+          await b.waitFor(`!!document.querySelector(${JSON.stringify(circle)}) &&
+            drawerExperiment.state === "SHUT"`, { label: "the rim placement preview to be exposed" });
+          await touch("touchStart", await center(circle));
+          await touch("touchEnd");
+        }
+        await b.waitFor("!!document.querySelector('#editor-save-blocker')", { label: "the pitch Save blocker" });
+        const blocker = await b.eval(`
+          return { text: document.querySelector('#editor-save-blocker').textContent,
+            disabled: document.querySelector('#editor-save').disabled,
+            outline: !!document.querySelector('#editor-pan .editor-draft-pitch'),
+            lowRim: editorDraftPitchIssues(editorSession.history.present).map(issue => issue.ring) };
+        `);
+        assert.match(blocker.text, /C#3.*Eb3/);
+        assert.equal(blocker.disabled, true);
+        assert.deepEqual(blocker.lowRim, ["rim"]);
+        assert.equal(blocker.outline, true);
+        assert.deepEqual((await angleSnapshot()).inner, before.inner);
+        await b.waitFor('!editorDrag && !document.getElementById("editor").classList.contains("settling")',
+          { label: "the placement to settle before Undo" });
+        await clickReady("#editor-undo");
+        await b.waitFor("editorSession.history.past.length === 0", { label: "Undo restores the previous draft" });
+        assert.deepEqual(await angleSnapshot(), before);
+        assert.equal(await text(), seed);
+      }
+    });
+
+    async function guidedMoveVisibilityCases() {
+      const fullRim = "(D3) A3 B3 C4 D4 E4 F4 G4 | D#4 G#4 A#4";
+      const fullRimSurvivors = ["A3", "B3", "C4", "D4", "E4", "F4", "G4"];
+      const cases = [
+        {
+          name: "Cyclops to rim by touch", notation: fullRim, ring: "rim", aim: [80.86, 0],
+          survivors: fullRimSurvivors, abandonedNames: ["D4", "E4", "F4", "G4"]
+        },
+        {
+          name: "Compact Cyclops pair by touch", notation: "(D3) A3 | D#4 G#4", ring: "inner", aim: [42.56, 0],
+          options: { guided: { inner: { size: 2, seats: [0, 1], basis: "inner" } } },
+          survivors: ["G#4"], abandonedNames: ["G#4"]
+        },
+        { name: "Cyclops selection by keyboard", notation: fullRim, ring: "rim", survivors: fullRimSurvivors }
+      ];
+      const result = [];
+      const expected = [];
+      for (const { name, notation, ring, aim, options = {}, survivors, abandonedNames = [] } of cases) {
+        await fixture(notation, options, 4, 667, 380);
+        await b.click("#drawerexp-handle");
+        const source = '#editor-pan .ehit[data-ring="inner"][data-i="0"]';
+        const previousAngles = await angleSnapshot();
+        const originalCenters = () => b.eval(`
+          const notes = document.querySelectorAll('#editor-pan [data-editor-drawn-zone="${ring}"]');
+          return [...notes].map(note => {
+            const circle = note.querySelector("circle");
+            return { name: note.querySelector("text").textContent.trim(),
+              x: Number(circle.getAttribute("cx")), y: Number(circle.getAttribute("cy")),
+              visible: getComputedStyle(note).visibility === "visible" };
+          });
+        `);
+        const oldCenters = await originalCenters();
+        if (aim) {
+          await lift(source);
+          // Replay the captured SVG point through the live camera. The drop
+          // resolver is not used to choose the input or the abandoned centers.
+          await touch("touchMove", await panPointOnScreen(aim));
+        } else {
+          await b.eval(`document.querySelector(${JSON.stringify(source)}).focus(); return true;`);
+          await b.key("Enter", "Enter", 13);
+        }
+
+        const preview = `#editor-pan .guided-seat[data-growth][data-guided-zone="${ring}"]`;
+        await b.waitFor(`!!document.querySelector('${preview}.guided-reflow')`, { label: name + " projects its survivors" });
+        const seen = await b.eval(`
+          const ring = ${JSON.stringify(ring)};
+          const names = ${JSON.stringify(survivors)};
+          const svg = document.querySelector("#editor-pan svg");
+          const visible = el => {
+            if (getComputedStyle(el).visibility !== "visible") return false;
+            for (let node = el; node; node = node.parentElement) {
+              const style = getComputedStyle(node);
+              if (style.display === "none" || Number(style.opacity) === 0) return false;
+            }
+            return true;
+          };
+          const nameOf = el => el.querySelector("text")?.textContent.trim();
+          const marks = [...document.querySelectorAll(${JSON.stringify(preview)})].filter(visible);
+          const circles = marks.map(mark => {
+            const c = mark.querySelector("circle");
+            return [Number(c.getAttribute("cx")), Number(c.getAttribute("cy")), Number(c.getAttribute("r"))];
+          });
+          const abandoned = ${JSON.stringify(oldCenters)}.filter(({ name, x, y }) =>
+            names.includes(name) && circles.every(([cx, cy, r]) => Math.hypot(x - cx, y - cy) > r));
+          const obsoleteTargets = ${!!aim} ? abandoned.filter(({ x, y }) => {
+            const p = new DOMPoint(x, y).matrixTransform(svg.getScreenCTM());
+            const hit = editorDropTarget({ clientX: p.x, clientY: p.y, pointerType: "touch" }, editorDrag.src);
+            return hit.kind === "note" && hit.ring === ring;
+          }).map(note => note.name) : [];
+          const originals = [...svg.querySelectorAll('[data-editor-drawn-zone="' + ring + '"]')]
+            .filter(note => visible(note) && names.includes(nameOf(note))).map(nameOf);
+          return {
+            originals, obsoleteTargets, abandoned: ${!!aim} ? abandoned.map(note => note.name).sort() : [],
+            projection: marks.filter(mark => mark.classList.contains("guided-reflow")).map(nameOf).sort(),
+            replacement: marks.some(mark => mark.hasAttribute("data-replace")),
+            landing: marks.filter(mark => mark.classList.contains("guided-landing")).length,
+            origin: ${!!aim} ? [...svg.querySelectorAll(".ehit.lift[data-ring=inner]")].some(visible) : true
+          };
+        `);
+        let keyboardMovesPastOldNotes = true;
+        if (!aim) {
+          // A normal arrow from the Ding must move to a live target and
+          // cannot walk the hidden original notes of the projected rim.
+          await b.eval(`document.querySelector('#editor-pan [data-fk="ding:0"]').focus(); return true;`);
+          await b.key("ArrowDown", "ArrowDown", 40);
+          keyboardMovesPastOldNotes = await b.eval(`
+            const key = document.activeElement?.dataset.fk;
+            return !!key && key !== "ding:0" && !key.startsWith("rim:");
+          `);
+        }
+        const historyDepth = await b.eval("return editorSession.history.past.length");
+        result.push({ name, ...seen, keyboardMovesPastOldNotes, historyDepth });
+        expected.push({
+          name, originals: [], obsoleteTargets: [], abandoned: abandonedNames, projection: survivors,
+          replacement: false, landing: 1, origin: true, keyboardMovesPastOldNotes: true, historyDepth: 0
+        });
+        if (aim) {
+          if (ring === "rim") {
+            const abandoned = oldCenters.find(note => note.name === "D4");
+            await b.eval(`
+              const drag = editorDrag, svg = document.querySelector("#editor-pan svg");
+              const point = new DOMPoint(${abandoned.x}, ${abandoned.y}).matrixTransform(svg.getScreenCTM());
+              const at = { clientX: point.x, clientY: point.y, pointerType: "touch" };
+              window.dispatchEvent(new PointerEvent("pointerup", { ...at, bubbles: true, pointerId: drag.id }));
+              return true;
+            `);
+            await touch("touchEnd");
+          } else await touch("touchCancel");
+          await b.waitFor('!editorDrag && !editorEl("editor").matches(".dragging, .settling")');
+        } else await b.key("Escape", "Escape", 27);
+        assert.equal(await text(), notation, name + " does not commit an unseen preview");
+        assert.deepEqual(await angleSnapshot(), previousAngles, name + " leaves all angles unchanged on cancellation");
+        assert.deepEqual(await originalCenters(), oldCenters, name + " restores the original drawing");
+        assert.equal(await b.eval("return editorSession.history.past.length"), 0, name + " leaves history untouched");
+
+        if (aim && ring === "rim") {
+          await lift(source);
+          await touch("touchMove", await panPointOnScreen(aim));
+          await b.waitFor(`!!document.querySelector('${preview}.guided-landing')`);
+          const pictured = await b.eval(`
+            return [...document.querySelectorAll(${JSON.stringify(preview)})].map(mark =>
+              [mark.querySelector("text")?.textContent.trim() || "D#4", Number(mark.dataset.angle)]).sort();
+          `);
+          await touch("touchEnd");
+          await b.waitFor("editorSession.history.past.length === 1", { label: "the unchanged painted free release to commit" });
+          const actual = await b.eval(`
+            return Object.values(editorSolve(editorSession.history.present).value.fields)
+              .filter(field => field[3] === "rim").map(([note, oct, , , angle]) => [note + oct, angle]).sort();
+          `);
+          assert.deepEqual(actual, pictured);
+          await clickReady("#editor-undo");
+          assert.deepEqual(await angleSnapshot(), previousAngles);
+        }
+      }
+      assert.deepEqual(result, expected, "only displayed destination notes and permitted source/preview roles are live");
+    }
+
+    test("EDITOR-RC-CYCLOPS-SNAP: a moved Cyclops note lands at the visible Guided seat", async () => {
+      await fixture("");
+      await b.eval(`
+        editorDo(m => editorReplaceDing(m, "C#3"));
+        editorDo(m => editorPlace(m, "rim", "D3"));
+        editorDo(m => editorPlace(m, "inner", "A3"));
+        editorRender();
+        return true;
+      `);
+      assert.equal(await text(), "(C#3) D3 | A3");
+      const undoDepth = await b.eval("return editorSession.history.past.length;");
+      await b.click("#drawerexp-handle");
+      const before = await angleSnapshot();
+      await lift('#editor-pan .ehit[data-ring="inner"]');
+      await aim("inner", 150, 166);
+      const landing = await b.eval(`return +document.querySelector(
+        '.guided-landing[data-guided-zone="inner"]').dataset.angle;`);
+      assert.equal(landing, 166);
+      await touch("touchEnd");
+      await b.waitFor(`editorSession.history.past.length === ${undoDepth + 1}`, { label: "the Guided drag to commit" });
+      assert.deepEqual(await angleSnapshot(), { ...before, inner: [landing] });
+      await clickReady("#editor-undo");
+      await b.waitFor(`editorSession.history.past.length === ${undoDepth}`,
+        { label: "Undo restores the previous layout transaction" });
+      assert.deepEqual(await angleSnapshot(), before);
+
+      const crossRing = "(D3) A3 B3 C4 C#4 D4 E4 F4 G4 | D#4 G#4 A#4";
+      const projectedInner = '#editor-pan .guided-landing[data-growth][data-guided-zone="inner"]';
+      const drawnInner = '#editor-pan [data-editor-drawn-zone="inner"]';
+      const originalArt = selector => b.eval(`
+        return [...document.querySelectorAll(${JSON.stringify(selector)})]
+          .map(note => [note.querySelector("text").textContent.trim(), getComputedStyle(note).visibility]);
+      `);
+      await fixture(crossRing, {
+        guided: { rim: { size: 8, seats: [0, 1, 2, 7, 3, 4, 5, 6], basis: "one" } }
+      }, 4, 667, 380);
+      await b.click("#drawerexp-handle");
+      const crossAngles = await angleSnapshot();
+      const beforeInner = await originalArt(drawnInner);
+      const rimArt = '#editor-pan [data-editor-drawn-zone="rim"]';
+      const beforeRim = await originalArt(rimArt);
+      async function showCrossRingPreview() {
+        await lift('#editor-pan .ehit[data-ring="rim"][data-i="3"]');
+        const approach = await gapIn("inner");
+        assert.ok(approach, "a visible Cyclops gap is reachable");
+        await touch("touchMove", approach);
+        await b.waitFor(`!!document.querySelector(${JSON.stringify(projectedInner)})`,
+          { label: "the placed rim note to show a growing Cyclops preview" });
+      }
+      await showCrossRingPreview();
+      const projection = await b.eval(`
+        const groups = document.querySelectorAll('#editor-pan .guided-seat[data-growth][data-guided-zone="inner"]');
+        return [...groups].map(note => [Number(note.dataset.angle),
+          note.querySelector("text")?.textContent.trim() || "C#4", getComputedStyle(note).visibility]);
+      `);
+      assert.equal(projection.length, 4);
+      assert.ok(projection.every(([, , visibility]) => visibility === "visible"));
+      assert.deepEqual(projection.map(([, name]) => name).sort(), ["A#4", "C#4", "D#4", "G#4"]);
+      assert.equal(beforeInner.length, 3);
+      assert.deepEqual(await originalArt(drawnInner), beforeInner.map(([name]) => [name, "hidden"]),
+        "a growing Cyclops move hides all three previous destination notes");
+      assert.deepEqual(await originalArt(rimArt), beforeRim, "the source ring stays drawn");
+      assert.equal(await b.eval(`
+        return [...document.querySelectorAll("#editor-pan svg > text")]
+          .some(label => label.textContent.trim() === "D3" && getComputedStyle(label).visibility === "visible");
+      `), true, "the Ding stays drawn");
+      assert.equal(await b.eval(`return getComputedStyle(
+        document.querySelector('#editor-pan .ehit.lift[data-ring="rim"]')).visibility;`), "visible");
+      assert.equal(await b.eval("return editorSession.history.past.length"), 0);
+      await touch("touchMove", { x: 20, y: 30 });
+      await b.waitFor(`!document.querySelector(${JSON.stringify(projectedInner)})`,
+        { label: "dragging away to clear the Cyclops projection" });
+      assert.deepEqual(await originalArt(drawnInner), beforeInner);
+      await touch("touchCancel");
+      await b.waitFor('!editorDrag && !editorEl("editor").matches(".dragging, .settling")');
+      assert.deepEqual(await angleSnapshot(), crossAngles);
+      assert.deepEqual(await originalArt(drawnInner), beforeInner);
+
+      await showCrossRingPreview();
+      await touch("touchMove", await center(projectedInner + " circle"));
+      await touch("touchEnd");
+      await b.waitFor("editorSession.history.past.length === 1", { label: "the projected move to commit" });
+      const anglesByNote = await b.eval(`
+        const fields = Object.values(editorSolve(editorSession.history.present).value.fields);
+        return Object.fromEntries(fields.filter(field => field[3] === "inner")
+          .map(([note, octave, , , angle]) => [note + octave, angle]));
+      `);
+      assert.deepEqual(anglesByNote, Object.fromEntries(projection.map(([angle, note]) => [note, angle])));
+      assert.deepEqual((await originalArt(rimArt)).map(([name]) => name),
+        beforeRim.map(([name]) => name).filter(name => name !== "C#4"));
+      assert.ok((await originalArt(drawnInner)).every(([, visibility]) => visibility === "visible"));
+      const afterToCyclops = await angleSnapshot();
+      const rim = [...afterToCyclops.rim].sort((a, b) => a - b);
+      const rimGaps = rim.map((angle, i) => ((rim[(i + 1) % rim.length] - angle) + 360) % 360);
+      assert.ok(rimGaps.every(gap => Math.abs(gap - 360 / 7) <= 0.1), "the seven survivors evenly fill the rim");
+
+      await lift('#editor-pan .ehit[data-ring="inner"][data-i="0"]');
+      const rimGap = await gapIn("rim");
+      assert.ok(rimGap, "a visible rim gap is reachable");
+      await touch("touchMove", rimGap);
+      const rimLanding = '#editor-pan .guided-landing[data-guided-zone="rim"]';
+      await b.waitFor(`!!document.querySelector('${rimLanding}')`, { label: "the return move shows a rim seat" });
+      await touch("touchMove", await center(rimLanding + " circle"));
+      await touch("touchEnd");
+      await b.waitFor("editorSession.history.past.length === 2", { label: "the return move commits" });
+      const inner = (await angleSnapshot()).inner.sort((a, b) => a - b);
+      assert.equal(inner.length, 3);
+      assert.ok(Math.abs(inner[1] - (inner[0] + inner[2]) / 2) <= 0.1, "the three survivors evenly fill Cyclops");
+      await clickReady("#editor-undo");
+      assert.deepEqual(await angleSnapshot(), afterToCyclops);
+      await clickReady("#editor-undo");
+      assert.deepEqual(await angleSnapshot(), crossAngles);
+      assert.deepEqual(await originalArt(drawnInner), beforeInner);
+
+      await guidedMoveVisibilityCases();
+
+      await fixture("(D3) A3 | D#4 G#4", {
+        guided: { inner: { size: 2, seats: [0, 1], basis: "inner" } }
+      }, 4, 667, 380);
+      await b.eval(`
+        if (!editorDo(m => editorReplace(m, "inner", 0, "C#3"))) throw Error("The low Cyclops note must stage");
+        editorRender();
+        return true;
+      `);
+      await b.click("#drawerexp-handle");
+      const warning = '#editor-pan .editor-draft-pitch[data-ring="inner"][data-i="0"]';
+      await b.waitFor(`!!document.querySelector(${JSON.stringify(warning)})`, { label: "the lifted note's draft warning" });
+      await lift('#editor-pan .ehit[data-ring="inner"][data-i="0"]');
+      await touch("touchMove", await panPointOnScreen([0, -38]));
+      await b.waitFor(`!!document.querySelector('.guided-reflow[data-growth][data-guided-zone="inner"]')`,
+        { label: "the staged Cyclops survivor's projected position" });
+      assert.equal(await b.eval(`
+        return getComputedStyle(document.querySelector(${JSON.stringify(warning)})).visibility;
+      `), "visible", "the retained invalid origin keeps its warning while its peer reflows");
+      await touch("touchCancel");
+      await b.waitFor('!editorDrag && !editorEl("editor").matches(".dragging, .settling")');
+    });
+
+    test("D5: a Cyclops tap saves and reloads the exact visible Guided seat", async () => {
+      await fresh(390, 700);
+      await b.click("#strip-add");
+      await typeLine("(D3) A3 B3 C4 D4 E4 F4 G4 | D#4 G#4 A#4");
+      const octave = await b.eval('return Number(document.getElementById("editor-oct").textContent);');
+      for (let current = octave; current < 4; current++) await b.click("#editor-oct-up");
+      for (let current = octave; current > 4; current--) await b.click("#editor-oct-down");
+      await b.click('.tray-note[data-name="C#"]');
+      const landing = '#editor-pan .guided-landing[data-guided-zone="inner"]';
+      await b.waitFor(`(() => {
+        const circle = document.querySelector(${JSON.stringify(landing + " circle")});
+        const r = circle?.getBoundingClientRect();
+        return !!r && !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest("#editor-pan");
+      })()`, { label: "the Cyclops growth landing to be exposed" });
+      const angle = await b.eval(`return +document.querySelector(${JSON.stringify(landing)}).dataset.angle;`);
+      await touch("touchStart", await center(landing + " circle"));
+      await touch("touchEnd");
+
+      const expectedNotes = ["C#4", "D#4", "G#4", "A#4"];
+      const readCyclops = () => b.eval(`
+        const model = editorSession.history.present;
+        return { notes: editorNames(model, "inner"),
+          angles: editorAnglesOf(editorSolve(model), "inner"),
+          guided: model.options.guided?.inner };
+      `);
+      await b.waitFor('editorNames(editorSession.history.present, "inner").includes("C#4")',
+        { label: "the tapped Cyclops note to be placed" });
+      const placed = await readCyclops();
+      assert.deepEqual(placed.notes, expectedNotes);
+      assert.equal(placed.angles[placed.notes.indexOf("C#4")], angle);
+      assert.equal(placed.guided.size, 4);
+      assert.equal(placed.guided.seats.length, 4);
+
+      const record = await saveAndReopen(9);
+      assert.deepEqual(record.o.guided.inner, placed.guided);
+      assert.deepEqual(await readCyclops(), placed);
+    });
+
+    test("EDITOR-RC-GUIDED-SAVE: a custom underside move keeps Guided seats after reload", async () => {
+      await fixture("[F3] (D3) A3 C4 E4", {
+        angles: { bottom: [270] },
+        guided: { rim: { size: 7, seats: [1, 3, 0] } }
+      });
+      await b.click("#drawerexp-handle");
+      const before = await angleSnapshot();
+      await lift('#editor-pan .ehit[data-ring="bottom"]');
+      await aim("bottom", 200);
+      await touch("touchEnd");
+      await b.waitFor("editorSession.history.past.length === 1", { label: "the underside move to commit" });
+      const moved = { ...before, bottom: [200] };
+      assert.deepEqual(await angleSnapshot(), moved);
+      const shared = await b.eval(`
+        const m = editorSession.history.present;
+        const exported = editorExport(m);
+        if (!exported.code) throw Error(exported.reason);
+        const imported = editorLoadShare(exported.code);
+        if (!imported.ok) throw Error(imported.reason);
+        const solved = editorSolve(imported.value);
+        return { wire: exported.code[0], rim: editorAnglesOf(solved, "rim"),
+          inner: editorAnglesOf(solved, "inner"), bottom: editorAnglesOf(solved, "bottom") };
+      `);
+      assert.deepEqual(shared, { wire: "B", ...moved });
+      const record = await saveAndReopen(9);
+      assert.deepEqual(record.o.angles.bottom, [200]);
+      assert.deepEqual(await angleSnapshot(), moved);
+
+      await fixture("(D3) [D#3] A3 Bb3 C4 D4 E4 F4 G4 A4 C5 D5 [G#5] [A5]", {
+        angles: { bottom: [290, 205, 220] }
+      }, 3, 640, 450);
+      await b.click("#drawerexp-handle");
+      const original = await bottomOnPan();
+      const originalAngles = await angleSnapshot();
+      async function moveBottom(index, angle, steps) {
+        const point = await b.eval(`
+          const field = document.querySelectorAll('#editor-pan [data-editor-drawn-zone="bottom"]')[${index}];
+          const r = field.querySelector("circle").getBoundingClientRect();
+          return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+        `);
+        await lift(`#editor-pan .ehit[data-ring="bottom"][data-i="${index}"]`, point);
+        assert.deepEqual(await b.eval('return editorDrag.src.ref'), { ring: "bottom", i: index });
+        await aim("bottom", angle);
+        await touch("touchEnd");
+        await b.waitFor(`editorSession.history.past.length === ${steps} &&
+          !editorDrag && !editorEl("editor").matches(".dragging, .settling")`, {
+          label: "the underside drop to commit and settle"
+        });
+      }
+      await moveBottom(0, 350, 1);
+      const first = [["D#3", "U1", 350], ["G#5", "U3", 205], ["A5", "U2", 220]];
+      assert.deepEqual(await bottomOnPan(), first, "the first drag must update the rendered labels immediately");
+      await moveBottom(1, 190, 2);
+      const second = [["D#3", "U1", 350], ["G#5", "U3", 190], ["A5", "U2", 220]];
+      assert.deepEqual(await bottomOnPan(), second);
+      const expectedAngles = { ...originalAngles, bottom: [350, 190, 220] };
+      assert.deepEqual(await angleSnapshot(), expectedAngles);
+      await clickReady("#editor-undo");
+      assert.deepEqual(await bottomOnPan(), first);
+      await clickReady("#editor-undo");
+      assert.deepEqual(await bottomOnPan(), original);
+      await clickReady("#editor-more");
+      await clickReady("#editor-redo");
+      assert.deepEqual(await bottomOnPan(), first);
+      const sharedBottom = await b.eval(`
+        const shared = editorExport(editorSession.history.present);
+        if (!shared.code) throw Error(shared.reason);
+        const restored = editorLoadShare(shared.code);
+        if (!restored.ok) throw Error(restored.reason);
+        const solved = editorSolve(restored.value);
+        if (!solved.ok) throw Error(solved.reason);
+        return Object.values(solved.value.fields).filter(field => field[3] === "bottom")
+          .map(([note, octave, , , angle, label]) => [note + octave, label, angle]);
+      `);
+      assert.deepEqual(sharedBottom, first);
+      const saved = await saveAndReopen(4);
+      assert.deepEqual(saved.o.angles.bottom, [350, 205, 220]);
+      assert.deepEqual(await bottomOnPan(), first);
+    });
+
+    test("EDITOR-RC-NEOTONE-SAVE: a Neotone move occupies the chosen slot after reload", async () => {
+      const map = ["r57", "r58", "r60", null, "r62", "r64", "r65", "r67", null,
+        null, null, null, null, null, null, null, null, null];
+      await fixture("(D3) A3 Bb3 C4 D4 E4 F4 G4", { profile: { id: "paired", rev: 3, map } });
+      await b.click("#drawerexp-handle");
+      await lift('#editor-pan .ehit[data-ring="rim"][data-i="0"]');
+      await touch("touchMove", await center('#editor-pan .eslot[data-slot="3"]'));
+      await b.waitFor('!!document.querySelector("#editor-pan .editor-landing")',
+        { label: "the Neotone landing outline" });
+      await touch("touchEnd");
+      await b.waitFor("editorSession.history.past.length === 1", { label: "the Neotone slot move to commit" });
+      const snapshot = () => b.eval(`
+        const m = editorSession.history.present;
+        return { map: m.options.profile.map, place: editorSolve(m).value.geom.place };
+      `);
+      const moved = await snapshot();
+      assert.equal(moved.map[3], "r57");
+      assert.equal(moved.map[0], null);
+      assert.deepEqual((await saveAndReopen(8)).o.profile.map, moved.map);
+      assert.deepEqual(await snapshot(), moved);
+    });
+
+    test("EDITOR-RC-REFUSED-GUIDES: Standard no-Ding drafts retain neutral guidance when a duplicate tray note is armed", async () => {
+      const cases = [
+        { rim: ["D#3", "E3"], inner: ["C3", "C#3", "F#3"], duplicate: "E" },
+        { rim: ["D3", "A3"], inner: ["G#3"], duplicate: "D" }
+      ];
+      const guides = () => b.eval(`const pan = editorEl("editor-pan");
+        return [...pan.querySelectorAll(".guided-informational")].map(mark => ({
+          ring: mark.dataset.guidedZone,
+          hidden: mark.getAttribute("aria-hidden"),
+          hittable: mark.hasAttribute("data-fk") || getComputedStyle(mark).pointerEvents !== "none"
+        }));`);
+      for (const { rim, inner, duplicate } of cases) {
+        await fixture("", {}, 3, 844, 390);
+        await b.eval(`let model = editorSession.history.present;
+          for (const [ring, names] of Object.entries(${JSON.stringify({ rim, inner })})) {
+            for (const name of names) {
+              const next = editorPlace(model, ring, name);
+              if (!next.ok) throw Error(next.reason);
+              model = next.value;
+            }
+          }
+          editorSession.history = editorHistoryNew(model);
+          editorRender();
+          return true;`);
+        const idle = await guides();
+        assert.ok(idle.some(mark => mark.ring === "rim"));
+        if (inner.length === 1) assert.ok(idle.some(mark => mark.ring === "inner"));
+        const before = await model();
+        await b.click(`.tray-note[data-name="${duplicate}"]`);
+        await b.waitFor('drawerExperiment.state === "SHUT" && !!editorSession.held');
+        assert.deepEqual(await guides(), idle);
+        assert.ok(idle.every(mark => mark.hidden === "true" && !mark.hittable));
+        assert.equal(await b.eval('return editorGuidedTapPreviews(editorSession.history.present).length'), 0);
+        if (inner.length === 3) {
+          await clickReady("#editor-cancel");
+          await b.waitFor('!editorSession.held');
+          assert.deepEqual(await guides(), idle);
+          continue;
+        }
+        const vacant = await center('.guided-informational[data-guided-zone="rim"] circle');
+        for (const type of ["mousePressed", "mouseReleased"]) {
+          await b.send("Input.dispatchMouseEvent", { type, ...vacant, button: "left", clickCount: 1 });
+        }
+        await b.waitFor('!!document.querySelector(".placement-rejected-marker")');
+        assert.match(await b.eval('return editorEl("editor-status").textContent'), /An exact pitch can appear only once/);
+        assert.deepEqual(await model(), before);
+        assert.equal(await b.eval('return editorSession.history.past.length'), 0);
+      }
+      await fixture("(D3) A3 C4 | D4", { angles: { inner: [125] } }, 3, 844, 390);
+      await b.click('.tray-note[data-name="B"]');
+      await b.waitFor('drawerExperiment.state === "SHUT" && !!editorSession.held');
+      const active = await b.eval(`return [...editorEl("editor-pan").querySelectorAll('.guided-open:not(.guided-informational), .guided-landing')]
+        .map(mark => mark.dataset.guidedZone);`);
+      assert.ok(active.length > 0 && active.every(ring => ring === "rim"));
+      assert.ok((await guides()).some(mark => mark.ring === "inner"));
+    });
+
+    test("EDITOR-RC-DUPLICATE: a duplicate drag explains the pitch conflict", async () => {
+      await fixture("(D3) A3 B3 C4 D4 E4 F4 G4");
+      const before = await model();
+      await lift('.tray-note[data-name="B"]');
+      await aim("inner", 90);
+      await touch("touchEnd");
+      await b.waitFor("!!document.querySelector('.placement-rejected-marker')",
+        { label: "the rejected note marker" });
+      assert.deepEqual(await model(), before);
+      assert.equal(await b.eval('return editorEl("editor-status").textContent.trim();'),
+        "B3 wasn’t placed. An exact pitch can appear only once on the handpan.");
+    });
+
+    test("EDITOR-RC-DUPLICATE-REDUCED: duplicate tray and underside drags use the circular refusal", async () => {
+      for (const source of ["tray", "bottom"]) {
+        const seed = "(D3) A3 B3 C4 D4 E4 F4 G4";
+        await fixture(source === "bottom" ? "[B3] " + seed : seed, {}, 3, 664);
+        await b.send("Emulation.setEmulatedMedia", {
+          features: [{ name: "prefers-reduced-motion", value: "reduce" }]
+        });
+        try {
+          if (source === "bottom") await b.click("#drawerexp-handle");
+          const before = await model();
+          await lift(source === "tray" ? '.tray-note[data-name="B"]' : '#editor-pan .ehit[data-ring="bottom"]');
+          await aim("inner", 90);
+          await touch("touchEnd");
+          await b.waitFor("!!document.querySelector('.placement-rejected-marker')",
+            { label: "the reduced-motion rejection marker" });
+          const result = await b.eval(`
+            const marker = document.querySelector(".placement-rejected-marker");
+            const note = marker.querySelector(".placement-rejected-note");
+            const rect = note.getBoundingClientRect();
+            return { width: rect.width, height: rect.height, radius: getComputedStyle(note).borderRadius,
+              animation: getComputedStyle(marker).animationName,
+              error: editorEl("editor-status").textContent.trim() };
+          `);
+          assert.deepEqual(result, {
+            width: 44, height: 44, radius: "50%", animation: "none",
+            error: "B3 wasn’t placed. An exact pitch can appear only once on the handpan."
+          });
+          assert.deepEqual(await model(), before);
+        } finally {
+          await b.send("Emulation.setEmulatedMedia", { features: [] });
+        }
+      }
+    });
+
+    test("EDITOR-RC-DRAWER: the short-screen drawer closes and reopens with Save reachable", async () => {
+      await fixture("(D3) A3 C4 E4", {}, 3, 568);
+      assert.equal(await b.eval('return editorEl("drawerexp-handle").getAttribute("aria-expanded");'), "true");
+      await clickReady("#drawerexp-handle");
+      await b.waitFor('editorEl("drawerexp-body").inert', { label: "the closed drawer to make controls inert" });
+      const saveReachable = await b.eval(`
+        const save = editorEl("editor-save"), r = save.getBoundingClientRect();
+        return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === save;
+      `);
+      assert.equal(saveReachable, true);
+      await clickReady("#drawerexp-handle");
+      await b.waitFor('!editorEl("drawerexp-body").inert', { label: "the reopened drawer to restore controls" });
+      assert.equal(await b.eval('return editorEl("drawerexp-handle").getAttribute("aria-expanded");'), "true");
+      assert.equal(await savedCount(), 0);
+    });
+
+    test("EDITOR-RC-LANDSCAPE: compact and wide docks keep controls and the full pan accessible", async () => {
+      await fixture("(D3) A3 C4 E4", {}, 3, 320, 568);
+      const frame = () => b.eval(`
+        const rect = selector => document.querySelector(selector).getBoundingClientRect();
+        const hit = selector => {
+          const node = document.querySelector(selector), r = rect(selector);
+          return node.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        };
+        const svg = document.querySelector("#editor-pan svg");
+        const bounds = svg.getBBox(), matrix = svg.getScreenCTM();
+        const topLeft = new DOMPoint(bounds.x, bounds.y).matrixTransform(matrix);
+        const bottomRight = new DOMPoint(bounds.x + bounds.width, bounds.y + bounds.height).matrixTransform(matrix);
+        const status = editorEl("editor-status"), banner = status.getBoundingClientRect();
+        const rail = rect(".editor-toolbar");
+        const activeBanner = banner.height && !status.hasAttribute("data-idle");
+        return { whole: topLeft.y >= 0 && bottomRight.y <= innerHeight + 1 && bottomRight.x <= rail.left + 1 &&
+          topLeft.x >= 0 && bottomRight.x <= rect("#drawerexp").left &&
+          (!activeBanner || banner.bottom <= innerHeight && banner.right <= rail.left + 1),
+          save: hit("#editor-save"), expanded: drawerExperiment.expanded,
+          grip: !!editorEl("drawerexp-handle").getClientRects().length,
+          nameInHeader: !!editorEl("editor-name").closest(".editor-head") };
+      `);
+      assert.deepEqual(await frame(), { whole: true, save: true, expanded: true, grip: false, nameInHeader: true });
+      await clickReady("#editor-name");
+      await b.send("Input.insertText", { text: "Landscape test scale" });
+      await b.key("Enter", "Enter", 13);
+      assert.equal((await model()).options.name, "Landscape test scale");
+      await clickReady("#editor-name");
+      await b.eval('editorEl("editor-name").select(); return true;');
+      await b.send("Input.insertText", { text: "Discarded" });
+      await b.key("Escape", "Escape", 27);
+      assert.equal((await model()).options.name, "Landscape test scale");
+      await clickReady('.tray-note[data-name="F"]');
+      const ding = await center('#editor-pan .ehit[data-ring="ding"]');
+      await touch("touchStart", ding);
+      await touch("touchEnd");
+      assert.match(await text(), /\(F3\)/);
+      assert.equal((await frame()).expanded, true);
+      await lift('.tray-note[data-name="G"]');
+      try {
+        await touch("touchMove", await center('#editor-pan .ehit[data-ring="ding"]'));
+        assert.equal((await frame()).expanded, true);
+        await touch("touchEnd");
+      } finally {
+        if (touching) await touch("touchCancel");
+      }
+      await b.waitFor('!editorDrag && !editorEl("editor").matches(".dragging, .settling")',
+        { label: "the landscape touch placement to settle" });
+      assert.match(await text(), /\(G3\)/);
+      assert.equal((await frame()).whole, true);
+      assert.equal((await frame()).save, true);
+      assert.equal((await frame()).expanded, true);
+      const placed = await model();
+      await lift('.tray-note[data-name="B"]');
+      try {
+        await b.setViewport(380, 667, true);
+        await b.waitFor('!editorDrag', { label: "rotation to cancel the active drag" });
+      } finally {
+        if (touching) await touch("touchCancel");
+      }
+      await b.waitFor('!editorDocked() && !editorEl("editor").matches(".dragging, .settling") && !!editorEl("drawerexp-handle").getClientRects().length',
+        { label: "the portrait drawer to return and the interrupted drag to settle" });
+      assert.deepEqual(await model(), placed);
+      await clickReady("#drawerexp-handle");
+      await b.waitFor('editorEl("drawerexp-body").inert', { label: "the portrait drawer to collapse" });
+
+      async function resize(w, h, mode) {
+        await b.setViewport(w, h, w < 700);
+        await b.waitFor(`editorEl("editor").dataset.drawerLayout === ${JSON.stringify(mode)}`,
+          { label: w + "×" + h + " to show " + mode });
+        await b.settle();
+      }
+      const wide = () => b.eval(`
+        const drawer = editorEl("drawerexp"), region = editorEl("drawerexp-body");
+        const rail = drawer.getBoundingClientRect();
+        const svg = document.querySelector("#editor-pan svg");
+        const {x, y, width, height} = svg.getBBox(), transform = svg.getScreenCTM();
+        const first = new DOMPoint(x, y).matrixTransform(transform);
+        const last = new DOMPoint(x + width, y + height).matrixTransform(transform);
+        const rim = svg.querySelector('circle[r="100"]').getBoundingClientRect();
+        const status = editorEl("editor-status").getBoundingClientRect();
+        const feedbackClear = !status.height || status.left >= last.x || status.right <= first.x ||
+          status.top >= last.y || status.bottom <= first.y;
+        const hit = button => {
+          const r = button.getBoundingClientRect();
+          return button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        };
+        const keys = [...editorEl("editor-notes").querySelectorAll(".tray-note")];
+        return {
+          railWidth: rail.width, panFits: first.x >= -1 && last.x <= rail.left + 1 &&
+            first.y >= -1 && last.y <= innerHeight + 1,
+          feedbackClear,
+          rimSize: rim.width, open: drawerExperiment.expanded && !region.inert,
+          gripHidden: !editorEl("drawerexp-handle").getClientRects().length,
+          nameInRail: drawer.contains(editorEl("editor-name")),
+          noPageScroll: document.documentElement.scrollWidth <= innerWidth &&
+            document.documentElement.scrollHeight <= innerHeight,
+          actions: ["editor-undo", "editor-save", "editor-more"].map(id => hit(editorEl(id))),
+          keysSized: keys.length === 12 && keys.every(key => {
+            const r = key.getBoundingClientRect();
+            return r.width >= 44 && r.height >= 44 && r.left >= rail.left - 1 && r.right <= rail.right + 1;
+          })
+        };
+      `);
+      for (const [w, h, mode] of [
+        [899, 500, "compact"], [900, 500, "compact"], [899, 501, "stacked"],
+        [900, 501, "wide"], [1024, 700, "wide"], [1280, 800, "wide"],
+        [1440, 900, "wide"], [2560, 1324, "wide"],
+      ]) {
+        await resize(w, h, mode);
+        if (mode !== "wide") continue;
+        const measured = await wide();
+        const { railWidth, rimSize, ...invariants } = measured;
+        assert.ok(Math.abs(railWidth - 360) < 1 && rimSize > 0 && rimSize <= 481, JSON.stringify(measured));
+        assert.deepEqual(invariants, {
+          panFits: true, feedbackClear: true, open: true, gripHidden: true, nameInRail: true,
+          noPageScroll: true, actions: [true, true, true], keysSized: true,
+        }, w + "×" + h);
+      }
+      await resize(820, 1180, "stacked");
+      await b.waitFor('editorEl("drawerexp-body").inert', { label: "the prior collapsed drawer state to return" });
+      assert.deepEqual(await model(), placed, "resize leaves the draft intact");
+      await clickReady("#drawerexp-handle");
+      await b.waitFor('!editorEl("drawerexp-body").inert', { label: "the stacked tray to open" });
+      await clickReady("#editor-name");
+      await b.send("Input.insertText", { text: "A longer name carried into the desktop dock" });
+      const focusedName = await b.eval('return editorEl("editor-name").value;');
+      await resize(1280, 800, "wide");
+      assert.equal(await b.eval("return document.activeElement.id;"), "editor-name");
+      assert.equal(await b.eval('return editorEl("editor-name").value;'), focusedName);
+      await b.key("Enter", "Enter", 13);
+      const pitchBefore = await text();
+      const mouse = (type, point, buttons) => b.send("Input.dispatchMouseEvent",
+        { type, ...point, button: "left", buttons, clickCount: 1 });
+      const tray = await center('.tray-note[data-name="F"]');
+      await mouse("mousePressed", tray, 1);
+      try {
+        await mouse("mouseMoved", { x: tray.x - 25, y: tray.y }, 1);
+        await b.waitFor('!!editorDrag?.live', { label: "the desktop drag to lift" });
+        await mouse("mouseMoved", await center('#editor-pan .ehit[data-ring="ding"]'), 1);
+        assert.equal((await wide()).open, true, "dragging leaves the dock open");
+        await mouse("mouseReleased", await center('#editor-pan .ehit[data-ring="ding"]'), 0);
+      } finally {
+        if (await b.eval('!!editorDrag')) await mouse("mouseReleased", tray, 0);
+      }
+      await b.waitFor('!editorDrag && !editorEl("editor").matches(".dragging, .settling")',
+        { label: "the desktop drop to settle" });
+      assert.match(await text(), /\(F3\)/);
+      await clickReady("#editor-undo");
+      assert.equal(await text(), pitchBefore);
+      await clickReady("#editor-more");
+      await clickReady("#editor-redo");
+      assert.match(await text(), /\(F3\)/);
+      const beforeCancel = await model();
+      const undoDepth = () => b.eval("return editorSession.history.past.length;");
+      const beforeUndoDepth = await undoDepth();
+      const existing = await center('#editor-pan .ehit[data-ring="ding"]');
+      await mouse("mousePressed", existing, 1);
+      try {
+        await mouse("mouseMoved", { x: existing.x - 30, y: existing.y }, 1);
+        await b.waitFor('editorDrag?.live && editorDrag.src.from === "pan"', { label: "the placed Ding to lift" });
+        await resize(899, 700, "stacked");
+      } finally {
+        await mouse("mouseReleased", existing, 0);
+      }
+      await b.waitFor('!editorDrag && !editorEl("editor").matches(".dragging, .settling") && !editorEl("drawerexp-body").inert',
+        { label: "the placed-note drag to cancel and the prior open drawer state to return" });
+      assert.deepEqual(await model(), beforeCancel);
+      assert.equal(await undoDepth(), beforeUndoDepth);
+      await resize(1280, 800, "wide");
+      await clickReady("#editor-type-neotone");
+      assert.equal(await b.eval('return editorEl("editor-type-neotone").getAttribute("aria-pressed");'), "true");
+      const neotone = await wide();
+      assert.ok(neotone.open && neotone.panFits, JSON.stringify(neotone));
+      const undoActive = await b.eval('editorEl("editor-undo").focus(); return document.activeElement.id;');
+      assert.equal(undoActive, "editor-undo");
+      for (const action of ["editor-save", "editor-more"]) {
+        await b.key("Tab", "Tab", 9);
+        assert.equal(await b.eval("return document.activeElement.id;"), action);
+      }
+      const saved = await savedCount();
+      await clickReady("#editor-save");
+      await b.waitFor('editorEl("scale-sheet").hidden', { label: "Save to close the desktop editor" });
+      assert.equal(await savedCount(), saved + 1);
+    });
+
+    for (const neotone of [false, true]) {
+      const mode = neotone ? "Neotone" : "Standard";
+      test(`LS touch sizing: ${mode} keeps the pan large under passive feedback`, async (t) => {
+        await fixture("(D3) A3 C4 E4", {}, 3, 320, 568);
+        if (neotone) await clickReady("#editor-type-neotone");
+        const frame = () => b.eval(`
+          const pan = editorEl("editor-pan");
+          const rim = pan.querySelector('svg > circle[r="100"]').getBoundingClientRect();
+          return { x: rim.x, y: rim.y, size: rim.width };
+        `);
+        const before = await frame();
+        assert.ok(before.size >= 210, mode + " shell diameter " + before.size);
+        await b.eval(`editorSession.say = "Note placed."; editorRender(); return true;`);
+        const hit = await b.eval(`
+          const pan = editorEl("editor-pan"), banner = editorEl("editor-status");
+          const b = banner.getBoundingClientRect(), svg = pan.querySelector("svg").getBoundingClientRect();
+          const x = (Math.max(b.left, svg.left) + Math.min(b.right, svg.right)) / 2;
+          const y = (Math.max(b.top, svg.top) + Math.min(b.bottom, svg.bottom)) / 2;
+          const noteDiameters = [...pan.querySelectorAll('.ehit[data-ring]')].map(mark => mark.getBoundingClientRect().width);
+          return { overlaps: svg.top < b.bottom && svg.bottom > b.top,
+            hitsPan: pan.contains(document.elementFromPoint(x, y)),
+            blocked: drawerExperiment.covered({clientX:x, clientY:y}), noteDiameters };
+        `);
+        t.diagnostic(JSON.stringify({ mode, shell: before.size, noteDiameters: hit.noteDiameters }));
+        assert.ok(hit.overlaps && hit.hitsPan && !hit.blocked, JSON.stringify(hit));
+        assert.deepEqual(await frame(), before);
+        await clickReady('.tray-note[data-name="G"]');
+        const slot = neotone ? (await model()).options.profile.map.slice(0, 9).indexOf(null) : -1;
+        const target = await center(neotone ? `#editor-pan .eslot[data-slot="${slot}"]` : '#editor-pan .ehit[data-ring="ding"]');
+        await touch("touchStart", target);
+        await touch("touchEnd");
+        assert.match(await text(), neotone ? /\bG3\b/ : /\(G3\)/,
+          await b.eval('return editorEl("editor-status").textContent;'));
+        const rail = await b.eval(`return ["editor-save", "editor-undo", "editor-more"].map(id => {
+          const el = editorEl(id), r = el.getBoundingClientRect();
+          return r.left >= innerWidth / 2 && r.width >= 44 && r.height >= 44
+            && el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        });`);
+        assert.deepEqual(rail, [true, true, true]);
+      });
+    }
+
+    test("LS touch sizing: a bottom note lifts through feedback and release on Save preserves the draft", async () => {
+      await fixture("[A2] (D3) A3 C4 E4", { angles: { bottom: [270] } }, 3, 320, 568);
+      await b.eval(`editorSession.say = "A2 placed on the bottom. Move it again when you’re ready."; editorRender(); return true;`);
+      const selector = '#editor-pan .ehit[data-ring="bottom"]';
+      const point = await center(selector);
+      const overlap = await b.eval(`
+        const r = editorEl("editor-status").getBoundingClientRect();
+        return ${point.x} >= r.left && ${point.x} <= r.right && ${point.y} >= r.top && ${point.y} <= r.bottom;
+      `);
+      assert.equal(overlap, true, "the native lift starts at the partly covered bottom note");
+      const before = await model();
+      const steps = await b.eval("return editorSession.history.past.length;");
+      await lift(selector);
+      try {
+        await touch("touchMove", await center("#editor-save"));
+        await touch("touchEnd");
+      } finally {
+        if (touching) await touch("touchCancel");
+      }
+      await b.waitFor('!editorDrag && !editorEl("editor").matches(".dragging, .settling")',
+        { label: "a release over Save to settle" });
+      assert.deepEqual(await model(), before);
+      assert.equal(await b.eval("return editorSession.history.past.length;"), steps);
+    });
+
+    test("EDITOR-RC-TYPED-GUIDED: direct Standard scale entry uses Guided seats and neutral guides do not overlap notes", async () => {
+      const seed = "[B2] (D3) [E3] A3 C4 | D4";
+      const withF = "[B2] (D3) [E3] [F3] A3 C4 | D4";
+      await fixture("", {}, 4, 667, 380);
+      const border = () => b.eval('return getComputedStyle(editorEl("editor-line")).borderTopStyle');
+      const typeLine = async line => {
+        await clickReady("#editor-line");
+        assert.equal(await border(), "solid");
+        await b.eval('editorEl("editor-line").select(); return true;');
+        await b.send("Input.insertText", { text: line });
+        await b.key("Enter", "Enter", 13);
+      };
+      const expected = [["B2", "U1", 290], ["E3", "U2", 250], ["F3", "U3", 340]];
+      assert.equal(await border(), "dashed");
+      await typeLine(seed);
+      await b.waitFor("editorSession.history.past.length === 1", { label: "typed scale to commit" });
+      const pair = await bottomOnPan();
+      await typeLine(withF);
+      await b.waitFor("editorSession.history.past.length === 2", { label: "the added F3 to commit" });
+      assert.deepEqual(await bottomOnPan(), expected, "the third typed pitch must not take U1");
+      assert.deepEqual(pair, expected.slice(0, 2));
+      await clickReady("#editor-undo");
+      assert.deepEqual(await bottomOnPan(), pair);
+      await clickReady("#editor-more");
+      await clickReady("#editor-redo");
+      assert.deepEqual(await bottomOnPan(), expected);
+
+      await fixture("", {}, 4, 667, 380);
+      await typeLine(withF);
+      await b.waitFor("editorSession.history.past.length === 1", { label: "fresh typed triple to commit" });
+      assert.deepEqual(await bottomOnPan(), expected);
+      const placed = await model();
+      assert.deepEqual(placed.options.guided, { rim: { size: 7, seats: [0, 1], basis: "one" }, inner: { size: 1, seats: [0], basis: "inner" } });
+      const underside = placed.options.angles.bottom;
+      assert.deepEqual(underside, [290, 250, 340]);
+      assert.equal(await b.eval('return editorEl("editor-pan").querySelectorAll(".balanced-outline.bottom").length'), 5);
+      assert.equal(await border(), "dashed");
+      await clickReady("#editor-undo");
+      await b.waitFor("editorSession.history.past.length === 0", { label: "Undo to restore the empty pan" });
+      assert.equal(await text(), "");
+      await clickReady("#editor-more");
+      await clickReady("#editor-redo");
+      assert.deepEqual(await model(), placed);
+      const shared = await b.eval(`
+        const exported = editorExport(editorSession.history.present);
+        const imported = editorLoadShare(exported.code);
+        if (!imported.ok) throw Error(imported.reason);
+        return { guided: imported.value.options.guided, bottom: editorAnglesOf(editorSolve(imported.value), "bottom") };
+      `);
+      assert.deepEqual(shared, { guided: placed.options.guided, bottom: underside });
+      await saveAndReopen(9);
+      assert.deepEqual(await bottomOnPan(), expected);
+      assert.deepEqual((await model()).options.angles.bottom, underside);
+      assert.deepEqual((await model()).options.guided, placed.options.guided);
+
+      await fixture("", {}, 4, 667, 380);
+      const cases = await b.eval(`const empty = editorSession.history.present;
+        const names = ["C2", "D2", "E2", "F2", "G2", "A2", "B2", "C3", "C#3"];
+        return [1, 8, 9].map(count => {
+          const seed = names.slice(0, count).map(name => "[" + name + "]").join(" ") + " (D3) A3 C4 | D4";
+          const result = editorCommitText(empty, seed);
+          return result.ok ? [editorNames(result.value, "bottom").length, result.value.options.angles?.bottom ?? null] : result.code;
+        });`);
+      assert.deepEqual(cases.map(([count]) => count), [1, 8, 9]);
+      assert.equal(cases[0][1].length, 1);
+      assert.equal(new Set(cases[1][1]).size, 8);
+      assert.equal(cases[2][1], null);
+
+      await fixture("[B2] (D3) A3 C4", { angles: { bottom: [135] }, mirrorBottom: true }, 4, 667, 380);
+      const retained = await b.eval(`
+        const m = editorSession.history.present;
+        const result = editorCommitText(m, editorLineText(m));
+        if (!result.ok) throw Error(result.reason);
+        return editorAnglesOf(editorSolve(result.value), "bottom");
+      `);
+      assert.deepEqual(retained, [135]);
+
+      await fixture("(D3) A3 Bb3 C4 D4 E4 F4 G4 A4 C5 | B4", {}, 4, 667, 380);
+      const neutral = await b.eval(`const pan = editorEl("editor-pan");
+        const marks = [...pan.querySelectorAll(".guided-informational")];
+        const circle = node => ["cx", "cy", "r"].map(attr => Number(node.getAttribute(attr)));
+        return { count: marks.length, overlap: marks.some(mark => {
+          const [x, y, r] = circle(mark.querySelector("circle"));
+          return [...pan.querySelectorAll('.ehit[data-ring="' + mark.dataset.guidedZone + '"]')].some(note => {
+            const [cx, cy, reach] = circle(note);
+            return Math.hypot(x - cx, y - cy) < r + reach - 0.02;
+          });
+        }) };`);
+      assert.ok(neutral.count > 0, "vacant guides remain visible on the legacy layout");
+      assert.equal(neutral.overlap, false);
+
+      for (const [gesture, pitch, ring, entry, landing] of [
+        ["drag", "C#", "rim", 90, 90], ["tap", "C#", "rim", 90, 90],
+        ["tap", "C#", "inner", 120, 120], ["drag", "C#", "inner", 120, 120],
+        ["drag", "B", "inner", 120, 120],
+        ["key", "C#", "rim", 90, 90], ["replace", "C#", "rim", 90, null],
+        ["replace", "C#", "inner", 120, null]
+      ]) {
+        await fixture("", {}, 4, 844, 390);
+        await clickReady("#editor-line");
+        await b.send("Input.insertText", { text: "(D3) A3 B3 C4 D4 E4 F4 G4 | D#4 G#4 A#4" });
+        await b.key("Enter", "Enter", 13);
+        await b.waitFor("editorSession.history.past.length === 1");
+        const original = await model();
+        const before = await angleSnapshot();
+        const tray = `.tray-note[data-name="${pitch}"]`;
+        const mark = `#editor-pan .guided-landing[data-guided-zone="${ring}"] circle`;
+        if (gesture === "drag") {
+          await lift(tray);
+          if (ring === "inner") {
+            const approach = await gapIn(ring);
+            assert.ok(approach, "the typed Cyclops fan has an exposed approach");
+            await touch("touchMove", approach);
+          }
+          await b.waitFor(`!!document.querySelector(${JSON.stringify(mark)})`, { label: gesture + " " + pitch + " opening on " + ring });
+          await touch("touchMove", await center(mark));
+        } else {
+          await clickReady(tray);
+          await b.waitFor('drawerExperiment.state === "SHUT"');
+          if (gesture === "tap") await touch("touchStart", await center(mark));
+        }
+        assert.equal(await b.eval(`return +document.querySelector(${JSON.stringify(mark)}).parentElement.dataset.angle`), entry);
+        const opening = await b.eval(`const circle = document.querySelector(${JSON.stringify(mark)});
+          return [+circle.getAttribute("cx"), +circle.getAttribute("cy")];`);
+        if (gesture === "key") {
+          await b.eval(`document.querySelector(${JSON.stringify(mark)}).parentElement.focus(); return true;`);
+          await b.key("Enter", "Enter", 13);
+        } else if (gesture === "replace") {
+          const oldIndex = ring === "rim" ? 3 : 0;
+          const replacement = `#editor-pan .guided-reflow[data-guided-zone="${ring}"][data-replace="${oldIndex}"]`;
+          assert.equal(await b.eval(`return document.querySelector(${JSON.stringify(replacement)}).textContent.trim();`), ring === "rim" ? "D4" : "D#4");
+          await touch("touchStart", await center(replacement + " circle"));
+          await touch("touchEnd");
+        } else await touch("touchEnd");
+        await b.waitFor("editorSession.history.past.length === 2");
+        if (gesture === "replace") {
+          assert.deepEqual(await b.eval(`return editorNames(editorSession.history.present, "${ring}");`), ring === "rim"
+            ? ["A3", "B3", "C4", "C#4", "E4", "F4", "G4"]
+            : ["C#4", "G#4", "A#4"]);
+        } else {
+          const placed = () => b.eval(`
+            const m = editorSession.history.present;
+            const ring = ${JSON.stringify(ring)};
+            const name = ${JSON.stringify(pitch + "4")};
+            const tone = model => Object.values(editorSolve(model).value.fields)
+              .find(([letter, octave, , zone]) => zone === ring && letter + octave === name);
+            const field = tone(m);
+            const shared = editorLoadShare(editorExport(m).code);
+            const groups = [...document.querySelectorAll('#editor-pan [data-editor-drawn-zone="' + ring + '"]')];
+            const painted = groups[editorNames(m, ring).indexOf(name)].querySelector("circle");
+            return { angle: field[4], label: field[5], line: editorLineText(m),
+              shared: shared.ok && tone(shared.value)[4], animating: groups.some(group => group.getAnimations().length),
+              center: [+painted.getAttribute("cx"), +painted.getAttribute("cy")] };
+          `);
+          const expected = await placed();
+          assert.equal(expected.angle, landing);
+          assert.equal(expected.shared, landing, "the link retains the chosen seat");
+          assert.equal(expected.animating, false, "notes do not relocate after insertion");
+          assert.ok(Math.hypot(expected.center[0] - opening[0], expected.center[1] - opening[1]) < .02,
+            "the painted note occupies the highlighted opening");
+          if (ring === "rim") {
+            assert.equal(String(expected.label), "4");
+            assert.match(expected.line, /A3 B3 C4 C#4 D4 E4 F4 G4/);
+          }
+          await b.waitFor('!editorEl("editor").matches(".dragging, .settling")');
+          assert.deepEqual(await placed(), expected, "the seat stays fixed as the pan returns to its resting size");
+        }
+        await clickReady("#editor-undo");
+        await b.waitFor("editorSession.history.past.length === 1");
+        assert.deepEqual(await angleSnapshot(), before);
+        assert.deepEqual(await model(), original);
+        if (gesture === "drag" && pitch === "C#") {
+          await clickReady("#editor-more");
+          await clickReady("#editor-redo");
+          const saved = await angleSnapshot();
+          await saveAndReopen(9);
+          assert.deepEqual(await angleSnapshot(), saved, "the shown layout survives Save and reopen");
+        }
+      }
+    });
+
+    test("EDITOR-RC-FORM: the scale input form rejects invalid text and saves corrected notes", async () => {
+      await fixture("", {}, 4, 667, 380);
+      await clickReady("#editor-more");
+      await clickReady("#editor-form-toggle");
+      for (const [field, notes] of [["ding", "D3"], ["inner", "D4"], ["top", "A3 C4"], ["bottom", "B2 E3 F3"]]) {
+        await clickReady("#editor-form-" + field);
+        await b.send("Input.insertText", { text: notes });
+        await b.key("Enter", "Enter", 13);
+      }
+      const direct = await model();
+      assert.deepEqual(direct.options.guided,
+        { rim: { size: 7, seats: [0, 1], basis: "one" }, inner: { size: 1, seats: [0], basis: "inner" } });
+      assert.deepEqual(direct.options.angles.bottom, [290, 250, 340]);
+
+      await fixture("(D3) A3 B3 C4 E4");
+      await clickReady("#editor-more");
+      await clickReady("#editor-form-toggle");
+      const ding = "#editor-form-ding";
+      const enter = async value => {
+        await clickReady(ding);
+        await b.eval(`
+          const input = document.querySelector(${JSON.stringify(ding)});
+          input.value = ${JSON.stringify(value)};
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          return true;
+        `);
+        await b.key("Enter", "Enter", 13);
+      };
+      await enter("invalid");
+      await clickReady("#editor-back");
+      await clickReady("#editor-dlg-save");
+      await b.waitFor('editorEl("editor-dialog").hidden', { label: "invalid form Save to return to the editor" });
+      assert.equal(await b.eval('return document.activeElement.id;'), "editor-form-ding");
+      assert.equal(await b.eval('return editorEl("editor-form-ding").value;'), "invalid");
+      assert.equal(await b.eval('return editorEl("editor-form-ding").getAttribute("aria-invalid");'), "true");
+      assert.equal(await savedCount(), 0);
+      await enter("E3");
+      await clickReady("#editor-more");
+      await clickReady("#editor-form-toggle");
+      assert.match(await text(), /\(E3\)/);
+      assert.equal(await b.eval('return editorEl("editor-form").hidden;'), true);
+      await clickReady("#editor-save");
+      await b.waitFor('editorEl("scale-sheet").hidden', { label: "corrected form notes to save" });
+      assert.equal(await savedCount(), 1);
+    });
+  });
+
+  describe("D13 layout", () => {
+    const frame = () => b.eval(`
+      const root = document.getElementById("editor");
+      const ids = ["editor-back", "editor-line", "drawerexp-handle", "editor-undo", "editor-more",
+        "editor-save", "editor-tab-scale", "editor-tab-layout"].filter(id => document.getElementById(id).getClientRects().length);
+      const box = id => document.getElementById(id).getBoundingClientRect();
+      const buttons = ids.filter(id => id !== "editor-line");
+      return {
+        outerScroll: [document.documentElement.scrollWidth, document.documentElement.scrollHeight],
+        rootScroll: [root.scrollWidth, root.clientWidth, root.scrollTop],
+        inside: ids.filter(id => {
+          const r = box(id);
+          return r.top < 0 || r.bottom > innerHeight || r.left < 0 || r.right > innerWidth;
+        }),
+        undersized: buttons.filter(id => { const r = box(id); return r.width < 44 || r.height < 44; }),
+        covered: buttons.filter(id => {
+          const r = box(id), target = document.getElementById(id);
+          return !target.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        }),
+        expanded: drawerExperiment.expanded,
+      };
+    `);
+
+    test("375x667: header, line, drawer tabs and pinned actions fit without page scroll", async () => {
+      await fresh(375, 667);
+      await openBuiltin();
+      const result = await frame();
+      assert.deepEqual(result.outerScroll, [375, 667]);
+      assert.equal(result.rootScroll[0], result.rootScroll[1]);
+      assert.equal(result.rootScroll[2], 0);
+      assert.deepEqual(result.inside, []);
+      assert.deepEqual(result.undersized, []);
+      assert.deepEqual(result.covered, []);
+      assert.equal(result.expanded, true);
+    });
+
+    test("1280x800 renders a bounded pan with reachable drawer and pinned actions", async () => {
       await fresh(1280, 800);
       await openBuiltin();
-      const r = await b.eval(`const de = document.documentElement;
-        const bad = ${JSON.stringify(IDS)}.filter((id) => { const q = document.getElementById(id).getBoundingClientRect();
-          return q.width === 0 || q.height === 0 || q.bottom > innerHeight || q.right > innerWidth || q.left < 0 || q.top < 0; });
-        return { sh: de.scrollHeight, sw: de.scrollWidth, bad };`);
-      assert.deepStrictEqual(r.bad, []);
-      assert.strictEqual(r.sw, 1280);
-      assert.strictEqual(r.sh, 800);
+      const result = await frame();
+      assert.deepEqual(result.outerScroll, [1280, 800]);
+      assert.deepEqual(result.inside, []);
+      assert.deepEqual(result.covered, []);
+      assert.equal(result.expanded, true, "the desktop dock is open");
+      const r = await b.eval(`
+        const shell = document.querySelector('#editor-pan svg > circle[r="100"]').getBoundingClientRect();
+        const drawer = editorEl("drawerexp").getBoundingClientRect();
+        return { width: shell.width, height: shell.height, clear: shell.top >= 0 &&
+          shell.bottom <= innerHeight + 1 && shell.right <= drawer.left + 1 };
+      `);
+      assert.ok(r.width > 0 && r.width <= 480 && Math.abs(r.width - r.height) < 1 && r.clear, JSON.stringify(r));
     });
 
     test("Undo, Redo, Remove and Reset spacing start disabled with nothing edited, selected or pinned", async () => {
@@ -163,10 +1724,14 @@ function run() {
       const r = await b.eval(`const m = editorSession.history.present; const s = editorSolve(m); const p = HPE.select.PALETTES[m.options.palette || 0];
         const expected = pan({ geom: s.value.geom, fields: s.value.fields, colors: { root: p.root, tone: p.tone } }, null, { scale: EDITOR_SCALE, push: editorPush(m, s.value.fields) });
         const drawn = document.createElement("div"); drawn.innerHTML = document.getElementById("editor-pan").innerHTML;
-        drawn.querySelector(".ehit-layer").remove();
-        return { same: (() => { const d = document.createElement("div"); d.innerHTML = expected; return d.innerHTML === drawn.innerHTML; })(), bottom: Object.values(m.fields).filter((f) => f[3] === "bottom").length };`);
+        const d = document.createElement("div");
+        d.innerHTML = expected;
+        const painted = node => Array.from(node.querySelector("svg").children)
+          .filter(e => !e.matches(".ehit-layer, .eunder, .guided-informational"))
+          .map(e => e.outerHTML);
+        return { painted: painted(drawn), expected: painted(d), bottom: Object.values(m.fields).filter((f) => f[3] === "bottom").length };`);
       assert.ok(r.bottom >= 2, "the fixture has bottom notes");
-      assert.strictEqual(r.same, true);
+      assert.deepEqual(r.painted, r.expected);
     });
 
     test("U2b nit 4: every bottom note sits on the outer ring, farther out than every rim and cyclops note", async () => {
@@ -189,7 +1754,10 @@ function run() {
     const dingAt = async () => clientOf(0, -(await geomOf("ding_dy")));
     const slotAt = (slot) => b.eval(`const g = editorSolve(editorSession.history.present).value.geom; const p = neoSlotPoint(${slot}, null, g.turn);
       const q = new DOMPoint(p.x, p.y).matrixTransform(document.querySelector("#editor-pan svg").getScreenCTM()); return { x: q.x, y: q.y };`);
-    const chipAt = (name) => b.eval(`const r = document.querySelector('.tray-note[data-name="${name}"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 };`);
+    const chipAt = async (name) => {
+          await exposeDrawerControl('.tray-note[data-name="' + name + '"]', selector => b.click(selector));
+          return b.eval(`const r = document.querySelector('.tray-note[data-name="${name}"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 };`);
+        };
     const statusText = () => b.eval(`return document.getElementById("editor-status").textContent;`);
     const stageOf = () => b.eval(`return JSON.parse(JSON.stringify((({ other, ...st }) => st)(editorStageOf(editorSession.history.present))));`);
     const octave = () => b.eval(`return editorView(editorSession.history.present).oct;`);
@@ -228,7 +1796,14 @@ function run() {
           save: q("editor-save").disabled, overlay: !!q("editor-empty"), prompt: q("editor-status").textContent.startsWith(t("editor.empty")) };`);
       assert.deepStrictEqual(r, { std: [false, "true"], neo: [false, "false"], save: true, overlay: false, prompt: true });
       const t1 = await targets();
-      assert.deepStrictEqual(t1.rings, ["bottom", "ding", "inner", "rim"]);
+      assert.deepStrictEqual(t1.rings, ["ding"]);
+      const guidance = await b.eval(`const pan = document.getElementById("editor-pan");
+        return {
+          rim: pan.querySelectorAll('.guided-informational[data-guided-zone="rim"]').length,
+          inner: pan.querySelectorAll('.guided-informational[data-guided-zone="inner"]').length,
+          bottom: pan.querySelectorAll('.balanced-outline.bottom').length
+        };`);
+      assert.deepStrictEqual(guidance, { rim: 7, inner: 3, bottom: 8 });
       assert.strictEqual(t1.small, 0, "every drawn target is at least 24px across");
       assert.strictEqual(t1.slots, 0);
     });
@@ -247,17 +1822,22 @@ function run() {
       });
     }
 
-    test("Neotone is one tap away while empty: the ding and 18 slots, the 9 mutant slots waiting for a main field; Standard switches back", async () => {
+    test("Neotone is one tap away while empty: the ding and 18 slots, all 9 mutant slots available; Standard switches back", async () => {
       await fresh();
       await openAdd();
       await b.click("#editor-type-neotone");
       const on = await b.eval(`const q = (id) => document.getElementById(id); return [q("editor-type-neotone").getAttribute("aria-pressed"), q("editor-type-standard").getAttribute("aria-pressed"), q("editor-save").disabled];`);
       assert.deepStrictEqual(on, ["true", "false", true]);
       const t1 = await targets();
-      assert.deepStrictEqual([t1.rings, t1.slots, t1.mut, t1.wait], [["ding"], 18, 9, 9]);
+      assert.deepStrictEqual([t1.rings, t1.slots, t1.mut, t1.wait], [["ding"], 18, 9, 0]);
       await b.click("#editor-type-standard");
       const t2 = await targets();
-      assert.deepStrictEqual([t2.rings, t2.slots], [["bottom", "ding", "inner", "rim"], 0]);
+      assert.deepStrictEqual([t2.rings, t2.slots], [["ding"], 0]);
+      const guides = await b.eval(`
+        return [...new Set([...document.querySelectorAll("#editor-pan .guided-informational")]
+          .map(node => node.dataset.guidedZone))].sort();
+      `);
+      assert.deepStrictEqual(guides, ["inner", "rim"]);
     });
 
     test("switching pan type and back keeps the staged notes: ding C and two rim notes by tap at 390x844 return at the same rings after Neotone and Standard", async () => {
@@ -272,19 +1852,20 @@ function run() {
       await tapPoint(await spotAt("rim", 135), true);
       const hits = () => b.eval(`return [...document.querySelectorAll("#editor-pan .ehit")].map((c) => [c.dataset.ring, c.dataset.i, c.getAttribute("cx"), c.getAttribute("cy")].join(":"));`);
       const before = await hits();
+      const standard = await stageOf();
       assert.deepStrictEqual((await stageOf()).rim, ["D" + o, "E" + o], await statusText());
       assert.strictEqual(before.length, 3);
       await b.click("#editor-type-neotone");
       assert.deepStrictEqual((await stageOf()).main, ["D" + o, "E" + o]);
       assert.strictEqual((await stageOf()).ding, "C" + o);
       await b.click("#editor-type-standard");
-      assert.deepStrictEqual(await stageOf(), { kind: "standard", ding: "C" + o, rim: ["D" + o, "E" + o], inner: [], bottom: [] }, await statusText());
+      assert.deepStrictEqual(await stageOf(), standard, await statusText());
       assert.deepStrictEqual(await hits(), before);
       assert.strictEqual(await stillEmpty(), true);
       assert.strictEqual(await saveDisabled(), true);
     });
 
-    test("Neotone on an empty Standard pan maps the staged notes (owner 2026-11-15): at 390x844 a ding, two rim notes and a bottom note become two main fields and a mutant, and the info overlay explains the pairing", async () => {
+    test("Neotone on an empty Standard pan maps the staged notes (owner 2026-11-15): at 390x844 a ding, two rim notes and a bottom note become two main fields and a mutant, and the original Standard seats return", async () => {
       await fresh(390, 844);
       await openAdd();
       const o = await octave();
@@ -296,18 +1877,16 @@ function run() {
       await tapPoint(await spotAt("rim", 135), true);
       await b.click('.tray-note[data-name="A"]');
       await tapPoint(await spotAt("bottom", 90), true);
-      assert.deepStrictEqual(await stageOf(), { kind: "standard", ding: "C" + o, rim: ["D" + o, "E" + o], inner: [], bottom: ["A" + o], angles: [90] }, await statusText());
+      const standard = await stageOf();
+      assert.deepStrictEqual([standard.ding, standard.rim, standard.inner, standard.bottom],
+        ["C" + o, ["D" + o, "E" + o], [], ["A" + o]], await statusText());
       await b.click("#editor-type-neotone");
       assert.deepStrictEqual(await stageOf(), { kind: "neotone", ding: "C" + o, main: ["D" + o, "E" + o], mutant: ["A" + o] }, await statusText());
       const shape = await b.eval(`const map = editorSession.history.present.options.profile.map; return [map.slice(0, 9).filter(Boolean).length, map.slice(9).filter(Boolean).length, [...document.querySelectorAll("#editor-pan svg text")].map((e) => e.textContent).join(" ")];`);
       assert.deepStrictEqual(shape.slice(0, 2), [2, 1]);
       for (const n of ["D", "E", "A"]) assert.ok(shape[2].includes(n), shape[2]);
-      await b.click("#editor-hint-toggle");
-      const help = await b.eval(`return [...document.querySelectorAll("#editor-hint .neo-help")].map((e) => e.textContent);`);
-      assert.deepStrictEqual(help, ["Mutant notes pair with tonefields: note N goes in tonefield N."]);
-      await b.click("#editor-hint-close");
       await b.click("#editor-type-standard");
-      assert.deepStrictEqual(await stageOf(), { kind: "standard", ding: "C" + o, rim: ["D" + o, "E" + o], inner: [], bottom: ["A" + o], angles: [90] });
+      assert.deepStrictEqual(await stageOf(), standard);
       assert.strictEqual(await stillEmpty(), true);
     });
 
@@ -319,11 +1898,11 @@ function run() {
       const r = await b.eval(`const m = editorSession.history.present, st = editorStageOf(m);
         const svg = document.querySelector("#editor-pan svg");
         const view = editorGhostSolve(m).value;
-        const drawn = [...svg.children].filter((e) => e.tagName === "circle" && e.getAttribute("fill") === "#fff").map((n) => [+n.getAttribute("cx") / 100, -(+n.getAttribute("cy")) / 100]);
+        const drawn = [...svg.querySelectorAll('[data-editor-drawn-zone="bottom"] > circle')].map((n) => [+n.getAttribute("cx") / 100, -(+n.getAttribute("cy")) / 100]);
         const hit = drawn.map((pt) => { const ref = editorHitAt(view, pt, null, m); return ref.kind === "note" ? editorNames(m, ref.ring)[ref.i] + "@" + Math.round(((Math.atan2(pt[1], pt[0]) * 180 / Math.PI) + 360) % 360) : ref.kind; });
         const q = editorPlace(m, "rim", "A3"); const sol = editorSolve(q.value).value.fields;
         const commit = Object.values(sol).filter((f) => f[3] === "bottom" && (f[0] + f[1] === "E3" || f[0] + f[1] === "C3")).map((f) => f[0] + f[1] + "@" + Math.round(f[4])).sort();
-        return { angles: st.angles, drawn: drawn.length, hit: hit.sort(), commit, committed: !editorIsEmpty(q.value) };`);
+        return { angles: st.angles.bottom, drawn: drawn.length, hit: hit.sort(), commit, committed: !editorIsEmpty(q.value) };`);
       assert.deepStrictEqual(r.angles, [135, null, 200]);
       assert.strictEqual(r.committed, true);
       assert.strictEqual(r.hit.filter((h) => h.includes("@")).length, 3, "three staged notes are drawn: " + JSON.stringify(r));
@@ -340,11 +1919,11 @@ function run() {
           const m = editorSession.history.present, st = editorStageOf(m);
           const svg = document.querySelector("#editor-pan svg");
           const view = editorGhostSolve(m).value;
-          const drawn = [...svg.children].filter((e) => e.tagName === "circle" && e.getAttribute("fill") === "#fff").map((n) => [+n.getAttribute("cx") / 100, -(+n.getAttribute("cy")) / 100]);
+          const drawn = [...svg.querySelectorAll('[data-editor-drawn-zone="bottom"] > circle')].map((n) => [+n.getAttribute("cx") / 100, -(+n.getAttribute("cy")) / 100]);
           const hit = drawn.map((pt) => { const ref = editorHitAt(view, pt, null, m); return ref.kind === "note" ? editorNames(m, ref.ring)[ref.i] + "@" + Math.round(((Math.atan2(pt[1], pt[0]) * 180 / Math.PI) + 360) % 360) : ref.kind; });
           const q = editorPlace(m, "rim", "A3"); const sol = editorSolve(q.value).value.fields;
           const commit = Object.values(sol).filter((f) => f[3] === "bottom" && (f[0] + f[1] === "E3" || f[0] + f[1] === "C3")).map((f) => f[0] + f[1] + "@" + Math.round(f[4])).sort();
-          return { log, angles: st.angles, bottom: st.bottom, hit: hit.sort(), commit, committed: !editorIsEmpty(q.value) };`);
+          return { log, angles: st.angles.bottom, bottom: st.bottom, hit: hit.sort(), commit, committed: !editorIsEmpty(q.value) };`);
         assert.deepStrictEqual(r.log, ["ok", "ok", "ok", "ok"], "every tap accepted: " + JSON.stringify(r));
         assert.deepStrictEqual(r.angles, [135, null, 200]);
         assert.strictEqual(r.committed, true, "the fifth commits");
@@ -353,47 +1932,41 @@ function run() {
       });
     }
 
-    test("the empty Standard pan paints staged notes above every area ring: at each note centre and where a ring crosses its edge the note is the topmost thing, filled", async () => {
+    test("Standard Add keeps resting outlines visible beneath placed notes", async () => {
       await fresh(390, 844);
       await openAdd();
-      await b.eval(`editorSession.history = editorApply(editorSession.history, (m) => [(x) => editorReplaceDing(x, "C3"), (x) => editorPlace(x, "rim", "D3"), (x) => editorPlace(x, "rim", "G#3"), (x) => editorPlace(x, "rim", "B3"), (x) => editorPlace(x, "inner", "F4"), (x) => editorPlace(x, "bottom", "A2")].reduce((r, f) => (r.ok === false ? r : f(r.value)), { ok: true, value: m })).history;
-        editorRender();
-        const st = document.createElement("style"); st.textContent = "#editor-pan svg > circle, #editor-pan .etarget{pointer-events:all !important}"; document.head.appendChild(st); return true;`);
-      const r = await b.eval(`const svg = document.querySelector("#editor-pan svg"), ctm = svg.getScreenCTM();
-        const px = (x, y) => { const q = new DOMPoint(x, y).matrixTransform(ctm); return [q.x, q.y]; };
-        const rings = [...svg.querySelectorAll(".etarget.eempty:not([data-ring=ding])")].map((e) => +e.getAttribute("r"));
-        const notes = [...svg.children].filter((e) => e.tagName === "circle" && e.getAttribute("fill") === "#fff");
-        const top = (x, y) => { const [cx, cy] = px(x, y); return document.elementFromPoint(cx, cy); };
-        const onNote = (e, n) => e === n || (e && e.tagName === "text" && !!(n.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING));
-        const out = { notes: notes.length, rings: rings.length, centres: [], crossings: 0, wrong: [], fills: [], order: [] };
-        for (const n of notes) {
-          const x = +n.getAttribute("cx"), y = +n.getAttribute("cy"), r = +n.getAttribute("r");
-          out.fills.push(getComputedStyle(n).fill);
-          if (!onNote(top(x, y), n)) out.centres.push([x, y]);
-          for (const R of rings) {
-            const d = Math.hypot(x, y);
-            if (Math.abs(d - R) >= r) continue;
-            const a = (R * R - r * r + d * d) / (2 * d), h = Math.sqrt(Math.max(0, R * R - a * a));
-            const mx = a * x / d, my = a * y / d;
-            for (const sgn of [1, -1]) {
-              const ix = mx + sgn * h * -y / d, iy = my + sgn * h * x / d;
-              const ex = ix + (x - ix) * 0.12, ey = iy + (y - iy) * 0.12;
-              out.crossings += 1;
-              if (!onNote(top(ex, ey), n)) out.wrong.push([ex, ey, (top(ex, ey) || {}).outerHTML]);
-            }
-          }
-        }
-        for (const e of svg.querySelectorAll(".etarget.eempty:not([data-ring=ding])")) for (const n of notes) out.order.push(!!(e.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING));
-        const ring = getComputedStyle(svg.querySelector(".etarget.eempty[data-ring=rim]"));
-        out.ring = { opacity: +ring.opacity, width: parseFloat(ring.strokeWidth), stroke: ring.stroke };
-        return out;`);
-      assert.strictEqual(r.notes, 6, "the ding circle + 3 rim + inner + bottom: " + JSON.stringify(r));
-      assert.deepStrictEqual(r.centres, [], "every note centre is the note itself");
-      assert.ok(r.crossings >= 6, "rings cross the notes in this fixture: " + r.crossings);
-      assert.deepStrictEqual(r.wrong, [], "no ring line is on top of a note");
-      assert.ok(r.order.length > 0 && r.order.every(Boolean), "every area ring precedes every note in paint order");
-      assert.ok(r.fills.every((f) => f !== "none" && f !== "rgba(0, 0, 0, 0)"), "every note is solid: " + JSON.stringify(r.fills));
-      assert.ok(r.ring.opacity < 1 && r.ring.opacity >= 0.5 && r.ring.width <= 2 && r.ring.stroke === "rgb(226, 112, 5)", "the rings are softer but still orange: " + JSON.stringify(r.ring));
+      await b.eval(`editorSession.history = editorApply(editorSession.history, m =>
+        [x => editorReplaceDing(x, "C3"), x => editorPlace(x, "rim", "D3"),
+          x => editorPlace(x, "rim", "G#3"), x => editorPlace(x, "rim", "B3"),
+          x => editorPlace(x, "inner", "F4"), x => editorPlace(x, "bottom", "A2")]
+          .reduce((result, place) => result.ok ? place(result.value) : result, { ok: true, value: m })).history;
+        editorRender(); return true;`);
+      await b.click("#drawerexp-handle");
+      await b.waitFor('drawerExperiment.state === "SHUT"', { label: "the drawer to clear the lower pan" });
+      const scene = await b.eval(`const svg = document.querySelector("#editor-pan svg");
+        const guides = [...svg.querySelectorAll(".guided-informational, .balanced-outline.bottom")];
+        const notes = [...svg.querySelectorAll('circle.ehit')];
+        const painted = [...svg.querySelectorAll('[data-editor-drawn-zone] > circle')];
+        const model = editorSession.history.present;
+        const solved = editorSolve(model).value;
+        return {
+          rings: [...new Set(guides.map(guide => guide.dataset.guidedZone || "bottom"))].sort(),
+          guidesBehind: guides.every(guide => painted.every(note =>
+            !!(guide.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING))
+            && getComputedStyle(guide).pointerEvents === "none"),
+          notes: notes.length,
+          missed: notes.flatMap(note => {
+            const r = note.getBoundingClientRect();
+            const clientX = r.x + r.width / 2, clientY = r.y + r.height / 2;
+            const hit = editorHitAt(solved, editorPanPoint({ clientX, clientY }), null, model);
+            const correct = note.dataset.ring === "ding" ? hit.kind === "ding" :
+              hit.ring === note.dataset.ring && hit.i === Number(note.dataset.i);
+            return svg.contains(document.elementFromPoint(clientX, clientY)) && correct ? [] : [note.dataset.ring];
+          })
+        };`);
+      assert.deepStrictEqual(scene, {
+        rings: ["bottom", "inner", "rim"], guidesBehind: true, notes: 6, missed: []
+      });
     });
 
     for (const kind of ["mouse", "touch"]) {
@@ -430,7 +2003,7 @@ function run() {
           [["A" + o], ["E" + o], ["G" + o], "D" + o]);
       });
 
-      test(`${kind} tap and drag on the empty Neotone pan: the ding, then a main note dropped on field 5 lands in field 1, then a mutant on slot 10`, async () => {
+      test(`${kind} tap and drag on the empty Neotone pan: the ding, then a main note stays on field 5 and an unpaired mutant lands on slot 10`, async () => {
         await fresh();
         await openAdd();
         await b.click("#editor-type-neotone");
@@ -438,10 +2011,13 @@ function run() {
         await b.click('.tray-note[data-name="D"]');
         await tapPoint(await dingAt(), kind === "touch");
         assert.match(await statusText(), new RegExp(`^D${o} is the ding\\.`));
+        const highlightFill = slot => b.eval(`const ring = document.querySelector('.editor-landing.editor-new[data-slot="${slot}"]');
+          return ring && getComputedStyle(ring).fill;`);
         await gesture(await chipAt("A"), await slotAt(4), kind);
+        assert.equal(await highlightFill(4), "none", "the main note has no tinted wash");
         assert.strictEqual(await stillEmpty(), false, await statusText());
         assert.deepStrictEqual(await b.eval(`return editorSession.history.present.options.profile.map.slice(0, 9).map((k) => k !== null);`),
-          [true, false, false, false, false, false, false, false, false]);
+          [false, false, false, false, true, false, false, false, false]);
         await b.click('.tray-note[data-name="E"]');
         const slot9 = await slotAt(9);
         await b.eval(`window.__ev = []; const ab = { pointerdown: "pd", pointerup: "pu", pointercancel: "pc", touchstart: "ts", touchend: "te", mousedown: "md", click: "ck" };
@@ -465,6 +2041,7 @@ function run() {
           throw new Error(s);
         });
         assert.strictEqual(await b.eval(`return editorSession.history.present.options.profile.map[9] !== null;`), true, await statusText());
+        assert.equal(await highlightFill(9), "none", "the mutant note has no tinted wash");
       });
     }
 
@@ -479,7 +2056,8 @@ function run() {
       const shape = () => b.eval(`const m = editorSession.history.present;
         return { text: document.getElementById("editor-line").value, map: m.options.profile.map.map((k) => k !== null), ding: editorDingOf(m), neotone: document.getElementById("editor-type-neotone").getAttribute("aria-pressed") };`);
       const built = await shape();
-      assert.deepStrictEqual([built.map.slice(0, 9).filter(Boolean).length, built.map.slice(9).filter(Boolean).length, built.ding, built.neotone], [1, 1, "D" + o, "true"], JSON.stringify(built));
+      assert.deepStrictEqual([built.map.flatMap((occupied, slot) => occupied ? [slot] : []), built.ding, built.neotone],
+        [[4, 9], "D" + o, "true"], JSON.stringify(built));
       assert.strictEqual(await saveDisabled(), false);
       await b.click("#editor-save");
       await b.waitFor(`document.getElementById("scale-sheet").hasAttribute("hidden")`, { label: "the save to close" });
@@ -491,36 +2069,62 @@ function run() {
       assert.deepStrictEqual(await shape(), built, "the saved scale reopens as the same Neotone arrangement");
     });
 
-    test("Neotone: a main note before the ding stages, a mutant slot with no main field takes nothing, the ding drop commits", async () => {
+    test("Neotone: a main note before the ding stages, an unpaired mutant also stages, and the ding drop commits", async () => {
       await fresh();
       await openAdd();
       await b.click("#editor-type-neotone");
       const o = await octave();
       await gesture(await chipAt("E"), await slotAt(9), "mouse");
-      assert.deepStrictEqual((await stageOf()).mutant, [], await statusText());
+      assert.deepStrictEqual((await stageOf()).mutant, ["E" + o], await statusText());
       await gesture(await chipAt("A"), await slotAt(2), "mouse");
-      assert.deepStrictEqual((await stageOf()).main, ["A" + o]);
+      assert.deepStrictEqual((await stageOf()).main, [null, null, "A" + o]);
       assert.match(await statusText(), /ding/i);
       await gesture(await chipAt("D"), await dingAt(), "mouse");
       assert.strictEqual(await stillEmpty(), false, await statusText());
     });
 
-    test("390x844: committing the scale moves the pan by at most 1px (A4 measurement)", async () => {
+    test("390x844: committing the scale moves the rendered rim by at most 1px (A4 measurement)", async () => {
       await fresh(390, 844);
       await openAdd();
-      const probe = () => b.eval(`const svg = document.querySelector("#editor-pan svg"); const r = svg.getBoundingClientRect(); const m = svg.getScreenCTM();
-        const g = editorSolve(editorSession.history.present).value.geom; const ding = new DOMPoint(0, g.ding_dy * 100).matrixTransform(m);
-        return { left: r.left, top: r.top, w: r.width, h: r.height, dx: ding.x, dy: ding.y };`);
+      const probe = () => b.eval(`
+        const svg = document.querySelector("#editor-pan svg");
+        const rim = svg.querySelector('circle[r="100"][stroke="#000"]').getBoundingClientRect();
+        const handle = document.getElementById("drawerexp-handle"), r = handle.getBoundingClientRect();
+        const bounds = svg.getBBox();
+        const matrix = svg.getScreenCTM();
+        return { rim: { left: rim.left, top: rim.top, right: rim.right, bottom: rim.bottom },
+          ink: [bounds.x, bounds.y, bounds.width, bounds.height],
+          viewBox: svg.getAttribute("viewBox"), matrix: [matrix.a, matrix.d, matrix.e, matrix.f],
+          clear: rim.left >= 0 && rim.right <= innerWidth && rim.top >= 0 && rim.bottom <= r.top + 1,
+          handleHit: handle.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) };
+      `);
+      const snapshot = () => b.eval(`
+        const history = editorSession.history, m = history.present;
+        return { ding: editorDingOf(m), depth: history.past.length,
+          pitches: Object.fromEntries(["rim", "inner", "bottom"].map(ring => [ring, editorNames(m, ring)])) };
+      `);
+      const closed = () => b.waitFor('drawerExperiment.state === "SHUT" && !editorDrag',
+        { label: "the drag to finish with the drawer clear" });
+      const oct = await octave();
       await gesture(await chipAt("E"), await spotAt("inner", 90), "mouse");
       await gesture(await chipAt("G"), await spotAt("bottom", 200), "mouse");
       await gesture(await chipAt("A"), await spotAt("rim", 45), "mouse");
+      await closed();
+      assert.strictEqual(await stillEmpty(), true, await statusText());
+      const draft = await snapshot();
+      assert.deepEqual(draft.pitches, { rim: ["A" + oct], inner: ["E" + oct], bottom: ["G" + oct] });
       const before = await probe();
       await gesture(await chipAt("D"), await dingAt(), "mouse");
+      await closed();
       assert.strictEqual(await stillEmpty(), false, await statusText());
+      assert.deepEqual(await snapshot(), { ...draft, ding: "D" + oct, depth: draft.depth + 1 });
       const after = await probe();
-      const shift = Math.max(...Object.keys(before).map((k) => Math.abs(after[k] - before[k])));
-      console.log("A4 commit shift at 390x844 (px):", shift.toFixed(2), JSON.stringify({ before, after }));
-      assert.ok(shift <= 1, "the pan moved " + shift + "px on commit: " + JSON.stringify({ before, after }));
+      assert.ok(before.clear && before.handleHit && after.clear && after.handleHit, JSON.stringify({ before, after }));
+      const shift = Math.max(...Object.keys(before.rim).map(key => Math.abs(after.rim[key] - before.rim[key])));
+      await clickUndo();
+      assert.strictEqual(await stillEmpty(), true);
+      assert.deepEqual(await snapshot(), draft);
+      assert.ok(shift <= 1, "the rendered rim moved " + shift + "px on commit: " + JSON.stringify({ before, after }));
     });
 
     test("a ding placed on the empty pan says it is the ding, never ' removed.'; replacing it later keeps the replace wording", async () => {
@@ -536,12 +2140,24 @@ function run() {
       assert.match(await statusText(), /^D\d removed\. C\d is the ding\./);
     });
 
-    test("Back with only staged notes closes with no prompt; Back after a committed scale with an edit still asks", async () => {
+    test("Back protects staged notes and committed edits without writing on Discard", async () => {
       await fresh();
       await openAdd();
       await gesture(await chipAt("A"), await spotAt("rim", 45), "mouse");
+      assert.match(await text(), /A[34]/, "the staged rim note is visible in the scale line");
+      const stagedLine = await text();
+      const stagedModel = await model();
+      await b.click("#editor-line");
+      await b.key("Enter", "Enter", 13);
+      assert.strictEqual(await text(), stagedLine);
+      assert.deepStrictEqual(await model(), stagedModel);
       await b.click("#editor-back");
-      assert.strictEqual(await dialogOpen(), false);
+      assert.strictEqual(await dialogOpen(), true);
+      await b.click("#editor-dlg-keep");
+      assert.strictEqual(await text(), stagedLine);
+      await b.click("#editor-back");
+      await b.click("#editor-dlg-discard");
+      assert.strictEqual(await savedCount(), 0);
       assert.strictEqual(await sheetHidden(), true);
       await openAdd();
       await typeLine(SCALE);
@@ -689,9 +2305,7 @@ function run() {
     });
 
     test("changing the notes while pins exist says Pins reset, offers Undo, and Undo brings the pins back", async () => {
-      await fresh();
-      await openAdd();
-      await typeLine(SCALE);
+      await setupLegacy(SCALE);
       assert.strictEqual(await pinInner(), 1);
       await typeLine("(D3) A3 Bb3 C4 D4 E4 F4 G4 A4 | C5 D5 E5");
       const m = await model();
@@ -705,9 +2319,7 @@ function run() {
     });
 
     test("the same notes and zones keep the pins and say nothing", async () => {
-      await fresh();
-      await openAdd();
-      await typeLine(SCALE);
+      await setupLegacy(SCALE);
       await pinInner();
       const before = await model();
       await typeLine("(D3) A3 Bb3 C4 D4 E4 F4 G4 A4 | D5 C5");
@@ -755,7 +2367,7 @@ function run() {
   });
 
   test("Neotone conversion E4: saved Standard flags do not block a real pan tap, Undo or Save", async () => {
-    const input = "(D3) D#3 A3 C4 D4 D#4 G#4 [E3] [E4] [F4] [F#4]";
+    const input = "(D3) D#3 A3 C4 D4 D#4 G#4 [E3] [B3] [F4] [F#4]";
     for (const flags of [{ mirror: true }, { mirrorBottom: false }, { mirrorBottom: true }]) {
       const label = JSON.stringify(flags);
       await fresh(380, 667);
@@ -788,7 +2400,7 @@ function run() {
       assert.strictEqual(await b.eval(`return editorSession.error;`), "", label + ": a valid pan tap must not produce PROFILE_CONFLICT");
       const added = await model();
       assert.deepStrictEqual(await b.eval(`return editorNames(editorSession.history.present, "rim");`), ["D#3", "A3", "C4", "D4", "D#4", "E4", "G#4"], label);
-      assert.deepStrictEqual(await b.eval(`return editorNames(editorSession.history.present, "bottom");`), ["E3", "E4", "F4", "F#4"], label);
+      assert.deepStrictEqual(await b.eval(`return editorNames(editorSession.history.present, "bottom");`), ["E3", "B3", "F4", "F#4"], label);
       assert.deepStrictEqual(added.options.profile.map.slice(0, 6), neo.options.profile.map.slice(0, 6), "existing main fields keep their notes");
       assert.strictEqual(added.options.profile.map[6], "r64");
       assert.deepStrictEqual(added.options.profile.map.slice(9), neo.options.profile.map.slice(9), "mutant pairing survives placement");
@@ -814,12 +2426,12 @@ function run() {
       await b.waitFor(`!!document.getElementById("editor-line")`, { label: "the reopened Neotone editor" });
       assert.deepStrictEqual(await b.eval(`const m = editorSession.history.present; return { map: m.options.profile.map,
         rim: editorNames(m, "rim"), bottom: editorNames(m, "bottom"), anchor: m.options.anchor, palette: m.options.palette };`),
-      { map: added.options.profile.map, rim: ["D#3", "A3", "C4", "D4", "D#4", "E4", "G#4"], bottom: ["E3", "E4", "F4", "F#4"], anchor: "between", palette: 3 }, label);
+      { map: added.options.profile.map, rim: ["D#3", "A3", "C4", "D4", "D#4", "E4", "G#4"], bottom: ["E3", "B3", "F4", "F#4"], anchor: "between", palette: 3 }, label);
     }
   });
 
   describe("D10 the Back prompt", () => {
-    test("a clean panel closes with no prompt", async () => {
+    test("EDITOR-EXIT-CLEAN: a clean panel closes with no prompt", async () => {
       await fresh();
       await openBuiltin();
       await b.click("#editor-back");
@@ -827,7 +2439,7 @@ function run() {
       assert.strictEqual(await dialogOpen(), false);
     });
 
-    test("Keep editing returns to the panel with the edit intact", async () => {
+    test("EDITOR-EXIT-KEEP: Keep editing returns to the panel with the edit intact", async () => {
       await fresh();
       await openAdd();
       await typeLine(SCALE);
@@ -849,6 +2461,48 @@ function run() {
       assert.strictEqual(await sheetHidden(), false);
     });
 
+    test("EDITOR-EXIT-INVALID: Back lets an invalid draft exit without saving", async () => {
+      await fresh(380, 667);
+      const before = await savedCount();
+      await b.click("#strip-add");
+      await b.waitFor(`!!document.getElementById("editor-line")`, { label: "Add opens the editor" });
+      await typeLine(SCALE);
+      await typeLine("invalid notation", { commit: false });
+      await b.click("#editor-back");
+      assert.strictEqual(await dialogOpen(), true);
+      assert.strictEqual(await b.eval(`
+        const discard = document.getElementById("editor-dlg-discard");
+        const rect = discard.getBoundingClientRect();
+        return document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) === discard;
+      `), true, "Discard is hittable");
+      await b.click("#editor-dlg-keep");
+      assert.strictEqual(await text(), "invalid notation");
+      await b.click("#editor-back");
+      await b.click("#editor-dlg-discard");
+      assert.strictEqual(await sheetHidden(), true);
+      assert.strictEqual(await savedCount(), before);
+    });
+
+    test("Save commits pending notation without writing an earlier draft", async () => {
+      await fresh(380, 667);
+      const before = await savedCount();
+      await openAdd();
+      await typeLine(SCALE);
+      await typeLine("invalid notation", { commit: false });
+      await b.click("#editor-save");
+      assert.strictEqual(await sheetHidden(), false);
+      assert.strictEqual(await text(), "invalid notation");
+      assert.strictEqual(await savedCount(), before);
+
+      await typeLine("(E3) B3 C4 D4 E4 F4 G4 B4", { commit: false });
+      await b.click("#editor-save");
+      await b.waitFor(`document.getElementById("scale-sheet").hidden`, { label: "valid pending notation saves" });
+      assert.strictEqual(await savedCount(), before + 1);
+      await b.click('#decks .chip[data-selection-kind="saved"][aria-current="true"]');
+      await b.waitFor(`!!document.getElementById("editor-line")`, { label: "the saved scale opens in Edit" });
+      assert.match(await text(), /\(E3\)/);
+    });
+
     test("Discard closes and saves nothing", async () => {
       await fresh();
       const before = await savedCount();
@@ -860,7 +2514,7 @@ function run() {
       assert.strictEqual(await savedCount(), before);
     });
 
-    test("Save saves the scale and closes", async () => {
+    test("EDITOR-EXIT-SAVE: Save saves the scale and closes", async () => {
       await fresh();
       const before = await savedCount();
       await openAdd();
@@ -975,7 +2629,15 @@ function run() {
     const status = () => b.eval(`return document.getElementById("editor-status").textContent;`);
     const rimNames = () => b.eval(`return editorNames(editorSession.history.present, "rim");`);
     const clientOf = (x, y) => b.eval(`const svg = document.querySelector("#editor-pan svg"); const p = new DOMPoint(${x} * 100, -(${y}) * 100).matrixTransform(svg.getScreenCTM()); return { x: p.x, y: p.y };`);
-    const noteAt = (ring, i) => b.eval(`const r = document.querySelector('#editor-pan .ehit[data-ring="${ring}"][data-i="${i}"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 };`);
+    const noteAt = (ring, i) => b.eval(`const target = document.querySelector('#editor-pan .guided-reflow[data-guided-zone="${ring}"][data-replace="${i}"] circle') ||
+      document.querySelector('#editor-pan .ehit[data-ring="${ring}"][data-i="${i}"]');
+      if (!target || getComputedStyle(target).visibility === "hidden") return null;
+      const r = target.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 };`);
+    const requireNoteAt = async (ring, i) => {
+      const point = await noteAt(ring, i);
+      assert.ok(point, `${ring} note ${i + 1} is visible`);
+      return point;
+    };
     const tapPoint = async (pt, touch = false) => {
       if (touch) {
         await b.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: pt.x, y: pt.y, id: 1 }] });
@@ -985,7 +2647,7 @@ function run() {
       }
     };
     const tapSpot = async (x, y, touch) => tapPoint(await clientOf(x, y), touch);
-    const tapNote = async (ring, i, touch) => tapPoint(await noteAt(ring, i), touch);
+    const tapNote = async (ring, i, touch) => tapPoint(await requireNoteAt(ring, i), touch);
     const offPan = async () => {
       const p = await clientOf(...polar(1.8, 90));
       return { x: p.x, y: Math.max(p.y, 3) };
@@ -993,7 +2655,6 @@ function run() {
     const polar = (r, deg) => [r * Math.cos(deg * Math.PI / 180), r * Math.sin(deg * Math.PI / 180)];
     const hold = (name) => b.click(`.tray-note[data-name="${name}"]`);
     const setup = async (line) => { await fresh(); await openAdd(); await typeLine(line); };
-
     test("the tray has the 12 note names, an octave stepper, a flat/sharp toggle and no Ding or Root button (D23)", async () => {
       await setup(SCALE);
       const r = await b.eval(`const tray = document.getElementById("editor-tray");
@@ -1006,19 +2667,22 @@ function run() {
       assert.strictEqual(r.tall, true, "44px targets");
     });
 
-    test("holding a note shows the status with a Cancel chip; the held note again, Cancel and Escape each cancel (SE-7)", async () => {
+    test("holding a note exposes its Guided preview; reopening the drawer and Escape each clear it (SE-7)", async () => {
       await setup(SCALE);
-      await hold("G");
-      assert.strictEqual(await status(), "Holding G4: tap a spot, an area, or the ding.Cancel");
-      await hold("G");
-      assert.strictEqual(await status(), "");
-      await hold("G");
-      await b.click("#editor-cancel");
-      assert.strictEqual(await status(), "");
-      await hold("G");
-      await b.key("Escape", "Escape", 27);
-      assert.strictEqual(await status(), "");
-      assert.strictEqual(await b.eval(`return !document.getElementById("scale-sheet").hasAttribute("hidden");`), true, "Escape cancelled the hold and did not leave");
+      const before = await model();
+      for (const dismiss of ["drawer", "escape"]) {
+        if (!await b.eval("return drawerExperiment.expanded;")) await b.click("#drawerexp-handle");
+        await b.waitFor('drawerExperiment.state === "OPEN"', { label: "the tray to reopen" });
+        await hold("B");
+        await b.waitFor('drawerExperiment.state === "SHUT"', { label: "the held note to reveal the pan" });
+        assert.equal(await b.eval("return editorHeldName();"), "B4");
+        assert.equal(await b.eval('return editorEl("editor-status").querySelectorAll("button").length;'), 0);
+        if (dismiss === "drawer") await b.click("#drawerexp-handle");
+        else await b.key("Escape", "Escape", 27);
+        assert.equal(await b.eval("return editorSession.held;"), null);
+        assert.deepEqual(await model(), before);
+        assert.equal(await sheetHidden(), false);
+      }
     });
 
     test("the octave stepper and the flat toggle are Undo steps and never make a scale dirty (SE-14, SE-15)", async () => {
@@ -1036,37 +2700,40 @@ function run() {
       assert.strictEqual(await b.eval(`return editorIsDirty(editorSession.base, editorSession.history.present);`), false);
     });
 
-    test("tap-tap placement: a rim note between two rim notes, a cyclops note at its angle, a bottom note at its angle", async () => {
+    test("tap-tap placement: the rim and Cyclops match Guided outlines and the underside keeps its exact angle", async () => {
       await setup(SCALE);
       await hold("B");
-      await tapSpot(...polar(0.722, 22.5));
+      await tapOutlinedSeat("rim");
       assert.deepStrictEqual((await rimNames()).slice(-2), ["A4", "B4"]);
       assert.strictEqual(await b.eval(`return editorSession.held === null;`), true, "the hold ends on a placement");
-      await hold("E");
+
       await b.click("#editor-oct-up");
-      await tapSpot(...polar(0.38, 90));
-      let m = await model();
-      assert.strictEqual(m.fields && Object.values(m.fields).filter((f) => f[3] === "inner").length, 3);
-      assert.deepStrictEqual(m.options.angles.inner.filter((a) => a !== null), [90]);
-      assert.strictEqual(m.pins.length, 1);
-      await b.eval(`editorSession.history = editorHistoryNew(editorLoad("[A2] " + ${JSON.stringify(SCALE)}).value); editorRender(); return true;`);
       await hold("E");
+      const innerAngle = await tapOutlinedSeat("inner");
+      assert.equal(await b.eval(`const m = editorSession.history.present;
+        const i = editorNames(m, "inner").indexOf("E5");
+        return editorAnglesOf(editorSolve(m), "inner")[i];`), innerAngle);
+
+      await setupLegacy("[A2] " + SCALE);
       await b.click("#editor-oct-down");
       await b.click("#editor-oct-down");
-      await tapSpot(...polar(1.15, 150));
-      m = await model();
-      assert.deepStrictEqual(m.options.angles.bottom.filter((a) => a !== null), [150, 90]);
+      await hold("E");
+      await b.waitFor('drawerExperiment.state === "SHUT"', { label: "the underside to clear" });
+      const bottom = await b.eval(`return editorOrbit(editorSolve(editorSession.history.present).value.geom, "bottom");`);
+      await tapSpot(...polar(bottom, 150));
+      assert.deepStrictEqual((await model()).options.angles.bottom.filter(a => a !== null), [150, 90]);
     });
 
     const BN_ROWS = `const s = editorSolve(editorSession.history.present).value; return ringIds(s.fields, "bottom").map((id) => ({ n: s.fields[id][0] + s.fields[id][1], a: s.fields[id][4], l: s.fields[id][5] }));`;
     const bnRows = async () => Object.fromEntries((await b.eval(BN_ROWS)).map((r) => [r.n, r]));
 
     test("BN-E1 (QA video 1): a note added next to E3 on the side nearer bottom centre reads U1; E3 stays at its angle and reads U2", async () => {
-      await setup("[E3] " + SCALE);
+      await setupLegacy("[E3] " + SCALE);
       const before = await bnRows();
       assert.strictEqual(before.E3.l, "U1");
-      await hold("D#");
       await b.click("#editor-oct-down");
+      await hold("D#");
+      await b.waitFor('drawerExperiment.state === "SHUT"', { label: "the armed note to clear the pan" });
       await tapSpot(...polar(1.15, 140));
       const after = await bnRows();
       assert.strictEqual(after.E3.a, before.E3.a, "E3 did not move");
@@ -1076,25 +2743,30 @@ function run() {
     });
 
     test("BN-E2 (QA video 2): a note moved across its neighbours takes its number from where it lands; nothing swaps back", async () => {
-      await setup("[A2] [B2] [C3] " + SCALE);
+      await setupLegacy("[A2] [B2] [C3] " + SCALE);
       const before = await bnRows();
       assert.deepStrictEqual([before.A2.a, before.B2.a, before.C3.a], [330, 210, 90]);
+      await b.click("#drawerexp-handle");
+      await b.waitFor('drawerExperiment.state === "SHUT"', { label: "the drawer to clear the pan" });
       await tapNote("bottom", 2);
       await tapSpot(...polar(1.15, 240));
       const after = await bnRows();
       assert.strictEqual(after.C3.a, 240);
-      assert.deepStrictEqual([after.C3.l, after.A2.l, after.B2.l], ["U1", "U2", "U3"], "distance from 270: C3 30, then A2 and B2 at 60 (right first)");
+      assert.deepStrictEqual([after.A2.l, after.C3.l, after.B2.l], ["U1", "U2", "U3"], "right A2 first, then left C3 and B2 from the bottom up");
       assert.deepStrictEqual([after.A2.a, after.B2.a], [330, 210], "the others stay");
     });
 
     test("BN-E3: removing a bottom note leaves the others where they are drawn on the screen", async () => {
       await setup("[A2] [B2] [C3] " + SCALE);
-      const at = async (i) => noteAt("bottom", i);
-      const [a, c] = [await at(0), await at(2)];
+      const before = await bnRows();
+      await b.click("#drawerexp-handle");
+      await b.waitFor('drawerExperiment.state === "SHUT"', { label: "the drawer to clear the pan" });
       await tapNote("bottom", 1);
+      await b.click("#editor-more");
       await b.click("#editor-remove");
       assert.deepStrictEqual(await b.eval(`return editorNames(editorSession.history.present, "bottom");`), ["A2", "C3"]);
-      assert.deepStrictEqual([await at(0), await at(1)], [a, c], "A2 and C3 did not move by a pixel");
+      const after = await bnRows();
+      assert.deepStrictEqual([after.A2.a, after.C3.a], [before.A2.a, before.C3.a], "A2 and C3 keep their drawn angles");
     });
 
     test("BN-E4: a scale with MIRROR BOTTOM stored (record and share link) keeps its numbers on positions, and a bottom add keeps its stored angles", async () => {
@@ -1119,12 +2791,12 @@ function run() {
     });
 
     test("BN-E5: a held note placed on the bottom area (no position) goes to the middle of the widest stretch, nearest bottom centre", async () => {
-      await setup("[A2] " + SCALE);
+      await setupLegacy("[A2] " + SCALE);
       await hold("G");
       await b.click("#editor-oct-down");
       await place("bottom");
       assert.deepStrictEqual((await model()).options.angles.bottom, [90, 270]);
-      await setup("[A2] [B2] " + SCALE);
+      await setupLegacy("[A2] [B2] " + SCALE);
       await hold("G");
       await b.click("#editor-oct-down");
       await place("bottom");
@@ -1142,97 +2814,238 @@ function run() {
       assert.ok((await status()).length > 0 && await b.eval(`return document.getElementById("editor-status").getAttribute("data-kind");`) === "error");
     });
 
-    test("tap-tap swap of two rim notes, with the status, Undo in the status, and Undo of the whole step (D4)", async () => {
-      await setup(SCALE);
-      await tapNote("rim", 0);
-      assert.strictEqual(await b.eval(`return !document.getElementById("editor-remove").disabled;`), true, "a selected note enables Remove");
-      await tapNote("rim", 1);
-      assert.strictEqual(await status(), "A3 and Bb3 traded places.Undo");
-      assert.deepStrictEqual((await model()).options.seats, { rim: [1, 0, 2, 3, 4, 5, 6, 7] });
-      await b.click("#editor-notice-undo");
-      assert.strictEqual((await model()).options.seats, undefined);
+    const exposePanRim = async () => {
+      await b.click("#drawerexp-handle");
+      await b.waitFor(`drawerExperiment.state === "SHUT"`, { label: "the drawer to uncover the rim" });
+    };
+    const tapExposedRim = async (index, touch) => {
+      const point = await requireNoteAt("rim", index);
+      assert.strictEqual(await b.eval(`return !!document.elementFromPoint(${point.x}, ${point.y})?.closest("#editor-pan");`),
+        true, `rim note ${index + 1} is reachable`);
+      await tapPoint(point, touch);
+    };
+    const chooseFirstRim = async (touch) => {
+      await tapExposedRim(0, touch);
+      assert.deepStrictEqual(await b.eval(`return editorSession.sel;`), { ring: "rim", i: 0 });
+    };
+
+    test("tap-tap swap of two rim notes shows the result and pinned Undo restores the whole step (D4)", async () => {
+      await setupLegacy(SCALE);
+      await exposePanRim();
+      const before = await model();
+      for (const input of ["mouse", "touch", "keyboard"]) {
+        if (input === "keyboard") {
+          await b.eval(`document.querySelector('#editor-pan [data-fk="rim:0"]').focus(); return true;`);
+          await b.key("Enter", "Enter", 13);
+        } else await chooseFirstRim(input === "touch");
+        assert.strictEqual(await b.eval(`return !document.getElementById("editor-remove").disabled;`), true, "a selected note enables Remove");
+        if (input === "keyboard") {
+          await b.key("ArrowRight", "ArrowRight", 39);
+          assert.equal(await b.eval("return document.activeElement.dataset.fk;"), "rim:1");
+          await b.key("Enter", "Enter", 13);
+        } else await tapExposedRim(1, input === "touch");
+        assert.match(await status(), /^A3 and Bb3 traded places\./);
+        assert.deepStrictEqual((await model()).options.seats, { rim: [1, 0, 2, 3, 4, 5, 6, 7] });
+        assert.strictEqual(await b.eval(`return editorSession.history.past.length;`), 1);
+        await b.click("#editor-undo");
+        assert.deepStrictEqual(await model(), before);
+      }
+
+      const landing = '#editor-pan .guided-landing[data-growth][data-guided-zone="rim"]';
+      for (const input of ["touch", "keyboard"]) {
+        await chooseFirstRim(input === "touch");
+        assert.equal(await b.eval(`return !!document.querySelector(${JSON.stringify(landing)});`), false,
+          "selecting a placed note leaves its rim peers available to swap");
+        if (input === "touch") {
+          const gap = await b.eval(`
+            const svg = document.querySelector('#editor-pan svg');
+            const notes = [...svg.querySelectorAll('.ehit[data-ring="rim"]')].map(note =>
+              ["cx", "cy", "r"].map(attr => Number(note.getAttribute(attr))));
+            const orbit = Math.hypot(...notes[0].slice(0, 2));
+            for (let angle = -90; angle <= -10; angle += 5) {
+              const x = orbit * Math.cos(angle * Math.PI / 180), y = orbit * Math.sin(angle * Math.PI / 180);
+              if (!notes.every(([cx, cy, r]) => Math.hypot(x - cx, y - cy) > r + 3)) continue;
+              const p = new DOMPoint(x, y).matrixTransform(svg.getScreenCTM());
+              return { x: p.x, y: p.y };
+            }
+            return null;`);
+          assert.ok(gap, "the rendered rim leaves an empty touch destination");
+          await tapPoint(gap, true);
+        } else {
+          await b.eval(`document.querySelector('#editor-pan [data-fk="rim:0"]').focus(); return true;`);
+          await b.key("ArrowLeft", "ArrowLeft", 37);
+          assert.equal(await b.eval("return document.activeElement.dataset.fk;"), "zone:rim");
+          await b.key("Enter", "Enter", 13);
+        }
+        assert.equal(await b.eval("return editorSession.history.past.length;"), 0, "aiming only previews the move");
+        const preview = await b.eval(`
+          const target = document.querySelector(${JSON.stringify(landing)});
+          if (!target) return null;
+          const r = target.querySelector("circle").getBoundingClientRect();
+          return { angle: Number(target.dataset.angle), x: r.x + r.width / 2, y: r.y + r.height / 2 };`);
+        assert.ok(preview, "explicit aim projects the rim onto the chosen destination");
+        if (input === "keyboard") {
+          assert.equal(await b.eval(`return document.activeElement.matches(${JSON.stringify(landing)});`), true);
+          await b.key("Enter", "Enter", 13);
+        } else await tapPoint(preview, true);
+        assert.equal(await b.eval(`return editorAnglesOf(editorSolve(editorSession.history.present), "rim")[0];`), preview.angle);
+        assert.equal(await b.eval("return editorSession.history.past.length;"), 1);
+        await b.click("#editor-undo");
+        assert.deepStrictEqual(await model(), before);
+      }
+
+      await setup("(D3) A3 | C4 D4 E4");
+      await exposePanRim();
+      await b.eval(`document.querySelector('#editor-pan [data-fk="inner:0"]').focus(); return true;`);
+      await b.key("Enter", "Enter", 13);
+      await b.eval(`document.querySelector('#editor-pan [data-fk="zone:inner"]').focus(); return true;`);
+      await b.key("Enter", "Enter", 13);
+      assert.equal(await b.eval("return document.activeElement.dataset.fk;"), "zone:inner",
+        "activating an area without a deferred reflow keeps the established focus");
+      assert.match(await status(), /C4 is already on the cyclops/);
     });
 
-    test("with the Undo chip showing, Tab never lands on or stalls at the covered toolbar Undo", async () => {
-      await setup(SCALE);
-      await tapNote("rim", 0);
-      await tapNote("rim", 1);
-      assert.strictEqual(await b.eval(`return !!document.getElementById("editor-notice-undo") && getComputedStyle(document.getElementById("editor-undo")).visibility;`), "hidden");
+    test("after a rim swap, Tab reaches pinned Undo without stalling", async () => {
+      await setupLegacy(SCALE);
+      await exposePanRim();
+      await chooseFirstRim();
+      await tapExposedRim(1);
+      const activeUndo = await b.eval(`const undo = document.getElementById("editor-undo");
+        const r = undo.getBoundingClientRect();
+        return !undo.disabled && undo.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));`);
+      assert.strictEqual(activeUndo, true, "pinned Undo remains hittable with the swap banner showing");
       const seen = [];
       for (let i = 0; i < 40; i++) {
         await b.key("Tab", "Tab", 9);
         seen.push(await b.eval(`const a = document.activeElement; return a.id || a.outerHTML.slice(0, 80);`));
       }
-      assert.ok(seen.includes("editor-notice-undo"), "the chip is a stop: " + JSON.stringify(seen));
-      assert.ok(!seen.includes("editor-undo"), "the covered Undo is never a stop: " + JSON.stringify(seen));
-      assert.ok(seen.every((x, i) => i === 0 || x !== seen[i - 1]), "focus moves on every Tab, a hidden stop would swallow one: " + JSON.stringify(seen));
+      assert.ok(seen.includes("editor-undo"), "pinned Undo is a Tab stop: " + JSON.stringify(seen));
+      assert.ok(seen.every((x, i) => i === 0 || x !== seen[i - 1]), "focus moves on every Tab: " + JSON.stringify(seen));
     });
 
-    test("MT first Tab from the control before the covered Undo moves focus on at once and never stalls", async () => {
-      await setup(SCALE);
-      await tapNote("rim", 0);
-      await tapNote("rim", 1);
-      const prev = await b.eval(`const raw = [...document.querySelectorAll("#editor button, #editor input, #editor [tabindex]")];
-        const before = raw.slice(0, raw.indexOf(document.getElementById("editor-undo"))).filter((el) => el.tabIndex >= 0 && !el.disabled && el.getClientRects().length && !el.closest("[inert],[hidden]") && getComputedStyle(el).visibility !== "hidden").pop();
+    test("MT first Tab from the control before pinned Undo focuses it without stalling", async () => {
+      await setupLegacy(SCALE);
+      await exposePanRim();
+      await chooseFirstRim();
+      await tapExposedRim(1);
+      const prev = await b.eval(`const stops = editorTabStops();
+        const index = stops.indexOf(document.getElementById("editor-undo"));
+        const before = index > 0 ? stops[index - 1] : null;
+        if (!before) return null;
         before.focus();
-        window.__mtFrom = before;
-        return before.id || before.outerHTML.slice(0, 80);`);
-      assert.strictEqual(await b.eval(`return document.activeElement === window.__mtFrom && document.getElementById("editor-undo").classList.contains("covered");`), true, "the start focus took effect on " + prev + " and the toolbar Undo is covered");
+        return document.activeElement === before ? before.id || before.outerHTML.slice(0, 80) : null;`);
+      assert.ok(prev, "focus the stop immediately before pinned Undo");
       await b.key("Tab", "Tab", 9);
-      const r = await b.eval(`const a = document.activeElement; return { moved: a !== window.__mtFrom, covered: a.id === "editor-undo", at: a.id || a.outerHTML.slice(0, 80) };`);
-      assert.ok(r.moved, "the first Tab from " + prev + " left focus where it was: " + JSON.stringify(r));
-      assert.ok(!r.covered, "the first Tab landed on the covered toolbar Undo: " + JSON.stringify(r));
+      assert.strictEqual(await b.eval(`return document.activeElement.id;`), "editor-undo", "first Tab from " + prev);
+    });
+
+    test("MT visibility-hidden controls do not stall the first or later Tab", async () => {
+      await setupLegacy(SCALE);
+      await exposePanRim();
+      await chooseFirstRim();
+      await tapExposedRim(1);
+      const next = await b.eval(`
+        const undo = editorEl("editor-undo"), stops = editorTabStops();
+        const index = stops.indexOf(undo);
+        if (index < 1 || index === stops.length - 1) return null;
+        undo.style.visibility = "hidden";
+        stops[index - 1].focus();
+        return editorTabStops().includes(undo) ? stops[index + 1].id : null;
+      `);
+      assert.ok(next, "a visibility-hidden Undo still has a client rect and sits between stops");
+      for (let attempt = 0; attempt < 2; attempt++) {
+        if (attempt) {
+          await b.eval(`const stops = editorTabStops(), undo = editorEl("editor-undo");
+            stops[stops.indexOf(undo) - 1].focus(); return true;`);
+        }
+        await b.key("Tab", "Tab", 9);
+        assert.equal(await b.eval("return document.activeElement.id;"), next);
+      }
     });
 
     test("Remove deletes the selected note and Undo restores it; tapping the selection again deselects it", async () => {
-      await setup(SCALE);
-      await tapNote("rim", 3);
-      await tapNote("rim", 3);
+      await setupLegacy(SCALE);
+      await exposePanRim();
+      const before = await model();
+      await tapExposedRim(3);
+      assert.deepStrictEqual(await b.eval(`return editorSession.sel;`), { ring: "rim", i: 3 });
+      await tapExposedRim(3);
+      assert.strictEqual(await b.eval(`return editorSession.sel;`), null);
+      await b.click("#editor-more");
       assert.strictEqual(await b.eval(`return document.getElementById("editor-remove").disabled;`), true);
-      await tapNote("rim", 3);
+      await b.key("Escape", "Escape", 27);
+      await tapExposedRim(3);
+      await b.click("#editor-more");
+      assert.strictEqual(await b.eval(`return document.getElementById("editor-remove").disabled;`), false);
       await b.click("#editor-remove");
       assert.ok(!(await rimNames()).includes("D4"));
-      assert.strictEqual(await status(), "D4 removed.Undo");
-      await clickUndo();
-      assert.ok((await rimNames()).includes("D4"));
+      assert.match(await status(), /^D4 removed\./);
+      assert.strictEqual(await b.eval(`return editorSession.history.past.length;`), 1);
+      await b.click("#editor-undo");
+      assert.deepStrictEqual(await model(), before);
     });
 
     test("a held note tapped on a placed note replaces it in its seat; Undo restores", async () => {
       await setup(SCALE);
       const before = await b.eval(`return editorSolve(editorSession.history.present).value.fields[3][4];`);
       await hold("B");
+      await b.waitFor('drawerExperiment.state === "SHUT"', { label: "the held note to reveal the pan" });
       await tapNote("rim", 2);
       assert.deepStrictEqual(await rimNames(), ["A3", "Bb3", "D4", "E4", "F4", "G4", "A4", "B4"]);
       assert.strictEqual(await b.eval(`const f = editorSolve(editorSession.history.present).value.fields; return Object.values(f).find((x) => x[0] === "B" && x[1] === 4)[4];`), before);
-      assert.strictEqual(await status(), "C4 replaced by B4.Undo");
-      await clickUndo();
+      assert.match(await status(), /C4 replaced by B4/);
+      await b.click("#editor-undo");
       assert.ok((await rimNames()).includes("C4"));
     });
 
     test("D23: a tray note on the ding replaces it; a placed bottom note on the ding swaps seats with it", async () => {
       await setup(SCALE);
-      await hold("G");
       await b.click("#editor-oct-down");
+      await hold("G");
+      await b.waitFor('drawerExperiment.state === "SHUT"', { label: "the held note to reveal the pan" });
       await tapNote("ding", 0);
-      assert.strictEqual(await status(), "D3 removed. G3 is the ding.Undo");
+      assert.match(await status(), /^D3 removed\. G3 is the ding\./);
       assert.strictEqual(await b.eval(`return editorDingOf(editorSession.history.present);`), "G3");
       await setup("[A2] " + SCALE);
+      await b.click("#drawerexp-handle");
+      await b.waitFor('drawerExperiment.state === "SHUT"', { label: "the drawer to clear the underside" });
       await tapNote("bottom", 0);
       await tapNote("ding", 0);
-      assert.strictEqual(await status(), "A2 is the ding. D3 took its seat.Undo");
+      assert.match(await status(), /^A2 is the ding\. D3 took its seat\./);
       assert.strictEqual(await b.eval(`return editorDingOf(editorSession.history.present);`), "A2");
       assert.deepStrictEqual(await b.eval(`return editorNames(editorSession.history.present, "bottom");`), ["D3"]);
-      await b.click("#editor-notice-undo");
+      await b.click("#editor-undo");
       assert.strictEqual(await b.eval(`return editorDingOf(editorSession.history.present);`), "D3");
     });
 
-    test("D9 / SE-12: an add that resets a custom rim seat order says so, with Undo", async () => {
+    async function tapOutlinedSeat(ring, touch = false) {
+      await b.waitFor('drawerExperiment.state === "SHUT"', { label: "the cleared pan" });
+      const landing = await b.eval(`
+        const zone = ${JSON.stringify(ring)};
+        for (const mark of document.querySelectorAll("#editor-pan .guided-landing, #editor-pan .guided-open:not(.guided-informational)")) {
+          if (mark.dataset.guidedZone !== zone) continue;
+          const r = mark.querySelector("circle").getBoundingClientRect();
+          const x = r.x + r.width / 2, y = r.y + r.height / 2;
+          if (document.elementFromPoint(x, y)?.closest("#editor-pan")) return {x,y,angle:+mark.dataset.angle};
+        }
+        return null;
+      `);
+      assert.ok(landing, "the " + ring + " outline is exposed");
+      await tapPoint({ x: landing.x, y: landing.y }, touch);
+      return landing.angle;
+    }
+
+    test("D9 / SE-12: Guided rim growth re-spaces typed custom seats and Undo restores them", async () => {
       await setup("(D3) Bb3 A3 C4 D4 E4 F4 G4 A4 | C5 D5");
-      assert.deepStrictEqual((await model()).options.seats, { rim: [1, 0, 2, 3, 4, 5, 6, 7] }, "the typed order is honoured");
+      const before = await model();
+      assert.deepStrictEqual(before.options.seats, { rim: [1, 0, 2, 3, 4, 5, 6, 7] }, "the typed order is honoured");
       await hold("B");
-      await tapSpot(...polar(0.722, 22.5));
-      assert.strictEqual(await status(), "Custom seat order resetUndo");
-      assert.strictEqual((await model()).options.seats, undefined);
+      await tapOutlinedSeat("rim");
+      assert.match(await status(), /^B4 placed\. Spacing redistributed for rim notes\./);
+      assert.equal((await model()).options.seats?.rim, undefined);
+      assert.ok((await rimNames()).includes("B4"));
+      await b.click("#editor-undo");
+      assert.deepStrictEqual(await model(), before);
     });
 
     test("SE-11: a bottom trade the engine refuses shows the existing copy and changes nothing", async () => {
@@ -1243,25 +3056,38 @@ function run() {
         editorSession.history = editorHistoryNew(loaded.value); editorRender();
         return [editorNames(loaded.value, "bottom")[0], editorNames(loaded.value, "bottom")[2]];`);
       const before = await model();
+      await b.click("#drawerexp-handle");
+      await b.waitFor('drawerExperiment.state === "SHUT"', { label: "the underside to clear" });
       await tapNote("bottom", 0);
       await tapNote("bottom", 2);
       assert.strictEqual(await status(), await b.eval(`return t("sheet.cannot_trade", { a: ${JSON.stringify(names[0])}, b: ${JSON.stringify(names[1])}, step: ANGLE_STEP });`));
       assert.deepStrictEqual(await model(), before);
     });
 
-    test("D23 copy: a rim or cyclops note dropped on the ding is refused with a plain message; the hint line still carries the ding cue", async () => {
+    test("D23 copy: the initial drag hint is clear and a rim or Cyclops note can swap with the Ding", async () => {
       await setup("[A2] " + SCALE);
-      assert.deepStrictEqual(await b.eval(`return [...document.querySelectorAll("#editor-hint span")].map((e) => e.textContent);`), ["Tap a note to hold it, then tap a ring on the pan, or drag it onto the pan.", "Drop or tap a bottom note on the ding to swap it with the root."]);
+      assert.equal(await b.eval(`return editorEl("editor-hint").textContent.trim();`), "Drag a note onto the handpan.");
+      await b.click("#drawerexp-handle");
+      await b.waitFor('drawerExperiment.state === "SHUT"', { label: "the drawer to clear the pan" });
       const before = await model();
-      await tapNote("rim", 0);
-      await tapNote("ding", 0);
-      assert.strictEqual(await status(), "Only a bottom note can swap with the ding.");
-      assert.deepStrictEqual(await model(), before);
+      for (const ring of ["rim", "inner"]) {
+        const picked = await b.eval(`return editorNames(editorSession.history.present, ${JSON.stringify(ring)})[0];`);
+        await tapNote(ring, 0);
+        await tapNote("ding", 0);
+        const result = await b.eval(`const m = editorSession.history.present;
+          return { ding: editorDingOf(m), ring: editorNames(m, ${JSON.stringify(ring)}) };`);
+        assert.equal(result.ding, picked);
+        assert.ok(result.ring.includes("D3"));
+        await b.click("#editor-undo");
+        assert.deepEqual(await model(), before);
+      }
     });
 
     test("D23 with a bottom copy of a rim note: a held tray note still replaces a rim note and the ding", async () => {
-      await setup("[C4] " + SCALE);
+      await setupLegacy("[C4] " + SCALE);
       await hold("B");
+      await b.waitFor('editorSession.held && drawerExperiment.state === "SHUT"',
+        { label: "the held note and cleared pan" });
       await tapNote("rim", 0);
       assert.strictEqual(await b.eval(`return editorNames(editorSession.history.present, "rim")[0];`), "Bb3", "A3 gave way to B4 in pitch order");
       assert.ok(!(await status()).includes("is not a note"));
@@ -1283,12 +3109,17 @@ function run() {
 
     test("the same tap-tap place and swap work by touch (CDP touch events)", async () => {
       await setup(SCALE);
-      await hold("B");
-      await tapSpot(...polar(0.722, 22.5), true);
+      const chip = await b.eval(`const r = document.querySelector('.tray-note[data-name="B"]').getBoundingClientRect();
+        return {x:r.x+r.width/2,y:r.y+r.height/2};`);
+      await tapPoint(chip, true);
+      await tapOutlinedSeat("rim", true);
       assert.deepStrictEqual((await rimNames()).slice(-2), ["A4", "B4"]);
+      const angles = () => b.eval(`const m = editorSession.history.present;
+        return editorAnglesOf(editorSolve(m), "rim");`);
+      const before = await angles();
       await tapNote("rim", 0, true);
       await tapNote("rim", 1, true);
-      assert.deepStrictEqual((await model()).options.seats, { rim: [1, 0, 2, 3, 4, 5, 6, 7, 8] });
+      assert.deepStrictEqual(await angles(), [before[1], before[0], ...before.slice(2)]);
     });
 
     describe("U2d zone counts, caps, crowded refusal, Reset spacing", () => {
@@ -1307,58 +3138,157 @@ function run() {
         assert.strictEqual(await pill("bottom"), "Bottom 0/12");
         assert.strictEqual(await pill("ding"), "Ding 1/1 Full");
         await hold("B");
-        await place("rim");
+        await tapOutlinedSeat("rim");
         assert.deepStrictEqual((await rimNames()).slice(-2), ["A4", "B4"], "pitch-order seat");
         assert.strictEqual(await pill("rim"), "Rim 9/12", "the count follows the model live");
         assert.strictEqual(await b.eval(`return editorSession.held === null;`), true);
-        await hold("E");
+        const openTray = async () => {
+          if (!await b.eval("return drawerExperiment.expanded;")) await b.click("#drawerexp-handle");
+          await b.waitFor('drawerExperiment.state === "OPEN"', { label: "the note tray to open" });
+        };
+        await openTray();
         await b.click("#editor-oct-down");
+        await hold("E");
+        assert.equal(await b.eval("return editorHeldName();"), "E3");
         await place("bottom");
-        let m = await model();
-        assert.strictEqual(Object.values(m.fields).filter((f) => f[3] === "bottom").length, 1);
+        const m = await model();
+        assert.deepEqual(Object.values(m.fields).filter(f => f[3] === "bottom").map(f => f[0] + f[1]), ["E3"]);
         assert.deepStrictEqual(m.options.angles, { bottom: [270] }, "the first bottom note of a new scale is stored at 270 (rc-fixes L3-C)");
-        await hold("C");
+        await openTray();
         for (let k = 0; k < 3; k++) await b.click("#editor-oct-up");
-        await place("inner");
+        await hold("C");
+        assert.equal(await b.eval("return editorHeldName();"), "C6");
+        await tapOutlinedSeat("inner");
         assert.strictEqual(await pill("inner"), "Cyclops 3/6", await status());
         await clickUndo();
         assert.strictEqual(await pill("inner"), "Cyclops 2/6");
       });
 
-      test("D16: a full area reads Full in the counts and a tap or drop into it is refused with the exact copy", async () => {
+      const statusMessage = () => b.eval(`
+        return [...document.getElementById("editor-status").childNodes]
+          .filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent).join("").trim();
+      `);
+      const placementSnapshot = () => b.eval(`
+        const history = editorSession.history;
+        const m = history.present, solved = editorSolve(m).value;
+        return { parts: editorPartsOf(m), ding: editorDingOf(m), options: m.options,
+          fields: solved.fields, depth: history.past.length };
+      `);
+      async function capSpot(ring, valid = false) {
+        return b.eval(`
+          const m = editorSession.history.present, solved = editorSolve(m).value;
+          const svg = document.querySelector("#editor-pan svg");
+          const orbit = editorOrbit(solved.geom, ${JSON.stringify(ring)});
+          const inner = ${JSON.stringify(ring)} === "inner";
+          for (const delta of [0, -0.08, 0.08]) {
+            for (let angle = 0; angle < 360; angle += 5) {
+              if (inner && (angle < 15 || angle > 165)) continue;
+              const radians = angle * Math.PI / 180, radius = orbit + delta;
+              const local = [radius * Math.cos(radians), radius * Math.sin(radians)];
+              const hit = editorHitAt(solved, local, true, m);
+              if (hit.kind !== "spot" || hit.ring !== ${JSON.stringify(ring)}) continue;
+              if (${valid}) {
+                const plan = editorDropPlan(m, { from: "tray", name: editorHeldName() }, hit);
+                if (!drawerProspective(m, plan).ok) continue;
+              }
+              const p = new DOMPoint(100 * local[0], -100 * local[1]).matrixTransform(svg.getScreenCTM());
+              if (document.elementFromPoint(p.x, p.y)?.closest("#editor-pan")) return {x:p.x,y:p.y};
+            }
+          }
+          throw Error("No exposed spot in " + ${JSON.stringify(ring)});
+        `);
+      }
+      async function exposedPan() {
+        if (await b.eval("return drawerExperiment.expanded;")) await b.click("#drawerexp-handle");
+        await b.waitFor('drawerExperiment.state === "SHUT"', { label: "the pan to clear" });
+      }
+
+      test("D16: a full rim reads Full in Placement help and refuses native tap and drag", async () => {
         await setup("(D3) " + RIM12 + " | C6");
+        await b.click("#editor-more");
+        await b.click("#editor-placement-help");
+        assert.ok(await b.eval(`return !document.getElementById("editor-areas").hidden &&
+          document.querySelector('#editor-counts [data-zone="rim"]').classList.contains("full");`));
         assert.strictEqual(await pill("rim"), "Rim 12/12 Full");
-        assert.strictEqual(await b.eval(`return document.querySelector('#editor-counts [data-zone="rim"]').classList.contains("full");`), true);
-        const core = () => b.eval(`const m = editorSession.history.present; return { parts: editorPartsOf(m), ding: editorDingOf(m), options: m.options };`);
-        const before = await core();
-        await hold("F");
+        await b.click("#editor-hint-close");
+
+        const refusal = "The rim is full at 12 notes. Remove one first.";
         await b.click("#editor-oct-up");
-        await place("rim");
-        assert.strictEqual(await status(), "The rim is full at 12 notes. Remove one first.");
-        assert.deepStrictEqual(await core(), before);
-        assert.strictEqual(await b.eval(`return editorSession.held !== null;`), true, "the note is still held");
-        await b.eval(`editorPlaceHeld({ kind: "spot", ring: "rim" }, editorSession.history.present); return true;`);
-        assert.strictEqual(await status(), "The rim is full at 12 notes. Remove one first.", "a drop into the rim is refused too");
-        assert.deepStrictEqual(await core(), before);
-        await place("inner");
-        assert.strictEqual((await model()).fields && Object.values((await model()).fields).filter((f) => f[3] === "inner").length, 2, "another area still takes it");
+        const before = await placementSnapshot();
+        await hold("F");
+        await exposedPan();
+        await tapPoint(await capSpot("rim"), true);
+        assert.strictEqual(await statusMessage(), "F5 wasn’t placed. " + refusal);
+        assert.strictEqual(await b.eval("return editorHeldName();"), "F5");
+        assert.deepStrictEqual(await placementSnapshot(), before);
+        await b.click("#editor-cancel");
+
+        const chip = '.tray-note[data-name="F"]';
+        await exposeDrawerControl(chip, selector => b.click(selector));
+        const from = await b.eval(`const r = document.querySelector(${JSON.stringify(chip)}).getBoundingClientRect();
+          return { x: r.x + r.width / 2, y: r.y + r.height / 2 };`);
+        const mouse = (type, point, buttons) => b.send("Input.dispatchMouseEvent",
+          { type, ...point, button: "left", buttons, clickCount: 1 });
+        await mouse("mousePressed", from, 1);
+        try {
+          await mouse("mouseMoved", {x: from.x, y: from.y - 24}, 1);
+          await b.waitFor("!!editorDrag?.live", { label: "the drag to lift" });
+          let point;
+          for (let attempt = 0; attempt < 8; attempt++) {
+            point = await capSpot("rim");
+            await mouse("mouseMoved", point, 1);
+            if (await b.eval(`const hit = editorDropTarget({clientX: ${point.x}, clientY: ${point.y}}, editorDrag.src);
+              return hit.kind === "spot" && hit.ring === "rim";`)) break;
+            point = null;
+          }
+          assert.ok(point, "the drag reached an open area of the full rim");
+          await mouse("mouseReleased", point, 0);
+        } finally {
+          if (await b.eval("return !!editorDrag;")) await b.key("Escape", "Escape", 27);
+        }
+        assert.strictEqual(await statusMessage(), "F5 wasn’t placed. " + refusal);
+        assert.deepStrictEqual(await placementSnapshot(), before);
+
+        await b.waitFor('!editorEl("editor").matches(".dragging, .settling")', { label: "the refused drag to settle" });
+        await hold("F");
+        await exposedPan();
+        const open = '#editor-pan :is(.guided-open:not(.guided-informational),.guided-landing)[data-guided-zone="inner"] circle';
+        const seat = await b.eval(`const mark = [...document.querySelectorAll(${JSON.stringify(open)})].find(node => {
+          const r = node.getBoundingClientRect();
+          return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest("#editor-pan");
+        });
+        const r = mark.getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2};`);
+        await tapPoint(seat, true);
+        const after = await placementSnapshot();
+        assert.strictEqual(after.depth, before.depth + 1);
+        assert.deepStrictEqual(after.parts.inner, ["F5", "C6"], "a different area still takes the note");
       });
 
-      test("D16 e2e: the 6th cyclops note is refused as crowded with a bottom note present; the 12th bottom note is accepted with 4 cyclops", async () => {
-        await setup(BOT_LINE(1) + " (D3) " + RIM8 + " | C5 D5 E5 F5 G5");
+      test("D16 e2e: crowded Cyclops placement leaves the layout intact; the 12th bottom note is accepted with 4 Cyclops", async () => {
+        await setupLegacy(BOT_LINE(1) + " (D3) " + RIM8 + " | C5 D5 E5 F5 G5");
+        await b.click("#editor-oct-up");
+        await b.click("#editor-oct-up");
+        const before = await placementSnapshot();
         await hold("A");
-        await b.click("#editor-oct-up");
-        await b.click("#editor-oct-up");
-        await place("inner");
-        assert.strictEqual(await status(), "Too crowded: labels would print at 2.71 pt, under 3.6 pt. Remove a note first.");
-        assert.strictEqual(Object.values((await model()).fields).filter((f) => f[3] === "inner").length, 5);
+        await exposedPan();
+        await tapPoint(await capSpot("inner"), true);
+        assert.match(await statusMessage(), /A6 wasn’t placed\./);
+        assert.ok(await b.eval("return !!editorSession.error;"));
+        assert.deepStrictEqual(await placementSnapshot(), before);
+
         await setup(BOT_LINE(11) + " (D3) " + RIM8 + " | C5 D5 E5 F5");
+        await b.click("#editor-oct-down");
+        await b.click("#editor-oct-down");
+        const beforeBottom = await placementSnapshot();
         await hold("D");
-        await b.click("#editor-oct-down");
-        await b.click("#editor-oct-down");
-        await place("bottom");
-        assert.strictEqual(await b.eval(`return editorNames(editorSession.history.present, "bottom").length;`), 12, await status());
-        assert.strictEqual(await status(), "D2 added to the bottom.Undo");
+        await exposedPan();
+        await tapPoint(await capSpot("bottom", true), true);
+        const after = await placementSnapshot();
+        assert.strictEqual(after.parts.bottom.length, 12, await status());
+        assert.ok(after.parts.bottom.includes("D2"));
+        assert.deepStrictEqual(after.parts.inner, beforeBottom.parts.inner);
+        assert.strictEqual(after.depth, beforeBottom.depth + 1);
+        assert.match(await status(), /^D2 placed on the bottom at \d+ degrees\./);
       });
 
       test("parity 9 save: an over-cap scale saves with the same record and share link; only a further add into that area is refused", async () => {
@@ -1366,10 +3296,10 @@ function run() {
         await setup(OVER);
         const want = await b.eval(`const s = HPE.core.parseSeed(${JSON.stringify(OVER)}); const seed = { fields: s.value.fields, options: s.value.options }; return { record: scaleRecord(seed), link: shareLink(seed).value };`);
         assert.strictEqual(await linkOf(), want.link);
-        await hold("G");
+        await hold("G#");
         await place("rim");
-        assert.strictEqual(await status(), "The rim is full at 12 notes. Remove one first.");
-        await hold("G");
+        assert.match(await status(), /^The rim is full at 12 notes\. Remove one first\./);
+        await b.click("#editor-cancel");
         assert.strictEqual(await b.eval(`return editorSession.held === null;`), true);
         await b.click("#editor-save");
         await b.waitFor(`document.getElementById("scale-sheet").hasAttribute("hidden")`, { label: "the save to close" });
@@ -1378,40 +3308,26 @@ function run() {
         assert.strictEqual(got.v, want.record.v);
       });
 
-      test("D5: a cyclops note tapped at an exact angle saves as record v6 and reloads pinned", async () => {
-        await setup(SCALE);
-        await hold("E");
-        await b.click("#editor-oct-up");
-        await tapSpot(...polar(0.38, 90));
-        assert.deepStrictEqual((await model()).options.angles.inner.filter((a) => a !== null), [90]);
-        await b.click("#editor-save");
-        await b.waitFor(`document.getElementById("scale-sheet").hasAttribute("hidden")`, { label: "the save to close" });
-        const rec = await b.eval(`const e = savedState.entries[savedState.entries.length - 1]; return { v: e.record.v, inner: e.record.o.angles.inner };`);
-        assert.strictEqual(rec.v, 6);
-        assert.deepStrictEqual(rec.inner.filter((a) => a !== null), [90]);
-        await b.eval(`const view = allDeckViews().find((v) => savedEqual(v.selection, selection)); openEditSheet(view.deck, addChip); return true;`);
-        await b.waitFor(`!!document.getElementById("editor-line")`, { label: "the editor on the saved scale" });
-        assert.deepStrictEqual((await model()).options.angles.inner.filter((a) => a !== null), [90]);
-        assert.strictEqual((await model()).pins.length, 1);
-      });
-
       test("parity 6 / Re-space e2e: pins stay on an add; Reset bottom spacing re-spaces and drops at-, Undo restores; Reset spacing (2) clears both in one step, v8 gone", async () => {
-        await setup(BOT_LINE(3) + " (D3) " + RIM8 + " | C5 D5 E5");
+        await setupLegacy(BOT_LINE(3) + " (D3) " + RIM8 + " | C5 D5 E5");
         for (const [ring, i, g] of [["bottom", 0, 60], ["bottom", 1, 120], ["inner", 2, 120]]) {
           await b.eval(`editorSession.history = editorApply(editorSession.history, (m) => editorSetAngle(m, ${JSON.stringify(ring)}, ${i}, ${g}, true)).history; editorRender(); return true;`);
         }
         assert.strictEqual((await model()).pins.length, 3);
-        await hold("E");
         await b.click("#editor-oct-down");
+        await hold("E");
         await place("bottom");
         assert.strictEqual((await model()).pins.length, 5, "the add freezes the ring: every bottom note pinned");
         assert.strictEqual(await b.eval(`return editorNames(editorSession.history.present, "bottom").length;`), 4);
         assert.match(await linkOf(), /at-/);
         const unpinnedIdx = await b.eval(`return editorNames(editorSession.history.present, "bottom").indexOf("E3");`);
+        await exposedPan();
         await tapNote("bottom", unpinnedIdx);
+        assert.deepEqual(await b.eval("return editorSession.sel;"), { ring: "bottom", i: unpinnedIdx });
         assert.deepStrictEqual(await reset(), { aria: "Reset bottom spacing", disabled: false, visible: "Reset bottom spacing" });
         const before = await model();
         const steps = await pastLen();
+        await b.click("#editor-more");
         await b.click("#editor-reset");
         assert.strictEqual(await pastLen(), steps + 1, "one Undo step");
         const after = await model();
@@ -1427,6 +3343,7 @@ function run() {
         assert.strictEqual(await b.eval(`return document.getElementById("editor-reset").querySelector(".rs-short").textContent;`), "Reset spacing");
         assert.strictEqual((await reset()).visible, "Reset spacing (2)");
         const steps2 = await pastLen();
+        await b.click("#editor-more");
         await b.click("#editor-reset");
         assert.strictEqual(await pastLen(), steps2 + 1, "both clear in one step");
         const cleared = await model();
@@ -1437,7 +3354,7 @@ function run() {
       });
 
       test("D18 cyclops: resetting cyclops spacing drops the link back from v8", async () => {
-        await setup(SCALE);
+        await setupLegacy(SCALE);
         await b.eval(`editorSession.history = editorApply(editorSession.history, (m) => editorSetAngle(m, "inner", 0, 150, true)).history; editorRender(); return true;`);
         assert.match(await linkOf(), /#s=8/);
         await tapNote("inner", 0);
@@ -1460,19 +3377,28 @@ function run() {
         assert.strictEqual((await model()).options.angles, undefined);
       });
 
-      test("an empty cyclops arc and bottom ring show as targets for a held note and take the first note by tap or drop", async () => {
+      test("an empty Cyclops and underside show outlines and accept the first note", async () => {
         await setup("(D3) " + RIM8);
-        assert.strictEqual(await b.eval(`return document.querySelectorAll("#editor-pan .etarget").length;`), 2, "the empty cyclops arc and bottom band are drawn without a hold (v4 zones)");
-        await hold("E");
+        const outlines = await b.eval(`return { inner: document.querySelectorAll(
+          '#editor-pan .guided-informational[data-guided-zone="inner"]').length,
+          bottom: document.querySelectorAll("#editor-pan .balanced-outline.bottom").length };`);
+        assert.ok(outlines.inner > 0 && outlines.bottom > 0, JSON.stringify(outlines));
         await b.click("#editor-oct-up");
-        assert.deepStrictEqual(await b.eval(`return [...document.querySelectorAll("#editor-pan .etarget")].map((e) => e.dataset.ring);`), ["inner", "bottom"]);
-        await tapSpot(...polar(0.38, 90));
-        assert.deepStrictEqual(await b.eval(`return editorNames(editorSession.history.present, "inner");`), ["E5"], await status());
         await hold("E");
+        const landing = await tapOutlinedSeat("inner");
+        const inner = await b.eval(`const m = editorSession.history.present;
+          return { pitches: editorNames(m, "inner"), angles: editorAnglesOf(editorSolve(m), "inner") };`);
+        assert.deepStrictEqual(inner, { pitches: ["E5"], angles: [landing] });
+
         await b.click("#editor-oct-down");
         await b.click("#editor-oct-down");
-        await tapSpot(...polar(1.15, 150));
-        assert.deepStrictEqual(await b.eval(`return editorNames(editorSession.history.present, "bottom");`), ["E3"], await status());
+        await hold("E");
+        await exposedPan();
+        const radius = await b.eval(`return editorOrbit(editorSolve(editorSession.history.present).value.geom, "bottom");`);
+        await tapSpot(...polar(radius, 150));
+        assert.deepStrictEqual(await b.eval(`const m = editorSession.history.present;
+          return { pitches: editorNames(m, "bottom"), angles: editorAnglesOf(editorSolve(m), "bottom") };`),
+          { pitches: ["E3"], angles: [150] });
         await hold("F");
         await place("bottom");
         assert.strictEqual(await pill("bottom"), "Bottom 2/12");
@@ -1486,16 +3412,12 @@ function run() {
       });
 
       test("D18 labels: the menu item shows the scoped label at any width, with the scope in the accessible name", async () => {
-        await fresh(1100, 800);
-        await openAdd();
-        await typeLine("[A2] [B2] " + SCALE);
+        await setupLegacy("[A2] [B2] " + SCALE, 1100, 800);
         await b.eval(`editorSession.history = editorApply(editorSession.history, (m) => editorSetAngle(m, "bottom", 0, 60, true)).history; editorSession.sel = { ring: "bottom", i: 0 }; editorRender(); return true;`);
         assert.deepStrictEqual(await reset(), { aria: "Reset bottom spacing", disabled: false, visible: "Reset bottom spacing" });
         await b.eval(`editorSession.history = editorApply(editorSession.history, (m) => editorSetAngle(m, "inner", 0, 150, true)).history; editorSession.sel = null; editorRender(); return true;`);
         assert.deepStrictEqual(await reset(), { aria: "Reset cyclops and bottom spacing", disabled: false, visible: "Reset spacing (2)" });
-        await fresh(375, 667);
-        await openAdd();
-        await typeLine("[A2] [B2] " + SCALE);
+        await setupLegacy("[A2] [B2] " + SCALE, 375, 667);
         await b.eval(`editorSession.history = editorApply(editorSession.history, (m) => editorSetAngle(m, "bottom", 0, 60, true)).history; editorSession.sel = { ring: "bottom", i: 0 }; editorRender(); return true;`);
         assert.deepStrictEqual(await reset(), { aria: "Reset bottom spacing", disabled: false, visible: "Reset bottom spacing" });
       });
@@ -1504,30 +3426,42 @@ function run() {
         await setup("[A2] (D3) A3 Bb3 C4 D4 E4 F4 G4");
         await b.eval(`editorSession.history = editorApply(editorSession.history, (m) => editorSetAngle(m, "bottom", 0, 60, true)).history; editorRender(); return true;`);
         assert.strictEqual((await reset()).disabled, false);
-        await tapNote("rim", 0);
+        await b.click("#drawerexp-handle");
+        await b.waitFor('drawerExperiment.state === "SHUT"', { label: "the pan to clear for note selection" });
+        const select = async (ring) => {
+          await b.eval(`document.querySelector('#editor-pan .ehit[data-ring="${ring}"][data-i="0"]').focus(); return true;`);
+          await b.key("Enter", "Enter", 13);
+          assert.deepStrictEqual(await b.eval("return editorSession.sel;"), { ring, i: 0 });
+        };
+        await select("rim");
         assert.deepStrictEqual(await reset(), { aria: "Reset spacing", disabled: true, visible: "Reset spacing" });
-        await tapNote("rim", 0);
-        await tapNote("ding", 0);
+        await b.key("Enter", "Enter", 13);
+        await select("ding");
         assert.strictEqual((await reset()).disabled, true);
-        await tapNote("ding", 0);
+        await b.key("Enter", "Enter", 13);
         await b.click("#editor-type-neotone");
         assert.strictEqual((await reset()).disabled, true);
         assert.deepStrictEqual(await b.eval(`return [...document.querySelectorAll("#editor-counts .zc")].map((e) => e.dataset.zone);`), ["main", "mutant", "ding"]);
       });
 
       test("U2c nit 2: a tray note still replaces the ding when a bottom copy of a rim note is present", async () => {
-        await setup("[C4] " + SCALE);
-        await hold("G");
+        await setupLegacy("[C4] " + SCALE);
         await b.click("#editor-oct-down");
+        await hold("G");
+        await b.waitFor('editorSession.held && drawerExperiment.state === "SHUT"',
+          { label: "the held note and cleared pan" });
         await tapNote("ding", 0);
-        assert.strictEqual(await status(), "D3 removed. G3 is the ding.Undo");
+        assert.match(await status(), /G3 is the ding/);
         assert.strictEqual(await b.eval(`return editorDingOf(editorSession.history.present);`), "G3");
         assert.deepStrictEqual(await b.eval(`return editorNames(editorSession.history.present, "bottom");`), ["C4"]);
       });
     });
 
     describe("U2f drag and drop, trash, touch flag", () => {
-      const chipAt = (name) => b.eval(`const r = document.querySelector('.tray-note[data-name="${name}"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 };`);
+      const chipAt = async (name) => {
+            await exposeDrawerControl('.tray-note[data-name="' + name + '"]', selector => b.click(selector));
+            return b.eval(`const r = document.querySelector('.tray-note[data-name="${name}"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 };`);
+          };
       const centreOf = (sel) => b.eval(`const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 };`);
       const orbit = (ring) => b.eval(`return editorSolve(editorSession.history.present).value.geom[${JSON.stringify(ring)}];`);
       const spotAt = async (r, deg) => clientOf(...polar(typeof r === "string" ? await orbit(r) : r, deg));
@@ -1562,41 +3496,189 @@ function run() {
         return true;`);
       const swipeResult = () => b.eval(`return { travel: Math.max(...window.__swipe.ys) - Math.min(...window.__swipe.ys), ghost: window.__swipe.ghost, live: !!(editorDrag && editorDrag.live), top: document.scrollingElement.scrollTop + document.getElementById("editor").scrollTop };`);
 
+      async function dragPlacedNote(ring, destination, kind, inspect, opts = {}) {
+        const candidates = opts.angles || [150, 125, 100, 75, 50, 25, 15];
+        if (opts.tray) await chipAt(opts.tray);
+        else if (await b.eval(`return drawerExperiment.expanded;`)) await b.click("#drawerexp-handle");
+        await b.waitFor(`drawerExperiment.state === "${opts.tray ? "OPEN" : "SHUT"}"`, { label: "the drawer to uncover the source note" });
+        const start = opts.tray ? await chipAt(opts.tray) : await noteAt(ring, opts.index ?? 0);
+        const sourceHit = await b.eval(`return !!document.elementFromPoint(${start.x}, ${start.y})?.closest(${JSON.stringify(opts.tray ? ".tray-note" : "#editor-pan")});`);
+        assert.equal(sourceHit, true, `${ring} note is visible before the drag`);
+        async function pointer(phase, pt) {
+          if (kind === "touch") {
+            const type = { down: "touchStart", move: "touchMove", up: "touchEnd", cancel: "touchCancel" }[phase];
+            await b.send("Input.dispatchTouchEvent", {
+              type, touchPoints: pt ? [{ x: pt.x, y: pt.y, id: 1 }] : []
+            });
+          } else {
+            const type = { down: "mousePressed", move: "mouseMoved", up: "mouseReleased", cancel: "mouseReleased" }[phase];
+            await b.send("Input.dispatchMouseEvent", { type, x: pt.x, y: pt.y, button: "left", buttons: phase === "move" || phase === "down" ? 1 : 0, clickCount: 1 });
+          }
+        }
+        await pointer("down", start);
+        let released = false;
+        try {
+          await pointer("move", { x: start.x + (start.x < 40 ? 28 : -28), y: start.y });
+          await b.waitFor(`!!editorDrag?.live`, { label: `the ${kind} ${ring} drag to lift` });
+          const validTarget = hit => {
+            if (Number.isInteger(opts.slot)) return hit.kind === "spot" && hit.slot === opts.slot;
+            if (opts.target) return hit.kind === "note" && hit.ring === opts.target.ring && hit.i === opts.target.index;
+            if (destination === "outside" || destination === "ding") return hit.kind === destination;
+            return hit.kind === "spot" && hit.ring === destination;
+          };
+          const trayGuided = opts.tray && ["rim", "inner"].includes(destination) && !Number.isInteger(opts.slot);
+          const landingPoint = () => b.eval(`
+            const circle = document.querySelector('#editor-pan .guided-landing[data-insert][data-guided-zone="' + ${JSON.stringify(destination)} + '"] circle');
+            if (!circle) return null;
+            const bounds = circle.getBoundingClientRect();
+            const x = bounds.x + bounds.width / 2, y = bounds.y + bounds.height / 2;
+            return document.elementFromPoint(x, y)?.closest("#editor-pan") ? { x, y } : null;
+          `);
+          const settle = () => b.eval(`return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))));`);
+          let point, hit, accepted = false;
+          for (const angle of candidates) {
+            point = await b.eval(`
+              const target = ${JSON.stringify(destination)};
+              const svg = document.querySelector("#editor-pan svg");
+              const asEvent = (pt) => ({ clientX: pt.x, clientY: pt.y });
+              if (target === "outside") {
+                const candidates = [4, innerWidth / 2, innerWidth - 4].flatMap(x =>
+                  [4, 12, 22].map(y => ({ x, y })));
+                const outside = candidates.find(pt =>
+                  !document.elementFromPoint(pt.x, pt.y)?.closest("button, input, #editor-pan") &&
+                  editorDropTarget(asEvent(pt), editorDrag.src).kind === "outside");
+                if (!outside) throw new Error("No uncovered point is outside the pan");
+                return outside;
+              }
+              const note = ${JSON.stringify(opts.target || null)};
+              if (target === "ding" || note) {
+                const selector = note ? '.ehit[data-ring="' + note.ring + '"][data-i="' + note.index + '"]' : '.ehit[data-ring="ding"]';
+                const r = svg.querySelector(selector).getBoundingClientRect();
+                return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+              }
+              const geom = editorSolve(editorSession.history.present).value.geom;
+              const slot = ${JSON.stringify(opts.slot ?? null)};
+              if (Number.isInteger(slot)) {
+                const p = neoSlotPoint(slot, null, geom.turn);
+                const pt = new DOMPoint(p.x, p.y).matrixTransform(svg.getScreenCTM());
+                return { x: pt.x, y: pt.y };
+              }
+              const angle = ${angle} * Math.PI / 180;
+              const delta = ${JSON.stringify(opts.midpointDelta ?? null)};
+              const orbit = delta === null ? editorOrbit(geom, target)
+                : (editorOrbit(geom, "inner") + geom.rim) / 2 + delta;
+              const pt = new DOMPoint(orbit * Math.cos(angle) * 100, -orbit * Math.sin(angle) * 100)
+                .matrixTransform(svg.getScreenCTM());
+              return { x: pt.x, y: pt.y };
+            `);
+            if (trayGuided && opts.midpointDelta === undefined) point = await landingPoint() || point;
+            if (opts.midpointDelta !== undefined && !await b.eval(`
+              const m = editorSession.history.present;
+              const pt = editorPanPoint({ clientX: ${point.x}, clientY: ${point.y} });
+              const raw = editorHitAt(editorSolve(m).value, pt, true, m);
+              return raw.kind === "spot" && raw.ring === ${JSON.stringify(destination)};
+            `)) continue;
+            await pointer("move", point);
+            // Touch moves can be dispatched to the compositor before the
+            // app observes them. Let the live camera and overlay settle.
+            if (opts.accept || trayGuided) await settle();
+            if (opts.midpointDelta !== undefined &&
+                await b.eval(`return document.querySelector("#editor-pan .ezone.on")?.dataset.ring;`) !== destination) continue;
+            if (trayGuided) {
+              const pictured = await landingPoint();
+              if (pictured && Math.hypot(pictured.x - point.x, pictured.y - point.y) > 1) {
+                point = pictured;
+                await pointer("move", point);
+                await settle();
+              }
+            }
+            hit = await b.eval(`return editorDropTarget({ clientX: ${point.x}, clientY: ${point.y} }, editorDrag.src);`);
+            if (validTarget(hit) && (!opts.accept || await opts.accept())) {
+              accepted = true;
+              break;
+            }
+          }
+          assert.ok(accepted, `drag target ${destination}: ${JSON.stringify(hit)} / ${await status()}`);
+          if (inspect) await inspect();
+          if (opts.cancel) {
+            if (kind === "touch") await pointer("cancel", null);
+            else {
+              await b.key("Escape", "Escape", 27);
+              await pointer("up", point);
+            }
+          } else await pointer("up", kind === "touch" ? null : point);
+          released = true;
+          await b.waitFor(`!editorDrag && !editorEl("editor").matches(".dragging, .settling")`, { label: "the placed-note drag to settle" });
+        } finally {
+          if (!released) await pointer("cancel", kind === "touch" ? null : start);
+        }
+      }
+
+      const visibleLanding = (ring) => b.eval(`
+        const key = ${JSON.stringify(ring)};
+        const guided = document.querySelector('#editor-pan .guided-landing[data-guided-zone="' + key + '"]');
+        const circle = guided?.querySelector("circle") || document.querySelector("#editor-pan .editor-landing");
+        return circle ? { angle: guided ? Number(guided.dataset.angle) : null,
+          x: Number(circle.getAttribute("cx")), y: Number(circle.getAttribute("cy")), r: Number(circle.getAttribute("r")) } : null;`);
+      const noteAngle = (ring, name) => b.eval(`
+        const ring = ${JSON.stringify(ring)}, model = editorSession.history.present;
+        return editorAnglesOf(editorSolve(model), ring)[editorNames(model, ring).indexOf(${JSON.stringify(name)})];`);
+
       for (const kind of ["mouse", "touch"]) {
         describe(kind, () => {
-          test("D3: a tray note dragged to a rim spot, a cyclops spot and a bottom spot is placed there", async () => {
-            await setup(SCALE);
-            await gesture(await chipAt("B"), await spotAt(0.722, 22.5), kind, { mid: async () => {
-              assert.strictEqual(await ghostText(), "B4", "the ghost carries the note name");
-              assert.strictEqual(await status(), "Dragging B4: drop on a spot or a note, or off the pan to remove it.");
-            } });
-            assert.deepStrictEqual((await rimNames()).slice(-2), ["A4", "B4"]);
-            assert.strictEqual(await ghostText(), null);
+          test("D3: a tray note dragged to the rim, Cyclops and underside follows each live landing", async () => {
+            // Keep the legacy-to-Guided reflow under the pointer in this gesture.
+            await setupLegacy(SCALE);
+            const drop = async (chip, pitch, ring, angles) => {
+              const before = await core();
+              const steps = await pastLen();
+              let landing;
+              await dragPlacedNote(ring, ring, kind, async () => {
+                assert.strictEqual(await ghostText(), pitch);
+                const expected = { rim: `Insert ${pitch} on the rim`, inner: `Insert ${pitch} in Cyclops` }[ring];
+                if (expected) assert.strictEqual(await status(), expected);
+                else assert.match(await status(), new RegExp(`^Dragging ${pitch}:`));
+                landing = await visibleLanding(ring);
+                assert.ok(landing, `the ${ring} landing is drawn before release`);
+              }, { tray: chip, angles, accept: async () => !!await visibleLanding(ring) });
+              assert.ok((await names(ring)).includes(pitch), await status());
+              const actualAngle = await noteAngle(ring, pitch);
+              assert.ok(Number.isFinite(actualAngle), "the placed note has an angle");
+              assert.strictEqual(actualAngle, landing.angle ?? angles[0], `placed ${pitch} retains the previewed angle`);
+              assert.strictEqual(await ghostText(), null);
+              assert.strictEqual(await pastLen(), steps + 1, "one Undo step per drop");
+              await clickUndo();
+              assert.deepStrictEqual(await core(), before);
+            };
+            await drop("B", "B4", "rim", [22.5, 45, 67.5, 115, 135]);
             await b.click("#editor-oct-up");
-            assert.strictEqual(await b.eval(`return document.getElementById("editor-oct").textContent;`), "5");
-            await gesture(await chipAt("E"), await spotAt("inner", 90), kind);
-            assert.strictEqual((await names("inner")).length, 3, await status());
-            assert.ok((await model()).options.angles.inner.includes(90));
+            await drop("E", "E5", "inner", [90, 120, 60, 150, 30]);
             await b.click("#editor-oct-down");
             await b.click("#editor-oct-down");
-            await gesture(await chipAt("F"), await spotAt(1.15, 150), kind);
-            assert.deepStrictEqual(await names("bottom"), ["F3"]);
-            assert.ok(await pastLen() >= 3, "each drop is an Undo step");
+            await drop("F", "F3", "bottom", [150]);
           });
 
-          test("U2f move at 375x667: a placed cyclops note dragged along its arc moves to the drop angle, pinned, in one Undo step", async () => {
-            await fresh(375, 667, true, true);
-            await openAdd();
-            await typeLine(SCALE);
-            await b.click("#editor-oct-up");
-            await gesture(await chipAt("E"), await spotAt("inner", 90), kind);
-            const before = await pastLen();
-            const was = (await names("inner")).slice();
-            await gesture(await noteAt("inner", 2), await spotAt("inner", 120), kind);
-            assert.deepStrictEqual(await names("inner"), was, "the cyclops note keeps its name");
-            assert.deepStrictEqual((await model()).options.angles.inner, [null, null, 120], await status());
-            assert.strictEqual(await pastLen(), before + 1, "one Undo step");
-            assert.strictEqual(await status(), "E5 moved.Undo");
+          test("U2f move at 375x667: a Cyclops note snaps to the visible Guided landing and Undo restores its seat", async () => {
+            await setup("(D3) " + RIM8 + " | E5");
+            const modelBefore = await core();
+            const past = await pastLen();
+            const original = await noteAngle("inner", "E5");
+            let landing;
+            await dragPlacedNote("inner", "inner", kind, async () => {
+              landing = await visibleLanding("inner");
+              assert.ok(landing && landing.angle !== null && landing.angle !== original,
+                `a different Guided seat is shown: ${JSON.stringify(landing)}`);
+            }, { angles: [145, 155, 160, 35, 25, 20],
+              accept: async () => {
+                const mark = await visibleLanding("inner");
+                return mark?.angle != null && mark.angle !== original;
+              } });
+            assert.deepStrictEqual(await names("inner"), ["E5"]);
+            assert.strictEqual(await noteAngle("inner", "E5"), landing.angle);
+            assert.strictEqual(await pastLen(), past + 1, "one Undo step");
+            assert.match(await status(), /^E5 moved\./);
+            await clickUndo();
+            assert.deepStrictEqual(await core(), modelBefore);
           });
 
           test("U2f move at 375x667: a placed bottom note dragged around the bottom ring moves to the drop angle, pinned, in one Undo step", async () => {
@@ -1611,7 +3693,7 @@ function run() {
             assert.deepStrictEqual(await names("bottom"), ["F2"]);
             assert.deepStrictEqual((await model()).options.angles.bottom, [200], await status());
             assert.strictEqual(await pastLen(), before + 1, "one Undo step");
-            assert.strictEqual(await status(), "F2 moved.Undo");
+            assert.match(await status(), /^F2 moved\./);
           });
 
           test("U2e3: a tray note over the ding lights the ding zone only, a small move lights the cyclops, and a drop on the ding replaces it with an Undo", async () => {
@@ -1635,43 +3717,63 @@ function run() {
             else await b.send("Input.dispatchMouseEvent", { type: "mouseReleased", ...ding, button: "left", buttons: 0, clickCount: 1 });
             await new Promise((done) => setTimeout(done, 80));
             assert.strictEqual(await b.eval(`return editorDingOf(editorSession.history.present);`), "G3");
-            assert.strictEqual(await status(), "D3 removed. G3 is the ding.Undo");
+            assert.match(await status(), /^D3 removed\. G3 is the ding\./);
+            await b.waitFor('!editorEl("editor").matches(".dragging, .settling")', { label: "the pinned Undo to become interactive" });
             await clickUndo();
             assert.strictEqual(await b.eval(`return editorDingOf(editorSession.history.present);`), "D3");
           });
 
-          test("v4: while dragging a placed note, the source carries lift and the landing ring sits on the note or ding under it; over empty pan or itself nothing", async () => {
+          test("v4: while dragging a placed note, the source carries lift and the landing outline follows a note or Ding", async () => {
             await setup("(D3) " + RIM8);
-            const landing = () => b.eval(`const c = document.querySelector("#editor-pan .editor-landing"); return c ? { x: +c.getAttribute("cx"), y: +c.getAttribute("cy") } : null;`);
-            const lifted = () => b.eval(`return [...document.querySelectorAll("#editor-pan .ehit.lift")].map((c) => c.dataset.ring + c.dataset.i);`);
+            const before = await core();
+            const lifted = () => b.eval(`return [...document.querySelectorAll("#editor-pan .ehit.lift")].map(c => c.dataset.ring + c.dataset.i);`);
             const hitXY = (ring, i) => b.eval(`const c = document.querySelector('#editor-pan .ehit[data-ring="${ring}"][data-i="${i}"]'); return { x: +c.getAttribute("cx"), y: +c.getAttribute("cy") };`);
-            const end = () => kind === "touch" ? b.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }) : b.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: 0, y: 0, button: "left", buttons: 0, clickCount: 1 });
-            await gesture(await noteAt("rim", 3), await noteAt("rim", 5), kind, { release: false });
-            assert.deepStrictEqual(await landing(), await hitXY("rim", 5));
-            assert.deepStrictEqual(await lifted(), ["rim3"]);
-            await end();
-            await new Promise((done) => setTimeout(done, 80));
-            await gesture(await noteAt("rim", 3), await noteAt("ding", 0), kind, { release: false });
-            const ding = await landing();
-            assert.ok(ding && ding.x === 0, "the ring sits on the ding");
-            await end();
-            await new Promise((done) => setTimeout(done, 80));
-            await gesture(await noteAt("rim", 3), await centreOf("#editor-title"), kind, { release: false });
-            assert.strictEqual(await landing(), null);
-            await end();
+            const trace = async (destination, target) => {
+              await dragPlacedNote("rim", destination, kind, async () => {
+                assert.deepStrictEqual(await lifted(), ["rim3"]);
+                assert.match(await ghostText(), /^D4/);
+                const marker = await visibleLanding(target?.ring || destination);
+                if (destination === "outside") {
+                  assert.strictEqual(marker, null, "outside the pan there is no placement outline");
+                  return;
+                }
+                assert.ok(marker, "the landing is drawn before release");
+                assert.deepStrictEqual({ x: marker.x, y: marker.y },
+                  target ? await hitXY(target.ring, target.index) : await hitXY("ding", 0));
+              }, { index: 3, target, cancel: true, accept: async () => {
+                const marker = await visibleLanding(target?.ring || destination);
+                if (destination === "outside") return !marker;
+                if (!marker) return false;
+                const seat = target ? await hitXY(target.ring, target.index) : await hitXY("ding", 0);
+                return Math.hypot(marker.x - seat.x, marker.y - seat.y) < 0.02;
+              } });
+              assert.deepStrictEqual(await core(), before, "cancelling a live preview changes nothing");
+              assert.deepStrictEqual(await lifted(), []);
+              assert.strictEqual(await ghostText(), null);
+            };
+            await trace("rim", { ring: "rim", index: 5 });
+            await trace("ding");
+            await trace("outside");
           });
 
-          test("U2f item 4: the ding dragged off the pan is refused with the ding copy; the last rim note dragged off is refused with the rim minimum", async () => {
+          test("U2f item 4: dragging the Ding or last rim note off the pan leaves an editable draft and Undo restores it", async () => {
             await setup("(D3) A3");
             const before = await core();
             const steps = await pastLen();
-            await gesture(await noteAt("ding", 0), await offPan(), kind);
-            assert.strictEqual(await status(), "Every scale needs a ding. Drop another note on it to swap.");
+            await dragPlacedNote("ding", "outside", kind);
+            assert.strictEqual((await core()).ding, "");
+            assert.deepStrictEqual(await names("rim"), ["A3"]);
+            assert.strictEqual(await b.eval(`return document.getElementById("editor-save").disabled;`), true);
+            assert.strictEqual(await pastLen(), steps + 1);
+            await clickUndo();
             assert.deepStrictEqual(await core(), before);
-            await gesture(await noteAt("rim", 0), await offPan(), kind);
-            assert.strictEqual(await status(), "The rim needs at least 1 note.");
+            await dragPlacedNote("rim", "outside", kind);
+            assert.strictEqual((await core()).ding, "D3");
+            assert.deepStrictEqual(await names("rim"), []);
+            assert.strictEqual(await b.eval(`return document.getElementById("editor-save").disabled;`), true);
+            assert.strictEqual(await pastLen(), steps + 1);
+            await clickUndo();
             assert.deepStrictEqual(await core(), before);
-            assert.strictEqual(await pastLen(), steps);
           });
 
           test("D3: a tray note dragged onto the empty cyclops arc and bottom ring (first note) is placed", async () => {
@@ -1685,76 +3787,97 @@ function run() {
             assert.deepStrictEqual(await names("bottom"), ["E3"], await status());
           });
 
-          test("U2f review: the landing ring for a tray note over an empty cyclops arc or bottom ring sits on that orbit with a note-sized radius, not on the pan centre", async () => {
+          test("U2f review: live Cyclops and underside landing outlines sit on their orbits", async () => {
             await setup("(D3) " + RIM8);
-            const landing = () => b.eval(`const c = document.querySelector("#editor-pan .editor-landing"); return c ? { x: +c.getAttribute("cx"), y: +c.getAttribute("cy"), r: +c.getAttribute("r") } : null;`);
-            const end = () => kind === "touch" ? b.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }) : b.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: 0, y: 0, button: "left", buttons: 0, clickCount: 1 });
-            for (const [orbit, deg] of [[0.38, 90], [1.15, 150]]) {
-              await gesture(await chipAt("B"), await spotAt(orbit, deg), kind, { release: false });
-              await new Promise((done) => setTimeout(done, 60));
-              const at = await landing();
-              await end();
-              await new Promise((done) => setTimeout(done, 320));
-              assert.ok(at, "a landing ring shows over the empty arc");
-              assert.ok(Math.abs(Math.hypot(at.x, at.y) - orbit * 100) < 1.5, "ring centre on the " + orbit + " orbit, got " + JSON.stringify(at));
-              assert.ok(at.r > 8 && at.r < 30, "note-sized radius, got " + at.r);
+            const before = await core();
+            for (const [ring, chip, angles, orbit] of [["inner", "B", [90, 120, 60], 0.38], ["bottom", "B", [150], 1.15]]) {
+              await dragPlacedNote(ring, ring, kind, async () => {
+                const mark = await visibleLanding(ring);
+                assert.ok(mark, `a landing outline is visible on the empty ${ring} zone`);
+                assert.ok(Math.abs(Math.hypot(mark.x, mark.y) - orbit * 100) < 1.5,
+                  `outline centre lies on the ${orbit} orbit: ${JSON.stringify(mark)}`);
+                assert.ok(mark.r > 8 && mark.r < 30, `note-sized radius: ${mark.r}`);
+              }, { tray: chip, angles, cancel: true, accept: async () => !!await visibleLanding(ring) });
+              assert.deepStrictEqual(await core(), before, "cancelling the preview changes nothing");
             }
           });
 
-          test("D4: a drag swaps two placed notes (Undo restores); a placed bottom note on the ding swaps seats with it; a tray note on the ding replaces it", async () => {
+          test("D4: native drags swap rim notes, swap underside with Ding, and replace Ding with Undo", async () => {
             await setup("[A2] " + SCALE);
-            const before = await core();
-            await gesture(await noteAt("rim", 0), await noteAt("rim", 1), kind);
-            assert.deepStrictEqual((await model()).options.seats, { rim: [1, 0, 2, 3, 4, 5, 6, 7] });
-            assert.strictEqual(await status(), "A3 and Bb3 traded places.Undo");
-            await b.click("#editor-notice-undo");
-            assert.deepStrictEqual(await core(), before);
-            await gesture(await noteAt("bottom", 0), await noteAt("ding", 0), kind);
-            assert.strictEqual(await status(), "A2 is the ding. D3 took its seat.Undo");
-            assert.strictEqual(await b.eval(`return editorDingOf(editorSession.history.present);`), "A2");
-            await b.click("#editor-notice-undo");
+            const initial = await core();
+            const a = await noteAngle("rim", "A3"), bb = await noteAngle("rim", "Bb3");
+            const steps = await pastLen();
+            await dragPlacedNote("rim", "rim", kind, null, { target: { ring: "rim", index: 1 } });
+            assert.strictEqual(await noteAngle("rim", "A3"), bb);
+            assert.strictEqual(await noteAngle("rim", "Bb3"), a);
+            assert.deepStrictEqual(await rimNames(), initial.parts.rim);
+            assert.match(await status(), /^A3 and Bb3 traded places\./);
+            assert.strictEqual(await pastLen(), steps + 1);
+            await clickUndo();
+            assert.deepStrictEqual(await core(), initial);
+
+            const undersideAngle = await noteAngle("bottom", "A2");
+            await dragPlacedNote("bottom", "ding", kind);
+            assert.match(await status(), /^A2 is the ding\. D3 took its seat\./);
+            assert.strictEqual((await core()).ding, "A2");
+            assert.deepStrictEqual(await names("bottom"), ["D3"]);
+            assert.strictEqual(await noteAngle("bottom", "D3"), undersideAngle);
+            assert.strictEqual(await pastLen(), steps + 1);
+            await clickUndo();
+            assert.deepStrictEqual(await core(), initial);
+
             await b.click("#editor-oct-down");
-            await gesture(await chipAt("C"), await noteAt("ding", 0), kind);
-            assert.strictEqual(await b.eval(`return editorDingOf(editorSession.history.present);`), "C3", await status());
+            const beforeReplace = await core();
+            const beforeReplaceSteps = await pastLen();
+            await dragPlacedNote("ding", "ding", kind, null, { tray: "C" });
+            assert.strictEqual((await core()).ding, "C3", await status());
             assert.match(await status(), /^D3 removed\. C3 is the ding\./);
+            assert.strictEqual(await pastLen(), beforeReplaceSteps + 1);
+            await clickUndo();
+            assert.deepStrictEqual(await core(), beforeReplace);
           });
 
-          test("D4 / SE-6: dropping a placed note off the pan, even on the title, removes it with Undo; a tray note off the pan is cancelled with no step", async () => {
+          test("D4 / SE-6: off-pan removes a placed note with Undo, pinned footer cancels, and a tray note off-pan cancels", async () => {
             await setup(SCALE);
             const before = await core();
+            const steps = await pastLen();
             await gesture(await noteAt("rim", 3), await offPan(), kind);
             assert.ok(!(await rimNames()).includes("D4"), "removed off the pan");
-            assert.strictEqual(await status(), "D4 removed.Undo");
-            await b.click("#editor-notice-undo");
-            assert.deepStrictEqual(await core(), before);
-            const steps = await pastLen();
-            await gesture(await noteAt("rim", 3), await centreOf("#editor-title"), kind);
-            assert.ok(!(await rimNames()).includes("D4"), "anywhere off the pan removes");
+            assert.match(await status(), /^D4 removed\./);
             assert.strictEqual(await pastLen(), steps + 1);
             await clickUndo();
             assert.deepStrictEqual(await core(), before);
+            await gesture(await noteAt("rim", 3), await centreOf("#editor-save"), kind);
+            assert.deepStrictEqual(await core(), before, "a drop on the pinned footer does not remove a note");
+            assert.strictEqual(await pastLen(), steps);
             await gesture(await chipAt("G"), await offPan(), kind);
             assert.deepStrictEqual(await core(), before, "a tray note off the pan is cancelled");
             assert.strictEqual(await pastLen(), steps);
           });
 
-          test("D4: the ding dragged off the pan stays; a drag of the ding onto a rim note says only a bottom note can swap", async () => {
-            await setup("[A2] " + SCALE);
+          test("D4: a rim note swaps with the Ding in one step and Undo restores both pitches", async () => {
+            await setup("(A2) E3 A3");
             const before = await core();
-            await gesture(await noteAt("ding", 0), await offPan(), kind);
-            assert.deepStrictEqual(await core(), before);
-            await gesture(await noteAt("rim", 0), await noteAt("ding", 0), kind);
-            assert.strictEqual(await status(), "Only a bottom note can swap with the ding.");
+            const steps = await pastLen();
+            await dragPlacedNote("rim", "ding", kind);
+            const swapped = await core();
+            assert.strictEqual(swapped.ding, "E3", await status());
+            assert.deepStrictEqual(swapped.parts.rim.slice().sort(), ["A2", "A3"]);
+            assert.strictEqual(await pastLen(), steps + 1);
+            await clickUndo();
             assert.deepStrictEqual(await core(), before);
           });
 
-          test("D3: a rim note dragged to an empty bottom spot moves areas in one step; Undo restores", async () => {
-            await setup(SCALE);
+          test("D3: the last rim note dragged to an empty bottom spot moves areas in one step; Undo restores", async () => {
+            await setup("(D3) A3");
             const before = await core();
-            await gesture(await noteAt("rim", 3), await spotAt(1.15, 150), kind);
-            assert.deepStrictEqual(await names("bottom"), ["D4"], await status());
-            assert.ok(!(await rimNames()).includes("D4"));
-            await b.click("#editor-notice-undo");
+            const steps = await pastLen();
+            await dragPlacedNote("rim", "bottom", kind);
+            assert.deepStrictEqual(await names("bottom"), ["A3"], await status());
+            assert.deepStrictEqual(await rimNames(), []);
+            assert.strictEqual((await core()).ding, "D3");
+            assert.strictEqual(await pastLen(), steps + 1);
+            await clickUndo();
             assert.deepStrictEqual(await core(), before);
           });
         });
@@ -1809,6 +3932,44 @@ function run() {
         assert.strictEqual(await ghostText(), null);
       });
 
+      const drawerSettled = (state) =>
+        b.waitFor(`drawerExperiment.state === ${JSON.stringify(state)}`, { label: `drawer ${state.toLowerCase()}` });
+      async function showPanForCompatibility() {
+        if (await b.eval(`return drawerExperiment.expanded;`)) await b.click("#drawerexp-handle");
+        await drawerSettled("SHUT");
+      }
+      async function mouseDragTrayTo(name, ring, angles) {
+        await chipAt(name);
+        await drawerSettled("OPEN");
+        const from = await chipAt(name);
+        assert.strictEqual(await b.eval(`return !!document.elementFromPoint(${from.x}, ${from.y})?.closest(".tray-note");`),
+          true, "tray note starts visible");
+        const pointer = (type, pt, buttons) => b.send("Input.dispatchMouseEvent", {
+          type, x: pt.x, y: pt.y, button: "left", buttons, clickCount: 1
+        });
+        await pointer("mousePressed", from, 1);
+        try {
+          await pointer("mouseMoved", { x: from.x, y: from.y - 24 }, 1);
+          await b.waitFor(`!!editorDrag?.live`, { label: "mouse drag to lift" });
+          let to, hit, matches;
+          for (let attempt = 0; attempt < 10 && !matches; attempt++) {
+            const angle = angles[attempt % angles.length];
+            const radius = await b.eval(`return editorOrbit(
+              editorSolve(editorSession.history.present).value.geom, ${JSON.stringify(ring)});`);
+            to = await spotAt(radius, angle);
+            await pointer("mouseMoved", to, 1);
+            hit = await b.eval(`return editorDropTarget({ clientX: ${to.x}, clientY: ${to.y} }, editorDrag.src);`);
+            matches = hit?.kind === "spot" && hit.ring === ring &&
+              (ring !== "bottom" || Math.abs(hit.angle - angle) <= 1);
+          }
+          assert.ok(matches, JSON.stringify(hit));
+          await pointer("mouseReleased", to, 0);
+          await b.waitFor(`!editorDrag && !editorEl("editor").matches(".dragging, .settling")`, { label: "mouse drop to settle" });
+        } finally {
+          if (await b.eval(`return !!editorDrag;`)) await b.key("Escape", "Escape", 27);
+        }
+      }
+
       test("DRAG_ON_TOUCH off: touch drags do nothing and touch taps still place and swap; mouse drag is unaffected; touch-action is not none", async () => {
         await fresh(375, 667, true, false);
         await openAdd();
@@ -1817,48 +3978,89 @@ function run() {
         assert.notStrictEqual(await ta("#editor-pan svg"), "none");
         assert.notStrictEqual(await ta(".tray-note"), "none");
         const before = await core();
-        const synthetic = await b.eval(`const c = document.querySelector('.tray-note[data-name="B"]'); const r = c.getBoundingClientRect(); const o = { pointerId: 7, pointerType: "touch", isPrimary: true, bubbles: true, button: 0, buttons: 1, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }; c.dispatchEvent(new PointerEvent("pointerdown", o)); window.dispatchEvent(new PointerEvent("pointermove", { ...o, clientX: o.clientX + 40, clientY: o.clientY - 40 })); const g = document.querySelector(".editor-ghost"); window.dispatchEvent(new PointerEvent("pointerup", { ...o, clientX: o.clientX + 40, clientY: o.clientY - 40 })); return g ? g.textContent : null;`);
-        assert.strictEqual(synthetic, null, "a synthetic touch pointer starts no drag");
-        await gesture(await chipAt("B"), await spotAt(0.722, 22.5), "touch");
-        assert.deepStrictEqual(await core(), before, "a touch drag places nothing");
-        assert.strictEqual(await ghostText(), null);
-        await gesture(await noteAt("rim", 0), await noteAt("rim", 1), "touch");
-        assert.deepStrictEqual(await core(), before, "a touch drag swaps nothing");
+        const touchGesture = async (from, to) => {
+          await b.eval(`window.__compatDragSeen = false;
+            window.__compatObserver?.disconnect();
+            window.__compatObserver = new MutationObserver(records => {
+              if (records.some(record => [...record.addedNodes].some(node =>
+                node.matches?.(".editor-ghost")))) window.__compatDragSeen = true;
+            }); window.__compatObserver.observe(document.body, { childList: true, subtree: true });
+            return true;`);
+          await gesture(from, to, "touch");
+          assert.strictEqual(await b.eval(`return window.__compatDragSeen || !!editorDrag?.live;`), false, "the touch gesture never lifts a drag");
+          assert.deepStrictEqual(await core(), before);
+        };
+        await chipAt("B");
+        await drawerSettled("OPEN");
+        const tray = await chipAt("B");
+        await touchGesture(tray, await spotAt(0.722, 22.5));
+        await showPanForCompatibility();
+        await touchGesture(await noteAt("rim", 0), await noteAt("rim", 1));
+
+        // Start the tap on the visible tray after the preceding swipe and drawer transition.
+        await chipAt("B");
+        await drawerSettled("OPEN");
         await tapPoint(await chipAt("B"), true);
-        assert.strictEqual(await status(), "Holding B4: tap a spot, an area, or the ding.Cancel");
-        await tapSpot(...polar(0.722, 22.5), true);
+        await b.waitFor(`!!editorSession.held && editorHeldName() === "B4"`, { label: "touch tap to hold B4" });
+        await showPanForCompatibility();
+        const landing = '#editor-pan .guided-landing[data-guided-zone="rim"] circle';
+        await b.waitFor(`(() => {
+          const r = document.querySelector(${JSON.stringify(landing)})?.getBoundingClientRect();
+          return !!r && !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest("#editor-pan");
+        })()`, { label: "the Guided rim landing to be exposed" });
+        await tapPoint(await centreOf(landing), true);
+        await b.waitFor('editorNames(editorSession.history.present, "rim").includes("B4")',
+          { label: "the touch tap to place B4" });
         assert.deepStrictEqual((await rimNames()).slice(-2), ["A4", "B4"], "tap-tap by touch works");
+
+        const sawSeats = () => b.eval(`const m = editorSession.history.present; return editorAnglesOf(editorSolve(m), "rim").slice(0, 2);`);
+        const initialSeats = await sawSeats();
+        await showPanForCompatibility();
         await tapNote("rim", 0, true);
+        assert.deepStrictEqual(await b.eval(`return editorSession.sel;`), { ring: "rim", i: 0 });
         await tapNote("rim", 1, true);
-        assert.deepStrictEqual((await model()).options.seats.rim.slice(0, 8), [1, 0, 2, 3, 4, 5, 6, 7]);
+        assert.deepStrictEqual(await sawSeats(), initialSeats.slice().reverse(), "touch swaps both visible seats");
         await b.click("#editor-oct-up");
-        await gesture(await chipAt("E"), await spotAt(0.722, -22.5), "mouse");
+        await mouseDragTrayTo("E", "rim", [22.5, 45, 67.5, 90, 112.5, 135]);
         assert.ok((await rimNames()).includes("E5"), "mouse drag still places: " + await status());
       });
 
       test("U2d nit N2: at 375x667 the empty bottom ring and its first-note spot (90 degrees, 270 degrees) can be tapped and dropped on", async () => {
         await setup("(D3) " + RIM8);
+        await showPanForCompatibility();
         const inside = (p) => b.eval(`const r = document.querySelector("#editor-pan svg").getBoundingClientRect(); const e = document.elementFromPoint(${p.x}, ${p.y}); return ${p.x} >= r.left && ${p.x} <= r.right && ${p.y} >= r.top && ${p.y} <= r.bottom && !!e && !!e.closest("#editor-pan svg");`);
-        for (const deg of [90, 270]) assert.strictEqual(await inside(await spotAt(1.15, deg)), true, deg + " degrees is on the pan");
+        for (const deg of [90, 270]) assert.strictEqual(await inside(await spotAt(1.15, deg)), true, deg + " degrees is on the uncovered pan");
         await b.click("#editor-oct-down");
-        await tapPoint(await chipAt("E"));
+        await hold("E");
+        await showPanForCompatibility();
         await tapSpot(...polar(1.15, 90));
         assert.deepStrictEqual(await names("bottom"), ["E3"], await status());
         await setup("(D3) " + RIM8);
         await b.click("#editor-oct-down");
-        await gesture(await chipAt("E"), await spotAt(1.15, 90), "mouse");
+        await mouseDragTrayTo("E", "bottom", [90, 95, 85]);
         assert.deepStrictEqual(await names("bottom"), ["E3"], await status());
-        assert.deepStrictEqual((await model()).options.angles.bottom, [90]);
+        const angle = await b.eval(`const m = editorSession.history.present; return editorAnglesOf(editorSolve(m), "bottom")[0];`);
+        assert.ok(Math.abs(angle - 90) <= 5, `the first note lands near the requested 90° spot: ${angle}`);
       });
 
       test("U2d nit N1: holding a note on a Neotone pan draws no cyclops or bottom target rings", async () => {
-        await setup("[A2] (D3) A3 Bb3 C4 D4 E4 F4 G4");
+        await setup("(D3) A3 Bb3 C4 D4 E4 F4 G4");
+        const guides = () => b.eval(`
+          const inner = document.querySelectorAll('#editor-pan .guided-open[data-guided-zone="inner"], #editor-pan .etarget[data-ring="inner"]').length;
+          const bottom = document.querySelectorAll('#editor-pan .balanced-outline.bottom, #editor-pan .etarget[data-ring="bottom"]').length;
+          return { inner, bottom };
+        `);
         await b.click("#editor-type-neotone");
         await hold("B");
-        assert.strictEqual(await b.eval(`return document.querySelectorAll("#editor-pan .etarget").length;`), 0);
+        assert.strictEqual(await b.eval(`return editorHeldName();`), "B4");
+        await showPanForCompatibility();
+        assert.deepStrictEqual(await guides(), { inner: 0, bottom: 0 });
         await b.click("#editor-type-standard");
-        await hold("C");
-        assert.ok((await b.eval(`return document.querySelectorAll("#editor-pan .etarget").length;`)) > 0, "a Standard pan still shows them");
+        await hold("B");
+        assert.strictEqual(await b.eval(`return editorHeldName();`), "B4");
+        await showPanForCompatibility();
+        const standard = await guides();
+        assert.ok(standard.inner > 0 && standard.bottom > 0, JSON.stringify(standard));
       });
 
       test("Undo and Redo walk back through drops, a pan-type switch and Reset spacing", async () => {
@@ -1870,7 +4072,7 @@ function run() {
           assert.strictEqual(await pastLen(), before + 1, "one history step: " + await status());
           states.push(await core());
         };
-        await step(async () => gesture(await chipAt("B"), await spotAt(0.722, 22.5), "mouse"));
+        await step(() => dragPlacedNote("tray", "rim", "mouse", null, { tray: "B" }));
         await step(async () => gesture(await noteAt("rim", 3), await spotAt(1.15, 150), "mouse"));
         await step(() => b.click("#editor-type-neotone"));
         await step(() => b.click("#editor-type-standard"));
@@ -1897,16 +4099,25 @@ function run() {
           await fresh(w, h);
           await openAdd();
           await typeLine(SCALE);
-          await b.click("#editor-hint-toggle");
-          await b.waitFor(`!document.getElementById("editor-areas").hidden`);
+          const openCounts = async () => {
+            await b.click("#editor-more");
+            await b.click("#editor-placement-help");
+            await b.waitFor('!document.getElementById("editor-areas").hidden', { label: "the Placement help counts to appear" });
+          };
+          await openCounts();
           assert.strictEqual(await zoneCount("rim"), "Rim 8/12");
           assert.strictEqual(await zoneCount("inner"), "Cyclops 2/6");
           assert.strictEqual(await zoneCount("bottom"), "Bottom 0/12");
           for (const l of await lineBoxes("#editor-counts .zc")) assert.ok(l.h <= l.lh * 2.6 + 0.5, w + ": '" + l.text + "' is at most two line boxes, " + l.h + " vs " + l.lh);
           for (const f of await b.eval(`return [...document.querySelectorAll("#editor-counts .zc")].map((e) => ({ text: e.textContent, sw: e.scrollWidth, cw: e.clientWidth }));`)) assert.ok(f.cw > 0 && f.sw <= f.cw,w + ": '" + f.text + "' does not overflow its box, scrollWidth " + f.sw + " vs clientWidth " + f.cw);
+          await b.click("#editor-hint-close");
           await typeLine("(D3) " + RIM12 + " | C6");
+          await openCounts();
           assert.strictEqual(await zoneCount("rim"), "Rim 12/12 Full");
           assert.strictEqual(await b.eval(`return document.querySelectorAll('#editor-counts [data-zone="rim"] b').length;`), 1);
+          for (const l of await lineBoxes("#editor-counts .zc")) {
+            assert.ok(l.h <= l.lh * 2.6 + 0.5, w + ": " + l.text + " fits after reaching capacity");
+          }
         }
       });
 
@@ -1915,7 +4126,7 @@ function run() {
         const r = await b.eval(`const g = editorSolve(editorSession.history.present).value.geom; const out = {};
           for (const [ring, f, base] of [["rim", 0.85, g.r_note], ["inner", 0.75, g.r_note], ["bottom", 0.85, g.r_bnote]]) {
             const hit = document.querySelector('#editor-pan .ehit[data-ring="' + ring + '"][data-i="0"]');
-            const drawn = [...document.querySelectorAll("#editor-pan svg > circle")].filter((c) => Math.abs(+c.getAttribute("cx") - +hit.getAttribute("cx")) < 0.05 && Math.abs(+c.getAttribute("cy") - +hit.getAttribute("cy")) < 0.05 && !c.getAttribute("class"));
+            const drawn = [...document.querySelectorAll('#editor-pan svg > [data-editor-drawn-zone="' + ring + '"] > circle')].filter((c) => Math.abs(+c.getAttribute("cx") - +hit.getAttribute("cx")) < 0.05 && Math.abs(+c.getAttribute("cy") - +hit.getAttribute("cy")) < 0.05 && !c.getAttribute("class"));
             out[ring] = { want: f * base * 100, hit: +hit.getAttribute("r"), drawn: drawn.map((c) => +c.getAttribute("r")) };
           }
           return out;`);
@@ -1934,19 +4145,22 @@ function run() {
 
       for (const kind of ["mouse", "touch"]) {
         describe("OQA " + kind, () => {
-          test("OQA drag off removes with undo toast; OQA release to remove ghost: past the margin the ghost says so, release removes in one step, the chip restores", async () => {
+          test("OQA drag off removes with undo toast; OQA release to remove ghost: past the margin the ghost says so, release removes in one step, Undo restores", async () => {
             await setup(SCALE);
             const before = await core();
             const steps = await pastLen();
             let cls = null, text = null, inside = null;
-            await gesture(await noteAt("rim", 3), await offPan(), kind, { at: 1, mid: async () => { cls = await ghostClass(); text = await ghostText(); } });
+            await gesture(await noteAt("rim", 3), await offPan(), kind, { at: 1, mid: async () => {
+              cls = await ghostClass();
+              text = await ghostText();
+              assert.match(await status(), /off the pan to remove it\./);
+            } });
             assert.match(cls, /remove/, "the ghost has the remove class past the margin");
             assert.match(text, /Release to remove/);
             assert.ok(!(await rimNames()).includes("D4"));
             assert.strictEqual(await pastLen(), steps + 1, "one history step");
-            assert.strictEqual(await status(), "D4 removed.Undo");
-            assert.strictEqual(await b.eval(`return !!document.getElementById("editor-notice-undo");`), true);
-            await b.click("#editor-notice-undo");
+            assert.match(await status(), /^D4 removed\./);
+            await clickUndo();
             assert.deepStrictEqual(await core(), before);
             await gesture(await noteAt("rim", 3), await noteAt("rim", 4), kind, { at: 1, mid: async () => { inside = await ghostClass(); } });
             assert.doesNotMatch(inside, /remove/, "over the pan the ghost is plain");
@@ -1956,31 +4170,46 @@ function run() {
             await setup(SCALE);
             const before = await core();
             const steps = await pastLen();
-            await gesture(await chipAt("G"), await offPan(), kind, { at: 1, mid: async () => assert.doesNotMatch(await ghostClass(), /remove/) });
+            await gesture(await chipAt("G"), await offPan(), kind, { at: 1, mid: async () => {
+              assert.doesNotMatch(await ghostClass(), /remove/);
+              assert.match(await status(), /off the pan to cancel\./);
+            } });
             assert.deepStrictEqual(await core(), before);
             assert.strictEqual(await pastLen(), steps);
             assert.strictEqual(await status(), "");
           });
 
-          test("OQA ding drag off refuses: the ghost is .refuse, release leaves the model and says the ding copy", async () => {
+          test("OQA Ding off-pan drag previews removal, empties the center and restores through Undo", async () => {
             await setup("[A2] " + SCALE);
             const before = await core();
+            const steps = await pastLen();
             let cls = null;
-            await gesture(await noteAt("ding", 0), await offPan(), kind, { at: 1, mid: async () => { cls = await ghostClass(); } });
-            assert.match(cls, /refuse/);
-            assert.doesNotMatch(cls, /remove/);
+            await dragPlacedNote("ding", "outside", kind, async () => { cls = await ghostClass(); });
+            assert.match(cls, /remove/);
+            assert.doesNotMatch(cls, /refuse/);
+            const after = await core();
+            assert.strictEqual(after.ding, "");
+            assert.deepStrictEqual(after.parts, before.parts);
+            assert.strictEqual(await pastLen(), steps + 1);
+            assert.match(await status(), /^D3 removed\./);
+            await clickUndo();
             assert.deepStrictEqual(await core(), before);
-            assert.strictEqual(await status(), "Every scale needs a ding. Drop another note on it to swap.");
           });
 
-          test("OQA last rim drag off refuses: the ghost is .refuse, release leaves the model and says the rim minimum", async () => {
+          test("OQA last rim off-pan drag previews removal, leaves the Ding and restores through Undo", async () => {
             await setup("(D3) A3");
             const before = await core();
+            const steps = await pastLen();
             let cls = null;
-            await gesture(await noteAt("rim", 0), await offPan(), kind, { at: 1, mid: async () => { cls = await ghostClass(); } });
-            assert.match(cls, /refuse/);
+            await dragPlacedNote("rim", "outside", kind, async () => { cls = await ghostClass(); });
+            assert.match(cls, /remove/);
+            assert.doesNotMatch(cls, /refuse/);
+            assert.deepStrictEqual(await rimNames(), []);
+            assert.strictEqual((await core()).ding, "D3");
+            assert.strictEqual(await pastLen(), steps + 1);
+            assert.match(await status(), /^A3 removed\./);
+            await clickUndo();
             assert.deepStrictEqual(await core(), before);
-            assert.strictEqual(await status(), "The rim needs at least 1 note.");
           });
 
           test("OQA pointercancel never removes: a cancel past the margin snaps back with no step; so does losing capture", async () => {
@@ -1998,21 +4227,24 @@ function run() {
             }
           });
 
-          test("OQA snap back says went back: a rim note dropped on an empty rim spot changes nothing and the status says it went back", async () => {
+          test("OQA snap back says went back: returning a rim note to its own seat leaves layout and history unchanged", async () => {
             await setup(SCALE);
             const before = await core();
-            const p = await noteAt("rim", 0);
-            const q = await noteAt("rim", 1);
-            await gesture(await noteAt("rim", 3), { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, kind);
-            await pause();
+            const angle = await noteAngle("rim", "D4");
+            const steps = await pastLen();
+            await dragPlacedNote("rim", "rim", kind, null,
+              { index: 3, target: { ring: "rim", index: 3 }, accept: async () => true });
             assert.deepStrictEqual(await core(), before);
+            assert.strictEqual(await noteAngle("rim", "D4"), angle);
+            assert.strictEqual(await pastLen(), steps);
             assert.strictEqual(await status(), "D4 went back.");
           });
 
           test("OQA tap equals drag model (N7): a tap-tap move and a drag from the same start give deep-equal models", async () => {
             await setup(SCALE);
             await b.click("#editor-oct-up");
-            await gesture(await chipAt("E"), await spotAt("inner", 90), kind);
+            await dragPlacedNote("tray", "inner", kind, null, { tray: "E", angles: [90, 120, 60, 150, 30] });
+            assert.ok((await names("inner")).includes("E5"), "the shared starting model contains the pictured insertion");
             const start = await model();
             await gesture(await noteAt("inner", 2), await spotAt("inner", 120), kind);
             const dragged = await model();
@@ -2022,25 +4254,38 @@ function run() {
             assert.deepStrictEqual(await model(), dragged);
           });
 
-          test("OQA cyclops drop near midpoint: inside the cyclops/rim midpoint lands on the cyclops (ring on the inner orbit), outside on the rim", async () => {
-            await setup("(D3) " + RIM8);
-            await b.click("#editor-oct-up");
-            const mid = await b.eval(`const g = editorSolve(editorSession.history.present).value.geom; return (editorOrbit(g, "inner") + g.rim) / 2;`);
-            await gesture(await chipAt("E"), await clientOf(...polar(mid - 0.02, 90)), kind, { release: false });
-            await pause();
-            const ring = await b.eval(`const c = document.querySelector("#editor-pan .editor-landing"); return c ? Math.hypot(+c.getAttribute("cx"), +c.getAttribute("cy")) : null;`);
-            await endGesture(kind);
-            await pause();
-            assert.ok(ring !== null && Math.abs(ring - (await b.eval(`return editorOrbit(editorSolve(editorSession.history.present).value.geom, "inner");`)) * 100) < 1.5, "landing ring on the inner orbit, got " + ring);
-            await setup("(D3) " + RIM8);
-            await b.click("#editor-oct-up");
-            await gesture(await chipAt("E"), await clientOf(...polar(mid + 0.02, 270)), kind);
-            assert.deepStrictEqual(await names("inner"), [], "outside the midpoint is the rim");
-            assert.ok((await rimNames()).includes("E5"), await status());
-            await setup("(D3) " + RIM8);
-            await b.click("#editor-oct-up");
-            await gesture(await chipAt("E"), await clientOf(...polar(mid - 0.02, 270)), kind);
-            assert.deepStrictEqual(await names("inner"), ["E5"], "inside the midpoint is the cyclops, even empty and in the lower half: " + await status());
+          test("OQA cyclops drop near midpoint: both sides resolve to the visible Guided lane and commit its seat", async () => {
+            for (const { ring, delta, angles } of [
+              { ring: "inner", delta: -0.02, angles: [90, 95, 85, 90] },
+              { ring: "rim", delta: 0.02, angles: [270, 275, 265, 270] },
+              { ring: "inner", delta: -0.02, angles: [270, 275, 265, 270] }
+            ]) {
+              await setup("(D3) " + RIM8);
+              await b.click("#editor-oct-up");
+              const before = await core();
+              const steps = await pastLen();
+              let landing;
+              await dragPlacedNote("tray", ring, kind, null, {
+                tray: "E", angles, midpointDelta: delta,
+                accept: async () => {
+                  landing = await visibleLanding(ring);
+                  return Number.isFinite(landing?.angle);
+                }
+              });
+              assert.strictEqual(await noteAngle(ring, "E5"), landing.angle);
+              const after = await core();
+              assert.strictEqual(after.ding, before.ding);
+              for (const zone of ["rim", "inner", "bottom"]) {
+                const expected = [...before.parts[zone], ...(zone === ring ? ["E5"] : [])];
+                assert.deepStrictEqual(after.parts[zone], expected, "only " + ring + " receives E5");
+              }
+              const orbit = await b.eval(`return editorOrbit(
+                editorSolve(editorSession.history.present).value.geom, ${JSON.stringify(ring)});`);
+              assert.ok(Math.abs(Math.hypot(landing.x, landing.y) - orbit * 100) < 0.25, JSON.stringify(landing));
+              assert.strictEqual(await pastLen(), steps + 1);
+              await clickUndo();
+              assert.deepStrictEqual(await core(), before);
+            }
           });
 
           test("OQA zone highlight occupied; OQA zone full dashed: the hovered zone is .ezone.on although it has notes, a zone at its cap is .full with a Full label", async () => {
@@ -2084,7 +4329,17 @@ function run() {
       });
 
       describe("OQB owner QA gap 8", () => {
-        const rings = () => b.eval(`return { esel: document.querySelectorAll("#editor-pan .esel").length, picked: document.querySelectorAll("#editor-pan .etarget.picked").length, on: document.querySelectorAll("#editor-tray .tray-note.on").length, pressed: document.querySelectorAll('#editor-tray .tray-note[aria-pressed="true"]').length };`);
+        const rings = () => b.eval(`
+          const { sel, zone, held } = editorSession;
+          const count = selector => document.querySelectorAll(selector).length;
+          return { sel, zone, held: !!held,
+            esel: count("#editor-pan .esel"),
+            pressedNotes: count('#editor-pan .ehit[aria-pressed="true"]'),
+            picked: count("#editor-pan .etarget.picked, #editor-pan .balanced-outline.picked"),
+            pressedZones: count('#editor-pan [data-fk^="zone:"][aria-pressed="true"]'),
+            on: count("#editor-tray .tray-note.on"),
+            pressed: count('#editor-tray .tray-note[aria-pressed="true"]') };
+        `);
         const countClicks = () => b.eval(`window.__seen = { capture: 0, bubble: 0 };
           window.addEventListener("click", () => { window.__seen.capture += 1; }, true);
           document.addEventListener("click", () => { window.__seen.bubble += 1; });
@@ -2093,30 +4348,39 @@ function run() {
 
         for (const kind of ["mouse", "touch"]) {
           test("OQB lift clears rings (" + kind + "): once a drag lifts, no selection ring, picked zone ring or held chip is left on the pan or tray", async () => {
+            const clearLift = async label => {
+              assert.deepStrictEqual(await rings(), {
+                sel: null, zone: null, held: false, esel: 0, pressedNotes: 0, picked: 0, pressedZones: 0, on: 0, pressed: 0
+              }, label);
+            };
             await setup(SCALE);
+            await b.click("#drawerexp-handle");
+            await b.waitFor('drawerExperiment.state === "SHUT"', { label: "the placed notes to be exposed" });
             await tapNote("rim", 3, kind === "touch");
-            assert.strictEqual((await rings()).esel, 1, "the tap selected a note");
-            await gesture(await noteAt("rim", 5), await spotAt(0.722, 22.5), kind, { release: false });
-            await pause();
-            assert.deepStrictEqual(await rings(), { esel: 0, picked: 0, on: 0, pressed: 0 }, "a selected note, drag lifted");
-            await endGesture(kind);
-            await pause();
+            const selected = await rings();
+            assert.ok(selected.esel === 1 && selected.pressedNotes === 1, "the tap selected a note");
+            await dragPlacedNote("rim", "outside", kind, () => clearLift("a selected note, drag lifted"),
+              { index: 5, cancel: true });
+
             await setup(SCALE);
-            await tapSpot(...polar(0.38, 90), kind === "touch");
-            assert.strictEqual((await rings()).picked, 1, "the tap picked the cyclops");
-            await gesture(await chipAt("B"), await spotAt(0.722, 22.5), kind, { release: false });
-            await pause();
-            assert.deepStrictEqual(await rings(), { esel: 0, picked: 0, on: 0, pressed: 0 }, "a picked zone, drag lifted");
-            await endGesture(kind);
-            await pause();
-            await setup(SCALE);
-            await hold("G");
-            assert.strictEqual((await rings()).on, 1, "the tap held a chip");
-            await gesture(await chipAt("B"), await spotAt(0.722, 22.5), kind, { release: false });
-            await pause();
-            assert.deepStrictEqual(await rings(), { esel: 0, picked: 0, on: 0, pressed: 0 }, "a held chip, drag lifted");
-            await endGesture(kind);
-            await pause();
+            await tapSpot(...polar(1.15, 150), kind === "touch");
+            const picked = await rings();
+            assert.strictEqual(picked.zone, "bottom", "the tap selected the underside area");
+            assert.ok(picked.picked > 0 && picked.pressedZones === 1, JSON.stringify(picked));
+            await dragPlacedNote("rim", "outside", kind, () => clearLift("a picked zone, drag lifted"),
+              { tray: "B", cancel: true });
+
+            // In split landscape, picking a tray pitch leaves other tray
+            // buttons exposed. A drag then clears the already held pitch.
+            await fresh(844, 390);
+            await openAdd();
+            await typeLine(SCALE);
+            await tapPoint(await chipAt("G"), kind === "touch");
+            const held = await rings();
+            assert.ok(held.held && held.on === 1 && held.pressed === 1, JSON.stringify(held));
+            assert.equal(await b.eval("return drawerExperiment.expanded;"), true);
+            await dragPlacedNote("rim", "outside", kind, () => clearLift("a held chip, drag lifted"),
+              { tray: "B", cancel: true });
           });
         }
 
@@ -2153,45 +4417,113 @@ function run() {
           assert.strictEqual(await b.eval(`return editorSession.held === null;`), true);
         });
 
+        async function checkFirstUndoAfterDrop(kind) {
+          await setup(SCALE);
+          const before = await core(), depth = await pastLen();
+          await dragPlacedNote("rim", "outside", kind, null, { index: 3 });
+          assert.ok(!(await names("rim")).includes("D4"), "the native drop removed its source");
+          assert.equal(await pastLen(), depth + 1);
+          await b.waitFor(`(() => {
+            const undo = editorEl("editor-undo"), r = undo.getBoundingClientRect();
+            return !undo.disabled && undo.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+          })()`, { label: "the pinned Undo to accept the first post-drop press" });
+          const point = await centreOf("#editor-undo");
+          await b.eval(`window.postDropEvents = [];
+            for (const type of ["touchstart", "touchend", "pointerdown", "pointerup", "click"]) {
+              window.addEventListener(type, event => {
+                window.postDropEvents.push([event.type, event.target.id, event.pointerId]);
+              }, { capture: true, once: true });
+            }
+            return true;`);
+          if (kind === "touch") {
+            // Use a new contact after the preceding drag, with the press and
+            // release on distinct frames so CDP cannot coalesce the input.
+            await b.send("Input.dispatchTouchEvent", {
+              type: "touchStart", touchPoints: [{ ...point, id: 2 }]
+            });
+            await b.eval("return new Promise(resolve => requestAnimationFrame(() => resolve(true)));");
+            await b.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+          } else await tapPoint(point);
+          try {
+            await b.waitFor(`editorSession.history.past.length === ${depth}`, { label: "one native Undo press to run" });
+          } catch (error) {
+            const events = await b.eval("return window.postDropEvents;");
+            assert.fail(`${error.message}. Events: ${JSON.stringify(events)}`);
+          }
+          assert.deepStrictEqual(await core(), before, "the first native press restored the dropped note");
+        }
+
         for (const kind of ["mouse", "touch"]) {
           test("OQB click elsewhere after drop fires (" + kind + "): a press on another control right after a drop is not eaten", async () => {
-            await setup(SCALE);
-            const before = await core();
-            await gesture(await noteAt("rim", 3), await offPan(), kind, { release: false });
-            await endGesture(kind);
-            const undo = await centreOf("#editor-notice-undo");
-            await tapPoint(undo, kind === "touch");
-            if (kind === "touch") await b.eval(`const u = document.getElementById("editor-notice-undo"); if (u) u.click(); return true;`);
-            let after = await core();
-            for (let waited = 0; waited < 1500 && JSON.stringify(after) !== JSON.stringify(before); waited += 80) {
-              await pause();
-              after = await core();
+            if (kind === "mouse") return checkFirstUndoAfterDrop(kind);
+            // Chrome on Linux can suppress a touch click after the same CDP
+            // target has handled the mouse drag. Keep native input modes in
+            // separate browser sessions for this first-activation check.
+            const previous = b;
+            const touchBrowser = await launch({ foregroundSettle: true });
+            assert.ok(touchBrowser, "Chrome opened for the separate touch gesture");
+            try {
+              b = touchBrowser;
+              await checkFirstUndoAfterDrop(kind);
+            } finally {
+              b = previous;
+              await touchBrowser.close();
             }
-            assert.deepStrictEqual(after, before, "Undo ran");
           });
         }
       });
-      test("OQA neotone drag off removes: on a Neotone pan a pan note released off the pan is removed with Undo", async () => {
+      test("OQA neotone drag off removes the selected main note and pinned Undo restores its exact field", async () => {
         await setup("[A2] (D3) A3 Bb3 C4 D4 E4 F4 G4");
         await b.click("#editor-type-neotone");
         const before = await core();
-        let cls = null;
-        await gesture(await noteAt("rim", 2), await offPan(), "mouse", { at: 1, mid: async () => { cls = await ghostClass(); } });
-        assert.match(cls, /remove/);
-        assert.strictEqual((await names("rim")).length, 6, await status());
-        await b.click("#editor-notice-undo");
+        const map = before.options.profile.map.slice();
+        const slot = map.indexOf("r60");
+        assert.ok(slot >= 0);
+        const steps = await pastLen();
+        await dragPlacedNote("rim", "outside", "mouse", async () => {
+          assert.match(await ghostClass(), /remove/);
+          assert.match(await ghostText(), /^C4/);
+        }, { index: 2 });
+        map[slot] = null;
+        assert.deepStrictEqual((await core()).options.profile.map, map);
+        assert.ok(!(await names("rim")).includes("C4"), await status());
+        assert.strictEqual(await pastLen(), steps + 1);
+        await clickUndo();
         assert.deepStrictEqual(await core(), before);
       });
 
       for (const kind of ["mouse", "touch"]) {
         describe(`U2e Neotone ${kind}`, () => {
           const slotAt = async (slot) => {
-            const q = await b.eval(`const p = neoSlotPoint(${slot}, null);
+            const q = await b.eval(`const geom = editorSolve(editorSession.history.present).value.geom;
+              const p = neoSlotPoint(${slot}, null, geom.turn);
               const svg = document.querySelector("#editor-pan svg"); const c = new DOMPoint(p.x, p.y).matrixTransform(svg.getScreenCTM()); return { x: c.x, y: c.y };`);
             return q;
           };
           const keys = () => b.eval(`return editorSession.history.present.options.profile.map.slice();`);
-          const neo = async () => { await setup("[A2] (D3) A3 Bb3 C4 D4 E4 F4 G4"); await b.click("#editor-type-neotone"); };
+          const neo = async ({ legacy = false } = {}) => {
+            const notation = "[A2] (D3) A3 Bb3 C4 D4 E4 F4 G4";
+            await setup(notation);
+            if (!legacy) {
+              await b.click("#editor-type-neotone");
+              return;
+            }
+            await b.eval(`const current = editorSession.history.present;
+              const loaded = editorLoad(${JSON.stringify(notation)}, { profile: editorProfileFor(current.fields) });
+              if (!loaded.ok || loaded.value.options.profile.rev !== 2) throw new Error(loaded.reason || "Expected the legacy profile");
+              editorSession.history = editorHistoryNew(loaded.value);
+              editorRender(); return true;`);
+          };
+
+          const liveSlot = slot => b.eval(`return editorNeoRef(editorSession.history.present, ${slot});`);
+          const targetReady = () => b.eval(`return !!document.querySelector("#editor-pan .editor-landing");`);
+          const dragTrayToSlot = (note, slot) => dragPlacedNote(slot < 9 ? "rim" : "bottom", "slot", kind,
+            null, { tray: note, slot, accept: targetReady });
+          const dragNoteToSlot = async (from, slot) => {
+            const ref = await liveSlot(from);
+            assert.ok(ref, `source slot ${from + 1} is occupied`);
+            await dragPlacedNote(ref.ring, "slot", kind, null, { index: ref.i, slot, accept: targetReady });
+          };
 
           test("a tray note dragged to an empty main field fills it, shows the landing ring, and is one Undo step", async () => {
             await neo();
@@ -2199,44 +4531,49 @@ function run() {
             const before = await keys();
             const empty = before.findIndex((k, i) => i < 9 && k == null);
             assert.ok(empty >= 0);
-            await hold("B");
-            await gesture(await chipAt("B"), await slotAt(empty), kind);
+            await dragTrayToSlot("B", empty);
             const after = await keys();
-            assert.strictEqual(after.filter((k) => k).length, before.filter((k) => k).length + 1, await status());
+            const expected = before.slice();
+            expected[empty] = "r71";
+            assert.deepStrictEqual(after, expected, await status());
             assert.strictEqual(await pastLen(), past + 1);
-            assert.strictEqual(await b.eval(`return document.querySelectorAll("#editor-pan .editor-landing").length;`), 1);
-            await b.click("#editor-notice-undo");
+            await clickUndo();
             assert.deepStrictEqual(await keys(), before);
           });
 
-          test("a mutant dragged into an empty field is refused with the field-empty copy and nothing changes", async () => {
-            await neo();
+          test("a legacy Neotone mutant dragged into an empty field is refused with the field-empty copy and nothing changes", async () => {
+            await neo({ legacy: true });
             const before = await keys();
             const emptyMain = before.findIndex((k, i) => i < 9 && k == null);
             assert.ok(emptyMain >= 0);
-            await hold("D");
-            await b.eval(`editorPlaceHeld({ kind: "spot", ring: "mutant", slot: ${9 + emptyMain} }, editorSession.history.present); return true;`);
-            assert.strictEqual(await status(), `Field ${emptyMain + 1} is empty. Fill the field before its mutant.`);
+            await gesture(await chipAt("B"), await slotAt(9 + emptyMain), kind);
+            assert.match(await status(), new RegExp(`Field ${emptyMain + 1} is empty`));
             assert.deepStrictEqual(await keys(), before);
           });
 
           test("a tray note dragged to the mutant of a filled field fills that mutant, and the mutant drags to another free mutant field", async () => {
             await neo();
             const before = await keys();
-            const filled = before.findIndex((k, i) => i < 9 && k);
-            await hold("B");
-            await gesture(await chipAt("B"), await slotAt(9 + filled), kind);
+            const filled = before.findIndex((k, i) => i < 9 && k && !before[9 + i]);
+            const initial = await pastLen();
+            await dragTrayToSlot("B", 9 + filled);
             const mid = await keys();
-            assert.ok(mid[9 + filled], await status());
-            const other = mid.findIndex((k, i) => i < 9 && k && i !== filled);
-            const past = await pastLen();
-            await gesture(await slotAt(9 + filled), await slotAt(9 + other), kind);
+            const added = before.slice();
+            added[9 + filled] = "b71";
+            assert.deepStrictEqual(mid, added, await status());
+            assert.strictEqual(await pastLen(), initial + 1);
+            const other = mid.findIndex((k, i) => i < 9 && k && !mid[9 + i]);
+            await dragNoteToSlot(9 + filled, 9 + other);
             const after = await keys();
-            assert.strictEqual(after[9 + other], mid[9 + filled], await status());
-            assert.strictEqual(after[9 + filled], null);
-            assert.strictEqual(await pastLen(), past + 1);
-            await b.click("#editor-notice-undo");
+            const moved = mid.slice();
+            moved[9 + other] = moved[9 + filled];
+            moved[9 + filled] = null;
+            assert.deepStrictEqual(after, moved, await status());
+            assert.strictEqual(await pastLen(), initial + 2);
+            await clickUndo();
             assert.deepStrictEqual(await keys(), mid);
+            await clickUndo();
+            assert.deepStrictEqual(await keys(), before);
           });
 
           const tapAt = async (pt) => {
@@ -2254,20 +4591,31 @@ function run() {
             const empty = before.findIndex((k, i) => i < 9 && k == null);
             assert.ok(two !== undefined && empty >= 0);
             const past = await pastLen();
-            await tapAt(await slotAt(one));
-            await tapAt(await slotAt(two));
+            if (await b.eval(`return drawerExperiment.expanded;`)) await b.click("#drawerexp-handle");
+            await b.waitFor('drawerExperiment.state === "SHUT"', { label: "the drawer to uncover both main fields" });
+            const tapPlaced = async (slot) => {
+              const ref = await liveSlot(slot);
+              assert.ok(ref);
+              const point = await noteAt(ref.ring, ref.i);
+              assert.ok(await b.eval(`return !!document.elementFromPoint(${point.x}, ${point.y})?.closest("#editor-pan");`));
+              await tapAt(point);
+            };
+            await tapPlaced(one);
+            await tapPlaced(two);
             const swapped = await keys();
             assert.strictEqual(swapped[one], before[two], await status());
             assert.strictEqual(swapped[two], before[one]);
             assert.strictEqual(await pastLen(), past + 1);
-            await tapAt(await slotAt(one));
+            await tapPlaced(one);
             await tapAt(await slotAt(empty));
             const moved = await keys();
             assert.strictEqual(moved[empty], swapped[one], await status());
             assert.strictEqual(moved[one], null);
             assert.strictEqual(await pastLen(), past + 2);
-            await b.click("#editor-notice-undo");
+            await clickUndo();
             assert.deepStrictEqual(await keys(), swapped);
+            await clickUndo();
+            assert.deepStrictEqual(await keys(), before);
           });
 
           test("a pan note dragged onto a free main field moves there in one Undo step", async () => {
@@ -2276,36 +4624,51 @@ function run() {
             const from = before.findIndex((k, i) => i < 9 && k);
             const to = before.findIndex((k, i) => i < 9 && k == null);
             const past = await pastLen();
-            await gesture(await slotAt(from), await slotAt(to), kind);
+            await dragNoteToSlot(from, to);
             const after = await keys();
-            assert.strictEqual(after[to], before[from], await status());
+            const expected = before.slice();
+            expected[to] = before[from];
+            expected[from] = null;
+            assert.deepStrictEqual(after, expected, await status());
             assert.strictEqual(await pastLen(), past + 1);
-            await b.click("#editor-notice-undo");
+            await clickUndo();
             assert.deepStrictEqual(await keys(), before);
           });
         });
       }
 
-      test("OQA one visible undo: exactly one visible Undo in idle, holding, said-with-undo, notice and error states", async () => {
+      test("OQA one visible undo: the pinned control stays visible through every feedback state", async () => {
         await setup(SCALE);
-        assert.strictEqual(await visibleUndo(), 1, "idle");
+        const rail = () => b.eval(`
+          const undo = editorEl("editor-undo"), r = undo.getBoundingClientRect();
+          return { x:r.x, y:r.y, width:r.width, height:r.height };
+        `);
+        const before = await rail();
+        const stillPinned = async state => {
+          assert.strictEqual(await visibleUndo(), 1, state);
+          assert.deepStrictEqual(await rail(), before, state);
+          assert.equal(await b.eval(`return !!editorEl("editor-notice-undo");`), false, state);
+        };
+        await stillPinned("idle");
         await hold("B");
-        assert.strictEqual(await visibleUndo(), 1, "holding");
+        await stillPinned("holding");
         await place("rim");
-        assert.strictEqual(await b.eval(`return !!document.getElementById("editor-notice-undo");`), true);
-        assert.strictEqual(await visibleUndo(), 1, "said with the chip");
+        await stillPinned("placement");
         await b.eval(`editorSession.say = ""; editorSession.notice = true; editorRender(); return true;`);
-        assert.strictEqual(await visibleUndo(), 1, "notice");
+        await stillPinned("notice");
         await b.eval(`editorSession.notice = false; editorSession.error = "Nope."; editorRender(); return true;`);
-        assert.strictEqual(await visibleUndo(), 1, "error");
+        await stillPinned("error");
       });
 
-      test("OQA one visible undo: focus moves to the chip when the focused toolbar Undo is hidden by it (R-OQA-5)", async () => {
+      test("OQA one visible undo: feedback keeps focus on the pinned Undo (R-OQA-5)", async () => {
         await setup(SCALE);
+        const before = await model();
         await hold("B");
-        await b.eval(`document.getElementById("editor-undo").focus(); return true;`);
-        await b.eval(`editorPlaceHeld({ kind: "spot", ring: "rim" }, editorSession.history.present); return true;`);
-        assert.strictEqual(await b.eval(`return document.activeElement && document.activeElement.id;`), "editor-notice-undo");
+        await b.eval(`editorEl("editor-undo").focus(); return true;`);
+        await place("rim");
+        assert.strictEqual(await b.eval(`return document.activeElement.id;`), "editor-undo");
+        await b.click("#editor-undo");
+        assert.deepEqual(await model(), before);
       });
 
       test("OQA reset wraps within two lines: Reset spacing is at most two line boxes at 375, 820 and 1440", async () => {
@@ -2341,38 +4704,54 @@ function run() {
         }
       });
 
-      test("OQA tablet portrait stacks: at 820x1180 and 1024x1366 the controls sit under the pan, the pan fills the column, nothing scrolls sideways", async () => {
-        for (const [w, h] of [[820, 1180], [1024, 1366]]) {
-          await fresh(w, h);
-          await openAdd();
-          await typeLine(SCALE);
-          const r = await b.eval(`const ed = document.getElementById("editor"); const svg = document.querySelector(".editor-panbox svg").getBoundingClientRect();
-            const cs = getComputedStyle(ed); const col = ed.getBoundingClientRect().width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-            const below = [...ed.querySelectorAll("#editor-tabs, .editor-toolbar, #editor-tray")].map((e) => e.getBoundingClientRect().top);
-            const panBox = document.querySelector(".editor-panbox").getBoundingClientRect();
-            return { size: Math.min(svg.width, svg.height), top: Math.min(...below), panBottom: svg.bottom, want: Math.min(col, panBox.width, panBox.height), scrollOk: document.documentElement.scrollWidth <= document.documentElement.clientWidth, edw: ed.getBoundingClientRect().width };`);
-          assert.ok(r.top >= r.panBottom - 1, w + ": controls start at " + r.top + " under the pan bottom " + r.panBottom);
-          assert.ok(Math.abs(r.size - r.want) <= 4, w + ": pan " + r.size + " vs " + r.want);
-          assert.ok(r.edw <= 520.5, w + ": stacks at the phone width, got " + r.edw);
-          assert.strictEqual(r.scrollOk, true);
-        }
+      async function checkTabletDrawer(w, h) {
+        await fresh(w, h);
+        await openAdd();
+        await typeLine(SCALE);
+        const read = () => b.eval(`
+          const bounds = selector => document.querySelector(selector).getBoundingClientRect();
+          const shell = bounds('#editor-pan svg > circle[r="100"][stroke="#000"]');
+          const line = bounds("#editor-line"), handle = bounds("#drawerexp-handle"), rail = bounds(".editor-toolbar");
+          const hit = id => {
+            const el = document.getElementById(id), r = el.getBoundingClientRect();
+            return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+          };
+          return { rimWidth: shell.width, rimHeight: shell.height, visible: shell.left >= 0 &&
+              shell.right <= innerWidth && shell.top >= line.bottom - 1 && shell.bottom <= handle.top + 1,
+            railVisible: rail.top >= handle.bottom - 1 && rail.bottom <= innerHeight + 1,
+            drawerBelowHeader: handle.top >= line.bottom,
+            horizontallyScrollable: document.documentElement.scrollWidth > innerWidth ||
+              document.getElementById("editor").scrollWidth > document.getElementById("editor").clientWidth + 1,
+            actions: ["drawerexp-handle", "editor-undo", "editor-save", "editor-more"].map(hit) };
+        `);
+        await b.waitFor('drawerExperiment.state === "OPEN"', { label: "the tablet drawer to open" });
+        const expanded = await read();
+        assert.ok(expanded.drawerBelowHeader && expanded.railVisible && !expanded.horizontallyScrollable,
+          JSON.stringify({ w, h, expanded }));
+        assert.deepEqual(expanded.actions, [true, true, true, true]);
+        await b.click("#editor-tab-layout");
+        assert.equal(await b.eval("return editorSession.tab;"), "layout");
+        await b.click("#editor-tab-scale");
+        await b.click("#editor-name");
+        assert.equal(await b.eval("return document.activeElement.id;"), "editor-name");
+        await b.click("#drawerexp-handle");
+        await b.waitFor('drawerExperiment.state === "SHUT"', { label: "the tablet drawer to expose the rim" });
+        const closed = await read();
+        assert.ok(closed.visible && closed.railVisible && !closed.horizontallyScrollable,
+          JSON.stringify({ w, h, closed }));
+        assert.deepEqual(closed.actions, [true, true, true, true]);
+        const expected = Math.min(h / 2, 480);
+        assert.ok(Math.abs(closed.rimWidth - closed.rimHeight) <= 1 &&
+          Math.abs(closed.rimHeight - expected) <= 2, JSON.stringify({ w, h, expected, closed }));
+      }
+
+      test("OQA tablet portrait: full rim respects the wide-screen cap and drawer actions stay reachable", async () => {
+        for (const [w, h] of [[820, 1180], [1024, 1366]]) await checkTabletDrawer(w, h);
       });
 
-      test("OQA tablet landscape centred: at 1180x820, 1366x1024 and 1440x960 the control stack is centred on the pan and the pan fills its column", async () => {
-        for (const [w, h] of [[1180, 820], [1366, 1024], [1440, 960]]) {
-          await fresh(w, h);
-          await openAdd();
-          await typeLine(SCALE);
-          const r = await b.eval(`const svg = document.querySelector(".editor-panbox svg").getBoundingClientRect();
-            const els = ["#editor-line", "#editor-status", "#editor-areas", "#editor .editor-toolbar", "#editor-tray"].map((s) => document.querySelector(s).getBoundingClientRect()).filter((r) => r.height > 0);
-            const top = Math.min(...els.map((r) => r.top)), bottom = Math.max(...els.map((r) => r.bottom));
-            const head = document.querySelector(".editor-head").getBoundingClientRect(); const panBox = document.querySelector(".editor-panbox").getBoundingClientRect();
-            return { dy: (top + bottom) / 2 - (svg.top + svg.height / 2), size: Math.min(svg.width, svg.height), want: Math.min(panBox.width, panBox.height), scrollOk: document.documentElement.scrollWidth <= document.documentElement.clientWidth, headBottom: head.bottom, panBoxH: panBox.height, h: innerHeight };`);
-          assert.ok(Math.abs(r.dy) <= 8, w + ": controls centre off by " + r.dy);
-          assert.ok(Math.abs(r.size - r.want) <= 4, w + ": pan " + r.size + " vs " + r.want);
-          assert.ok(r.panBoxH >= r.h - r.headBottom - 48 - 4, w + ": the pan column spans the viewport under the header, " + JSON.stringify(r));
-          assert.strictEqual(r.scrollOk, true);
-        }
+      test("OQA tablet landscape: full rim respects viewport height and cap with reachable drawer actions", async () => {
+        // Landscape windows below the dock threshold still use the stacked drawer.
+        for (const [w, h] of [[820, 610], [880, 670], [899, 700]]) await checkTabletDrawer(w, h);
       });
     });
     });
@@ -2385,6 +4764,15 @@ function run() {
       const names = (ring) => b.eval(`return editorNames(editorSession.history.present, ${JSON.stringify(ring)});`);
       const pastLen = () => b.eval(`return editorSession.history.past.length;`);
 
+      const uncoverPan = async () => {
+        if (await b.eval(`return drawerExperiment.expanded;`)) await b.click("#drawerexp-handle");
+        await b.waitFor('drawerExperiment.state === "SHUT"', { label: "the drawer to uncover the tapped position" });
+      };
+      const readReset = () => b.eval(`const reset = document.getElementById("editor-reset");
+        return { enabled: !reset.disabled, label: reset.getAttribute("aria-label") };`);
+      const bottomAngle = (name) => b.eval(`const m = editorSession.history.present;
+        return editorAnglesOf(editorSolve(m), "bottom")[editorNames(m, "bottom").indexOf(${JSON.stringify(name)})];`);
+
       for (const touch of [false, true]) {
         describe(touch ? "touch" : "mouse", () => {
           test("a selected note moves to a tapped ring as one Undo step", async () => {
@@ -2392,11 +4780,13 @@ function run() {
             await openAdd();
             await typeLine(SCALE);
             const before = await linkOf();
+            await uncoverPan();
             await tapNote("rim", 1, touch);
-            assert.strictEqual(await status(), "Bb3 picked. Tap another note to swap, or tap a spot to move it.");
+            assert.deepStrictEqual(await selectedOf(), { ring: "rim", i: 1 });
             const past = await pastLen();
-            await place("bottom");
+            await tapSpot(...polar(await orbitOf("bottom"), 150), touch);
             assert.deepStrictEqual(await names("bottom"), ["Bb3"], await status());
+            assert.strictEqual(await bottomAngle("Bb3"), 150);
             assert.strictEqual((await names("rim")).length, 7);
             assert.strictEqual(await selectedOf(), null);
             assert.strictEqual(await pastLen(), past + 1);
@@ -2404,67 +4794,88 @@ function run() {
             assert.strictEqual(await linkOf(), before, "one Undo restores it byte-equal");
           });
 
-          test("tap select then a cross-zone spot moves the note; the last rim note is refused with the minimum copy", async () => {
+          test("tap select then a cross-zone spot moves even the last rim note as one Undo step", async () => {
             await fresh(375, 667);
             await openAdd();
             await typeLine(SCALE);
             await tapNote("rim", 3, touch);
-            await tapSpot(...polar(await orbitOf("bottom"), 200), touch);
+            await tapSpot(...polar(await orbitOf("bottom"), 150), touch);
             assert.deepStrictEqual(await names("bottom"), ["D4"], await status());
             assert.ok(!(await names("rim")).includes("D4"));
             await fresh(375, 667);
             await openAdd();
             await typeLine("(D3) A3");
             const before = await linkOf();
+            const steps = await pastLen();
+            await b.click("#drawerexp-handle");
+            await b.waitFor(`drawerExperiment.state === "SHUT"`, { label: "the drawer to uncover the last rim note" });
             await tapNote("rim", 0, touch);
-            await place("bottom");
-            assert.strictEqual(await status(), "The rim needs at least 1 note.");
+            assert.deepStrictEqual(await selectedOf(), { ring: "rim", i: 0 }, await status());
+            await tapSpot(...polar(await orbitOf("bottom"), 150), touch);
+            assert.deepStrictEqual(await names("bottom"), ["A3"], await status());
+            assert.deepStrictEqual(await names("rim"), []);
+            assert.strictEqual(await pastLen(), steps + 1);
+            await clickUndo();
             assert.strictEqual(await linkOf(), before);
           });
 
-          test("empty cyclops arc accepts a first note at the 5 degree angle, says it stays, and draws a pin ring", async () => {
-            await fresh(375, 667);
-            await openAdd();
-            await typeLine("(D3) " + RIM8);
-            assert.deepStrictEqual(await b.eval(`return [...document.querySelectorAll("#editor-pan .etarget")].map((e) => e.dataset.ring);`), ["inner", "bottom"]);
-            assert.strictEqual(await pinRings(), 0);
-            await hold("G");
+          test("an empty Cyclops accepts its visible Guided seat and Undo restores the prior layout", async () => {
+            await setup("(D3) " + RIM8);
+            const before = await linkOf();
             await b.click("#editor-oct-up");
-            await tapSpot(...polar(0.38, 62), touch);
-            assert.deepStrictEqual(await names("inner"), ["G5"], await status());
-            const said = (await status()).match(/^G5 placed on the cyclops at (\d+) degrees\. It stays there\./);
-            assert.ok(said, await status());
-            assert.strictEqual(Number(said[1]) % 5, 0);
-            assert.deepStrictEqual((await model()).options.angles.inner, [Number(said[1])]);
-            assert.strictEqual(await pinRings(), 1, "the pinned cyclops note carries a pin ring");
-            await hold("F");
-            await place("rim");
-            assert.match(await status(), /^F5 added to the rim\./);
-            assert.strictEqual(await pinRings(), 1, "an auto note has no pin ring");
+            const steps = await pastLen();
+            await hold("G");
+            await uncoverPan();
+            const landing = await tapOutlinedSeat("inner", touch);
+            const placement = await b.eval(`const m = editorSession.history.present;
+              return { notes: editorNames(m, "inner"), angles: editorAnglesOf(editorSolve(m), "inner") };`);
+            assert.deepStrictEqual(placement, { notes: ["G5"], angles: [landing] }, await status());
+            assert.strictEqual(await pinRings(), 0, "the Guided seat does not add a custom angle pin");
+            assert.strictEqual(await pastLen(), steps + 1);
+            await clickUndo();
+            assert.strictEqual(await linkOf(), before);
           });
 
-          test("with nothing held, a tap on the empty cyclops arc or bottom band selects the zone and Reset spacing scopes to it", async () => {
-            await fresh(375, 667);
-            await openAdd();
-            await typeLine("(D3) " + RIM8);
+          test("zone taps scope Reset to that ring and preserve pins on the other ring", async () => {
+            await setup("(D3) " + RIM8);
+            await uncoverPan();
             await tapSpot(...polar(0.38, 90), touch);
-            assert.strictEqual(await status(), "Cyclops selected.");
+            assert.match(await status(), /^Cyclops selected\./);
             assert.strictEqual(await b.eval(`return editorSession.zone;`), "inner");
-            assert.strictEqual(await b.eval(`return document.querySelector("#editor-pan .etarget[data-ring=inner]").classList.contains("picked");`), true);
-            await tapSpot(...polar(await orbitOf("bottom"), 200), touch);
-            assert.strictEqual(await status(), "Bottom selected.");
-            assert.strictEqual(await b.eval(`return document.getElementById("editor-reset").getAttribute("aria-label");`), "Reset bottom spacing");
+            assert.deepStrictEqual(await readReset(), { enabled: false, label: "Reset cyclops spacing" });
+            await tapSpot(...polar(await orbitOf("bottom"), 150), touch);
+            assert.match(await status(), /^Bottom selected\./);
+            assert.deepStrictEqual(await readReset(), { enabled: false, label: "Reset bottom spacing" });
+
+            await setup("[A2] " + SCALE);
+            await b.eval(`const loaded = editorLoad(${JSON.stringify("[A2] " + SCALE)}, { angles: { inner: [125, null], bottom: [60] } });
+              if (!loaded.ok) throw new Error(loaded.reason);
+              editorSession.history = editorHistoryNew(loaded.value);
+              editorRender(); return true;`);
+            const before = await linkOf();
+            const angles = (await model()).options.angles;
+            assert.deepStrictEqual(angles, { inner: [125, null], bottom: [60] });
+            await uncoverPan();
+            await tapSpot(...polar(await orbitOf("bottom"), 150), touch);
+            assert.strictEqual(await b.eval(`return editorSession.zone;`), "bottom");
+            await b.click("#editor-more");
+            assert.deepStrictEqual(await readReset(), { enabled: true, label: "Reset bottom spacing" });
+            await b.click("#editor-reset");
+            assert.deepStrictEqual((await model()).options.angles, { inner: angles.inner });
+            assert.strictEqual(await pastLen(), 1);
+            await clickUndo();
+            assert.strictEqual(await linkOf(), before);
           });
         });
       }
 
       test("the pin ring appears only on a pinned note, and a rim note tap still selects first (the drawn circle is hit first)", async () => {
-        await fresh(375, 667);
-        await openAdd();
-        await typeLine("(D3) " + RIM8 + " [G2]");
+        await setupLegacy("(D3) " + RIM8 + " [G2]", 375, 667);
         assert.strictEqual(await pinRings(), 0);
         await b.eval(`editorSession.history = editorApply(editorSession.history, (m) => editorSetAngle(m, "bottom", 0, 60, true)).history; editorRender(); return true;`);
         assert.strictEqual(await pinRings(), 1);
+        await b.click("#drawerexp-handle");
+        await b.waitFor('drawerExperiment.state === "SHUT"', { label: "the rim to clear" });
         await tapNote("rim", 2);
         assert.deepStrictEqual(await selectedOf(), { ring: "rim", i: 2 });
       });
@@ -2546,12 +4957,40 @@ function run() {
       const rim = () => b.eval(`const s = editorSolve(editorSession.history.present).value.fields; return ringIds(s, "rim").map((id) => s[id][4]);`);
       const rim0 = await rim();
       await b.click("#editor-anchor-between");
-      assert.notDeepStrictEqual(await rim(), rim0);
+      const split = await rim();
+      assert.notDeepStrictEqual(split, rim0);
+      assert.deepStrictEqual(split.slice(0, 2), [292.5, 247.5], "the first two rim notes split the bottom anchor");
       assert.strictEqual(await b.eval(`return document.getElementById("editor-anchor-between").getAttribute("aria-pressed");`), "true");
       assert.match(await code(), /between/);
       const past = await pastLen();
       await b.click("#editor-anchor-between");
       assert.strictEqual(await pastLen(), past, "the same anchor adds no step");
+      await b.click("#editor-anchor-one");
+      assert.strictEqual((await rim())[0], 270, "the first rim note sits at bottom centre");
+      await clickUndo();
+      assert.deepStrictEqual(await rim(), split, "Undo restores the split seats");
+    });
+
+    test("a fresh odd Guided rim makes Centre actionable until note 1 is centered", async () => {
+      await setup("(D3) " + RIM8 + " B4");
+      await b.click("#editor-tab-layout");
+      const pressed = id => b.eval(`return document.getElementById("${id}").getAttribute("aria-pressed");`);
+      assert.strictEqual(await pressed("editor-anchor-one"), "false");
+      assert.strictEqual(await pressed("editor-anchor-between"), "false");
+      const first = () => b.eval(`const fields = editorSolve(editorSession.history.present).value.fields;
+        return ringIds(fields, "rim").map(id => fields[id]).find(field => field[5] === "1")[4];`);
+      const before = await first();
+      assert.notStrictEqual(before, 270);
+      const steps = await pastLen();
+      await b.click("#editor-anchor-one");
+      assert.strictEqual(await first(), 270);
+      assert.strictEqual(await pressed("editor-anchor-one"), "true");
+      assert.strictEqual(await pastLen(), steps + 1);
+      await b.click("#editor-anchor-one");
+      assert.strictEqual(await pastLen(), steps + 1);
+      await clickUndo();
+      assert.strictEqual(await first(), before);
+      assert.strictEqual(await pressed("editor-anchor-one"), "false");
     });
 
     test("the anchor controls are at least 44px", async () => {
@@ -2696,7 +5135,7 @@ function run() {
       await enter();
       assert.deepStrictEqual(await sel(), { ring: "rim", i: 0 });
       assert.strictEqual(await b.eval(`return document.querySelector('#editor-pan [data-fk="rim:0"]').getAttribute("aria-pressed");`), "true");
-      assert.match(await status(), /A3 picked/);
+      assert.match(await status(), /A3 picked.*swap/);
       await arrow("Down");
       assert.strictEqual(await activeKey(), "rim:1");
       await arrow("Right");
@@ -2717,6 +5156,8 @@ function run() {
       await b.eval(`document.querySelector('.tray-note[data-name="B"]').focus(); return true;`);
       await enter();
       await focusKey("zone:inner");
+      await enter();
+      assert.match(await activeKey(), /^guided:inner:/, "the area key focuses the pictured Cyclops seat");
       await enter();
       assert.strictEqual(await b.eval(`return editorNames(editorSession.history.present, "inner").length;`), 3);
       assert.strictEqual(await b.eval(`return editorSession.held;`), null);
@@ -2745,7 +5186,7 @@ function run() {
     });
 
     test("Left and Right nudge a picked bottom or cyclops note 5 degrees, announced, one Undo step each, focus kept", async () => {
-      await setup();
+      await setupLegacy(FULL);
       for (const ring of ["bottom", "inner"]) {
         await focusKey(ring + ":0");
         await enter();
@@ -2761,6 +5202,55 @@ function run() {
         assert.strictEqual(await b.eval(`return editorSession.history.past.length;`), steps + 3);
         assert.deepStrictEqual(await sel(), { ring, i: 0 }, "the pick survives a nudge");
         await press("Escape", "Escape", 27);
+      }
+    });
+
+    test("Guided Cyclops keyboard nudge skips occupied seats and preserves focus and history", async () => {
+      for (const { mirror, direction, before, first, edge } of [
+        { mirror: false, direction: "Left", before: [72, 108], first: [144, 108], edge: [180, 108] },
+        { mirror: true, direction: "Right", before: [108, 72], first: [36, 72], edge: [0, 72] }
+      ]) {
+        await fresh();
+        await openAdd();
+        await b.eval(`
+          const loaded = editorLoad("(D3) A3 C4 | E4 G4", {
+            mirror: ${mirror}, guided: { inner: { size: 6, seats: [5, 4] } }
+          });
+          if (!loaded.ok) throw Error(loaded.reason);
+          editorSession.history = editorHistoryNew(loaded.value);
+          editorRender();
+          return true;
+        `);
+        const snapshot = () => b.eval(`
+          const history = editorSession.history, m = history.present;
+          const solved = editorSolve(m);
+          return { angles: editorAnglesOf(solved, "inner"),
+            otherAngles: ["rim", "bottom"].map(ring => editorAnglesOf(solved, ring)),
+            pitches: [editorDingOf(m), ...EDITOR_RINGS.flatMap(ring => editorNames(m, ring))],
+            guided: m.options.guided.inner.size, pinned: Boolean(m.options.angles?.inner),
+            depth: history.past.length };
+        `);
+        const { otherAngles, pitches } = await snapshot();
+        assert.deepStrictEqual(pitches, ["D3", "A3", "C4", "E4", "G4"]);
+        const expectState = (angles, depth) => ({ angles, depth, otherAngles, pitches, guided: 6, pinned: false });
+        assert.deepStrictEqual(await snapshot(), expectState(before, 0));
+        assert.equal(await focusKey("inner:0"), true);
+        await enter();
+        await arrow(direction);
+        assert.deepStrictEqual(await snapshot(), expectState(first, 1));
+        assert.match(await status(), new RegExp(`E4 at ${first[0]} degrees`));
+        assert.equal(await activeKey(), "inner:0");
+        assert.deepStrictEqual(await sel(), { ring: "inner", i: 0 });
+        await arrow(direction);
+        assert.deepStrictEqual(await snapshot(), expectState(edge, 2));
+        assert.match(await status(), new RegExp(`E4 at ${edge[0]} degrees`));
+        await arrow(direction);
+        assert.deepStrictEqual(await snapshot(), expectState(edge, 2), "the edge is a no-op");
+        assert.equal(await activeKey(), "inner:0");
+        await press("z", "KeyZ", 90, 2);
+        assert.deepStrictEqual(await snapshot(), expectState(first, 1));
+        await press("Z", "KeyZ", 90, 10);
+        assert.deepStrictEqual(await snapshot(), expectState(edge, 2));
       }
     });
 
@@ -2788,6 +5278,8 @@ function run() {
       await b.eval(`document.querySelector('.tray-note[data-name="B"]').focus(); return true;`);
       await enter();
       await focusKey("zone:inner");
+      await enter();
+      assert.match(await activeKey(), /^guided:inner:/, "the area key focuses the pictured Cyclops seat");
       await enter();
       assert.strictEqual(await b.eval(`return editorNames(editorSession.history.present, "inner").length;`), 3);
       await press("z", "KeyZ", 90, 2);
@@ -2847,22 +5339,47 @@ function run() {
       await fresh(tw, th);
       await openAdd();
       await typeLine(SCALE);
-      await b.click("#editor-tab-layout");
+      if (th === 440) {
+        await b.click("#editor-more");
+        await b.waitFor("editorSession.menu", { label: "the More menu to open" });
+        await b.eval('editorEl("editor-form-toggle").focus(); return true;');
+        await press("Enter", "Enter", 13);
+        await b.waitFor('editorSession.formMode && !editorEl("editor-form").hidden && drawerExperiment.state === "OPEN"',
+          { label: "the scale form and drawer to settle open" });
+        assert.equal(await b.eval(`const drawer = editorEl("drawerexp-body");
+          drawer.scrollTop = 0;
+          return drawer.scrollHeight > drawer.clientHeight;`), true, "the scale form extends beyond the drawer");
+      } else await b.click("#editor-tab-layout");
       assert.deepStrictEqual(await b.eval(`const root = document.getElementById("editor");
         const off = root.appendChild(document.createElement("button")); off.id = "zz-off"; off.disabled = true;
         const none = root.appendChild(document.createElement("button")); none.id = "zz-none"; none.style.display = "none";
         const ids = editorTabStops().map((e) => e.id); off.remove(); none.remove();
         return ids.filter((id) => id.startsWith("zz-"));`), [], "a disabled or unlaid-out control is no Tab stop");
+      const focusInView = () => b.eval(`const active = document.activeElement, q = active.getBoundingClientRect();
+        const p = (active.closest("#drawerexp-body") || editorEl("editor")).getBoundingClientRect();
+        return { id: active.id || String(active.className), outside: q.top < p.top - 1 || q.bottom > p.bottom + 1 };`);
+      if (th === 440) {
+        await b.eval('editorEl("editor-tab-scale").focus(); return true;');
+        for (const id of ["editor-name", "editor-form-ding", "editor-form-top", "editor-form-inner", "editor-form-bottom"]) {
+          await press("Tab", "Tab", 9);
+          await b.waitFor(`(() => {
+            const active = document.activeElement;
+            if (active.id !== ${JSON.stringify(id)}) return false;
+            const control = active.getBoundingClientRect();
+            const drawer = editorEl("drawerexp-body").getBoundingClientRect();
+            return control.top >= drawer.top - 1 && control.bottom <= drawer.bottom + 1;
+          })()`, { label: id + " to receive Tab focus within the scrollport" });
+          assert.deepStrictEqual(await focusInView(), { id, outside: false });
+        }
+        return;
+      }
       const stops = await b.eval(`return editorTabStops().length;`);
       await b.eval(`document.getElementById("editor-back").focus(); return true;`);
       const outside = [];
       for (let k = 0; k < stops; k += 1) {
         await press("Tab", "Tab", 9);
-        const out = await b.eval(`const a = document.activeElement, q = a.getBoundingClientRect(), inRegion = !!a.closest("#editor-region") && !a.closest("#editor-tabs");
-          const p = document.getElementById(inRegion ? "editor-region" : "editor").getBoundingClientRect();
-          const top = inRegion ? document.getElementById("editor-tabs").getBoundingClientRect().bottom : p.top;
-          return q.top < top - 1 || q.bottom > p.bottom + 1 ? (a.id || a.className) : null;`);
-        if (out) outside.push(out);
+        const focus = await focusInView();
+        if (focus.outside) outside.push(focus.id);
       }
       assert.deepStrictEqual(outside, []);
     });
@@ -2874,7 +5391,10 @@ function run() {
     const pause = (ms) => new Promise((done) => setTimeout(done, ms));
     const ding = () => b.eval(`return editorDingOf(editorSession.history.present);`);
     const names = (ring) => b.eval(`return editorNames(editorSession.history.present, ${JSON.stringify(ring)});`);
-    const chipAt = (name) => b.eval(`const r = document.querySelector('.tray-note[data-name="${name}"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 };`);
+    const chipAt = async (name) => {
+          await exposeDrawerControl('.tray-note[data-name="' + name + '"]', selector => b.click(selector));
+          return b.eval(`const r = document.querySelector('.tray-note[data-name="${name}"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 };`);
+        };
     const noteAt = (ring, i) => b.eval(`const r = document.querySelector('#editor-pan .ehit[data-ring="${ring}"][data-i="${i}"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 };`);
     const live = () => b.eval(`return !!(editorDrag && editorDrag.live);`);
     const isDragging = () => b.eval(`return document.getElementById("editor").classList.contains("dragging");`);
@@ -2903,197 +5423,340 @@ function run() {
     const setup = async (line, width = 390, height = 844, touchOn = true) => { await fresh(width, height, true, touchOn); await openAdd(); await typeLine(line); };
     const SCALE_ = SCALE;
 
-    for (const [w, h, minMag] of [[390, 844, 1.1], [390, 664, 1.1], [375, 667, 1]]) {
+    const dragFrame = () => b.eval(`
+      const body = editorEl("drawerexp-body"), root = editorEl("editor");
+      const bounds = node => {
+        const r = node.getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width };
+      };
+      const svg = editorEl("editor-pan").querySelector("svg");
+      const pan = svg.closest(".editor-panbox");
+      const toolbar = root.querySelector(".editor-toolbar");
+      const matrix = getComputedStyle(pan).transform;
+      const save = editorEl("editor-save"), sr = save.getBoundingClientRect();
+      const saveHit = save.contains(document.elementFromPoint(sr.x + sr.width / 2, sr.y + sr.height / 2));
+      const status = editorEl("editor-status");
+      return {
+        state: drawerExperiment.state, inert: body.inert, editorTop: root.scrollTop,
+        rail: bounds(toolbar), visible: getComputedStyle(toolbar).visibility === "visible",
+        railPassive: getComputedStyle(toolbar).pointerEvents === "none", saveHit,
+        rim: bounds(svg.querySelector('circle[r="100"][stroke="#000"]')),
+        lineBottom: bounds(editorEl("editor-line")).bottom,
+        clearance: status.textContent.trim() ? status.getBoundingClientRect().top : editorEl("drawerexp-handle").getBoundingClientRect().top,
+        zoom: matrix === "none" ? 1 : new DOMMatrix(matrix).a
+      };
+    `);
+    const dragHistory = () => b.eval(`return editorSession.history.past.length;`);
+    const waitDrag = () => b.waitFor('!!editorDrag?.live && drawerExperiment.state === "SHUT"',
+      { label: "the drag to lift and close the drawer" });
+    const waitRelease = expanded => b.waitFor(`
+      !editorDrag && !editorEl("editor").matches(".dragging, .settling") &&
+        drawerExperiment.state === "${expanded ? "OPEN" : "SHUT"}"
+    `, { label: expanded ? "a cancelled drag to restore the drawer" : "a successful drop to keep the drawer closed" });
+    const pointFor = (zone, angle) => b.eval(`
+      const m = editorSession.history.present, g = editorSolve(m).value.geom;
+      const a = ${angle} * Math.PI / 180, r = editorOrbit(g, "${zone}") * 100;
+      const p = "${zone}" === "ding" ? new DOMPoint(0, g.ding_dy * 100) :
+        new DOMPoint(r * Math.cos(a), -r * Math.sin(a));
+      const at = p.matrixTransform(editorEl("editor-pan").querySelector("svg").getScreenCTM());
+      return { x: at.x, y: at.y };
+    `);
+    async function aimDrag(zone, requested) {
+      const marker = zone === "rim" || zone === "inner"
+        ? `.guided-landing[data-guided-zone="${zone}"]` : ".editor-landing";
+      for (const delta of [0, -10, 10, -20, 20, -35, 35, -50, 50]) {
+        const locked = await b.eval(`
+          const mark = document.querySelector(${JSON.stringify(marker + "[data-insert][data-growth]")});
+          if (!mark) return null;
+          const bounds = mark.querySelector("circle").getBoundingClientRect();
+          return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+        `);
+        const point = locked || await pointFor(zone, requested + delta);
+        await touch("touchMove", point);
+        await b.eval(`return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));`);
+        const preview = await b.eval(`
+          const hit = editorDropTarget({ clientX: ${point.x}, clientY: ${point.y} }, editorDrag.src);
+          const mark = document.querySelector(${JSON.stringify(marker)});
+          if (!mark || !("${zone}" === "ding" ? hit.kind === "ding" : hit.kind === "spot" && hit.ring === "${zone}")) return null;
+          return { angle: mark.hasAttribute("data-angle") ? Number(mark.dataset.angle) : hit.angle };
+        `);
+        if (preview) return preview;
+      }
+      assert.fail("no live " + zone + " target near " + requested + " degrees");
+    }
+
+    for (const [w, h] of [[390, 844], [390, 664], [375, 667]]) {
       describe(`${w}x${h}`, () => {
         test("drag ux E1: a live drag sets dragging and takes the panel out of play; a press that does not move does not", async () => {
           await setup(SCALE_, w, h);
-          const tall = await b.eval(`return [...document.querySelectorAll("#editor button")].filter((x) => x.offsetParent).every((x) => x.getBoundingClientRect().height >= 44 || x.id === "editor-notice-undo" || x.closest("#editor-status"));`);
-          assert.strictEqual(tall, true, "every control keeps a 44px target at rest");
+          const rest = await dragFrame();
+          const tall = await b.eval(`return ["drawerexp-handle", "editor-undo", "editor-save", "editor-more"]
+            .every(id => editorEl(id).getBoundingClientRect().height >= 44);`);
+          assert.equal(tall, true, "the drawer handle and rail keep their touch target height");
           const from = await chipAt("B");
           await touch("touchStart", from);
-          await pause(60);
-          assert.strictEqual(await isDragging(), false, "a press alone does not set dragging");
+          assert.strictEqual(await isDragging(), false, "a press alone does not start a drag");
+          assert.strictEqual((await dragFrame()).inert, false, "a press leaves the drawer usable");
           await touch("touchEnd");
-          await pause(60);
+
           await setup(SCALE_, w, h);
           await liftFrom(await chipAt("B"), await noteAt("rim", 0));
-          await pause(320);
-          assert.strictEqual(await live(), true);
-          assert.strictEqual(await isDragging(), true);
-          const css = await panelCss();
-          for (const k of Object.keys(css)) assert.deepStrictEqual(css[k], { opacity: "0", pe: "none", vis: "hidden" }, k);
-          await touch("touchEnd");
+          try {
+            await waitDrag();
+            const frame = await dragFrame();
+            assert.strictEqual(frame.inert, true, "drawer controls leave the tab and hit order");
+            assert.strictEqual(frame.visible, true, "the rail stays visible");
+            assert.strictEqual(frame.railPassive, true, "the rail is passive while holding a pointer");
+            assert.deepStrictEqual(frame.rail, rest.rail, "the rail remains pinned");
+            assert.strictEqual(frame.editorTop, 0);
+          } finally {
+            await touch("touchCancel");
+          }
+          await waitRelease(true);
         });
 
-        test("drag ux E2: the panel returns after a drop, a pointercancel, Escape and a drop off the pan, and Undo is then usable", async () => {
+        test("drag ux E2: a drop keeps the drawer closed, cancellation restores it, and Undo is usable", async () => {
           for (const how of ["drop", "cancel", "escape", "off"]) {
             await setup(SCALE_, w, h);
-            const before = (await names("rim")).length;
-            const to = how === "off" ? { x: 195, y: 4 } : await noteAt("rim", 2);
-            await liftFrom(await chipAt("B"), to);
-            await pause(300);
-            assert.strictEqual(await isDragging(), true, how);
+            const before = await model();
+            const depth = await dragHistory();
+            const rail = (await dragFrame()).rail;
+            await liftFrom(await chipAt("B"), await noteAt("rim", 2));
+            await waitDrag();
             if (how === "cancel") await touch("touchCancel");
             else if (how === "escape") {
               await b.key("Escape", "Escape", 27);
-              await pause(500);
-              assert.strictEqual(await isDragging(), false, "Escape alone ends the drag");
-              assert.strictEqual(await live(), false, "Escape alone ends the drag");
+              await waitRelease(true);
+              await touch("touchEnd");
+            } else {
+              if (how === "off") await touch("touchMove", { x: w / 2, y: 4 });
+              else await aimDrag("rim", 22.5);
               await touch("touchEnd");
             }
-            else {
-              await touch("touchMove", how === "off" ? to : await spotNow((await geom()).rim, 22.5));
-              await touch("touchEnd");
-            }
-            await pause(500);
-            assert.strictEqual(await isDragging(), false, how + ": dragging cleared");
-            assert.strictEqual(await live(), false, how);
-            const css = await panelCss();
-            for (const k of Object.keys(css)) assert.deepStrictEqual(css[k], { opacity: "1", pe: "auto", vis: "visible" }, how + " " + k);
-            const g = await geometry();
-            assert.strictEqual(g.transform === "none" || /^matrix\(1, 0, 0, 1, 0, 0\)$/.test(g.transform), true, how + ": the pan is back at 1x");
+            await waitRelease(how !== "drop");
+            const frame = await dragFrame();
+            assert.strictEqual(frame.inert, how === "drop", how + ": drawer availability");
+            assert.strictEqual(frame.zoom, 1, how + ": camera resets");
+            assert.strictEqual(frame.saveHit, true, how + ": pinned Save is hittable");
+            assert.deepStrictEqual(frame.rail, rail, how + ": the rail never moves");
             if (how === "drop") {
-              assert.strictEqual((await names("rim")).length, before + 1);
-              assert.strictEqual(await b.eval(`return !document.getElementById("editor-undo").disabled || !!document.getElementById("editor-notice-undo");`), true);
-            } else assert.strictEqual((await names("rim")).length, before, how + ": nothing placed");
+              assert.ok((await names("rim")).includes("B4"));
+              assert.strictEqual(await dragHistory(), depth + 1);
+              await clickUndo();
+              assert.deepStrictEqual(await model(), before);
+            } else {
+              assert.strictEqual(await dragHistory(), depth);
+              assert.deepStrictEqual(await model(), before);
+            }
           }
         });
 
-        test(`drag ux E3: the pan grows into the freed space, never above its rest top, and drops land in the scaled geometry in every zone`, async () => {
+        test("drag ux E3: the fitted pan stays in view and native drops land at their previewed seats", async () => {
           const cases = [
-            { zone: "rim", line: SCALE_, chip: "B", prep: [], at: (g) => [g.rim, 22.5], check: async () => assert.deepStrictEqual((await names("rim")).slice(-2), ["A4", "B4"]) },
-            { zone: "inner", line: SCALE_, chip: "E", prep: ["#editor-oct-up"], at: (g) => [g.inner, 90], check: async () => assert.strictEqual((await names("inner")).length, 3) },
-            { zone: "bottom", line: SCALE_, chip: "F", prep: ["#editor-oct-down", "#editor-oct-down"], at: (g) => [g.bottom, 150], check: async () => assert.deepStrictEqual(await names("bottom"), ["F2"]) },
-            { zone: "ding", line: "[A2] (D3) " + RIM8 + " | C5 D5", chip: "G", prep: ["#editor-oct-down"], at: (g) => [g.ding, -90], check: async () => assert.strictEqual(await ding(), "G3") },
+            { zone: "rim", line: SCALE_, chip: "B", oct: 0, aim: 22.5, placed: "B4" },
+            { zone: "inner", line: SCALE_, chip: "E", oct: 1, aim: 90, placed: "E5" },
+            { zone: "bottom", line: SCALE_, chip: "F", oct: -2, aim: 150, placed: "F2" },
+            { zone: "ding", line: "[A2] " + SCALE_, chip: "G", oct: -1, aim: 0, placed: "G3" }
           ];
           for (const early of [false, true]) {
             for (const c of cases) {
               if (early && c.zone === "ding") continue;
               await setup(c.line, w, h);
-              for (const sel of c.prep) await b.click(sel);
-              const rest = await geometry();
-              const gm = await geom();
-              await liftFrom(await chipAt(c.chip), await noteAt("rim", 0));
-              if (!early) await pause(400);
-              const now = await geometry();
-              if (!early) {
-                assert.ok(now.svg.width / rest.svg.width >= minMag - 0.001, `${c.zone}: svg grew ${now.svg.width / rest.svg.width} (min ${minMag})`);
-                assert.ok(Math.abs(now.svg.width / rest.svg.width - now.mag) < 0.02, `${c.zone}: the rect follows --ed-mag`);
-                const pad = now.svg.width * 14 / now.vb.w;
-                assert.ok(now.svg.left + pad >= -0.5 && now.svg.left + now.svg.width - pad <= w + 0.5, `${c.zone}: the drawing stays on screen`);
-              }
-              assert.ok(now.box.top >= rest.box.top - 0.5, `${c.zone}: the scaled pan box top ${now.box.top} stays at or below its rest top ${rest.box.top}`);
-              assert.ok(now.svg.top >= rest.svg.top - 0.5, `${c.zone}: the scaled svg top stays at or below its rest top`);
-              const pt = await spotNow(...c.at(gm));
-              await touch("touchMove", pt);
+              for (let i = 0; i < Math.abs(c.oct); i++) await b.click(c.oct > 0 ? "#editor-oct-up" : "#editor-oct-down");
+              const rest = await dragFrame(), depth = await dragHistory();
+              const from = await chipAt(c.chip);
+              await touch("touchStart", from);
+              await touch("touchMove", { x: from.x - 8, y: from.y - 42 });
+              await waitDrag();
+              if (!early) await pause(90);
+              const preview = await aimDrag(c.zone, c.aim);
+              const now = await dragFrame();
+              assert.ok(now.zoom >= 0.1 && now.zoom <= 1.2 + 0.01);
+              assert.ok(Math.abs(now.rim.width / rest.rim.width - now.zoom) < 0.03,
+                `${c.zone}: the visible rim follows the measured camera transform`);
+              assert.ok(now.rim.top >= now.lineBottom - 1 && now.rim.bottom <= now.clearance + 1 &&
+                now.rim.left >= -0.5 && now.rim.right <= w + 0.5, `${c.zone}: full rim in view ` + JSON.stringify(now));
               await touch("touchEnd");
-              await pause(700);
-              await c.check();
-              const back = await geometry();
-              assert.ok(Math.abs(back.svg.width - rest.svg.width) <= 1, `${c.zone}: back to rest width within 1px (${back.svg.width} vs ${rest.svg.width})`);
+              await waitRelease(false);
+              assert.strictEqual(await dragHistory(), depth + 1);
+              if (c.zone === "ding") assert.strictEqual(await ding(), c.placed);
+              else {
+                const placed = await b.eval(`
+                  const result = editorSolve(editorSession.history.present);
+                  const field = Object.values(result.value.fields).find(f => f[0] + f[1] === "${c.placed}");
+                  return field && { zone: field[3], angle: field[4] };
+                `);
+                assert.deepStrictEqual(placed, { zone: c.zone, angle: preview.angle });
+              }
+              assert.strictEqual((await dragFrame()).zoom, 1);
             }
           }
         });
       });
     }
 
+    const marked = () => b.eval(`
+      const m = editorSession.history.present;
+      return [...document.querySelectorAll("#editor-pan .ehit.editor-new")].map(el => {
+        const { ring, i } = el.dataset;
+        return ring + ":" + editorNameAt(m, { ring, i: Number(i) });
+      }).sort();
+    `);
+    const hitCoords = async selector => {
+      const hit = `(() => {
+        for (const mark of document.querySelectorAll(${JSON.stringify(selector)})) {
+          const r = mark.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+          if (!document.elementFromPoint(x, y)?.closest("#editor-pan")) continue;
+          return { x, y };
+        }
+        return null;
+      })()`;
+      await b.waitFor(hit, { label: selector + " to be an exposed pan target" });
+      return b.eval(`return ${hit};`);
+    };
+    const tapPt = async pt => {
+      for (const type of ["mousePressed", "mouseReleased"])
+        await b.send("Input.dispatchMouseEvent", { type, ...pt, button: "left", clickCount: 1 });
+    };
+    const closeDrawer = async () => {
+      if (await b.eval("return drawerExperiment.expanded;")) await b.click("#drawerexp-handle");
+      await b.waitFor('drawerExperiment.state === "SHUT"', { label: "the pan is exposed" });
+    };
+    const arm = async name => {
+      const selector = '.tray-note[data-name="' + name + '"]';
+      await exposeDrawerControl(selector, key => b.click(key));
+      await b.click(selector);
+    };
+
     test("drag ux E4: a placed note is highlighted after a drag, a tap, a tap on a zone, a tap on the ding, a trade by two taps and the keyboard, and not after Undo", async () => {
-      const marked = () => b.eval(`return [...document.querySelectorAll("#editor-pan .ehit.editor-new")].map((e) => e.dataset.ring + e.dataset.i);`);
-      const tapPt = async (pt) => { for (const type of ["mousePressed", "mouseReleased"]) await b.send("Input.dispatchMouseEvent", { type, x: pt.x, y: pt.y, button: "left", clickCount: 1 }); };
       await setup(SCALE_);
       await liftFrom(await chipAt("B"), await noteAt("rim", 0));
-      await touch("touchMove", await spotNow((await geom()).rim, 22.5));
+      await waitDrag();
+      await aimDrag("rim", 22.5);
       await touch("touchEnd");
-      await pause(700);
-      assert.deepStrictEqual(await marked(), ["rim8"], "drag add");
+      await waitRelease(false);
+      assert.deepStrictEqual(await marked(), ["rim:B4"], "drag add");
       await clickUndo();
       assert.deepStrictEqual(await marked(), [], "not after Undo");
-      await b.click('.tray-note[data-name="B"]');
-      await tapPt(await spotNow((await geom()).rim - 0.08, 20));
-      assert.deepStrictEqual(await marked(), ["rim8"], "zone tap");
+
+      const landing = '#editor-pan .guided-landing[data-guided-zone="rim"] circle';
+      await arm("B");
+      await tapPt(await hitCoords(landing));
+      assert.deepStrictEqual(await marked(), ["rim:B4"], "the offered rim landing");
       await clickUndo();
-      await b.click('.tray-note[data-name="B"]');
-      const gm = await geom();
-      const pt = await b.eval(`const svg = document.querySelector("#editor-pan svg"); const p = new DOMPoint(${gm.rim} * 100 * Math.cos(0.4), -${gm.rim} * 100 * Math.sin(0.4)).matrixTransform(svg.getScreenCTM()); return { x: p.x, y: p.y };`);
-      await tapPt(pt);
-      assert.strictEqual((await marked()).length, 1, "tap to place");
+      await arm("B");
+      const before = await names("rim");
+      const alternate = '#editor-pan .guided-reflow[data-guided-zone="rim"][data-replace]';
+      const survivor = await b.eval(`return document.querySelector(${JSON.stringify(alternate)}).textContent.trim();`);
+      await tapPt(await hitCoords(alternate + " circle"));
+      assert.deepStrictEqual(await marked(), ["rim:B4"], "replacing a projected survivor marks the incoming note");
+      const after = await names("rim");
+      assert.equal(after.length, before.length);
+      assert.ok(!after.includes(survivor), "the pictured note is the one replaced");
       await clickUndo();
+
+      await exposeDrawerControl("#editor-oct-down", key => b.click(key));
       await b.click("#editor-oct-down");
-      await b.click('.tray-note[data-name="G"]');
-      await tapPt(await spotNow((await geom()).ding, -90));
-      assert.deepStrictEqual(await marked(), ["ding0"], "ding tap");
+      await arm("G");
+      await tapPt(await pointFor("ding", 0));
+      assert.deepStrictEqual(await marked(), ["ding:G3"], "Ding tap");
       await clickUndo();
+
+      await closeDrawer();
       await tapPt(await noteAt("rim", 0));
       await tapPt(await noteAt("rim", 1));
-      assert.deepStrictEqual(await marked(), ["rim0", "rim1"], "trade, both ends");
+      assert.deepStrictEqual(await marked(), ["rim:A3", "rim:Bb3"], "trade, both ends");
       await clickUndo();
       await b.eval(`document.querySelector('#editor-pan [data-fk="rim:0"]').focus(); return true;`);
       await b.key(" ", "Space", 32);
       await b.key("ArrowRight", "ArrowRight", 39);
       await b.key(" ", "Space", 32);
-      assert.deepStrictEqual(await marked(), ["rim0", "rim1"], "keyboard trade");
+      assert.deepStrictEqual(await marked(), ["rim:A3", "rim:Bb3"], "keyboard trade");
       await clickUndo();
-      await b.click('.tray-note[data-name="B"]');
-      await b.eval(`document.querySelector('#editor-pan [data-fk="rim:0"]').focus(); return true;`);
+      await arm("B");
+      await b.eval(`document.querySelector('#editor-pan .guided-landing[data-guided-zone="rim"][data-fk]').focus(); return true;`);
       await b.key("Enter", "Enter", 13);
-      assert.strictEqual((await marked()).length, 1, "keyboard placement");
+      assert.deepStrictEqual(await marked(), ["rim:B3"], "keyboard placement");
     });
 
     test("drag ux X4: a removal highlights nothing and a cross-ring move highlights only its destination", async () => {
-      const marked = () => b.eval(`return [...document.querySelectorAll("#editor-pan .ehit.editor-new")].map((e) => e.dataset.ring + e.dataset.i);`);
       await setup(SCALE_);
+      await closeDrawer();
       await liftFrom(await noteAt("rim", 2), { x: 195, y: 5 });
+      await waitDrag();
       await touch("touchMove", { x: 195, y: 5 });
       await touch("touchEnd");
-      await pause(700);
-      assert.strictEqual(await b.eval(`return document.getElementById("editor-status").textContent;`), "C4 removed.Undo");
+      await waitRelease(false);
+      assert.strictEqual(await b.eval(`return editorEl("editor-status").textContent;`), "C4 removed.");
+      assert.equal(await b.eval(`return !editorEl("editor-undo").disabled;`), true, "the pinned Undo is available");
       assert.deepStrictEqual(await marked(), [], "removal marks nothing");
       await clickUndo();
-      await liftFrom(await noteAt("rim", 1), await spotNow((await geom()).bottom, -90));
-      await touch("touchMove", await spotNow((await geom()).bottom, -90));
+      await closeDrawer();
+      await liftFrom(await noteAt("rim", 1), await pointFor("bottom", 150));
+      await waitDrag();
+      const preview = await aimDrag("bottom", 150);
       await touch("touchEnd");
-      await pause(700);
+      await waitRelease(false);
       assert.deepStrictEqual(await names("bottom"), ["Bb3"], "moved to the bottom");
-      assert.deepStrictEqual(await marked(), ["bottom0"], "move marks the destination only");
+      assert.deepStrictEqual(await marked(), ["bottom:Bb3"], "move marks only the destination");
+      assert.deepStrictEqual(await b.eval(`return editorAnglesOf(editorSolve(editorSession.history.present), "bottom");`),
+        [preview.angle], "the destination is the previewed underside angle");
     });
 
-    test("drag ux E5: with reduced motion the pan stays at 1x and unscaled, the panel is still out of play, and the highlight is still set", async () => {
+    test("drag ux E5: with reduced motion the camera fits without animation, the drawer closes and the highlight is still set", async () => {
       await setup(SCALE_);
       await b.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+      const from = await chipAt("B"), to = await noteAt("rim", 0);
+      let touching = true;
       try {
-        const rest = await geometry();
-        await liftFrom(await chipAt("B"), await noteAt("rim", 0));
-        const instant = await panelCss();
-        for (const k of Object.keys(instant)) assert.strictEqual(instant[k].vis, "hidden", "hidden at once, no fade: " + k);
-        await pause(400);
-        const now = await geometry();
-        assert.strictEqual(await isDragging(), true);
-        assert.ok(Math.abs(now.svg.width - rest.svg.width) < 0.5, "rect width unchanged");
-        assert.strictEqual(now.mag, 1);
-        assert.ok(now.transform === "none" || /^matrix\(1, 0, 0, 1, 0, 0\)$/.test(now.transform), "no transform on the pan box: " + now.transform);
-        const css = await panelCss();
-        for (const k of Object.keys(css)) assert.deepStrictEqual(css[k], { opacity: "0", pe: "none", vis: "hidden" }, k);
-        await touch("touchMove", await spotNow((await geom()).rim, 22.5));
+        await liftFrom(from, to);
+        await waitDrag();
+        const frame = await dragFrame();
+        assert.deepStrictEqual([frame.inert, frame.visible, frame.railPassive], [true, true, true]);
+        assert.ok(frame.zoom > 0 && frame.zoom <= 1.21 &&
+          frame.rim.top >= frame.lineBottom - 1 && frame.rim.bottom <= frame.clearance + 1, JSON.stringify(frame));
+        const durations = await b.eval(`return [".drawerexp", ".editor-panbox"].map(selector =>
+          getComputedStyle(document.querySelector(selector)).transitionDuration);`);
+        assert.deepStrictEqual(durations, ["0s", "0s"], "the fitted camera and drawer do not animate");
+        const preview = await aimDrag("rim", 22.5);
         await touch("touchEnd");
-        await pause(500);
-        assert.strictEqual(await b.eval(`return document.querySelectorAll("#editor-pan .ehit.editor-new").length;`), 1);
+        touching = false;
+        await waitRelease(false);
+        assert.deepStrictEqual(await marked(), ["rim:B4"]);
+        assert.equal(await b.eval(`return getComputedStyle(document.querySelector("#editor-pan .ehit.editor-new")).animationName;`),
+          "ed-new-fade", "the highlight fades without a spreading pulse");
+        assert.equal(await b.eval(`const m = editorSession.history.present, i = editorNames(m, "rim").indexOf("B4");
+          return editorAnglesOf(editorSolve(m), "rim")[i];`), preview.angle);
       } finally {
+        if (touching) await touch("touchCancel");
         await b.send("Emulation.setEmulatedMedia", { features: [] });
       }
     });
 
     test("drag ux E6: a resize during a live drag cancels it, clears dragging and places nothing", async () => {
-      await setup(SCALE_);
-      await liftFrom(await chipAt("B"), await noteAt("rim", 0));
-      await pause(100);
-      assert.strictEqual(await live(), true);
-      await b.setViewport(844, 390, true);
-      await pause(400);
-      assert.strictEqual(await live(), false);
-      assert.strictEqual(await isDragging(), false);
-      for (const [k, v] of Object.entries(await panelCss())) assert.deepStrictEqual(v, { opacity: "1", pe: "auto", vis: "visible" }, "panel restored after resize: " + k);
-      assert.strictEqual((await names("rim")).length, 8);
-      await touch("touchEnd");
+      for (const [width, height, mode] of [[390, 800, "stacked"], [844, 390, "compact"]]) {
+        await setup(SCALE_);
+        const before = await model(), depth = await dragHistory();
+        try {
+          await liftFrom(await chipAt("B"), await noteAt("rim", 0));
+          await waitDrag();
+          await aimDrag("rim", 22.5);
+          await b.setViewport(width, height, true);
+          await waitRelease(true);
+          assert.equal(await b.eval('return editorAppliedLayout();'), mode);
+          const after = await dragFrame();
+          assert.deepStrictEqual([after.inert, after.visible, after.saveHit, after.zoom], [false, true, true, 1]);
+          await exposeDrawerControl('.tray-note[data-name="B"]', key => b.click(key));
+          const chip = await chipAt("B");
+          assert.equal(await b.eval(`return document.querySelector('.tray-note[data-name="B"]')
+            .contains(document.elementFromPoint(${chip.x}, ${chip.y}));`), true);
+          await touch("touchEnd");
+        } finally {
+          if (await live()) await touch("touchCancel");
+        }
+        assert.deepStrictEqual(await model(), before);
+        assert.strictEqual(await dragHistory(), depth);
+      }
     });
 
     test("drag ux E6b: a page hidden during a live drag cancels it", async () => {
@@ -3141,7 +5804,7 @@ function run() {
       await pause(100);
       await b.eval(`for (const type of ["pointermove", "pointerup", "pointercancel"]) window.dispatchEvent(new PointerEvent(type, { pointerId: 99, clientX: 5, clientY: 5, bubbles: true })); return true;`);
       assert.strictEqual(await live(), true, "the stray pointer did not end the drag");
-      await touch("touchMove", await spotNow((await geom()).rim, 22.5));
+      await aimDrag("rim", 22.5);
       await touch("touchEnd");
       await pause(500);
       assert.deepStrictEqual((await names("rim")).slice(-1), ["B4"]);
@@ -3155,7 +5818,7 @@ function run() {
         await pause(300);
         assert.strictEqual(await isDragging(), true, `${w}x${h}`);
         assert.strictEqual(await b.eval(`return getComputedStyle(document.getElementById("editor")).gridTemplateAreas;`), areas, "grid areas are the same while dragging");
-        await touch("touchMove", await spotNow((await geom()).rim, 22.5));
+        await aimDrag("rim", 22.5);
         await touch("touchEnd");
         await pause(500);
         assert.strictEqual(await isDragging(), false, `${w}x${h}`);
@@ -3321,22 +5984,52 @@ function run() {
       await fresh();
       await saveNew(SCALE);
       await reopenSelected();
-      await b.click("#editor-delete");
-      assert.match(await label(), /^Press again to delete /);
-      const at = await panNote("rim", 1);
-      await mouse("mousePressed", at);
-      await mouse("mouseReleased", at);
-      assert.strictEqual(await label(), DELETE_LABEL, "disarmed");
-      assert.deepStrictEqual(await b.eval(`return editorSession.sel;`), { ring: "rim", i: 1 }, "the same click picked the note");
-      assert.doesNotMatch(await statusText(), /Tap again to remove/);
-      await b.eval(`editorSession.sel = null; editorRender(); return true;`);
-      await b.click("#editor-delete");
-      assert.match(await label(), /^Press again to delete /);
+      if (await b.eval("return drawerExperiment.expanded;")) await b.click("#drawerexp-handle");
+      await b.waitFor('drawerExperiment.state === "SHUT"', { label: "the pan to be exposed" });
+      const exposedRim = async () => {
+        const find = `(() => {
+          for (const note of document.querySelectorAll('#editor-pan .ehit[data-ring="rim"]')) {
+            const r = note.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+            const target = document.elementFromPoint(x, y);
+            if (!target?.closest("#editor-pan")) continue;
+            const source = editorDragSource({ target, clientX: x, clientY: y });
+            if (source?.ref?.ring === "rim" && source.ref.i === Number(note.dataset.i))
+              return { x, y, i: source.ref.i };
+          }
+          return null;
+        })()`;
+        await b.waitFor(find, { label: "a rim note outside the open menu" });
+        return b.eval(`return ${find};`);
+      };
+      const armDelete = async () => {
+        await b.click("#editor-delete");
+        assert.match(await label(), /^Press again to delete /);
+        return exposedRim();
+      };
+      let at = await armDelete();
       await mouse("mousePressed", at);
       assert.strictEqual(await label(), DELETE_LABEL, "disarmed on the press");
-      for (const k of [0.3, 0.6, 1]) await b.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: at.x + 40 * k, y: at.y + 40 * k, button: "left", buttons: 1 });
-      assert.strictEqual(await b.eval(`return !!(editorDrag && editorDrag.live);`), true, "the same press went on to drag");
+      await mouse("mouseReleased", at);
+      assert.deepStrictEqual(await b.eval(`return editorSession.sel;`), { ring: "rim", i: at.i },
+        "the same click picked the exposed rim note");
+      assert.doesNotMatch(await statusText(), /Tap again to remove/);
+
+      await mouse("mousePressed", at);
+      await mouse("mouseReleased", at);
+      assert.equal(await b.eval(`return editorSession.sel;`), null);
+      at = await armDelete();
+      const saved = await savedCount(), before = await model();
+      await mouse("mousePressed", at);
+      assert.strictEqual(await label(), DELETE_LABEL, "disarmed on the press");
+      for (const k of [0.3, 0.6, 1]) await b.send("Input.dispatchMouseEvent", {
+        type: "mouseMoved", x: at.x + 40 * k, y: at.y + 40 * k, button: "left", buttons: 1
+      });
+      await b.waitFor("!!editorDrag?.live", { label: "the same press to lift the rim note" });
+      assert.deepStrictEqual(await b.eval("return editorDrag.src.ref;"), { ring: "rim", i: at.i });
+      await b.key("Escape", "Escape", 27);
       await mouse("mouseReleased", { x: at.x + 40, y: at.y + 40 });
+      assert.deepStrictEqual(await model(), before);
+      assert.equal(await savedCount(), saved, "armed Delete never deleted the saved scale");
     });
 
     test("TRI59b a delete that fails shows the error in the editor and leaves the button disarmed", async () => {
@@ -3475,7 +6168,10 @@ function run() {
 
     test("tabs: a held note survives a tab switch and still places from the Scale tab", async () => {
       await setup(SCALE);
-      await hold("B");
+      await b.eval(`document.querySelector('.tray-note[data-name="B"]').focus(); return true;`);
+      await b.send("Input.dispatchKeyEvent", { type:"keyDown", key:"Enter", code:"Enter", windowsVirtualKeyCode:13, text:"\r" });
+      await b.send("Input.dispatchKeyEvent", { type:"keyUp", key:"Enter", code:"Enter", windowsVirtualKeyCode:13 });
+      assert.ok(await b.eval("return drawerExperiment.expanded && editorHeldName() === 'B4';"));
       await b.click("#editor-tab-layout");
       assert.strictEqual(await b.eval(`return editorSession.held !== null;`), true);
       await b.click("#editor-tab-scale");
@@ -3500,17 +6196,31 @@ function run() {
       assert.ok(neo.every((x) => /^(Main|Mutant|Ding) \d\/(9|1)/.test(x[1]) && !/Full/.test(x[1].replace(/^Ding.*/, "")) ), JSON.stringify(neo));
     });
 
-    test("counts: both hint lines render under the counts on both tabs", async () => {
+    test("counts: Placement help opens above the visible controls on either tab", async () => {
       await setup(SCALE);
-      const hint = () => b.eval(`return [...document.querySelectorAll("#editor-hint span")].map((e) => e.textContent + ":" + (e.offsetParent !== null));`);
-      const want = ["Tap a note to hold it, then tap a ring on the pan, or drag it onto the pan.:true", "Drop or tap a bottom note on the ding to swap it with the root.:true"];
-      assert.ok((await hint()).every((x) => x.endsWith(":false")), "collapsed until the Hint button is pressed");
-      await b.click("#editor-hint-toggle");
-      assert.deepStrictEqual(await hint(), want);
-      await b.eval(`return editorSetTab("layout");`);
-      assert.strictEqual(await b.eval(`return document.getElementById("editor-panel-layout").hidden;`), false, "the Layout tab is showing");
-      assert.deepStrictEqual(await hint(), want);
-      assert.strictEqual(await b.eval(`return !document.getElementById("editor-panels").contains(document.getElementById("editor-hint"));`), true, "the hint sits outside both panels");
+      const help = () => b.eval(`
+        const panel = editorEl("editor-areas"), hint = editorEl("editor-hint"), counts = editorEl("editor-counts");
+        const bounds = panel.getBoundingClientRect();
+        const hit = document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + 8);
+        return { hidden: panel.hidden, hint: hint.textContent.trim(), count: counts.querySelectorAll(".zc").length,
+          above: panel.contains(hit), sibling: !editorEl("editor-panels").contains(panel) };
+      `);
+      for (const tab of ["scale", "layout"]) {
+        await b.click("#editor-tab-" + tab);
+        assert.ok((await help()).hidden);
+        await b.click("#editor-more");
+        await b.click("#editor-placement-help");
+        assert.deepEqual(await help(), {
+          hidden: false, hint: "Drag a note onto the handpan.", count: 4, above: true, sibling: true
+        });
+        const otherTab = tab === "scale" ? "layout" : "scale";
+        await b.eval(`editorEl("editor-tab-" + editorSession.tab).focus(); return true;`);
+        await b.key("ArrowRight", "ArrowRight", 39);
+        assert.equal(await tabNow(), otherTab);
+        assert.equal((await help()).hidden, false, "switching tabs keeps Placement help open");
+        await b.click("#editor-hint-close");
+        assert.equal(await b.eval("return document.activeElement.id;"), "editor-more");
+      }
     });
 
     test("menu: the ... button opens a menu with Redo, Remove note and Reset spacing; focus moves in, arrows move, Escape closes and returns focus", async () => {
@@ -3522,8 +6232,18 @@ function run() {
       await b.click("#editor-more");
       assert.strictEqual(await visible("editor-menu"), true);
       assert.strictEqual((await more()).exp, "true");
-      assert.deepStrictEqual(await b.eval(`return [...document.querySelectorAll("#editor-menu [role=menuitem]")].map((e) => e.id);`), ["editor-redo", "editor-remove", "editor-reset"]);
+      const items = await b.eval(`return [...document.querySelectorAll("#editor-menu [role=menuitem]:not([hidden])")].map(e => e.id);`);
+      for (const id of ["editor-redo", "editor-remove", "editor-reset", "editor-form-toggle", "editor-placement-help"]) {
+        assert.ok(items.includes(id), id + " is in the menu");
+      }
+      assert.ok(!items.includes("editor-fixed-slots"), "Neotone-only action remains hidden in Standard");
       assert.strictEqual(await b.eval(`return document.getElementById("editor-menu").contains(document.activeElement);`), true, "focus moved in");
+      const initial = await b.eval("return document.activeElement.id;");
+      await b.key("ArrowDown", "ArrowDown", 40);
+      const advanced = await b.eval("return document.activeElement.id;");
+      assert.ok(advanced !== initial && items.includes(advanced), "ArrowDown moves through visible items");
+      await b.key("ArrowUp", "ArrowUp", 38);
+      assert.equal(await b.eval("return document.activeElement.id;"), initial);
       await b.key("Escape", "Escape", 27);
       assert.strictEqual(await visible("editor-menu"), false);
       assert.strictEqual(await b.eval(`return document.activeElement.id;`), "editor-more");
@@ -3611,6 +6331,11 @@ function run() {
     });
 
     describe("swipe between Scale and Layout", () => {
+      const hitAtCenter = selector => b.eval(`
+        const node = document.querySelector(${JSON.stringify(selector)});
+        const r = node.getBoundingClientRect();
+        return node.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      `);
       test("a left swipe on the Scale panel opens Layout and a right swipe returns", async () => {
         await setup(SCALE);
         await swipeBy(".editor-accidentals", -120);
@@ -3619,20 +6344,22 @@ function run() {
         assert.strictEqual(await tabNow(), "scale");
       });
 
-      test("a swipe that starts on the tab strip, the counts row, the hint or the Layout panel switches tabs", async () => {
+      test("a swipe starting on the tab strip, Layout panel, counts or Placement help changes tabs", async () => {
         await setup(SCALE);
         await swipeBy("#editor-tab-scale", -120);
         assert.strictEqual(await tabNow(), "layout", "tab strip");
         await swipeBy("#editor-panel-layout", 120);
         assert.strictEqual(await tabNow(), "scale", "Layout panel");
-        await b.click("#editor-hint-toggle");
+        await b.click("#editor-more");
+        await b.click("#editor-placement-help");
         await swipeBy("#editor-counts", -120);
         assert.strictEqual(await tabNow(), "layout", "counts row");
-        await b.eval(`editorSetTab("scale"); return true;`);
-        if (await visible("editor-hint")) {
-          await swipeBy("#editor-hint", -120);
-          assert.strictEqual(await tabNow(), "layout", "hint");
-        }
+        if (await visible("editor-hint-close")) await b.click("#editor-hint-close");
+        await b.click("#editor-tab-scale");
+        await b.click("#editor-more");
+        await b.click("#editor-placement-help");
+        await swipeBy("#editor-hint", -120);
+        assert.strictEqual(await tabNow(), "layout", "Placement help");
       });
 
       test("a press held past the hold time is not a swipe, even when it then moves far and fast", async () => {
@@ -3674,19 +6401,31 @@ function run() {
         assert.strictEqual(await tabNow(), "scale", "pan");
         await swipeBy(".tray-note", -120);
         assert.strictEqual(await tabNow(), "scale", "tray note");
-        await b.eval(`const i = document.createElement("input"); i.id = "probe-input"; i.style.cssText = "display:block;width:100%;height:44px"; document.getElementById("editor-panel-scale").appendChild(i); i.scrollIntoView({ block: "center" }); return true;`);
-        await swipeBy("#probe-input", -120);
+        await setup(SCALE);
+        assert.equal(await hitAtCenter("#editor-name"), true, "the scale name input is exposed");
+        await swipeBy("#editor-name", -120);
         assert.strictEqual(await tabNow(), "scale", "text field");
       });
 
       test("a swipe does not switch tabs while a note is held or selected", async () => {
-        await setup(SCALE);
+        // Split landscape leaves the controls available while the player
+        // holds a note. In portrait the inert drawer cannot start a swipe.
+        await fresh(844, 390);
+        await openAdd();
+        await typeLine(SCALE);
         await hold("B");
-        await swipeBy(".editor-accidentals", -120);
+        await b.eval(`editorEl("editor-tab-scale").scrollIntoView({ block: "nearest" }); return true;`);
+        assert.equal(await b.eval("return !!editorSession.held;"), true);
+        assert.equal(await hitAtCenter("#editor-tab-scale"), true, "the swipe surface is exposed while holding");
+        await swipeBy("#editor-tab-scale", -120);
         assert.strictEqual(await tabNow(), "scale", "held");
         await b.eval(`editorSession.held = null; editorSession.sel = { ring: "rim", i: 0 }; editorRender(); return true;`);
-        await swipeBy(".editor-accidentals", -120);
+        assert.equal(await hitAtCenter("#editor-tab-scale"), true, "the swipe surface is exposed while selected");
+        await swipeBy("#editor-tab-scale", -120);
         assert.strictEqual(await tabNow(), "scale", "selected");
+        await b.eval(`editorSession.sel = null; editorRender(); return true;`);
+        await swipeBy("#editor-tab-scale", -120);
+        assert.strictEqual(await tabNow(), "layout", "the same swipe switches tabs with neither hold nor selection");
       });
 
       test("a swipe does not switch tabs while the line is being edited or a dialog is open", async () => {
@@ -3799,10 +6538,10 @@ function run() {
       assert.ok(r.wide > 200);
     });
 
-    test("the placeholder is the auto name, the Neotone suffixed one on a Neotone scale, and empty on an empty scale", async () => {
+    test("the placeholder shows the name hint on an empty scale and the auto name after placement", async () => {
       await fresh();
       await openAdd();
-      assert.strictEqual(await placeholder(), "");
+      assert.strictEqual(await placeholder(), await b.eval('return t("sheet.name_label");'));
       await typeLine(BOTTOMS);
       const auto = await b.eval(`return editorAutoName(editorSession.history.present);`);
       assert.ok(auto.length > 0);
@@ -4154,41 +6893,88 @@ function run() {
       await b.send("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", clickCount: 1 });
     });
 
-    test("EMP: the status line sits between the pan and the counts, within 16px of the pan, and stays in view with no scroll at 375x667 and 320x568", async () => {
+    const feedbackGeometry = () => b.eval(`
+      const box = node => {
+        const { top, right, bottom, left, height } = node.getBoundingClientRect();
+        return { top, right, bottom, left, height };
+      };
+      const status = editorEl("editor-status");
+      const bounds = box(status);
+      const rects = [];
+      const walker = document.createTreeWalker(status, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        if (!walker.currentNode.textContent.trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(walker.currentNode);
+        for (const r of range.getClientRects()) {
+          if (r.width > 0) rects.push(r);
+        }
+      }
+      const de = document.documentElement, editor = editorEl("editor");
+      const save = editorEl("editor-save"), sr = box(save);
+      const hit = document.elementFromPoint((sr.left + sr.right) / 2, (sr.top + sr.bottom) / 2);
+      return {
+        bounds, line: box(editorEl("editor-line")), drawer: box(editorEl("drawerexp-handle")),
+        dock: box(editorEl("drawerexp")),
+        tabs: box(editorEl("editor-tabs")), save: sr, saveHit: save.contains(hit),
+        text: status.textContent.trim(), role: status.getAttribute("role"),
+        live: status.getAttribute("aria-live"), atomic: status.getAttribute("aria-atomic"),
+        floating: getComputedStyle(status.parentNode).position === "absolute",
+        page: [de.scrollWidth, de.scrollHeight], editorTop: editor.scrollTop,
+        lines: new Set(rects.map(r => Math.round(r.top))).size,
+        clipped: rects.some(r => r.left < bounds.left - 1 || r.right > bounds.right + 1 ||
+          r.top < bounds.top - 1 || r.bottom > bounds.bottom + 1)
+      };
+    `);
+    const closeFeedbackDrawer = async () => {
+      if (await b.eval("return drawerExperiment.expanded;")) await b.click("#drawerexp-handle");
+      await b.waitFor(`drawerExperiment.state === "SHUT" &&
+        editorEl("drawerexp").getAnimations().every(animation => animation.playState !== "running" &&
+          !animation.pending)`, { label: "the closed drawer and its transition to settle" });
+    };
+
+    test("EMP: the status line floats above the closed drawer, announces errors and stays in view without page scroll", async () => {
       for (const [w, h] of [[375, 667], [320, 568]]) {
         await setup(FULL, w, h);
         await refuse();
-        const r = await b.eval(`const pb = document.querySelector("#editor .editor-panbox"); const st = document.getElementById("editor-status");
-          const de = document.documentElement, ed = document.getElementById("editor");
-          const row = st.parentNode;
-          return { order: pb.nextElementSibling === row && row.className === "editor-statusrow" && row.nextElementSibling.id === "editor-areas", gap: st.getBoundingClientRect().top - pb.getBoundingClientRect().bottom,
-            inView: st.getBoundingClientRect().top >= 0 && st.getBoundingClientRect().bottom <= ${h} && st.getBoundingClientRect().right <= ${w},
-            page: de.scrollHeight === ${h} && de.scrollWidth === ${w}, panel: ed.scrollHeight <= ed.clientHeight && ed.scrollWidth <= ed.clientWidth };`);
-        assert.strictEqual(r.order, true, w + " DOM order");
-        assert.ok(r.gap >= -0.5 && r.gap <= 16, w + " gap " + r.gap);
-        assert.deepStrictEqual([r.inView, r.page, r.panel], [true, true, true], w + " " + JSON.stringify(r));
+        await closeFeedbackDrawer();
+        const r = await feedbackGeometry();
+        assert.ok(r.text && r.floating, JSON.stringify(r));
+        assert.deepStrictEqual([r.role, r.live, r.atomic], ["status", "polite", "true"]);
+        assert.ok(r.bounds.left >= 0 && r.bounds.right <= w && r.bounds.top >= r.line.bottom - 1 &&
+          r.bounds.bottom <= r.drawer.top + 1, `${w}x${h}: ` + JSON.stringify(r));
+        assert.deepStrictEqual(r.page, [w, h]);
+        assert.equal(r.editorTop, 0);
+        assert.equal(r.saveHit, true, "the pinned action stays tappable");
       }
     });
 
-    test("EMP: landscape 1280x800 puts the status in the right column between the line and the counts", async () => {
+    test("EMP: landscape 1280x800 keeps the floating status below the line and the Save button reachable", async () => {
       await setup(FULL, 1280, 800);
-      await refuse();
-      await b.click("#editor-hint-toggle");
-      const r = await b.eval(`const q = (s) => document.querySelector(s).getBoundingClientRect(); const pan = q("#editor .editor-panbox"), st = q("#editor-status");
-        return { right: st.left >= pan.right - 1, belowLine: st.top >= q("#editor-line").bottom - 1, aboveCounts: st.bottom <= q("#editor-areas").top + 1, aboveTabs: st.bottom <= q("#editor-tabs").top + 1 };`);
-      assert.deepStrictEqual(r, { right: true, belowLine: true, aboveCounts: true, aboveTabs: true });
+      await b.waitFor('editorEl("editor").dataset.drawerLayout === "wide"', { label: "the desktop dock" });
+      const before = await feedbackGeometry();
+      await b.eval(`editorSession.error = t("editor.full.rim", { max: 12 }); editorRender(); return true;`);
+      const r = await feedbackGeometry();
+      assert.ok(r.text && r.floating && !r.clipped, JSON.stringify(r));
+      assert.ok(r.bounds.top >= r.line.bottom - 1 && r.bounds.bottom <= 801 &&
+        r.bounds.right <= r.dock.left + 1, JSON.stringify(r));
+      assert.deepStrictEqual(r.line, before.line, "the floating banner does not move the scale line");
+      assert.deepStrictEqual(r.tabs, before.tabs, "the floating banner does not move the drawer tabs");
+      assert.deepStrictEqual(r.save, before.save, "the floating banner does not move the pinned Save button");
+      assert.equal(r.saveHit, true);
     });
 
-    test("EMP: an error is an ink banner at 14px and a notice is plain text", async () => {
+    test("EMP: an error is an ink banner at 14px and a notice has no error treatment", async () => {
       await setup(FULL);
       await refuse();
-      const [bg, color, size] = await style("#editor-status", ["backgroundColor", "color", "fontSize"]);
-      assert.deepStrictEqual([bg, color, size], ["rgb(36, 36, 36)", "rgb(255, 255, 255)", "14px"]);
-      assert.deepStrictEqual(await style("#editor-status", ["cursor", "borderTopLeftRadius"]), ["auto", "8px"]);
-      const wide = await b.eval(`const q = document.getElementById("editor-status").getBoundingClientRect(), e = document.querySelector("#editor .editor-statusrow").getBoundingClientRect(); return q.width / e.width > 0.8;`);
-      assert.strictEqual(wide, true, "full-width banner");
+      const [bg, color, size, pointer] = await style("#editor-status", ["backgroundColor", "color", "fontSize", "pointerEvents"]);
+      assert.deepStrictEqual([bg, color, size, pointer], ["rgb(36, 36, 36)", "rgb(255, 255, 255)", "14px", "none"]);
+      assert.deepStrictEqual(await style("#editor-status", ["cursor", "borderTopLeftRadius"]), ["auto", "12px"]);
       await b.eval(`editorSession.error = ""; editorSession.held = null; editorSession.say = "Pins reset."; editorSession.plainSay = "Pins reset."; editorRender(); return true;`);
-      assert.strictEqual((await style("#editor-status", ["backgroundColor"]))[0], "rgba(0, 0, 0, 0)", "a notice has no banner");
+      assert.equal(await b.eval(`const status = editorEl("editor-status");
+        return status.textContent.trim() === "Pins reset." && !status.hasAttribute("data-kind") &&
+          ["none", "normal"].includes(getComputedStyle(status, "::before").content);`), true,
+        "a notice uses the banner without the warning icon");
     });
 
     test("EMP: the arrival cue replays for a different error, not for a re-render of the same one, and again after a clear", async () => {
@@ -4239,19 +7025,20 @@ function run() {
     }
 
     for (const w of [375, 390]) {
-      test(`SC ${w} wide: a two-line German error fits the status row without clipping, and the status row keeps its height`, async () => {
+      test(`SC ${w} wide: a two-line German error fits the floating banner without moving controls`, async () => {
         await setup(FULL, w, 700);
-        await b.eval(`const e = document.getElementById("lang-select"); e.value = "de"; e.dispatchEvent(new Event("change", { bubbles: true })); return true;`);
+        await b.eval(`setLang("de"); editorRender(); return true;`);
         await b.waitFor(`document.documentElement.lang === "de"`, { label: "German" });
-        await b.eval(`editorRender(); return true;`);
-        const row = () => b.eval(`const r = document.querySelector("#editor .editor-statusrow").getBoundingClientRect(), st = document.getElementById("editor-status"); return { h: r.height, sh: st.scrollHeight, ch: st.clientHeight, sth: st.getBoundingClientRect().height };`);
-        const before = await row();
-        const long = await b.eval(`return I18N.de["editor.crowded"].replace("{max}", "12");`);
-        await b.eval(`editorSession.error = ${JSON.stringify(long)}; editorRender(); return true;`);
-        const after = await row();
-        assert.ok(after.sth >= 48 - 1 && after.sth > 40, "the banner holds two lines: " + JSON.stringify(after));
-        assert.ok(after.sh <= after.ch + 1, "no clipped text: " + JSON.stringify(after));
-        assert.strictEqual(after.h, before.h, "the status row does not grow: " + JSON.stringify([before, after]));
+        await closeFeedbackDrawer();
+        const before = await feedbackGeometry();
+        const copy = await b.eval(`return t("editor.crowded", { pt: "5.5", floor: "6" });`);
+        await b.eval(`editorSession.error = ${JSON.stringify(copy)}; editorRender(); return true;`);
+        const after = await feedbackGeometry();
+        assert.equal(after.text, copy);
+        assert.ok(after.lines >= 2 && !after.clipped, "both lines fit: " + JSON.stringify(after));
+        assert.ok(after.bounds.bottom <= after.drawer.top + 1, "feedback stays above the drawer");
+        assert.deepStrictEqual([after.line, after.drawer, after.save], [before.line, before.drawer, before.save]);
+        assert.equal(after.saveHit, true, "the expanded banner leaves Save tappable");
       });
     }
 
@@ -4259,26 +7046,31 @@ function run() {
       before(() => { magPinned = false; });
       after(() => { magPinned = true; });
       const touch = (type, pt) => b.send("Input.dispatchTouchEvent", { type, touchPoints: pt ? [{ x: pt.x, y: pt.y, id: 1 }] : [] });
-      test("EMP: mid-drag at 390x844 the scaled pan box does not cover the status, which stays the top hit", async () => {
+      test("EMP: mid-drag at 390x844 the scaled pan stays clear of the floating status", async () => {
         await setup(SCALE, 390, 844);
         const chip = await b.eval(`const r = document.querySelector('.tray-note[data-name="B"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 };`);
         const to = await b.eval(`const r = document.querySelector('#editor-pan .ehit[data-ring="rim"][data-i="0"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 };`);
         await touch("touchStart", chip);
-        for (const k of [0.15, 0.3]) await touch("touchMove", { x: chip.x + (to.x - chip.x) * k, y: chip.y + (to.y - chip.y) * k });
-        await pause(500);
         try {
-          const r = await b.eval(`const pb = document.querySelector("#editor .editor-panbox").getBoundingClientRect(), st = document.getElementById("editor-status"), sq = st.getBoundingClientRect();
-            const hit = document.elementFromPoint(sq.left + sq.width / 2, sq.top + sq.height / 2);
-            return { dragging: document.getElementById("editor").classList.contains("dragging"), mag: parseFloat(getComputedStyle(document.querySelector("#editor .editor-panbox")).getPropertyValue("--ed-mag")) || 1,
-              overlap: pb.bottom > sq.top + 0.5, hit: hit === st || st.contains(hit), text: st.textContent };`);
-          assert.strictEqual(r.dragging, true);
-          assert.ok(r.mag > 1.05, "the pan did grow: " + r.mag);
-          assert.strictEqual(r.overlap, false, "the pan box ends above the status: " + JSON.stringify(r));
-          assert.strictEqual(r.hit, true);
+          for (const k of [0.15, 0.3]) await touch("touchMove", { x: chip.x + (to.x - chip.x) * k, y: chip.y + (to.y - chip.y) * k });
+          await b.waitFor('!!editorDrag?.live && drawerExperiment.state === "SHUT"', { label: "live drag with the drawer closed" });
+          const r = await b.eval(`
+            const pan = editorEl("editor-pan"), st = editorEl("editor-status");
+            const rim = pan.querySelector('svg > circle[r="100"][stroke="#000"]').getBoundingClientRect();
+            const frame = st.getBoundingClientRect(), line = editorEl("editor-line").getBoundingClientRect();
+            const hit = document.elementFromPoint((frame.left + frame.right) / 2, (frame.top + frame.bottom) / 2);
+            const box = document.querySelector("#editor .editor-panbox");
+            const transform = getComputedStyle(box).transform;
+            return { zoom: transform === "none" ? 0 : new DOMMatrix(transform).a,
+              above: rim.top >= line.bottom - 1, below: rim.bottom <= frame.top + 1,
+              passThrough: getComputedStyle(st).pointerEvents === "none" && !st.contains(hit),
+              text: st.textContent };
+          `);
+          assert.ok(r.zoom > 0 && r.zoom <= 1.2, "the drag camera uses a bounded transform: " + JSON.stringify(r));
+          assert.deepStrictEqual([r.above, r.below, r.passThrough], [true, true, true], JSON.stringify(r));
           assert.match(r.text, /Dragging/);
         } finally {
-          await touch("touchEnd");
-          await pause(400);
+          await touch("touchCancel");
         }
       });
     });
@@ -4317,21 +7109,26 @@ function run() {
     const pause = (ms) => new Promise((r) => setTimeout(r, ms));
     const open = async (w, h) => { await fresh(w, h); await openBuiltin(); await b.waitFor(`document.querySelector("#editor-pan svg")`, { label: "the pan svg" }); await pause(250); };
 
-    // Targets: the plan's S1 formula with the option B sticky strip (tray beats the 200 floor, 120 is the hard floor),
-    // derived by rect probe on this lane's build. 0.95 x target is the floor each test enforces.
-    const STACKED = [[390, 844, 362, 380], [430, 932, 402, 422], [375, 667, 203, 212, 200], [360, 640, 176, 186], [375, 548, 120, 126], [320, 568, 120, 126], [768, 1024, 480, 504]];
-    for (const [w, h, target, upper, lower = 0.95 * target] of STACKED) {
-      test(`P0 ${w}x${h}: the drawn pan holds its sized height (${lower} to ${upper}px, so a zero flex basis fails), the page never scrolls and the toolbar is in view`, async () => {
+    const STACKED = [[390, 844, 321], [430, 932, 355], [375, 667, 309],
+      [360, 640, 296], [375, 548, 274], [320, 568, 262], [768, 1024, 480]];
+    for (const [w, h, diameter] of STACKED) {
+      test(`P0 ${w}x${h}: the full rim has its designed size with no page scroll and pinned actions`, async () => {
         await open(w, h);
-        const r = await rects(w, h);
-        const side = Math.min(r.svg.w, r.svg.h);
-        assert.ok(side >= lower && side <= upper, `${w}x${h}: drawn pan ${r.svg.w}x${r.svg.h}, wanted ${lower} to ${upper}`);
-        assert.ok(r.page, "no page scroll");
-        assert.ok(r.bar.top >= 0 && r.bar.bottom <= h, "toolbar in view " + JSON.stringify(r.bar));
+        await b.click("#drawerexp-handle");
+        await b.waitFor('drawerExperiment.state === "SHUT"', { label: "the drawer to clear the whole rim" });
+        const r = await b.eval(`const shell = document.querySelector('#editor-pan svg > circle[r="100"]').getBoundingClientRect();
+          const handle = editorEl("drawerexp-handle").getBoundingClientRect();
+          const bar = editorEl("editor-save").getBoundingClientRect();
+          const de = document.documentElement;
+          return { w: shell.width, h: shell.height, full: shell.left >= 0 && shell.right <= innerWidth &&
+            shell.top >= 0 && shell.bottom <= handle.top + 1, scrolls: de.scrollWidth > innerWidth || de.scrollHeight > innerHeight,
+            save: editorEl("editor-save").contains(document.elementFromPoint(bar.x + bar.width / 2, bar.y + bar.height / 2)) };`);
+        assert.ok(Math.abs(r.w - r.h) < 1 && Math.abs(r.h - diameter) <= diameter * 0.05, JSON.stringify(r));
+        assert.ok(r.full && !r.scrolls && r.save, JSON.stringify(r));
       });
     }
 
-    test("QA1 every editor input with placeholder text paints it lighter than typed text, in main's drawer placeholder grey (#8A847B)", async () => {
+    test("QA1 every editor input with placeholder text paints it lighter than typed text", async () => {
       await open(390, 844);
       const r = await b.eval(`const out = [];
         for (const el of document.querySelectorAll("#editor input, #editor textarea")) {
@@ -4339,10 +7136,15 @@ function run() {
           out.push({ id: el.id, ph: getComputedStyle(el, "::placeholder").color, ink: getComputedStyle(el).color, op: getComputedStyle(el, "::placeholder").opacity });
         }
         return out;`);
-      assert.ok(r.some((x) => x.id === "editor-name"), "the name field carries a placeholder: " + JSON.stringify(r));
+      for (const id of ["editor-line", "editor-name"]) {
+        assert.ok(r.some(x => x.id === id), id + " has a default placeholder");
+      }
+      const luma = value => {
+        const [red, green, blue] = value.match(/\d+/g).map(Number);
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+      };
       for (const x of r) {
-        assert.notStrictEqual(x.ph, x.ink, x.id + " placeholder must differ from typed text");
-        assert.strictEqual(x.ph, "rgb(138, 132, 123)", x.id + " placeholder colour");
+        assert.ok(luma(x.ph) > luma(x.ink), x.id + " placeholder is lighter than typed text");
         assert.strictEqual(x.op, "1", x.id + " placeholder opacity");
       }
     });
@@ -4360,344 +7162,337 @@ function run() {
       assert.strictEqual(r.bg, "rgb(246, 244, 237)", "disabled ground");
     });
 
-    test("QA1 390x844: at least 12px between the tab strip and the first row on both tabs", async () => {
+    test("QA1 390x844: at least 8px between the tab strip and the first row on both tabs", async () => {
       await open(390, 844);
       const gap = (first) => b.eval(`const t = document.getElementById("editor-tabs").getBoundingClientRect(), f = document.querySelector(${JSON.stringify(first)}).getBoundingClientRect(); return f.top - t.bottom;`);
       const scale = await gap("#editor-name");
-      assert.ok(scale >= 12 - 0.01, "scale tab gap " + scale);
+      assert.ok(scale >= 8 - 0.01, "scale tab gap " + scale);
       await b.click("#editor-tab-layout");
       const layout = await gap("#editor-layout");
-      assert.ok(layout >= 12 - 0.01, "layout tab gap " + layout);
+      assert.ok(layout >= 8 - 0.01, "layout tab gap " + layout);
     });
 
-    test("P0 guards: 1280x800 keeps its grid pan (574) and 375x360, 360x330 and 540x400 stay stacked with a pan of at least 120", async () => {
+    const panFrame = () => b.eval(`
+      const rim = document.querySelector('#editor-pan svg > circle[r="100"]').getBoundingClientRect();
+      const handle = editorEl("drawerexp-handle");
+      const grip = handle.getBoundingClientRect();
+      const tabs = editorEl("editor-tabs").getBoundingClientRect();
+      const body = editorEl("drawerexp-body").getBoundingClientRect();
+      const rail = editorEl("editor-save").getBoundingClientRect();
+      return { diameter: rim.height, round: Math.abs(rim.width - rim.height) < 1,
+        whole: rim.left >= 0 && rim.right <= innerWidth && rim.top >= 0 &&
+          (handle.getClientRects().length ? rim.right <= grip.left + 1 || rim.bottom <= grip.top + 1 : rim.bottom <= innerHeight + 1),
+        split: rim.right <= tabs.left + 1, tabs: tabs.top >= 0 && tabs.bottom <= body.bottom + 1,
+        rail: rail.top >= 0 && rail.bottom <= innerHeight,
+        drawerScroll: getComputedStyle(editorEl("drawerexp-body")).overflowY === "auto",
+        pageScroll: document.documentElement.scrollTop || editorEl("editor").scrollTop };
+    `);
+
+    test("P0 guards: the large screen caps pan size and short stacked screens clear the drawer", async () => {
       await open(1280, 800);
-      let r = await rects(1280, 800);
-      assert.ok(r.grid && Math.min(r.svg.w, r.svg.h) >= 0.95 * 574 && Math.min(r.svg.w, r.svg.h) <= 574 + 2, "1280x800 grid pan " + r.svg.h);
+      await b.waitFor('editorEl("editor").dataset.drawerLayout === "wide"', { label: "the desktop dock" });
+      let r = await panFrame();
+      assert.ok(r.whole && r.round && r.split && r.rail && r.diameter >= 320 && r.diameter <= 481, JSON.stringify(r));
       for (const [w, h] of [[375, 360], [360, 330], [540, 400]]) {
         await open(w, h);
-        r = await rects(w, h);
-        assert.strictEqual(r.grid, false, `${w}x${h} stays stacked`);
-        assert.ok(r.svg.h >= 120 - 1, `${w}x${h} pan ${r.svg.h}`);
-        assert.ok(r.page && r.bar.top >= 0 && r.bar.bottom <= h, `${w}x${h} toolbar in view, no page scroll`);
+        await b.click("#drawerexp-handle");
+        await b.waitFor('drawerExperiment.state === "SHUT"', { label: "the short drawer to collapse" });
+        r = await panFrame();
+        assert.ok(r.whole && r.round && r.rail && !r.pageScroll && r.diameter >= 80, JSON.stringify(r));
       }
     });
 
-    for (const [w, h, target] of [[926, 428, 347], [844, 390, 309], [667, 375, 294], [568, 320, 206]]) {
-      test(`P0 phone landscape ${w}x${h}: the pan does not collapse (>= 0.95 x ${target}), the grid is on, tabs in view, toolbar reachable, controls scroll as one column (#editor, LS 2026-11-15)`, async () => {
+    for (const [w, h] of [[926, 428], [844, 390], [667, 375], [568, 320]]) {
+      test(`P0 phone landscape ${w}x${h}: the rim and scrollable drawer are side by side with a pinned action rail`, async () => {
         await open(w, h);
-        const r = await rects(w, h);
-        assert.ok(r.grid, "two-column grid");
-        assert.ok(r.svg.h >= 0.95 * target && r.svg.h >= 200, `drawn pan ${r.svg.h}`);
-        assert.ok(r.page, "no page scroll");
-        assert.ok(r.tabs.top >= 0 && r.tabs.bottom <= h, "tabs in view at rest");
-        await b.eval(`document.querySelector("#editor .editor-toolbar").scrollIntoView({ block: "nearest" }); return true;`);
-        const bar = await b.eval(`const r = document.querySelector("#editor .editor-toolbar").getBoundingClientRect(); return { top: r.top, bottom: r.bottom };`);
-        assert.ok(bar.top >= 0 && bar.bottom <= h, "the toolbar is in view once scrolled to: " + JSON.stringify(bar));
-        assert.ok(r.region && r.region.oy === "visible" && r.region.h > 0 && r.region.st === 0, "the region no longer scrolls: " + JSON.stringify(r.region));
-        assert.strictEqual(await b.eval(`return getComputedStyle(document.getElementById("editor")).overflowY;`), "auto", "the column scrolls as one box");
-        assert.ok(r.svg.right <= r.tabs.left + 1 || r.svg.left >= r.tabs.right - 1, "the pan and the controls do not overlap");
+        const r = await panFrame();
+        assert.ok(r.whole && r.round && r.split && r.tabs && r.rail && r.drawerScroll && !r.pageScroll, JSON.stringify(r));
+        assert.ok(r.diameter >= h * .35 && r.diameter <= h - 88, JSON.stringify(r));
+        assert.deepStrictEqual((await drawerHits()).rail, [true, true, true]);
       });
     }
 
-    test("P0 landscape phone: no magnification when a note is dragged (the pan already reaches the editor bottom)", async () => {
-      await open(844, 390);
-      const before = await rects(844, 390);
-      assert.ok(before.svg.h >= 0.95 * 309);
-      const mag = await b.eval(`return editorDragMeasure();`);
-      assert.ok(mag <= 1.02, "magnification " + mag);
-    });
-
-    test("P0 region: the controls scroll inside #editor-region, the tab strip stays pinned, the region rests with the name clear of the strip, and the page does not scroll", async () => {
-      await open(375, 548);
-      const r = await rects(375, 548);
-      assert.ok(r.region && r.region.oy === "auto" && r.region.sh > r.region.h, "375x548 region overflows: " + JSON.stringify(r.region));
-      const rest = await b.eval(`const rg = document.getElementById("editor-region"), n = document.getElementById("editor-name").getBoundingClientRect(), t = document.getElementById("editor-tabs").getBoundingClientRect();
-        return { rest: editorRegionRest(rg), clear: n.top >= t.bottom - 0.5 };`);
-      assert.ok(Math.abs(r.region.st - rest.rest) <= 1 && r.region.st < r.region.sh - r.region.h && rest.clear, "rests short of its end with the name clear of the strip: " + JSON.stringify([r.region, rest]));
-      assert.ok(r.tray.top >= r.region.top && r.tray.top < r.bar.top, "the tray starts in view at rest");
-      assert.strictEqual(await b.eval(`return getComputedStyle(document.getElementById("editor-tabs")).position;`), "sticky");
-      assert.ok(Math.abs(r.tabs.top - r.region.top) <= 1, "the strip is pinned at the region top");
-      assert.ok(r.page && r.panel, "neither the page nor #editor scrolls");
-      await b.click("#editor-tab-layout");
-      await pause(100);
-      const l = await rects(375, 548);
-      assert.strictEqual(l.region.st, 0, "a tab switch opens the chosen panel from the top of the region");
-    });
-
-    test("P0 tabs: a tap near every tab's right edge lands on that tab (the info button sits in the name row, not the strip)", async () => {
-      await open(375, 667);
-      const tabs = await b.eval(`return EDITOR_TABS.slice();`);
-      assert.ok(tabs.length >= 2, "the tab list is read from the app: " + JSON.stringify(tabs));
-      for (const tab of tabs) {
-        await b.click("#editor-tab-" + tab);
-        const hit = await b.eval(`const t = document.getElementById("editor-tab-${tab}").getBoundingClientRect(), h = document.getElementById("editor-hint-toggle").getBoundingClientRect();
-          const e = document.elementFromPoint(t.right - 2, t.top + t.height / 2), m = e && e.closest("[role=tab], #editor-hint-toggle");
-          return { id: m ? m.id : null, clear: h.top >= t.bottom - 1, inStrip: document.getElementById("editor-tabs").contains(document.getElementById("editor-hint-toggle")) };`);
-        assert.deepStrictEqual(hit, { id: "editor-tab-" + tab, clear: true, inStrip: false }, tab);
+    test("P0 landscape phone: the full rim clears the pinned rail during native zoom", async () => {
+      magPinned = false;
+      try {
+        await open(844, 390);
+      } finally {
+        magPinned = true;
+      }
+      const from = await b.eval(`const r = document.querySelector('.tray-note[data-name="A"]').getBoundingClientRect();
+        return { x:r.x+r.width/2, y:r.y+r.height/2 };`);
+      const touch = (type, point) => b.send("Input.dispatchTouchEvent", {
+        type, touchPoints: point ? [{ ...point, id: 1 }] : []
+      });
+      await touch("touchStart", from);
+      try {
+        await touch("touchMove", { x: from.x - 45, y: from.y - 12 });
+        await b.waitFor('!!editorDrag?.live', { label: "the landscape drag to lift" });
+        await touch("touchMove", { x: 180, y: 200 });
+        const r = await b.eval(`const box = document.querySelector(".editor-panbox");
+          const rim = box.querySelector('svg > circle[r="100"]').getBoundingClientRect();
+          const rail = editorEl("editor-save").getBoundingClientRect();
+          return { left:rim.left, right:rim.right, top:rim.top, bottom:rim.bottom, rail:rail.top,
+            zoom:new DOMMatrix(getComputedStyle(box).transform).a };`);
+        assert.ok(r.left >= 0 && r.right <= 844 && r.top >= 0 && r.bottom <= 390 + 1 && r.right <= 844 / 2 + 1 &&
+          r.zoom > 0 && r.zoom <= 1.2, JSON.stringify(r));
+      } finally {
+        await touch("touchCancel");
       }
     });
 
-    test("P0 hint: counts and hint sit in a collapsed block, a 44px info button in the name row with aria-expanded toggles it in place, and the pan does not move", async () => {
-      await open(375, 667);
-      const st = () => b.eval(`const bt = document.getElementById("editor-hint-toggle"), a = document.getElementById("editor-areas"), r = bt.getBoundingClientRect(), t = document.getElementById("editor-tabs").getBoundingClientRect();
-        return { exp: bt.getAttribute("aria-expanded"), ctl: bt.getAttribute("aria-controls"), hidden: a.hidden, h: r.height, w: r.width, inStrip: r.top >= t.bottom - 1,
-          pan: document.querySelector("#editor-pan svg").getBoundingClientRect().height, label: bt.getAttribute("aria-label"), inRegion: document.getElementById("editor-region").contains(a) };`);
-      const a = await st();
-      assert.deepStrictEqual([a.exp, a.ctl, a.hidden, a.inRegion], ["false", "editor-areas", true, false]);
-      assert.ok(a.h >= 44 && a.w >= 44 && a.inStrip && a.label.length > 0, JSON.stringify(a));
-      await b.click("#editor-hint-toggle");
-      const o = await st();
-      assert.deepStrictEqual([o.exp, o.hidden], ["true", false]);
-      assert.ok(Math.abs(o.pan - a.pan) < 1, "the pan keeps its size");
-      assert.ok(await b.eval(`const r = document.getElementById("editor-areas").getBoundingClientRect(); return r.top >= document.getElementById("editor-status").getBoundingClientRect().bottom - 1 && r.bottom >= document.getElementById("editor-region").getBoundingClientRect().bottom - 1 && getComputedStyle(document.getElementById("editor-areas")).position === "absolute";`), "the block opens under the status as an overlay spanning the region");
-    });
-
-    test("QA2 hint 390x844: the info button sits below the strip; the open overlay is clear of the button and has an x at its top right that closes it", async () => {
-      await open(390, 844);
-      const geo = () => b.eval(`const R = (e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
-        const bt = document.getElementById("editor-hint-toggle"), x = document.getElementById("editor-hint-close"), a = document.getElementById("editor-areas");
-        const texts = []; if (!a.hidden) { const w = document.createTreeWalker(a, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) { if (!n.textContent.trim()) continue; const rg = document.createRange(); rg.selectNodeContents(n); for (const q of rg.getClientRects()) texts.push({ l: q.left, t: q.top, r: q.right, b: q.bottom }); } }
-        return { bt: R(bt), btVis: getComputedStyle(bt).visibility !== "hidden" && !bt.hidden && bt.getClientRects().length > 0, x: x ? R(x) : null, xVis: !!x && x.getClientRects().length > 0, a: R(a), name: R(document.getElementById("editor-name")), tabs: R(document.getElementById("editor-tabs")), texts };`);
-      const hit = (p, q) => p.l < q.r && p.r > q.l && p.t < q.b && p.b > q.t;
-      const c = await geo();
-      assert.ok(c.bt.t >= c.tabs.b - 0.5, "button sits below the strip: " + JSON.stringify([c.bt, c.tabs]));
-      assert.ok(c.bt.w >= 44 && c.bt.h >= 40, "button keeps a usable target: " + JSON.stringify(c.bt));
-      await b.click("#editor-hint-toggle");
-      const o = await geo();
-      assert.ok(o.xVis && o.x, "the overlay has an x button");
-      assert.ok(!o.btVis || o.bt.l >= o.a.r || o.bt.r <= o.a.l || o.bt.b <= o.a.t || o.bt.t >= o.a.b, "the info button is not shown over the overlay");
-      assert.ok(o.x.r <= o.a.r + 0.5 && o.x.t >= o.a.t - 0.5 && o.x.r >= o.a.r - 24 && o.x.t <= o.a.t + 12, "x sits at the overlay top right: " + JSON.stringify([o.x, o.a, o.tabs]));
-      assert.ok(o.texts.length > 0);
-      for (const t of o.texts) {
-        assert.ok(!hit(t, o.x), "no overlay text under the x: " + JSON.stringify([t, o.x]));
-        if (o.btVis) assert.ok(!hit(t, o.bt), "no overlay text under the info button");
-      }
-      assert.ok(await b.eval(`const x = document.getElementById("editor-hint-close"), p = x.getBoundingClientRect(); return !!x.getAttribute("aria-label") && document.elementFromPoint(p.left + p.width / 2, p.top + p.height / 2).closest("#editor-hint-close") === x;`), "x is labelled and tappable");
-      await b.click("#editor-hint-close");
-      assert.strictEqual(await b.eval(`return document.getElementById("editor-areas").hidden;`), true, "x closes");
-      assert.strictEqual(await b.eval(`return document.activeElement && document.activeElement.id;`), "editor-hint-toggle", "focus returns to the info button");
-      await b.click("#editor-hint-toggle");
-      await b.key("Escape", "Escape", 27);
-      assert.strictEqual(await b.eval(`return document.getElementById("editor-areas").hidden;`), true, "Escape closes");
-      assert.strictEqual(await b.eval(`return document.activeElement && document.activeElement.id;`), "editor-hint-toggle", "Escape returns focus to the info button");
-    });
-
-    for (const [w, h] of [[390, 844], [375, 667], [360, 640], [320, 568], [667, 375], [844, 390]]) {
-      test(`QA3 hint row ${w}x${h}: at rest the info button shares the name input's row, centred, transparent and flush right, and it never covers a control on either tab`, async () => {
-        await open(w, h);
-        const geo = () => b.eval(`const R = (e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
-          const rg = R(document.getElementById("editor-region")), strip = R(document.getElementById("editor-tabs")), tg = document.getElementById("editor-hint-toggle");
-          const name = R(document.getElementById("editor-name")), vis = name.t >= strip.b - 0.5 && name.b <= rg.b + 0.5 && name.b > 0;
-          return { bt: R(tg), name, vis, strip, rg, row: R(tg.parentNode), ico: R(document.querySelector("#editor-hint-toggle .ico")), bg: getComputedStyle(tg).backgroundColor };`);
-        const covers = () => b.eval(`const tg = document.getElementById("editor-hint-toggle"), out = [], rg = document.getElementById("editor-region").getBoundingClientRect(), strip = document.getElementById("editor-tabs").getBoundingClientRect();
-          const panel = document.querySelector("#editor-panels > :not([hidden])");
-          for (const e of panel.querySelectorAll("button, input, [tabindex]")) {
-            if (e === tg) continue;
-            const r = e.getBoundingClientRect(); if (!r.width || !r.height) continue;
-            const x = r.left + r.width / 2, y = r.top + r.height / 2;
-            if (y < Math.max(rg.top, strip.bottom) || y > rg.bottom || y > innerHeight || x < 0 || x > innerWidth) continue;
-            const hit = document.elementFromPoint(x, y);
-            if (hit !== e && !e.contains(hit)) out.push((e.id || e.className) + " -> " + (hit && (hit.id || hit.className)));
-          }
-          return out;`);
-        const seen = async () => {
-          assert.strictEqual(await b.eval(`const rg = document.getElementById("editor-region"); return Math.abs(rg.scrollTop - editorRegionRest(rg)) <= 1;`), true, "measured at the region's rest position, not scrolled by the test");
-          return geo();
+    test("P0 drawer scroll and rotation keep pinned actions reachable without scrolling the page", async () => {
+      await open(375, 360);
+      const drawer = () => b.eval(`
+        const body = document.getElementById("drawerexp-body"), rect = body.getBoundingClientRect();
+        const rail = document.querySelector("#editor .editor-toolbar").getBoundingClientRect();
+        const name = document.getElementById("editor-name"), n = name.getBoundingClientRect();
+        const tabs = document.getElementById("editor-tabs").getBoundingClientRect();
+        const centerHit = id => {
+          const el = document.getElementById(id), r = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
         };
-        const c = await seen();
-        assert.ok(Math.abs((c.bt.t + c.bt.b) / 2 - (c.name.t + c.name.b) / 2) <= 1, "vertical centres match at rest: " + JSON.stringify(c));
-        assert.ok(Math.abs(c.bt.r - c.row.r) <= 0.5, "button right edge == name row right edge: " + JSON.stringify(c));
-        assert.ok(c.name.r + 4 <= c.bt.l + 0.5, "name ends a gap before the button: " + JSON.stringify(c));
-        assert.ok(Math.abs(c.bt.w - 44) <= 0.5 && Math.abs(c.bt.h - 44) <= 0.5, "44x44: " + JSON.stringify(c.bt));
-        assert.ok(Math.abs((c.ico.l + c.ico.r) / 2 - (c.bt.l + c.bt.r) / 2) <= 0.5, "circle centred in the button");
-        assert.ok(c.bg === "rgba(0, 0, 0, 0)" || c.bg === "transparent", "the info button background is transparent: " + c.bg);
-        assert.deepStrictEqual(await covers(), [], "the info button covers no Scale control");
+        return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2,
+          scroll: body.scrollTop, max: body.scrollHeight - body.clientHeight, top: rail.top, bottom: rail.bottom,
+          page: document.documentElement.scrollTop === 0 && document.getElementById("editor").scrollTop === 0,
+          nameClear: n.top >= tabs.bottom - 1, nameHit: centerHit("editor-name"),
+          controls: ["editor-undo", "editor-save", "editor-more"].map(centerHit) };
+      `);
+      const before = await drawer();
+      assert.ok(before.max > 0 && before.scroll === 0 && before.nameClear && before.nameHit, JSON.stringify(before));
+      assert.deepStrictEqual(before.controls, [true, true, true]);
+      await b.send("Input.dispatchMouseEvent", {
+        type: "mouseWheel", x: before.x, y: before.y, deltaX: 0, deltaY: 160
+      });
+      await b.waitFor('document.getElementById("drawerexp-body").scrollTop > 0', { label: "the drawer body to scroll" });
+      const after = await drawer();
+      assert.ok(after.page && Math.abs(after.top - before.top) < 1 && Math.abs(after.bottom - before.bottom) < 1, JSON.stringify(after));
+      assert.deepStrictEqual(after.controls, [true, true, true]);
+      await b.setViewport(844, 390, true);
+      await b.waitFor('drawerExperiment.state === "OPEN"', { label: "the rotated drawer to open" });
+      const rotated = await drawer();
+      assert.ok(rotated.page && rotated.top >= 0 && rotated.bottom <= 390, JSON.stringify(rotated));
+      assert.deepStrictEqual(rotated.controls, [true, true, true]);
+    });
+
+    const openPlacementHelp = async () => {
+      await b.click("#editor-more");
+      await b.click("#editor-placement-help");
+      await b.waitFor('drawerExperiment.expanded && !document.getElementById("editor-areas").hidden',
+        { label: "Placement help to open over its drawer" });
+    };
+    const drawerHits = () => b.eval(`
+      const hits = (node, x, y) => node.contains(document.elementFromPoint(x, y));
+      const center = id => {
+        const node = document.getElementById(id), r = node.getBoundingClientRect();
+        return r.width >= 1 && r.height >= 1 && hits(node, r.x + r.width / 2, r.y + r.height / 2);
+      };
+      const tabs = [...document.querySelectorAll("#editor-tabs [role=tab]")].map(node => {
+        const r = node.getBoundingClientRect();
+        return hits(node, r.right - 2, r.y + r.height / 2);
+      });
+      return { tabs, rail: ["editor-undo", "editor-save", "editor-more"].map(center),
+        info: document.getElementById("editor-hint-toggle").getClientRects().length };
+    `);
+
+    for (const [w, h] of [[390, 844], [390, 664], [375, 667], [360, 640], [320, 568], [667, 375], [844, 390]]) {
+      test(`QA3 drawer controls ${w}x${h}: both tab edges and Name remain reachable with no info bleed`, async () => {
+        await open(w, h);
+        assert.deepEqual(await drawerHits(), { tabs: [true, true], rail: [true, true, true], info: 0 });
         await b.click("#editor-tab-layout");
-        await pause(100);
-        assert.deepStrictEqual(await covers(), [], "the info button covers no Layout control");
-        const p = await geo();
-        assert.ok(Math.abs(p.bt.r - p.row.r) <= 0.5, "flush right in the Layout row: " + JSON.stringify(p));
-        assert.ok(await b.eval(`return document.getElementById("editor-panel-layout").contains(document.getElementById("editor-hint-toggle"));`) && p.bt.w >= 44 && p.bt.h >= 44, "the info button is shown in the Layout row: " + JSON.stringify(p));
+        assert.equal(await b.eval("return editorSession.tab;"), "layout");
+        assert.deepEqual(await drawerHits(), { tabs: [true, true], rail: [true, true, true], info: 0 });
         await b.click("#editor-tab-scale");
-        await pause(100);
-        const back = await seen();
-        assert.ok(Math.abs((back.bt.t + back.bt.b) / 2 - (back.name.t + back.name.b) / 2) <= 1, "centred again after switching back: " + JSON.stringify(back));
-        assert.deepStrictEqual(await covers(), [], "no Scale control covered after switching back");
+        await b.click("#editor-name");
+        assert.equal(await b.eval("return document.activeElement.id;"), "editor-name");
+        if (w > h) {
+          assert.ok(await b.eval(`return !editorEl("drawerexp-handle").getClientRects().length &&
+            !editorEl("drawerexp-body").inert;`));
+          return;
+        }
+        await b.click("#drawerexp-handle");
+        await b.waitFor('drawerExperiment.state === "SHUT"', { label: "the drawer to collapse" });
+        const closed = await drawerHits();
+        assert.equal(closed.info, 0);
+        assert.deepEqual(closed.rail, [true, true, true]);
+        assert.ok(await b.eval('return document.getElementById("drawerexp-body").inert;'));
       });
     }
 
-    test("QA3 hint toggle: hovering or pressing the info button leaves its background transparent", async () => {
-      await open(390, 844);
-      const bg = () => b.eval(`return getComputedStyle(document.getElementById("editor-hint-toggle")).backgroundColor;`);
-      const at = await b.eval(`const r = document.getElementById("editor-hint-toggle").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 };`);
-      await b.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...at });
-      assert.ok(["rgba(0, 0, 0, 0)", "transparent"].includes(await bg()), "hover: " + await bg());
-      await b.send("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", buttons: 1, clickCount: 1 });
-      assert.ok(["rgba(0, 0, 0, 0)", "transparent"].includes(await bg()), "pressed: " + await bg());
-      await b.send("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", buttons: 0, clickCount: 1 });
-    });
+    for (const [w, h] of [[390, 844], [390, 664], [375, 667], [360, 640]]) {
+      test(`P0 Placement help ${w}x${h}: the overlay preserves frame and pinned rail, and dismissal restores More focus`, async () => {
+        await open(w, h);
+        const frame = () => b.eval(`
+          return ["#editor-pan svg", "#editor-tabs", "#editor-name", "#editor-tray", ".editor-toolbar"].map(sel => {
+            const { x, y, width, height } = document.querySelector(sel).getBoundingClientRect();
+            return [x, y, width, height].map(value => Math.round(value * 10) / 10);
+          });
+        `);
+        const before = await frame();
+        for (const dismiss of ["close", "escape"]) {
+          await openPlacementHelp();
+          assert.match(await b.eval('return editorEl("editor-notation").textContent'), /OPTIONAL INNER NOTES.*BOTTOM NOTE/);
+          assert.equal(await b.eval("return document.activeElement.id;"), "editor-hint-close");
+          assert.deepEqual(await frame(), before);
+          const geometry = await b.eval(`
+            const close = document.getElementById("editor-hint-close");
+            const button = close.getBoundingClientRect();
+            const help = document.getElementById("editor-areas");
+            const card = help.getBoundingClientRect();
+            const contentRight = card.right - parseFloat(getComputedStyle(help).paddingRight);
+            const rail = document.querySelector(".editor-toolbar").getBoundingClientRect();
+            const hit = document.elementFromPoint(button.x + button.width / 2, button.y + button.height / 2);
+            return { label: close.getAttribute("aria-label"), overlay: getComputedStyle(help).position === "absolute", hittable: close.contains(hit), contentClearsClose: contentRight <= button.left,
+              inside: button.top >= card.top && button.right <= card.right + 1 && button.bottom <= rail.top };
+          `);
+          assert.ok(geometry.label && geometry.overlay && geometry.hittable && geometry.inside && geometry.contentClearsClose, JSON.stringify(geometry));
+          const shown = await drawerHits();
+          assert.deepEqual(shown.rail, [true, true, true]);
+          assert.equal(shown.info, 0);
+          if (dismiss === "close") await b.click("#editor-hint-close");
+          else await b.key("Escape", "Escape", 27);
+          assert.ok(await b.eval('return document.getElementById("editor-areas").hidden;'));
+          assert.equal(await b.eval("return document.activeElement.id;"), "editor-more");
+          assert.deepEqual(await frame(), before);
+        }
+        await openPlacementHelp();
+        await b.click("#editor-title");
+        assert.ok(await b.eval('return document.getElementById("editor-areas").hidden;'), "a tap outside dismisses help");
+        assert.deepEqual(await frame(), before);
+      });
+    }
 
-    test("QA4 hint after type switch: the info button is in the visible Scale name row after a pan-type tap from Layout", async () => {
-      await open(390, 844);
-      for (const kind of ["standard", "neotone", "standard"]) {
-        await b.click("#editor-tab-layout");
-        await pause(100);
-        await b.click("#editor-type-" + kind);
-        await pause(200);
-        const r = await b.eval(`const t = document.getElementById("editor-hint-toggle"), rc = t.getBoundingClientRect(), row = t.parentNode, sc = document.getElementById("editor-panel-scale"),
-          hit = document.elementFromPoint(rc.left + rc.width / 2, rc.top + rc.height / 2);
-          return { rects: t.getClientRects().length, w: rc.width, h: rc.height, rowOk: row.classList.contains("editor-hintrow") && sc.contains(row) && !sc.hidden, hit: hit === t || t.contains(hit), tab: editorSession.tab };`);
-        assert.ok(r.rects > 0 && r.w > 0 && r.h > 0, kind + " tap leaves the info button with a rect: " + JSON.stringify(r));
-        assert.ok(r.rowOk && r.tab === "scale", kind + " tap: the button is in the visible Scale hint row: " + JSON.stringify(r));
-        assert.ok(r.hit, kind + " tap: the button is hit at its centre: " + JSON.stringify(r));
-      }
-    });
-
-    test("QA4 hint focus: a focused info button stays focused when the tab changes", async () => {
-      await open(390, 844);
-      await b.eval(`document.getElementById("editor-hint-toggle").focus(); return editorSetTab("layout");`);
-      await pause(100);
-      assert.strictEqual(await b.eval(`return document.activeElement && document.activeElement.id;`), "editor-hint-toggle", "focus survives the move to Layout");
-      await b.eval(`return editorSetTab("scale");`);
-      await pause(100);
-      assert.strictEqual(await b.eval(`return document.activeElement && document.activeElement.id;`), "editor-hint-toggle", "focus survives the move back to Scale");
-    });
-
-    test("QA3 hint row 390x844: after a tray drag ends the info button is still centred on the name input", async () => {
+    test("QA3 drawer controls 390x844: Placement help is reachable after a tray drag", async () => {
       await open(390, 844);
       await b.drag(".tray-note", [[0, 100, -150], [0, 200, -300]]);
-      await pause(500);
-      const r = await b.eval(`const q = (e) => { const r = document.getElementById(e).getBoundingClientRect(); return (r.top + r.bottom) / 2; };
-        return { name: q("editor-name"), bt: q("editor-hint-toggle"), dragging: document.getElementById("editor").classList.contains("dragging") };`);
-      assert.strictEqual(r.dragging, false);
-      assert.ok(Math.abs(r.name - r.bt) <= 1, JSON.stringify(r));
+      await b.waitFor('!editorDrag && !document.getElementById("editor").matches(".dragging, .settling")',
+        { label: "the tray drag to finish" });
+      assert.equal((await drawerHits()).info, 0);
+      assert.deepEqual((await drawerHits()).rail, [true, true, true]);
+      await openPlacementHelp();
+      await b.click("#editor-hint-close");
+      assert.equal(await b.eval("return document.activeElement.id;"), "editor-more");
+      await b.click("#editor-name");
+      assert.equal(await b.eval("return document.activeElement.id;"), "editor-name");
     });
 
-    for (const [w, h] of [[390, 844], [390, 664]]) {
-      test(`SC ${w}x${h}: the first row of the Scale tab is fully visible under the strip, and the Hint info button takes no layout height`, async () => {
-        await open(w, h);
-        const read = () => b.eval(`const q = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; };
-          const bt = document.getElementById("editor-hint-toggle"), br = bt.getBoundingClientRect(), a = document.getElementById("editor-areas"), mid = document.elementFromPoint(br.left + br.width / 2, br.top + br.height / 2);
-          return { name: q("#editor-name"), tabs: q("#editor-tabs"), region: q("#editor-region"), tray: q("#editor-tray"), status: q("#editor .editor-statusrow"), pan: q("#editor-pan svg"), bar: q(".editor-toolbar"),
-            h: br.height, w: br.width, top: br.top, onTop: mid === bt || bt.contains(mid), exp: bt.getAttribute("aria-expanded"), ctl: bt.getAttribute("aria-controls"), hidden: a.hidden, tag: bt.tagName,
-            focusOutline: false, docH: document.documentElement.scrollHeight, ih: innerHeight };`);
-        const r = await read();
-        assert.ok(r.name.top >= r.tabs.bottom - 1 && r.name.top >= r.region.top - 0.5, `${w}x${h} the Name row is not clipped: ` + JSON.stringify(r));
-        assert.ok(r.tray.bottom <= r.region.bottom + 1, `${w}x${h} the tray is fully in the region: ` + JSON.stringify(r));
-        assert.ok(r.pan.bottom - r.pan.top >= 199, `${w}x${h} the pan keeps the 200px floor: ` + JSON.stringify(r.pan));
-        assert.ok(r.h >= 44 && r.w >= 44 && r.onTop, "a 44px target above the overlay: " + JSON.stringify(r));
-        assert.ok(r.top >= r.tabs.bottom - 1, "the info button sits below the tab strip");
-        await b.click("#editor-hint-toggle");
-        const o = await read();
-        assert.deepStrictEqual([o.exp, o.hidden, o.onTop], ["true", false, false], "open, and the info button gives way to the overlay's x");
-        for (const k of ["name", "tabs", "region", "tray", "status", "pan", "bar"]) assert.deepStrictEqual(o[k], r[k], `${k} does not move when the hint opens`);
+    test("QA4 Placement help remains reachable after a pan-type switch from Layout", async () => {
+      await open(390, 844);
+      for (const kind of ["neotone", "standard"]) {
+        await b.click("#editor-tab-layout");
+        await b.click("#editor-type-" + kind);
+        assert.equal(await b.eval("return editorSession.tab;"), "scale");
+        await openPlacementHelp();
         await b.click("#editor-hint-close");
-        assert.strictEqual((await read()).hidden, true, "the x closes");
-        await b.click("#editor-hint-toggle");
-        await b.key("Escape", "Escape", 27);
-        assert.strictEqual((await read()).hidden, true, "Escape closes");
-        await b.click("#editor-hint-toggle");
-        await b.click("#editor-title");
-        assert.strictEqual((await read()).hidden, true, "a tap outside closes");
-        assert.strictEqual(await b.eval(`return document.getElementById("editor-hint-toggle").getAttribute("aria-expanded");`), "false");
-      });
-    }
+        assert.equal(await b.eval("return document.activeElement.id;"), "editor-more");
+      }
+    });
 
     for (const [w, h] of [[375, 667], [360, 640]]) {
-      test(`SC ${w}x${h}: the first row of the Scale tab is fully visible under the strip and inside the region, and the tray stays in the region`, async () => {
+      test(`SC ${w}x${h}: Name stays below the tab strip and the tray is reachable inside the drawer`, async () => {
         await open(w, h);
-        const r = await b.eval(`const q = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; };
-          return { name: q("#editor-name"), tabs: q("#editor-tabs"), region: q("#editor-region"), tray: q("#editor-tray") };`);
-        assert.ok(r.name.top >= r.tabs.bottom - 1 && r.name.top >= r.region.top - 0.5, `${w}x${h} the Name row is not clipped: ` + JSON.stringify(r));
-        assert.ok(r.name.bottom <= r.tray.top + 0.5, `${w}x${h} the Name row sits above the tray: ` + JSON.stringify(r));
-        assert.ok(r.tray.bottom <= r.region.bottom + 1, `${w}x${h} the tray is fully in the region: ` + JSON.stringify(r));
+        const r = await b.eval(`
+          const q = selector => document.querySelector(selector).getBoundingClientRect();
+          const name = q("#editor-name"), tabs = q("#editor-tabs"), drawer = q("#drawerexp-body");
+          const tray = q("#editor-tray");
+          return { ordered: name.top >= tabs.bottom - 1 && name.bottom <= tray.top + 1,
+            clear: name.top >= drawer.top - 1 && name.bottom <= drawer.bottom + 1,
+            trayStartsInside: tray.top >= drawer.top - 1 && tray.top < drawer.bottom };
+        `);
+        assert.deepEqual(r, { ordered: true, clear: true, trayStartsInside: true });
+        await b.click("#editor-name");
+        assert.equal(await b.eval("return document.activeElement.id;"), "editor-name");
+        await b.click(".tray-note");
+        assert.ok(await b.eval("return !!editorSession.held;"), "the drawer tray receives the tap");
       });
     }
 
     for (const [w, h] of [[390, 844], [375, 667], [360, 640]]) {
-      test(`PF ${w}x${h}: a gap of at least 8px separates the status row (and the open hint) from the tab strip`, async () => {
+      test(`PF ${w}x${h}: changing drawer tabs exposes each panel’s first control and leaves the rail pinned`, async () => {
         await open(w, h);
-        const gap = () => b.eval(`const s = document.querySelector("#editor .editor-statusrow").getBoundingClientRect(), t = document.getElementById("editor-tabs").getBoundingClientRect(); return t.top - s.bottom;`);
-        assert.ok(await gap() >= 8, `${w}x${h} rest gap ${await gap()}`);
-        await b.click("#editor-hint-toggle");
-        assert.ok(await gap() >= 8, `${w}x${h} hint open gap ${await gap()}`);
-      });
-
-      test(`PF ${w}x${h}: selecting Layout shows its panel from the top of the region, and Scale returns to its rest when shown`, async () => {
-        await open(w, h);
-        const read = () => b.eval(`const rg = document.getElementById("editor-region"), p = document.querySelector('#editor-panels [role=tabpanel]:not([hidden])').getBoundingClientRect(), t = document.getElementById("editor-tabs").getBoundingClientRect();
-          return { st: rg.scrollTop, max: rg.scrollHeight - rg.clientHeight, rest: editorRegionRest(rg), panelTop: p.top, tabsBottom: t.bottom, id: document.querySelector('#editor-panels [role=tabpanel]:not([hidden])').id };`);
-        await b.eval(`document.getElementById("editor-panels").style.minHeight = "1400px"; editorRegionPin(); return true;`);
-        const a = await read();
-        assert.ok(a.max > 100 && Math.abs(a.st - a.rest) <= 2 && a.panelTop >= a.tabsBottom - 1, "the region overflows and Scale rests with its panel top clear of the strip: " + JSON.stringify(a));
+        const read = () => b.eval(`
+          const panel = document.querySelector('#editor-panels [role=tabpanel]:not([hidden])');
+          const control = panel.querySelector("input:not([hidden]), button:not([hidden])");
+          const controlBounds = control?.getBoundingClientRect();
+          const strip = document.getElementById("editor-tabs").getBoundingClientRect();
+          const rail = document.querySelector(".editor-toolbar").getBoundingClientRect();
+          const within = controlBounds && controlBounds.top >= strip.bottom - 1 && controlBounds.bottom <= rail.top + 1;
+          const point = controlBounds && document.elementFromPoint(controlBounds.x + controlBounds.width / 2, controlBounds.y + controlBounds.height / 2);
+          return { panel: panel.id, control: control?.id, visible: !!within && control.contains(point),
+            rail: [rail.x, rail.y, rail.width, rail.height], hostTop: document.getElementById("editor").scrollTop };
+        `);
+        const scale = await read();
+        assert.equal(scale.panel, "editor-panel-scale");
+        assert.equal(scale.control, "editor-name");
+        assert.equal(scale.visible, true, JSON.stringify(scale));
         await b.click("#editor-tab-layout");
-        await pause(150);
-        const l = await read();
-        assert.strictEqual(l.id, "editor-panel-layout");
-        assert.strictEqual(l.st, 0, `${w}x${h} Layout opens at scrollTop 0: ` + JSON.stringify(l));
-        assert.ok(l.panelTop >= l.tabsBottom - 1, "the Layout panel top is visible below the strip: " + JSON.stringify(l));
+        const layout = await read();
+        assert.equal(layout.panel, "editor-panel-layout");
+        assert.equal(layout.control, "editor-anchor-one");
+        assert.equal(layout.visible, true, JSON.stringify(layout));
+        assert.deepEqual(layout.rail, scale.rail);
+        assert.equal(layout.hostTop, 0);
         await b.click("#editor-tab-scale");
-        await pause(150);
-        const sc = await read();
-        assert.ok(Math.abs(sc.st - sc.rest) <= 2, "Scale chosen from the tab strip returns to its rest: " + JSON.stringify(sc));
-      });
-
-      test(`PF ${w}x${h}: the Hint block is an overlay on the whole controls area, nothing moves when it toggles, and a second tap or Escape closes it`, async () => {
-        await open(w, h);
-        const snap = () => b.eval(`const q = (s) => { const e = document.querySelector(s), r = e.getBoundingClientRect(); return [r.top, r.left, r.width, r.height].map((x) => Math.round(x * 10) / 10); };
-          const a = document.getElementById("editor-areas"), ar = a.getBoundingClientRect(), rg = document.getElementById("editor-region").getBoundingClientRect();
-          return { pan: q("#editor-pan svg"), tabs: q("#editor-tabs"), name: q("#editor-name"), tray: q("#editor-tray"), bar: q(".editor-toolbar"), status: q("#editor .editor-statusrow"),
-            hidden: a.hidden, pos: getComputedStyle(a).position, bg: getComputedStyle(a).backgroundColor, z: getComputedStyle(a).zIndex, exp: document.getElementById("editor-hint-toggle").getAttribute("aria-expanded"),
-            covers: ar.top <= rg.top + 1 && ar.bottom >= rg.bottom - 1 && ar.left <= rg.left + 1 && ar.right >= rg.right - 1, belowStatus: ar.top >= document.querySelector("#editor .editor-statusrow").getBoundingClientRect().bottom - 1 };`);
-        const before = await snap();
-        await b.click("#editor-hint-toggle");
-        const open1 = await snap();
-        assert.deepStrictEqual([open1.hidden, open1.exp, open1.pos], [false, "true", "absolute"]);
-        assert.ok(open1.covers && open1.belowStatus, "the overlay covers the region and starts under the status row: " + JSON.stringify(open1));
-        assert.ok(open1.bg !== "rgba(0, 0, 0, 0)" && Number(open1.z) > 3, "readable background above the sticky strip: " + open1.bg + " z " + open1.z);
-        for (const k of ["pan", "tabs", "name", "tray", "bar", "status"]) assert.deepStrictEqual(open1[k], before[k], `${k} does not move when the hint opens`);
-        await b.click("#editor-hint-close");
-        const closed = await snap();
-        assert.deepStrictEqual([closed.hidden, closed.exp], [true, "false"]);
-        for (const k of ["pan", "tabs", "name", "tray", "bar", "status"]) assert.deepStrictEqual(closed[k], before[k], `${k} does not move when the hint closes`);
-        await b.click("#editor-hint-toggle");
-        await b.key("Escape", "Escape", 27);
-        const esc = await snap();
-        assert.deepStrictEqual([esc.hidden, esc.exp], [true, "false"], "Escape closes the hint overlay");
-        assert.strictEqual(await b.eval(`return !!document.getElementById("editor");`), true, "Escape closed the overlay, not the editor");
+        assert.deepEqual(await read(), scale);
       });
     }
 
     // The Name field: a real tap focuses it at a tall viewport, then the soft keyboard shrinks the viewport (Android resize), as on the phone.
     // At the short size itself the region is a few px tall, so Name cannot be tapped there unfocused (plan R4 H1: pan floor 120 beats tray-in-view).
-    test("P0 hint resize: an open Hint block is re-placed over the controls area when the viewport rotates", async () => {
+    test("P0 Placement help resize: the open overlay follows the drawer when the viewport rotates", async () => {
       await open(375, 667);
-      await b.click("#editor-hint-toggle");
+      await openPlacementHelp();
+      const covered = () => b.waitFor(`(() => {
+        const card = document.getElementById("editor-areas");
+        const tabs = [...document.querySelectorAll("#editor-tabs [role=tab]")];
+        return !card.hidden && tabs.length === 2 && tabs.every(tab => {
+          const r = tab.getBoundingClientRect();
+          return card.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        });
+      })()`, { label: "the help overlay to cover the rotated tabs" });
       await b.setViewport(844, 390, true);
-      await pause(500);
-      const covers = await b.eval(`const a = document.getElementById("editor-areas").getBoundingClientRect(), rg = document.getElementById("editor-region").getBoundingClientRect();
-        return !document.getElementById("editor-areas").hidden && a.top <= rg.top + 1 && a.bottom >= rg.bottom - 1 && a.left <= rg.left + 1 && a.right >= rg.right - 1 && a.width <= rg.width + 2;`);
-      assert.strictEqual(covers, true, "the overlay tracks the region after rotation");
+      await covered();
+      await b.setViewport(375, 667, true);
+      await covered();
+      assert.deepEqual((await drawerHits()).rail, [true, true, true]);
+      await b.key("Escape", "Escape", 27);
+      assert.ok(await b.eval('return document.getElementById("editor-areas").hidden;'));
+      assert.equal(await b.eval("return document.activeElement.id;"), "editor-more");
     });
 
     for (const [w, h, kh] of [[375, 667, 360], [360, 640, 330]]) {
-      test(`P0 name focus ${w}x${kh}: focused by a real tap, Name is fully in view with the toolbar; unfocused the pan is at least 120 and the toolbar stays in view`, async () => {
+      test(`P0 name focus ${w}x${kh}: both text inputs stay reachable without shrinking the pan on focus`, async () => {
         await open(w, h);
-        await b.eval(`document.getElementById("editor-region").scrollTop = 0; return true;`);
         await b.click("#editor-name");
         assert.strictEqual(await b.eval(`return document.activeElement.id;`), "editor-name");
         await b.setViewport(w, kh, true);
-        await pause(500);
-        const f = await rects(w, kh);
-        assert.ok(f.name.top >= 0 && f.name.bottom <= kh && f.name.h >= 44, `${w}x${kh} Name in view: ` + JSON.stringify(f.name));
-        assert.ok(f.bar.top >= f.name.bottom - 1 && f.bar.bottom <= kh, "toolbar in view below Name");
-        assert.ok(await b.eval(`const t = document.getElementById("editor-tabs").getBoundingClientRect(), n = document.getElementById("editor-name").getBoundingClientRect(); return n.top >= t.bottom - 1;`), "Name is not covered by the pinned tab strip");
-        await b.eval(`document.activeElement.blur(); return true;`);
-        await pause(300);
-        const u = await rects(w, kh);
-        assert.ok(u.svg.h >= 119 && u.bar.top >= 0 && u.bar.bottom <= kh && u.page, `${w}x${kh} unfocused pan ${u.svg.h}`);
-        assert.ok(u.svg.h > f.svg.h, "focus released pan room to Name");
+        await b.waitFor(`innerHeight === ${kh} && document.activeElement.id === "editor-name"`, { label: "Name stays focused in the shorter viewport" });
+        await b.eval(`return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));`);
+        const focused = await rects(w, kh);
+        assert.ok(focused.name.top >= 0 && focused.name.bottom <= kh && focused.name.h >= 44, JSON.stringify(focused.name));
+        assert.ok(focused.bar.top >= focused.name.bottom - 1 && focused.bar.bottom <= kh, "pinned toolbar stays visible below Name");
+        assert.ok(await b.eval(`const t = document.getElementById("editor-tabs").getBoundingClientRect(), n = document.getElementById("editor-name").getBoundingClientRect(); return n.top >= t.bottom - 1;`), "Name is not covered by the tabs");
+        await b.click("#editor-title");
+        await b.waitFor('document.activeElement.id !== "editor-name"', { label: "Name to lose focus" });
+        const unfocused = await rects(w, kh);
+        assert.ok(unfocused.svg.h >= 80 && unfocused.bar.bottom <= kh && unfocused.page, JSON.stringify(unfocused));
+        assert.ok(Math.abs(unfocused.svg.h - focused.svg.h) < 1, `Name focus: pan ${unfocused.svg.h} -> ${focused.svg.h}`);
+        await b.click("#editor-line");
+        assert.strictEqual(await b.eval(`return document.activeElement.id;`), "editor-line");
+        const line = await rects(w, kh);
+        assert.ok(line.bar.top >= 0 && line.bar.bottom <= kh && line.page, JSON.stringify(line.bar));
+        assert.ok(Math.abs(unfocused.svg.h - line.svg.h) < 1, `Scale focus: pan ${unfocused.svg.h} -> ${line.svg.h}`);
+        await b.key("Escape", "Escape", 27);
+        if (await b.eval(`return drawerExperiment.expanded;`)) await b.click("#drawerexp-handle");
+        await b.waitFor('drawerExperiment.state === "SHUT"', { label: "the drawer to expose the rim" });
+        const rim = await b.eval(`
+          const shell = document.querySelector('#editor-pan svg > circle[r="100"]').getBoundingClientRect();
+          const handle = document.getElementById("drawerexp-handle").getBoundingClientRect();
+          return { left: shell.left, right: shell.right, top: shell.top,
+            bottom: shell.bottom, width: shell.width, height: shell.height, drawerTop: handle.top };
+        `);
+        assert.ok(rim.left >= 0 && rim.right <= w && rim.top >= 0 && rim.bottom <= rim.drawerTop + 1 &&
+          Math.abs(rim.width - rim.height) < 1, JSON.stringify(rim));
       });
     }
 
@@ -4720,23 +7515,65 @@ function run() {
       assert.ok(r.inEditor && r.page, JSON.stringify(r));
     });
 
-    test("P0 editorWireSwipe: a region scroll cancels the tab swipe (the scrollTop check points at the region)", async () => {
-      const src = fs.readFileSync(path.join(REPO, "index.html"), "utf8");
-      const m = src.slice(src.indexOf("function editorWireSwipe()"), src.indexOf("function editorDraftMoved"));
-      assert.ok(/const body = editorEl\("editor-region"\)/.test(m), "the swipe's scroll reference is the region");
+    test("P0 editorWireSwipe: scrolling the drawer cancels an in-progress tab swipe", async () => {
+      await open(375, 360);
+      const from = await b.eval(`const r = editorEl("editor-tab-scale").getBoundingClientRect();
+        return { x:r.right-20, y:r.y+r.height/2 };`);
+      const touch = (type, point) => b.send("Input.dispatchTouchEvent", {
+        type, touchPoints: point ? [{ ...point, id:1 }] : []
+      });
+      const finish = async () => {
+        await touch("touchMove", { x: from.x - 105, y: from.y });
+        await touch("touchEnd");
+      };
+      await touch("touchStart", from);
+      assert.ok(await b.eval(`const drawer = editorEl("drawerexp-body"); drawer.scrollTop = 70; return drawer.scrollTop > 8;`));
+      await finish();
+      assert.equal(await b.eval("return editorSession.tab;"), "scale");
+      await b.eval(`editorEl("drawerexp-body").scrollTop = 0; return true;`);
+      await touch("touchStart", from);
+      await finish();
+      assert.equal(await b.eval("return editorSession.tab;"), "layout", "the identical swipe works without scrolling");
     });
 
-    test("P0 drag keeps E3: the drag magnification at 390x844 (a pan as wide as the column) stays inside the viewport width", async () => {
-      await open(390, 844);
-      const rest = (await rects(390, 844)).svg.w;
-      const mag = await b.eval(`return editorDragMeasure();`);
-      assert.ok(mag >= 1 && mag * rest * 250 / 278 <= 390 - 16 + 1, `mag ${mag} stays inside the viewport width`);
+    test("P0 drag keeps E3: the whole rim stays visible at 390x844 during native zoom", async () => {
+      magPinned = false;
+      try {
+        await open(390, 844);
+      } finally {
+        magPinned = true;
+      }
+      const point = await b.eval(`const r = document.querySelector('.tray-note[data-name="A"]').getBoundingClientRect();
+        return { x: r.x + r.width / 2, y: r.y + r.height / 2 };`);
+      const touch = (type, p) => b.send("Input.dispatchTouchEvent", {
+        type, touchPoints: p ? [{ ...p, id: 1 }] : []
+      });
+      await touch("touchStart", point);
+      try {
+        await touch("touchMove", { x: point.x, y: point.y - 40 });
+        await b.waitFor('!!editorDrag?.live', { label: "the native drag" });
+        for (const x of [40, 350]) {
+          await touch("touchMove", { x, y: 420 });
+          const bounds = await b.eval(`const r = document.querySelector('#editor-pan svg > circle[r="100"]').getBoundingClientRect();
+            return { left: r.left, right: r.right, top: r.top, bottom: r.bottom,
+              limit: editorEl("drawerexp-handle").getBoundingClientRect().top, width: innerWidth,
+              zoom: new DOMMatrix(getComputedStyle(document.querySelector(".editor-panbox")).transform).a };`);
+          assert.ok(bounds.zoom > 0 && bounds.zoom <= 1.2, JSON.stringify(bounds));
+          assert.ok(bounds.left >= 0 && bounds.right <= bounds.width && bounds.top >= 0 &&
+            bounds.bottom <= bounds.limit + 1, JSON.stringify(bounds));
+        }
+      } finally {
+        await touch("touchCancel");
+      }
     });
   });
 
   describe("editor drag guards", () => {
     const pause = (ms) => new Promise((done) => setTimeout(done, ms));
-    const chipAt = (name) => b.eval(`const r = document.querySelector('.tray-note[data-name="${name}"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 };`);
+    const chipAt = async (name) => {
+          await exposeDrawerControl('.tray-note[data-name="' + name + '"]', selector => b.click(selector));
+          return b.eval(`const r = document.querySelector('.tray-note[data-name="${name}"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 };`);
+        };
     const noteAt = (ring, i) => b.eval(`const r = document.querySelector('#editor-pan .ehit[data-ring="${ring}"][data-i="${i}"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 };`);
     const touch = (type, pt) => b.send("Input.dispatchTouchEvent", { type, touchPoints: pt ? [{ x: pt.x, y: pt.y, id: 1 }] : [] });
     const live = () => b.eval(`return !!(editorDrag && editorDrag.live);`);
@@ -4841,217 +7678,402 @@ function run() {
     });
   });
 
-  describe("Editor phone landscape: one scrolling column (LS, owner 2026-11-15)", () => {
-    const pause = (ms) => new Promise((r) => setTimeout(r, ms));
-    const open = async (w, h) => { await fresh(w, h); await openAdd(); await b.waitFor(`document.querySelector("#editor-pan svg")`, { label: "the pan svg" }); await pause(250); };
-    const atRest = (sel) => b.eval(`const e = document.querySelector(${JSON.stringify(sel)}), r = e.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-      return { inside: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth, hit: !!hit && (hit === e || e.contains(hit)), top: r.top, bottom: r.bottom, ih: innerHeight };`);
-    const sweep = () => b.eval(`const bad = [], seen = [];
-      const els = [...document.querySelectorAll("#editor button, #editor input")].filter((e) => !e.closest("[hidden]") && !e.closest("#editor-menu") && e.id !== "editor-hint-close" && e.getClientRects().length);
-      for (const e of els) {
-        e.scrollIntoView({ block: "nearest" });
-        const r = e.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-        seen.push(e.id || e.className);
-        if (!(hit === e || e.contains(hit)) || r.top < 0 || r.bottom > innerHeight) bad.push((e.id || e.className) + "@" + Math.round(r.top) + "-" + Math.round(r.bottom));
+  describe("Editor phone landscape: pan and controls in separate columns", () => {
+    async function open(w, h) {
+      await fresh(w, h);
+      await openAdd();
+      await b.waitFor('document.querySelector("#editor-pan svg")', { label: "the pan SVG" });
+    }
+    const sweep = () => b.eval(`
+      const body = document.getElementById("drawerexp-body");
+      const els = [...body.querySelectorAll("button, input")].filter(e =>
+        !e.closest("[hidden], [inert]") && e.getClientRects().length);
+      const covered = [];
+      for (const node of els) {
+        node.scrollIntoView({ block: "nearest" });
+        const r = node.getBoundingClientRect();
+        if (!node.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)))
+          covered.push(node.id || node.className);
       }
-      const p = document.querySelector("#editor-pan svg").getBoundingClientRect();
-      return { bad, n: seen.length, pan: p.top >= 0 && p.bottom <= innerHeight && p.height > 100, panRect: [p.top, p.bottom], ih: innerHeight, st: document.getElementById("editor").scrollTop };`);
-
-    for (const [w, h] of [[844, 390], [844, 340], [667, 375]]) {
-      test(`LS ${w}x${h}: at rest on Scale the name field, both tabs and the first tray chip are fully in view and hit at their centres, and the column is one scroll box at its top`, async () => {
-        await open(w, h);
-        const st = await b.eval(`const e = document.getElementById("editor"), rg = document.getElementById("editor-region");
-          return { oy: getComputedStyle(e).overflowY, top: e.scrollTop, rgOy: getComputedStyle(rg).overflowY, grid: getComputedStyle(e).display, tab: editorSession.tab };`);
-        assert.deepStrictEqual([st.oy, st.top, st.rgOy, st.grid, st.tab], ["auto", 0, "visible", "grid", "scale"], "the column scrolls as one, from its top: " + JSON.stringify(st));
-        for (const sel of ["#editor-name", "#editor-tab-scale", "#editor-tab-layout", ".tray-note"]) {
-          const r = await atRest(sel);
-          assert.ok(r.inside && r.hit, `${w}x${h} ${sel} in view and on top: ` + JSON.stringify(r));
+      const scrollTop = body.scrollTop;
+      body.scrollTop = 0;
+      return { covered, count: els.length, scrollTop, rootTop: editorEl("editor").scrollTop };
+    `);
+    const pinnedSave = async () => {
+      const state = await b.eval(`
+        const node = document.getElementById("editor-save"), rect = node.getBoundingClientRect();
+        const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+        return { top: rect.top, bottom: rect.bottom, height: innerHeight, hit: hit?.id || hit?.tagName,
+          reachable: node.contains(hit), rail: [getComputedStyle(node.parentElement).zIndex,
+            getComputedStyle(node.parentElement).pointerEvents, getComputedStyle(node.parentElement).visibility],
+          classes: editorEl("editor").className, disabled: node.disabled,
+          chain: document.elementsFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2).slice(0, 5).map(e => e.id || e.className) };
+      `);
+      assert.ok(state.top >= 0 && state.bottom <= state.height && state.reachable, JSON.stringify(state));
+    };
+    async function dragLandscapeNote(zone) {
+      const name = zone === "ding" ? "G" : "B";
+      if (zone === "ding") await b.click("#editor-oct-down");
+      const source = await b.eval(`
+        const chip = document.querySelector(${JSON.stringify('.tray-note[data-name="' + name + '"]')});
+        chip.scrollIntoView({ block: "nearest" });
+        const r = chip.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+        return { x, y, hittable: chip.contains(document.elementFromPoint(x, y)) };
+      `);
+      assert.equal(source.hittable, true, "the tray note is visible before the drag");
+      const touch = (type, pt) => b.send("Input.dispatchTouchEvent", {
+        type, touchPoints: pt ? [{ x: pt.x, y: pt.y, id: 1 }] : []
+      });
+      await touch("touchStart", source);
+      let released = false;
+      try {
+        await touch("touchMove", { x: source.x - 35, y: source.y - 10 });
+        await b.waitFor('!!editorDrag?.live', { label: "native drag to lift" });
+        let hit;
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const point = await b.eval(`
+            const svg = document.querySelector("#editor-pan svg");
+            const center = svg.querySelector('.ehit[data-ring="ding"]');
+            if (${JSON.stringify(zone)} === "ding") {
+              const r = center.getBoundingClientRect();
+              return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+            }
+            const g = editorSolve(editorSession.history.present).value.geom;
+            const angle = (22.5 + 15 * ${attempt}) * Math.PI / 180;
+            const q = new DOMPoint(g.rim * Math.cos(angle) * 100, -g.rim * Math.sin(angle) * 100)
+              .matrixTransform(svg.getScreenCTM());
+            return { x: q.x, y: q.y };
+          `);
+          await touch("touchMove", point);
+          hit = await b.eval(`return editorDropTarget({ clientX: ${point.x}, clientY: ${point.y} }, editorDrag.src);`);
+          if (zone === "ding" ? hit.kind === "ding" : hit.kind === "spot" && hit.ring === "rim") break;
         }
+        assert.ok(zone === "ding" ? hit?.kind === "ding" : hit?.kind === "spot" && hit.ring === "rim", JSON.stringify(hit));
+        await touch("touchEnd");
+        released = true;
+        await b.waitFor('!editorDrag && !editorEl("editor").matches(".dragging, .settling")', { label: "the drop to settle" });
+      } finally {
+        if (!released) await touch("touchCancel");
+      }
+    }
+
+    for (const [w, h] of [[844, 390], [844, 340], [667, 375], [568, 320]]) {
+      test(`LS ${w}x${h}: at rest the drawer and pan occupy separate landscape columns`, async () => {
+        await open(w, h);
+        const frame = await b.eval(`
+          const pan = document.querySelector(".panexp-stage").getBoundingClientRect();
+          const drawer = document.getElementById("drawerexp").getBoundingClientRect();
+          const handle = document.getElementById("drawerexp-handle");
+          const name = document.getElementById("editor-name");
+          return { split: pan.right <= drawer.left + 1, open: drawerExperiment.expanded, tab: editorSession.tab,
+            handleVisible: !!handle.getClientRects().length, nameInHeader: !!name.closest(".editor-head") };
+        `);
+        assert.deepEqual(frame, { split: true, open: true, tab: "scale", handleVisible: false, nameInHeader: true });
+        await pinnedSave();
       });
 
-      test(`LS ${w}x${h}: every control on Scale and on Layout is reachable by scrolling the one column, and the pan stays in view`, async () => {
+      test(`LS ${w}x${h}: every Scale and Layout control is reachable inside the drawer`, async () => {
         await open(w, h);
-        const s = await sweep();
-        assert.deepStrictEqual(s.bad, [], `${w}x${h} Scale: ` + JSON.stringify(s));
-        assert.ok(s.pan, "the pan stays in view while the column scrolls: " + JSON.stringify(s.panRect));
+        const scale = await sweep();
+        assert.deepEqual(scale.covered, []);
+        assert.ok(scale.count >= 16 && scale.scrollTop >= 0 && scale.rootTop === 0, JSON.stringify(scale));
         await b.click("#editor-tab-layout");
-        await pause(150);
-        assert.strictEqual(await b.eval(`return document.querySelectorAll("#editor-swatches .dot").length;`), 10, "ten palette dots");
-        const l = await sweep();
-        assert.deepStrictEqual(l.bad, [], `${w}x${h} Layout: ` + JSON.stringify(l));
-        assert.ok(l.n >= 14 && l.pan, "every Layout control and dot was visited, the pan in view: " + JSON.stringify(l));
-        const back = await atRest("#editor-tab-scale");
-        assert.ok(back.inside && back.hit, "the tabs are reachable from the bottom of the column: " + JSON.stringify(back));
+        const layout = await sweep();
+        assert.deepEqual(layout.covered, []);
+        assert.ok(layout.count >= 14 && layout.rootTop === 0, JSON.stringify(layout));
+        await b.click("#editor-tab-scale");
+        assert.equal(await b.eval("return editorSession.tab;"), "scale");
       });
 
       test(`LS ${w}x${h}: a Neotone switch from the Layout tab keeps the Layout tab`, async () => {
         await open(w, h);
         await b.click("#editor-tab-layout");
-        await pause(100);
         for (const kind of ["neotone", "standard"]) {
           await b.click("#editor-type-" + kind);
-          await pause(150);
-          const r = await b.eval(`return { tab: editorSession.tab, layout: !document.getElementById("editor-panel-layout").hidden, scale: document.getElementById("editor-panel-scale").hidden };`);
-          assert.deepStrictEqual(r, { tab: "layout", layout: true, scale: true }, kind + " keeps Layout: " + JSON.stringify(r));
+          const r = await b.eval(`return { tab: editorSession.tab, layout: !editorEl("editor-panel-layout").hidden, scale: editorEl("editor-panel-scale").hidden };`);
+          assert.deepEqual(r, { tab: "layout", layout: true, scale: true }, kind + " keeps Layout");
         }
       });
     }
 
-    test("LS 844x390: the toolbar is reachable at the end of the column and a chip dragged onto the pan still places a note", async () => {
-      await open(844, 390);
-      await typeLine(SCALE);
-      const bar = await b.eval(`const t = document.querySelector("#editor .editor-toolbar"); t.scrollIntoView({ block: "nearest" });
-        const r = t.getBoundingClientRect(), s = document.getElementById("editor-save").getBoundingClientRect(), hit = document.elementFromPoint(s.left + s.width / 2, s.top + s.height / 2);
-        return { bottom: r.bottom, ih: innerHeight, hit: !!hit && hit.id === "editor-save", p: getComputedStyle(t).position };`);
-      assert.ok(bar.hit && bar.bottom <= bar.ih && bar.p !== "sticky", "the toolbar follows the tray in flow and Save is hit when scrolled to: " + JSON.stringify(bar));
-      await b.eval(`document.getElementById("editor").scrollTop = 0; return true;`);
-      const rimCount = () => b.eval(`return editorNames(editorSession.history.present, "rim").length;`);
-      const before = await rimCount();
-      await b.eval(`document.querySelector('.tray-note[data-name="B"]').scrollIntoView({ block: "nearest" }); return true;`);
-      const from = await b.eval(`const r = document.querySelector('.tray-note[data-name="B"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 };`);
-      const to = await b.eval(`const g = editorSolve(editorSession.history.present).value.geom, o = editorOrbit(g, "rim"), svg = document.querySelector("#editor-pan svg"), r = svg.getBoundingClientRect(), vb = svg.viewBox.baseVal;
-        const x = o * Math.cos(22.5 * Math.PI / 180) * 100, y = -o * Math.sin(22.5 * Math.PI / 180) * 100;
-        return { x: r.left + (x - vb.x) / vb.width * r.width, y: r.top + (y - vb.y) / vb.height * r.height };`);
-      const touch = (type, pt) => b.send("Input.dispatchTouchEvent", { type, touchPoints: pt ? [{ x: pt.x, y: pt.y, id: 1 }] : [] });
-      await touch("touchStart", from);
-      for (const k of [0.15, 0.3, 0.6, 1]) await touch("touchMove", { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k });
-      await touch("touchEnd");
-      await pause(600);
-      assert.strictEqual(await rimCount(), before + 1, "the dropped chip became a rim note");
+    test("LS height breakpoint: a closed drawer becomes persistent without a width change", async () => {
+      await open(844, 520);
+      await b.click("#drawerexp-handle");
+      await b.waitFor('drawerExperiment.state === "SHUT"', { label: "the stacked drawer to close" });
+      await b.setViewport(844, 480, true);
+      await b.waitFor('editorDocked() && !editorEl("drawerexp-body").inert',
+        { label: "split controls to become accessible" });
+      assert.equal(await b.eval('return drawerExperiment.state;'), "OPEN");
+      await b.click("#editor-tab-layout");
+      assert.equal(await b.eval("return editorSession.tab;"), "layout");
     });
 
-    for (const [w, h, drop] of [[838, 390, "seat"], [838, 390, "ding"], [667, 375, "seat"], [667, 375, "ding"]]) {
-      test(`AF save on screen ${w}x${h} ${drop}: after a touch drop Save is fully in view and hit at its centre`, async () => {
+    test("LS 568x320: a German header keeps the long name and mode controls tappable", async () => {
+      await fresh(568, 320);
+      await b.eval(`const language = document.getElementById("lang-select");
+        language.value = "de"; language.dispatchEvent(new Event("change", { bubbles: true })); return true;`);
+      await b.waitFor('document.documentElement.lang === "de"', { label: "German to be applied" });
+      await openAdd();
+      await b.click("#editor-name");
+      await b.send("Input.insertText", { text: "Ein langer Name für die Handpan mit vielen Tönen" });
+      await b.key("Enter", "Enter", 13);
+      const header = await b.eval(`
+        const hit = id => {
+          const e = editorEl(id), r = e.getBoundingClientRect();
+          return r.width >= 44 && r.height >= 44 &&
+            e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        };
+        const ids = ["editor-back", "editor-name", "editor-type-standard", "editor-type-neotone"];
+        return { hits: ids.map(hit), title: editorEl("editor-title").getBoundingClientRect().width,
+          name: editorEl("editor-name").value };
+      `);
+      assert.deepEqual(header.hits, [true, true, true, true]);
+      assert.ok(header.title > 32 && header.name.startsWith("Ein langer Name"));
+    });
+
+    test("LS 844x390: Save stays pinned as a chip is dragged into the rim", async () => {
+      await open(844, 390);
+      await typeLine(SCALE);
+      await pinnedSave();
+      await dragLandscapeNote("rim");
+      assert.match(await text(), /B4/);
+      assert.equal(await b.eval("return drawerExperiment.expanded;"), true);
+      assert.doesNotMatch(await b.eval('return editorEl("editor-status").textContent;'), /open the drawer/i);
+      assert.deepEqual((await sweep()).covered, []);
+      await pinnedSave();
+    });
+
+    for (const [w, h, zone] of [[838, 390, "rim"], [838, 390, "ding"], [667, 375, "rim"], [667, 375, "ding"]]) {
+      test(`AF save on screen ${w}x${h} ${zone}: after a touch drop Save is fully in view and hit at its centre`, async () => {
         await open(w, h);
         await typeLine(SCALE);
-        await b.eval(`document.querySelector('.tray-note[data-name="B"]').scrollIntoView({ block: "nearest" }); return true;`);
-        const from = await b.eval(`const r = document.querySelector('.tray-note[data-name="B"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 };`);
-        const to = await b.eval(`const svg = document.querySelector("#editor-pan svg"), r = svg.getBoundingClientRect(), vb = svg.viewBox.baseVal;
-          if (${JSON.stringify(drop)} === "ding") { const c = [...document.querySelectorAll("#editor-pan circle")].find((e) => /ding/.test(e.getAttribute("aria-label") || "")).getBoundingClientRect(); return { x: c.left + c.width / 2, y: c.top + c.height / 2 }; }
-          const g = editorSolve(editorSession.history.present).value.geom, o = editorOrbit(g, "rim");
-          const x = o * Math.cos(22.5 * Math.PI / 180) * 100, y = -o * Math.sin(22.5 * Math.PI / 180) * 100;
-          return { x: r.left + (x - vb.x) / vb.width * r.width, y: r.top + (y - vb.y) / vb.height * r.height };`);
-        const touch = (type, pt) => b.send("Input.dispatchTouchEvent", { type, touchPoints: pt ? [{ x: pt.x, y: pt.y, id: 1 }] : [] });
-        await touch("touchStart", from);
-        for (const k of [0.15, 0.3, 0.6, 1]) await touch("touchMove", { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k });
-        await touch("touchEnd");
-        await b.waitFor(`!document.getElementById("editor").classList.contains("dragging") && !document.getElementById("editor").classList.contains("settling")`, { label: "the drop to settle" });
-        for (const ms of [0, 500, 1500]) {
-          await pause(ms);
-          const r = await b.eval(`const e = document.getElementById("editor-save"), q = e.getBoundingClientRect(), hit = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2);
-            return { top: q.top, bottom: q.bottom, ih: innerHeight, hit: !!hit && e.contains(hit), msg: document.getElementById("editor-status").textContent };`);
-          assert.ok(r.top >= 0 && r.bottom <= r.ih && r.hit, "Save is on screen after the drop: " + JSON.stringify(r));
-        }
+        await dragLandscapeNote(zone);
+        assert.match(await text(), zone === "ding" ? /\(G3\)/ : /B4/);
+        await pinnedSave();
       });
     }
   });
 
   describe("editor landscape dialog lock", () => {
-    test("LS 844x390: an open dialog locks the column's scroll", async () => {
-      await fresh(844, 390);
+    test("LS 844x340: an open dialog locks the drawer's scroll", async () => {
+      await fresh(844, 340);
       await openAdd();
-      await b.waitFor(`document.querySelector("#editor-pan svg")`, { label: "the pan svg" });
       await typeLine(SCALE);
+      const pt = await b.eval(`const r = editorEl("drawerexp-body").getBoundingClientRect();
+        return { x: r.right - 32, y: r.top + r.height / 2 };`);
       const wheel = async () => {
-        const pt = await b.eval(`const r = document.getElementById("editor").getBoundingClientRect(); return { x: r.right - 40, y: r.top + r.height / 2 };`);
         await b.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: pt.x, y: pt.y, deltaX: 0, deltaY: 300 });
-        await new Promise((done) => setTimeout(done, 300));
-        return b.eval(`return document.getElementById("editor").scrollTop;`);
+        await new Promise(done => setTimeout(done, 300));
+        return b.eval(`return editorEl("drawerexp-body").scrollTop;`);
       };
-      assert.ok(await wheel() > 0, "the column scrolls under the wheel before any dialog");
-      await b.eval(`document.getElementById("editor").scrollTop = 0; return true;`);
+      assert.ok(await wheel() > 0, "the drawer scrolls under the wheel before any dialog");
+      await b.eval(`editorEl("drawerexp-body").scrollTop = 0; return true;`);
       await b.click("#editor-back");
-      await b.waitFor(`!!(document.getElementById("editor-dialog") && !document.getElementById("editor-dialog").hasAttribute("hidden"))`, { label: "the Save changes dialog" });
-      const st = await b.eval(`const cs = getComputedStyle(document.getElementById("editor")); return { oy: cs.overflowY, ox: cs.overflowX, top: document.getElementById("editor").scrollTop };`);
-      assert.deepStrictEqual([st.oy, st.top], ["hidden", 0], "the column is overflow hidden while the dialog is open: " + JSON.stringify(st));
-      assert.strictEqual(await wheel(), 0, "a wheel over the column does not move it while the dialog is open");
+      await b.waitFor(`!editorEl("editor-dialog").hidden`, { label: "the Save changes dialog" });
+      assert.ok(await b.eval(`return editorEl("editor-dialog").contains(document.elementFromPoint(${pt.x}, ${pt.y}));`),
+        "the dialog owns the pointer over the drawer");
+      assert.strictEqual(await wheel(), 0, "a wheel over the drawer does not move it while the dialog is open");
     });
   });
 
-  const PORTRAIT_TABS_TOP = 369;
-  describe("Editor phone landscape: status row overlays the tabs (SO, owner 2026-11-16)", () => {
-    const pause = (ms) => new Promise((r) => setTimeout(r, ms));
-    const open = async (w, h) => { await fresh(w, h); await openAdd(); await b.waitFor(`document.querySelector("#editor-pan svg")`, { label: "the pan svg" }); await pause(250); };
-    const geo = () => b.eval(`const q = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height }; };
-      return { line: q("#editor-line"), tabs: q("#editor-tabs"), status: q("#editor-status"), ih: innerHeight, iw: innerWidth };`);
-    const refuse = async () => {
-      await typeLine("(D3) A3 Bb3 C4 D4 E4 F4 G4 A4 B4 C5 D5 E5 | C6");
-      await b.click('.tray-note[data-name="F"]');
-      await b.click("#editor-oct-up");
-      await b.eval(`editorPlaceHeld({ kind: "spot", ring: "rim" }, editorSession.history.present); return true;`);
-      await b.waitFor(`document.getElementById("editor-status").getAttribute("data-kind") === "error"`, { label: "the refusal" });
-      await pause(300);
+  describe("Editor floating feedback on portrait and landscape screens", () => {
+    const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const open = async (w, h) => {
+      await fresh(w, h);
+      await openAdd();
+      await b.waitFor('document.querySelector("#editor-pan svg")', { label: "the pan SVG" });
     };
-    const near = (a, c) => Math.abs(a - c) <= 0.5;
+    const geo = () => b.eval(`
+      const box = id => {
+        const { top, left, right, bottom } = document.getElementById(id).getBoundingClientRect();
+        return { top, left, right, bottom };
+      };
+      return { line: box("editor-line"), tabs: box("editor-tabs"), status: box("editor-status"),
+        ih: innerHeight, iw: innerWidth };
+    `);
+    const seedMessageScale = () => b.eval(`
+      const loaded = editorLoad(${JSON.stringify(SCALE)});
+      if (!loaded.ok) throw Error(loaded.reason);
+      editorSession.history = editorHistoryNew(loaded.value);
+      editorRender();
+      return true;
+    `);
+    const look = () => b.eval(`
+      const note = document.getElementById("editor-status");
+      return { text: note.textContent, idle: note.hasAttribute("data-idle"), clip: getComputedStyle(note).clipPath };
+    `);
 
     for (const [w, h] of [[844, 390], [667, 375]]) {
       test(`SO: landscape idle status row takes no height at ${w}x${h}`, async () => {
         await open(w, h);
-        const g = await geo();
-        const gap = g.tabs.top - g.line.bottom;
-        assert.ok(gap <= 8, `${w}x${h} gap between the scale field and the tabs is ${gap}px: ` + JSON.stringify(g));
+        const message = await look();
+        assert.ok(message.idle && message.text && message.clip !== "none");
+        const frame = await geo();
+        assert.ok(frame.line.bottom <= frame.tabs.top + 0.5);
+        await b.click("#editor-tab-layout");
+        assert.equal(await b.eval("return editorSession.tab;"), "layout");
       });
     }
 
-    test("SO: landscape message overlays the tabs without shifting them", async () => {
+    test("SO: a landscape message floats beside the open drawer without shifting its tabs", async () => {
       await open(844, 390);
       const idle = await geo();
-      await refuse();
+      await b.eval(`editorSession.error = t("editor.crowded", { pt: "5.5", floor: "6" }); editorRender(); return true;`);
       const g = await geo();
-      for (const k of ["top", "bottom", "left", "right"]) assert.ok(near(g.tabs[k], idle.tabs[k]), `tab strip ${k} moved ${idle.tabs[k]} -> ${g.tabs[k]}`);
-      assert.ok(g.status.height > 0 && g.status.top >= g.line.bottom, "the message is visible below the scale field: " + JSON.stringify(g.status));
-      assert.ok(g.status.top >= 0 && g.status.bottom <= g.ih && g.status.left >= 0 && g.status.right <= g.iw, "the message is inside the viewport: " + JSON.stringify(g.status));
-      assert.ok(near(g.status.left, g.tabs.left) && g.status.right >= g.tabs.right - 0.5 && g.status.right <= g.tabs.right + 12, "the message spans the tab strip edges: " + JSON.stringify([g.status, g.tabs]));
-      assert.ok(g.status.bottom <= g.tabs.bottom + 0.5 && g.status.bottom > g.tabs.top, "the message lies over the tab strip and no lower: " + JSON.stringify([g.status, g.tabs]));
+      assert.deepEqual(g.tabs, idle.tabs);
+      assert.deepEqual(g.line, idle.line);
+      assert.ok(g.status.top >= 0 && g.status.bottom <= g.ih + 0.5);
+      assert.ok(g.status.bottom <= g.ih + 0.5 && g.status.bottom >= g.ih - 8, JSON.stringify(g.status));
+      assert.ok(g.status.left >= 0 && g.status.right <= g.tabs.left + 0.5);
+    });
+
+    async function longFeedback(w, h, lang) {
+      await fresh(w, h);
+      if (lang !== "en") {
+        await b.eval(`
+          const select = document.getElementById("lang-select");
+          select.value = ${JSON.stringify(lang)};
+          select.dispatchEvent(new Event("change", { bubbles: true }));
+          return true;
+        `);
+        await b.waitFor(`document.documentElement.lang === ${JSON.stringify(lang)}`, { label: lang });
+      }
+      await openAdd();
+      await b.eval("return document.fonts.ready.then(() => true);");
+      if (w === 900) {
+        const guides = () => b.eval(`
+          const banner = editorEl("editor-status").getBoundingClientRect();
+          const circles = [...document.querySelectorAll("#editor-pan .balanced-outline.bottom")];
+          const covered = circles.some(circle => {
+            const r = circle.getBoundingClientRect();
+            return r.left < banner.right && r.right > banner.left && r.top < banner.bottom && r.bottom > banner.top;
+          });
+          return { count: circles.length, covered, visible: banner.height > 0 && banner.top >= 0 && banner.bottom <= innerHeight + 1 };
+        `);
+        const idle = await guides();
+        assert.ok(idle.count >= 2 && !idle.covered && idle.visible, JSON.stringify(idle));
+        await b.click('.tray-note[data-name="F"]');
+        await b.waitFor('!!editorSession.held', { label: "a tray pitch to be held" });
+        const held = await guides();
+        assert.ok(held.count >= 2 && !held.covered && held.visible, JSON.stringify(held));
+        await b.key("Escape", "Escape", 27);
+      }
+      const initial = await geo();
+      await b.eval(`
+        const s = editorSession;
+        s.error = t("editor.crowded", { pt: "5.5", floor: "6" }).repeat(4);
+        editorRender();
+        return true;
+      `);
+      await b.waitFor('editorEl("editor-status").tabIndex === 0', { label: "overflow feedback to enter the tab order" });
+      await b.eval('editorEl("editor-status").focus(); return true;');
+      await b.key("End", "End", 35);
+      await b.waitFor('editorEl("editor-status").scrollTop > 0', { label: "the keyboard to scroll the status" });
+      await b.click("#editor-tab-scale");
+      const buttons = await b.eval(`return ["#editor-save", "#editor-more", ".tray-note"].map(selector => {
+        const node = document.querySelector(selector), r = node.getBoundingClientRect();
+        return node.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      });`);
+      assert.deepEqual(buttons, [true, true, true]);
+      const final = await geo();
+      assert.deepEqual(final.line, initial.line);
+      assert.deepEqual(final.tabs, initial.tabs);
+      if (w === 900) {
+        const toolbarBottom = await b.eval('return editorEl("editor-save").closest(".editor-toolbar").getBoundingClientRect().bottom;');
+        assert.ok(final.status.left >= final.tabs.left - 1 && final.status.top >= toolbarBottom, JSON.stringify(final));
+      } else assert.ok(final.status.right <= final.tabs.left + 1, JSON.stringify(final));
+      assert.ok(final.status.bottom <= h + 1, JSON.stringify(final));
+    }
+
+    test("SO: short landscape long feedback scrolls from the keyboard with Save and the tray reachable",
+      () => longFeedback(568, 320, "en"));
+    test("SO: wide dock keeps German long feedback scrollable and the actions reachable with fallback fonts",
+      () => longFeedback(900, 501, "de"));
+
+    test("SO: compact feedback stops intercepting placement when a short drag notice replaces a long error", async () => {
+      await open(844, 390);
+      await b.eval(`
+        editorSession.error = t("editor.crowded", { pt: "5.5", floor: "6" }).repeat(4);
+        editorRender();
+        return true;
+      `);
+      await b.waitFor('editorEl("editor-status").tabIndex === 0', { label: "the long error to be scrollable" });
+      const start = await b.eval(`
+        const key = document.querySelector(".tray-note");
+        const r = key.getBoundingClientRect();
+        return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      `);
+      const mouse = (type, point, buttons) => b.send("Input.dispatchMouseEvent",
+        { type, ...point, button: "left", buttons, clickCount: 1 });
+      await mouse("mousePressed", start, 1);
+      try {
+        await mouse("mouseMoved", { x: start.x - 20, y: start.y }, 1);
+        await b.waitFor('editorDrag?.live', { label: "the tray note to lift" });
+        const feedback = await b.eval(`
+          const banner = editorEl("editor-status");
+          const r = banner.getBoundingClientRect();
+          return { overflow: banner.scrollHeight > banner.clientHeight, tab: banner.tabIndex,
+            covered: drawerExperiment.covered({ clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 }) };
+        `);
+        assert.deepEqual(feedback, { overflow: false, tab: -1, covered: false });
+      } finally {
+        await mouse("mouseReleased", { x: 1, y: 1 }, 0);
+      }
     });
 
     test("SO: landscape tabs are clickable again once the message is cleared by the app", async () => {
       await open(844, 390);
-      await typeLine(SCALE);
-      await b.click('.tray-note[data-name="F"]');
-      await b.waitFor(`!!document.getElementById("editor-cancel")`, { label: "the held prompt" });
-      await b.click("#editor-cancel");
-      await b.waitFor(`document.getElementById("editor-status").textContent === ""`, { label: "the message to clear" });
-      const r = await b.eval(`return ["editor-tab-scale", "editor-tab-layout"].map((id) => { const e = document.getElementById(id), q = e.getBoundingClientRect(), h = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); return h === e || e.contains(h); });`);
-      assert.deepStrictEqual(r, [true, true], "both tabs are the hit target at their centres");
+      await seedMessageScale();
+      await b.eval(`document.querySelector('.tray-note[data-name="F"]').click(); return true;`);
+      await b.key("Escape", "Escape", 27);
+      await b.waitFor('document.getElementById("editor-status").textContent === ""', { label: "the message to clear" });
       await b.click("#editor-tab-layout");
-      assert.strictEqual(await b.eval(`return editorSession.tab;`), "layout");
+      assert.equal(await b.eval("return editorSession.tab;"), "layout");
     });
 
     for (const [w, h] of [[844, 390], [667, 375], [932, 430], [568, 320]]) {
-      test(`SO: en ${w}x${h}: the idle prompt leaves the tab labels showing and a message still covers them`, async () => {
+      test(`SO: en ${w}x${h}: the idle prompt gives way to visible hold and drag feedback`, async () => {
         await open(w, h);
-        const look = () => b.eval(`const st = document.getElementById("editor-status"); return { text: st.textContent, idle: st.hasAttribute("data-idle"), clip: getComputedStyle(st).clipPath };`);
         const idle = await look();
-        assert.ok(idle.text.length > 0 && idle.idle && idle.clip !== "none", "the idle prompt stays in the status for screen readers and is hidden off the tab labels: " + JSON.stringify(idle));
-        await typeLine(SCALE);
-        await b.click("#editor-tab-scale");
-        await b.click('.tray-note[data-name="F"]');
-        await b.waitFor(`!!document.getElementById("editor-cancel")`, { label: "the held prompt" });
+        assert.ok(idle.text && idle.idle && idle.clip !== "none", JSON.stringify(idle));
+        await seedMessageScale();
+        await b.eval(`document.querySelector('.tray-note[data-name="F"]').click(); return true;`);
         const held = await look();
-        assert.ok(held.text.length > 0 && !held.idle && held.clip === "none", "a message after the idle prompt shows over the tabs: " + JSON.stringify(held));
-        await open(w, h);
-        const c = await b.eval(`const r = document.querySelector(".tray-note").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 };`);
-        await b.send("Input.dispatchMouseEvent", { type: "mousePressed", x: c.x, y: c.y, button: "left", buttons: 1, clickCount: 1 });
-        for (let i = 1; i <= 6; i++) await b.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: c.x - 10 * i, y: c.y - 6 * i, button: "left", buttons: 1 });
-        const drag = { ...(await look()), dragging: await b.eval(`return document.getElementById("editor").classList.contains("dragging");`) };
-        await b.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: c.x - 60, y: c.y - 36, button: "left", buttons: 0, clickCount: 1 });
-        assert.ok(drag.dragging && drag.text.length > 0 && !drag.idle && drag.clip === "none", "a drag from the empty scale shows its message over the tabs: " + JSON.stringify(drag));
+        assert.ok(held.text && !held.idle && held.clip === "none", JSON.stringify(held));
+        await b.key("Escape", "Escape", 27);
+        const source = await b.eval(`
+          const chip = document.querySelector(".tray-note");
+          chip.scrollIntoView({ block: "nearest" });
+          const r = chip.getBoundingClientRect();
+          return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+        `);
+        await b.send("Input.dispatchMouseEvent", { type: "mousePressed", ...source, button: "left", buttons: 1, clickCount: 1 });
+        for (let step = 1; step <= 6; step++) {
+          await b.send("Input.dispatchMouseEvent", {
+            type: "mouseMoved", x: source.x - step * 10, y: source.y - step * 6, button: "left", buttons: 1
+          });
+        }
+        const dragging = await b.eval('return document.getElementById("editor").classList.contains("dragging");');
+        const message = await look();
+        await b.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: source.x - 60, y: source.y - 36, button: "left", buttons: 0, clickCount: 1 });
+        assert.ok(dragging && message.text && !message.idle && message.clip === "none", JSON.stringify(message));
       });
     }
 
     const LANDSCAPE = [[844, 390], [667, 375]];
     const STATES = {
       empty: async () => true,
-      held: async () => { await b.click('.tray-note[data-name="F"]'); await b.waitFor(`!!document.getElementById("editor-cancel")`, { label: "the held prompt" }); },
-      error: async () => { await b.eval(`editorSession.error = "The rim is full at 12 notes. Remove one first."; editorRender(); return true;`); },
-      undo: async () => { await b.eval(`editorSession.say = "C4 removed."; editorRender(); return true;`); await b.waitFor(`!!document.getElementById("editor-notice-undo")`, { label: "the undo chip" }); },
+      held: () => b.eval(`document.querySelector('.tray-note[data-name="F"]').click(); return true;`),
+      error: () => b.eval(`editorSession.error = t("editor.crowded", { pt: "5.5", floor: "6" }); editorRender(); return true;`),
+      undo: () => b.eval(`editorDo(m => editorRemove(m, "rim", 2), t("editor.say.removed", { name: "C4" })); editorRender(); return true;`),
     };
     const reset = () => b.eval(`const s = editorSession; s.error = ""; s.say = ""; s.notice = false; if (s.held) editorCancelHold(); editorRender(); return true;`);
     describe("with real fonts", () => {
       let saved = null;
       before(async () => { saved = b; b = await launch({ foregroundSettle: true, realFonts: true }); });
       after(async () => { const mine = b; b = saved; await mine.close(); });
+      test("SO: wide dock keeps German long feedback scrollable and the actions reachable with real fonts",
+        () => longFeedback(900, 501, "de"));
       for (const lang of ["en", "de"]) {
         for (const [w, h] of LANDSCAPE) {
           test(`SO: ${lang} ${w}x${h}: while a message shows a real click at each tab centre switches tabs and the message buttons stay tappable`, async () => {
@@ -5063,17 +8085,18 @@ function run() {
             await openAdd();
             await b.waitFor(`document.querySelector("#editor-pan svg")`, { label: "the pan svg" });
             for (const name of ["empty", "held", "error", "undo"]) {
-              if (name !== "empty") { await reset(); await typeLine(SCALE); }
+              if (name !== "empty") { await reset(); await seedMessageScale(); }
               await b.click("#editor-tab-scale");
               await STATES[name]();
               await pause(250);
               const g = await geo();
-              assert.ok(g.status.bottom <= g.tabs.bottom + 0.5, `${name}: the message stays within the tab strip: ` + JSON.stringify([g.status, g.tabs]));
+              assert.ok(g.status.top >= -0.5 && g.status.bottom <= h + 0.5,
+                `${name}: feedback stays within the viewport. ` + JSON.stringify(g.status));
               for (const id of ["layout", "scale", "layout"]) {
                 await b.click("#editor-tab-" + id);
                 assert.strictEqual(await b.eval(`return editorSession.tab;`), id, `${name} ${lang} ${w}x${h}: a click at the ${id} tab centre switched to it`);
               }
-              const btn = { held: "#editor-cancel", undo: "#editor-notice-undo" }[name];
+              const btn = name === "undo" ? "#editor-undo" : null;
               if (btn) {
                 const hit = await b.eval(`const e = document.querySelector(${JSON.stringify(btn)}), r = e.getBoundingClientRect(), x = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!x && (x === e || e.contains(x));`);
                 assert.ok(hit, `${name} ${lang} ${w}x${h}: ${btn} takes its own tap`);
@@ -5094,26 +8117,35 @@ function run() {
           for (let n; (n = tw.nextNode());) { for (let i = 0; i < n.data.length; i++) { const g = document.createRange(); g.setStart(n, i); g.setEnd(n, i + 1); const c = g.getClientRects()[0];
             if (c && c.width > 0 && (c.bottom > sr.bottom + 0.5 || c.top < sr.top - 0.5)) clipped++; } }
           return { text: st.textContent, top: sr.top, bottom: sr.bottom, tabsTop: tb.top, fits: st.scrollHeight <= st.clientHeight, clipped };`);
-        assert.ok(r.text.length > 0 && r.fits && r.clipped === 0, "the whole error is readable: " + JSON.stringify(r));
-        assert.ok(Math.abs(r.top - r.tabsTop) <= 0.5 && r.bottom <= 187.5, "the error starts on the tabs and ends by 187.5: " + JSON.stringify(r));
+        assert.ok(r.text.length > 0, "the error is present: " + JSON.stringify(r));
+        if (!r.fits) assert.equal(await b.eval('return editorEl("editor-status").tabIndex;'), 0);
+        else assert.equal(r.clipped, 0);
+        assert.ok(r.top >= -0.5 && r.bottom <= 320.5, "the error stays in the viewport: " + JSON.stringify(r));
       });
 
       const LOCALES = ["en", "de", "es", "fr", "it", "ja", "zh-Hans", "zh-Hant"];
+      async function holdLandscapeNote() {
+        const selector = '.tray-note[data-name="G#"]';
+        await exposeDrawerControl(selector, target => b.click(target));
+        await b.eval(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: "nearest" }); return true;`);
+        await b.click(selector);
+        await b.waitFor("!!editorSession.held && !!editorEl('editor-status').textContent.trim()", { label: "the held prompt" });
+      }
       const SO_STATES = {
         empty: async () => true,
-        held: async () => { await b.click('.tray-note[data-name="F"]'); await b.waitFor(`!!document.getElementById("editor-cancel")`, { label: "the held prompt" }); },
+        held: async () => { await holdLandscapeNote(); },
         crowded: () => b.eval(`editorSession.error = t("editor.crowded", { pt: "5.5", floor: "6" }); editorRender(); return true;`),
         picked: () => b.eval(`editorSession.say = t("editor.say.picked", { name: "C4" }); editorRender(); return true;`),
         removed: () => b.eval(`editorDo((m) => editorRemove(m, "rim", 2), t("editor.say.removed", { name: "C4" })); editorRender(); return true;`),
         rimfull: async () => {
-          await b.click('.tray-note[data-name="F"]'); await b.waitFor(`!!document.getElementById("editor-cancel")`, { label: "the held prompt" });
+          await holdLandscapeNote();
           await b.eval(`editorPlaceHeld({ kind: "spot", ring: "rim" }, editorSession.history.present); return true;`);
         },
       };
       const FULL_RIM = "(D3) A3 Bb3 C4 D4 E4 F4 G4 A4 B4 C5 D5 E5 | C6";
       for (const lang of LOCALES) {
         for (const [w, h] of [[844, 390], [667, 375], [932, 430], [568, 320]]) {
-          test(`SO: ${lang} ${w}x${h}: every landscape message is fully readable inside the tab strip and moves nothing`, async () => {
+          test(`SO: ${lang} ${w}x${h}: every landscape message is accessible with persistent controls`, async () => {
             await fresh(w, h);
             if (lang !== "en") {
               await b.eval(`const e = document.getElementById("lang-select"); e.value = ${JSON.stringify(lang)}; e.dispatchEvent(new Event("change", { bubbles: true })); return true;`);
@@ -5121,33 +8153,20 @@ function run() {
             }
             await openAdd();
             await b.waitFor(`document.querySelector("#editor-pan svg")`, { label: "the pan svg" });
-            const frame = () => b.eval(`const q = (e) => { const r = e.getBoundingClientRect(); return [r.top, r.left, r.bottom, r.right]; };
-              return { tabs: q(document.getElementById("editor-tabs")), line: q(document.getElementById("editor-line")), pan: q(document.getElementById("editor-pan")) };`);
-            const read = () => b.eval(`const st = document.getElementById("editor-status"), sr = st.getBoundingClientRect(), tb = document.getElementById("editor-tabs").getBoundingClientRect(),
-              cs = getComputedStyle(st), hit = (a, r) => !(r.right <= a.left || r.left >= a.right || r.bottom <= a.top || r.top >= a.bottom);
-              let clipped = 0; const tw = document.createTreeWalker(st, NodeFilter.SHOW_TEXT);
-              for (let n; (n = tw.nextNode());) { for (let i = 0; i < n.data.length; i++) { const g = document.createRange(); g.setStart(n, i); g.setEnd(n, i + 1); const c = g.getClientRects()[0];
-                if (c && c.width > 0 && (c.bottom > sr.bottom + 0.5 || c.top < sr.top - 0.5)) clipped++; } }
-              return { text: st.textContent, fits: st.scrollHeight <= st.clientHeight, h: sr.height, clipped, inStrip: sr.top >= tb.top - 0.5 && sr.bottom <= tb.bottom + 0.5, px: parseFloat(cs.fontSize),
-                overChip: [...document.querySelectorAll(".tray-note, #editor-name")].some((e) => hit(sr, e.getBoundingClientRect())) || hit(sr, document.getElementById("editor-line").getBoundingClientRect()) };`);
             for (const name of Object.keys(SO_STATES)) {
-              if (name !== "empty") { await reset(); await typeLine(name === "rimfull" ? FULL_RIM : SCALE); await b.click("#editor-tab-scale"); }
-              const rest = await frame();
+              if (name !== "empty") {
+                await reset();
+                await b.eval(`
+                  const model = editorLoad(${JSON.stringify(name === "rimfull" ? FULL_RIM : SCALE)});
+                  if (!model.ok) throw Error(model.reason);
+                  editorSession.history = editorHistoryNew(model.value);
+                  editorRender();
+                  return true;
+                `);
+              }
               await SO_STATES[name]();
-              await pause(250);
-              await b.waitFor(`document.getElementById("editor-status").getAnimations().length === 0`, { label: "the message to settle" });
-              const r = await read();
-              const tag = `${name} ${lang} ${w}x${h}: ` + JSON.stringify(r);
-              if (name !== "empty") assert.ok(r.text.length > 0, "a message shows. " + tag);
-              assert.ok(r.fits && r.clipped === 0, "the message is not clipped. " + tag);
-              assert.ok(r.inStrip, "the message stays inside the tab strip. " + tag);
-              assert.ok(!r.overChip, "the message covers no chip, field or line. " + tag);
-              assert.ok(r.px >= 12, "the message font is at least 12px. " + tag);
-              assert.deepStrictEqual(await frame(), rest, "tabs, line and pan do not move. " + tag);
-              const centres = await b.eval(`return ["editor-tab-scale", "editor-tab-layout"].map((id) => { const e = document.getElementById(id), q = e.getBoundingClientRect(), x = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); return !!x && (x === e || e.contains(x)); });`);
-              assert.deepStrictEqual(centres, [true, true], "a tap at each tab centre reaches its tab. " + tag);
-              const own = await b.eval(`return [...document.querySelectorAll("#editor-status button")].every((e) => { const q = e.getBoundingClientRect(), x = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); return !!x && (x === e || e.contains(x)); });`);
-              assert.ok(own, "Cancel and Undo take their own taps. " + tag);
+              const r = await readSplitFeedback();
+              assertSplitFeedback(r, `${name} ${lang} ${w}x${h}`);
             }
             await reset();
           });
@@ -5158,7 +8177,6 @@ function run() {
       const RENDER_ROW = `
         const ROW = __ROW__;
         const s = editorSession, st = document.getElementById("editor-status"), ed = document.getElementById("editor"), K = window.__so;
-        const q = (e) => { const r = e.getBoundingClientRect(); return [r.top, r.left, r.bottom, r.right]; };
         s.error = ""; s.say = ""; s.plainSay = ""; s.notice = false; if (s.held) editorCancelHold();
         s.history = { ...s.history, present: K.full }; editorRender(); ed.scrollTop = 0;
         const text = t(ROW.k, Object.assign({}, ROW.vars, { zone: t("editor.zone.inner") }));
@@ -5169,25 +8187,67 @@ function run() {
         else if (ROW.mode === "held") document.querySelector('.tray-note[data-name="F"]').click();
         else if (ROW.mode === "idle") s.history = { ...s.history, present: K.idle[ROW.k] };
         if (ROW.mode === "drag") { editorRender(); st.removeAttribute("data-kind"); st.removeAttribute("data-idle"); st.textContent = text; } else editorRender();
-        ed.scrollTop = 0;
-        st.getAnimations().forEach((a) => a.finish());
-        const tabs = document.getElementById("editor-tabs"), line = document.getElementById("editor-line"), name = document.getElementById("editor-name");
-        const sr = st.getBoundingClientRect(), tb = tabs.getBoundingClientRect(), lb = line.getBoundingClientRect(), nr = name.getBoundingClientRect();
-        const hitsOwn = (e) => { const r = e.getBoundingClientRect(), x = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!x && (x === e || e.contains(x)); };
-        let clipped = 0; const tw = document.createTreeWalker(st, NodeFilter.SHOW_TEXT);
-        for (let n; (n = tw.nextNode());) { for (let i = 0; i < n.data.length; i++) { const g = document.createRange(); g.setStart(n, i); g.setEnd(n, i + 1); const c = g.getClientRects()[0];
-          if (c && c.width > 0 && (c.bottom > sr.bottom + 0.5 || c.top < sr.top - 0.5)) clipped++; } }
-        const crosses = [...document.querySelectorAll(".tray-note, #editor-pan")].some((e) => { const r = e.getBoundingClientRect(); return !(r.right <= sr.left + 0.5 || r.left >= sr.right - 0.5 || r.bottom <= sr.top + 0.5 || r.top >= sr.bottom - 0.5); });
-        const nameHit = document.elementFromPoint(nr.left + nr.width / 2, nr.top + 4);
-        const rest = { text: st.textContent, idle: st.hasAttribute("data-idle"), clipPath: getComputedStyle(st).clipPath, anim: st.getAnimations().length, clipped, h: sr.height, top: sr.top, bottom: sr.bottom,
-          tabsTop: tb.top, tabsBottom: tb.bottom, lineBottom: lb.bottom, crosses, frame: { tabs: q(tabs), line: q(line), pan: q(document.getElementById("editor-pan")) },
-          tabHits: ["editor-tab-scale", "editor-tab-layout"].map((id) => hitsOwn(document.getElementById(id))), nameHit: nameHit === name,
-          buttonsOwn: [...st.querySelectorAll("button")].every(hitsOwn) };
-        ed.scrollTop = ed.scrollHeight;
-        const sr2 = st.getBoundingClientRect(), tb2 = tabs.getBoundingClientRect();
-        const end = { scrollTop: ed.scrollTop, top: sr2.top, bottom: sr2.bottom, tabsTop: tb2.top };
-        ed.scrollTop = 0;
-        return { rest, end };`;
+        const idleKey = {
+          "editor.say.stage_need_ding": "editor.save_needs_ding",
+          "editor.say.stage_need_fifth": "editor.save_needs_rim",
+        }[ROW.k] || ROW.k;
+        return ROW.mode === "idle" ? [t(idleKey)] : ROW.mode === "held"
+          ? ["editor.held", "editor.guided.tap_growth", "editor.guided.tap_both", "editor.guided.tap_intent"]
+            .map(key => t(key, { name: editorHeldName() }))
+          : [text];`;
+      const readSplitFeedback = () => b.eval(`return new Promise(resolve => {
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          const status = document.getElementById("editor-status");
+          const bounds = status.getBoundingClientRect();
+          const drawer = editorEl("drawerexp").getBoundingClientRect();
+          const hitOwn = node => {
+            const r = node.getBoundingClientRect();
+            const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+            return node === hit || node.contains(hit);
+          };
+          const controls = ["editor-undo", "editor-save", "editor-more"]
+            .map(id => hitOwn(document.getElementById(id)));
+          const actions = [...status.querySelectorAll("button:not([hidden])")].every(button => {
+            button.scrollIntoView({ block: "nearest" });
+            return hitOwn(button);
+          });
+          status.scrollTop = 0;
+          const rim = document.querySelector('#editor-pan svg > circle[r="100"]')?.getBoundingClientRect();
+          const rimClear = !!rim && rim.top >= 0 && rim.bottom <= innerHeight + 0.5;
+          let clipped = 0;
+          const walker = document.createTreeWalker(status, NodeFilter.SHOW_TEXT);
+          for (let node; (node = walker.nextNode());) {
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            for (const glyph of range.getClientRects()) {
+              if (glyph.width > 0 && (glyph.top < bounds.top - 1 || glyph.bottom > bounds.bottom + 1 ||
+                glyph.left < bounds.left - 1 || glyph.right > bounds.right + 1)) clipped++;
+            }
+          }
+          resolve({ text: status.textContent.trim(), idle: status.hasAttribute("data-idle"),
+            clippedAway: getComputedStyle(status).clipPath !== "none", top: bounds.top, bottom: bounds.bottom,
+            left: bounds.left, right: bounds.right, viewport: innerWidth, seam: drawer.left, rail: innerHeight,
+            scrollable: status.tabIndex === 0 && getComputedStyle(status).overflowY === "auto" && status.scrollHeight > status.clientHeight,
+            horizontalOverflow: status.scrollWidth > status.clientWidth + 1, expanded: drawerExperiment.expanded, px: parseFloat(getComputedStyle(status).fontSize), controls, actions, rimClear, clipped });
+        }));
+      })`);
+      function assertSplitFeedback(result, label, expected = []) {
+        const detail = label + " " + JSON.stringify(result);
+        assert.ok(result.text, "feedback is shown. " + detail);
+        if (expected.length)
+          assert.ok(expected.some(copy => result.text.includes(copy)), "localized feedback is shown. " + detail);
+        assert.ok(result.actions, "banner actions remain hittable. " + detail);
+        assert.ok(result.rimClear, "the pan stays inside the viewport. " + detail);
+        assert.equal(result.clippedAway, result.idle, "only the landscape idle hint is visually hidden. " + detail);
+        assert.equal(result.horizontalOverflow, false, "feedback wraps in its column. " + detail);
+        assert.ok(result.scrollable || result.clipped === 0, "the whole message fits or is keyboard-scrollable. " + detail);
+        assert.ok(result.px >= 12, "the message is at least 12px. " + detail);
+        assert.ok(result.left >= -0.5 && result.right <= result.seam + 0.5 &&
+          result.top >= -0.5 && result.bottom <= result.rail + 0.5,
+          "the banner stays in the pan column above the rail. " + detail);
+        assert.equal(result.expanded, true, "the drawer remains open. " + detail);
+        assert.deepEqual(result.controls, [true, true, true], "pinned actions remain hittable. " + detail);
+      }
       const SETUP_ROWS = `const s = editorSession, empty = editorEmptyModel(), full = s.history.present;
         const stage = (extra) => editorWithStage(empty, { ...editorBlankStage("standard"), ...extra });
         window.__so = { full, empty, idle: { "editor.empty": empty, "editor.say.stage_need_ding": stage({ rim: ["A3"] }), "editor.say.stage_need_fifth": stage({ ding: "D3" }) } };
@@ -5204,32 +8264,10 @@ function run() {
             await b.waitFor(`document.querySelector("#editor-pan svg")`, { label: "the pan svg" });
             await typeLine(SCALE);
             await b.eval(SETUP_ROWS);
-            await b.eval(`document.getElementById("editor").scrollTop = 0; return true;`);
-            const base = await b.eval(`const q = (e) => { const r = e.getBoundingClientRect(); return [r.top, r.left, r.bottom, r.right]; };
-              return { tabs: q(document.getElementById("editor-tabs")), line: q(document.getElementById("editor-line")), pan: q(document.getElementById("editor-pan")) };`);
             for (const row of ROWS) {
-              const { rest: r, end } = await b.eval(RENDER_ROW.replace("__ROW__", () => JSON.stringify(row)));
-              const tag = `${row.mode} ${row.k} ${lang} ${w}x${h}: ` + JSON.stringify({ rest: r, end });
-              assert.ok(r.text.length > 0, "a message shows. " + tag);
-              assert.strictEqual(r.anim, 0, "the arrive animation has settled. " + tag);
-              if (row.mode === "idle") {
-                assert.ok(r.idle && r.clipPath !== "none", "the idle prompt is hidden from view and kept in the status. " + tag);
-                assert.strictEqual(r.text, await b.eval(`return t(${JSON.stringify(row.k)}, ${JSON.stringify(row.vars)});`), "the idle prompt text. " + tag);
-                continue;
-              }
-              assert.ok(!r.idle && r.clipPath === "none", "a message is not hidden. " + tag);
-              assert.strictEqual(r.clipped, 0, "no character is clipped. " + tag);
-              assert.ok(Math.abs(r.top - r.tabsTop) <= 0.5, "the message starts on the tab strip. " + tag);
-              assert.ok(r.top >= r.lineBottom - 0.5, "the message stays off the scale line. " + tag);
-              if (r.h <= 44) assert.ok(r.bottom <= r.tabsBottom + 0.5, "a short message stays inside the tab strip. " + tag);
-              assert.ok(r.bottom <= 187.5, "the message reaches at most 187.5. " + tag);
-              assert.ok(!r.crosses, "the message covers no tray chip or pan. " + tag);
-              assert.deepStrictEqual(r.frame, base, "tabs, line and pan do not move. " + tag);
-              assert.deepStrictEqual(r.tabHits, [true, true], "a tap at each tab centre reaches its tab. " + tag);
-              assert.ok(r.nameHit, "a tap near the top of the name field reaches it. " + tag);
-              assert.ok(r.buttonsOwn, "Cancel and Undo take their own taps. " + tag);
-              assert.ok(Math.abs(end.top - end.tabsTop) <= 0.5 && end.top >= -0.5, "scrolled to the end the message stays on the tabs. " + tag);
-              assert.ok(end.bottom - end.tabsTop <= 72.5, "scrolled to the end the message is at most 72.5px tall. " + tag);
+              const expected = await b.eval(RENDER_ROW.replace("__ROW__", () => JSON.stringify(row)));
+              const r = await readSplitFeedback();
+              assertSplitFeedback(r, `${row.mode} ${row.k} ${lang} ${w}x${h}`, expected);
             }
             await reset();
           });
@@ -5237,10 +8275,13 @@ function run() {
       }
     });
 
-    test("SO: portrait status row unchanged at 375x667", async () => {
+    test("SO: portrait feedback fits above the collapsed drawer at 375x667", async () => {
       await open(375, 667);
+      await b.click("#drawerexp-handle");
+      await b.waitFor('drawerExperiment.state === "SHUT"', { label: "the drawer to close" });
       const g = await geo();
-      assert.strictEqual(Math.round(g.tabs.top * 10) / 10, PORTRAIT_TABS_TOP, "portrait tab strip top: " + JSON.stringify(g));
+      assert.ok(g.status.top >= g.line.bottom && g.status.bottom < g.ih);
+      assert.ok(await b.eval('return editorEl("drawerexp-body").inert;'));
     });
   });
 
@@ -5283,12 +8324,10 @@ function run() {
       await b.eval(`editorSession.history = editorApply(editorSession.history, (m) => ({ ok: true, value: { ...m, fields: {}, pins: [] } })).history; editorRender(); return true;`);
       await b.click("#editor-back");
       assert.strictEqual(await dialogOpen(), true);
-      await b.click("#editor-dlg-save");
+      assert.strictEqual(await b.eval('return document.getElementById("editor-dlg-save").disabled;'), true);
+      assert.match(await b.eval('return document.getElementById("editor-dlg-body").textContent;'), /ding to save/i);
       assert.strictEqual(await sheetHidden(), false, "the editor stays open");
-      assert.strictEqual(await dialogOpen(), false);
       assert.strictEqual(await savedCount(), before, "nothing saved");
-      assert.match(await b.eval(`return editorSession.error;`), /^Place the ding/, "the session carries the reason as an error");
-      assert.strictEqual(await b.eval(`return document.getElementById("editor-status").getAttribute("data-kind");`), "error");
     });
   });
 
@@ -5375,7 +8414,7 @@ function run() {
         assert.strictEqual(await dialogOpen(), false);
       });
 
-      test("a staged-only editor closes silently", async () => {
+      test("a staged-only editor asks before closing", async () => {
         await fresh();
         await openAdd();
         await b.eval(`const r = editorApply(editorSession.history, (m) => editorStageEdit(m, (st) => { editorStagePush(st, "rim", "A4"); }));
@@ -5383,8 +8422,8 @@ function run() {
         const staged = await b.eval(`return editorStageNames(editorSession.history.present, "rim");`);
         assert.deepStrictEqual(staged, ["A4"], "a note is really staged through the real stage path");
         await back();
-        await b.waitFor(`document.getElementById("scale-sheet").hasAttribute("hidden")`, { label: "the sheet to close" });
-        assert.strictEqual(await dialogOpen(), false);
+        await b.waitFor(`!document.getElementById("editor-dialog").hidden`, { label: "staged notes are protected" });
+        assert.strictEqual(await sheetHidden(), false);
       });
     });
 
@@ -5459,13 +8498,15 @@ function run() {
       await fresh(390, 844);
       await openAdd();
       await typeLine(SCALE);
-      await b.click("#editor-hint-toggle");
+      await b.click("#editor-more");
+      await b.click("#editor-placement-help");
       await b.waitFor(`editorSession.hint === true`, { label: "the hint to open" });
+      assert.equal(await b.eval("return document.activeElement.id;"), "editor-hint-close");
       const seen = [];
       for (let i = 0; i < 8; i++) {
         await b.key("Tab", "Tab", 9);
         seen.push(await b.eval(`const a = document.activeElement, c = getComputedStyle(a);
-          return { id: a.id || a.outerHTML.slice(0, 120), hidden: c.visibility === "hidden" || c.display === "none" || a.getClientRects().length === 0 };`));
+          return { id: a.id || a.outerHTML.slice(0, 120), hidden: !!a.closest("[hidden], [inert]") || c.visibility === "hidden" || c.display === "none" || a.getClientRects().length === 0 };`));
       }
       assert.ok(seen.every((x) => !x.hidden), JSON.stringify(seen));
       assert.ok(seen.every((x, i) => i === 0 || x.id !== seen[i - 1].id), JSON.stringify(seen));
@@ -5521,8 +8562,6 @@ function run() {
     const pause = (ms) => new Promise((done) => setTimeout(done, ms));
     const NEO = "[A2] (D3) A3 Bb3 C4 D4 E4 F4 G4";
     const POINTS = [[.25, .25], [.75, .25], [.5, .5], [.25, .75], [.75, .75]];
-    const liftInert = `const inerts = [...document.querySelectorAll("[inert]")]; inerts.forEach((el) => el.removeAttribute("inert"));`;
-    const dropInert = `inerts.forEach((el) => el.setAttribute("inert", ""));`;
     const LONG_NAME = "Kurd R\u00e9 mineur - \u591c\u660e\u3051\u306e\u97f3\u968e \u00fc\u00f1\u00e7 \u00e9\u00e0\u00e8 \u00e7\u00f4\u00eb\u00ef\u00e2 40";
     const openSaved = async (name) => {
       await openAdd();
@@ -5537,9 +8576,14 @@ function run() {
       await b.eval(`const view = allDeckViews().find((v) => savedEqual(v.selection, selection)); openEditSheet(view.deck, addChip); return true;`);
       await b.waitFor(`!!document.getElementById("editor-line")`, { label: "the editor on the saved scale" });
     };
-    const samplePoints = (sel) => b.eval(`${liftInert}
-      try {
-        return [...document.querySelectorAll(${JSON.stringify(sel)})].map((el) => {
+    const openHelp = async () => {
+      await b.click("#editor-more");
+      await b.click("#editor-placement-help");
+      await b.waitFor(`!document.getElementById("editor-areas").hidden &&
+        document.activeElement.id === "editor-hint-close"`, { label: "placement help and its focused Close button" });
+    };
+    const samplePoints = (sel) => b.eval(`
+        return [...document.querySelectorAll(${JSON.stringify(sel)})].filter(el => el.getClientRects().length).map((el) => {
           const r = el.getBoundingClientRect();
           const miss = ${JSON.stringify(POINTS)}.filter(([fx, fy]) => {
             const hit = document.elementFromPoint(r.left + r.width * fx, r.top + r.height * fy);
@@ -5548,26 +8592,25 @@ function run() {
           const h = document.elementFromPoint(r.left + r.width * .75, r.top + r.height * .25);
           return { id: el.id || el.textContent.slice(0, 20), miss, over: h && (h.id || h.className) };
         });
-      } finally { ${dropInert} }`);
+      `);
 
     for (const [w, h] of [[390, 844], [360, 640], [320, 568], [1280, 800]]) {
-      test(`EHM menu over toggle ${w}x${h}: with the menu open every item is hit at five points`, async () => {
+      test(`EHM menu over drawer handle ${w}x${h}: with the menu open every item is hit at five points`, async () => {
         await fresh(w, h);
         await openSaved(LONG_NAME);
         await b.click("#editor-delete");
         await pause(250);
         assert.strictEqual(await b.eval(`return document.getElementById("editor-menu").hidden;`), false, "the menu is open");
         const rows = await samplePoints("#editor-menu, #editor-menu .menuitem");
-        const over = await b.eval(`${liftInert}
-          try {
-            const m = document.getElementById("editor-menu").getBoundingClientRect(), t = document.getElementById("editor-hint-toggle").getBoundingClientRect();
+        const over = await b.eval(`
+            const m = document.getElementById("editor-menu").getBoundingClientRect(), t = document.getElementById("drawerexp-handle").getBoundingClientRect();
             const l = Math.max(m.left, t.left), r = Math.min(m.right, t.right), tp = Math.max(m.top, t.top), bt = Math.min(m.bottom, t.bottom);
             if (r <= l || bt <= tp) return { overlap: false };
             const hit = document.elementFromPoint((l + r) / 2, (tp + bt) / 2);
             return { overlap: true, inMenu: !!hit && document.getElementById("editor-menu").contains(hit), hit: hit && (hit.id || hit.className) };
-          } finally { ${dropInert} }`);
-        assert.ok(!over.overlap || over.inMenu, "the toggle paints over the open menu: " + JSON.stringify(over));
-        assert.ok(rows.length >= 2, "the menu has items");
+          `);
+        assert.ok(!over.overlap || over.inMenu, "the drawer handle paints over the open menu: " + JSON.stringify(over));
+        assert.ok(rows.some(row => row.id === "editor-placement-help"), "Placement help is a visible menu item");
         const bad = rows.filter((r) => r.miss > 0);
         assert.deepStrictEqual(bad, [], "menu items covered: " + JSON.stringify(bad));
       });
@@ -5576,23 +8619,26 @@ function run() {
     const walkTabs = async (w, h, line = SCALE) => {
       await fresh(w, h);
       await openAdd(); await typeLine(line);
-      await b.click("#editor-hint-toggle");
-      await pause(250);
+      await openHelp();
       assert.strictEqual(await b.eval(`return document.getElementById("editor-areas").hidden;`), false, "the hint is open");
-      const probe = `${liftInert}
-        try {
+      const probe = `
           const el = document.activeElement, r = el.getBoundingClientRect(), areas = document.getElementById("editor-areas");
           const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
           return { id: el.id || String(el.className.baseVal ?? el.className) || el.tagName, ok: !!hit && (el.contains(hit) || (!!el.closest("#editor-pan") && !areas.contains(hit))), hit: hit && (hit.id || String(hit.className.baseVal ?? hit.className)) };
-        } finally { ${dropInert} }`;
+      `;
       for (const shift of [false, true]) {
         for (let i = 1; i <= 8; i++) {
           const before = await b.eval(`const a = document.activeElement; return a.id || String(a.className.baseVal ?? a.className) || a.tagName;`);
-          const beforeEl = await b.eval(`window.__ehkPrev = document.activeElement; return true;`);
-          await b.eval(`document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey: ${shift}, bubbles: true, cancelable: true })); return true;`);
+          await b.eval(`window.__ehkPrev = document.activeElement; return true;`);
+          for (const type of ["keyDown", "keyUp"]) {
+            await b.send("Input.dispatchKeyEvent", {
+              type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9,
+              nativeVirtualKeyCode: 9, modifiers: shift ? 8 : 0
+            });
+          }
           await pause(40);
           const moved = await b.eval(`return document.activeElement !== window.__ehkPrev;`);
-          assert.ok(beforeEl && moved, `${shift ? "Shift+" : ""}Tab ${i} from ${before} left focus where it was`);
+          assert.ok(moved, `${shift ? "Shift+" : ""}Tab ${i} from ${before} left focus where it was`);
           const r = await b.eval(probe);
           assert.ok(r.ok, `${shift ? "Shift+" : ""}Tab ${i} from ${before} lands under another element: ${JSON.stringify(r)}`);
         }
@@ -5613,10 +8659,14 @@ function run() {
       await fresh(390, 844);
       await openAdd();
       await typeLine(NEO);
-      await b.click("#editor-hint-toggle");
-      await pause(250);
+      await openHelp();
       assert.strictEqual(await b.eval(`return editorSession.hint;`), true, "the hint is open");
-      await b.eval(`const m = document.getElementById("editor-more"); m.focus(); m.click(); return true;`);
+      await b.eval(`document.getElementById("editor-more").focus(); return true;`);
+      assert.equal(await b.eval("return document.activeElement.id;"), "editor-more");
+      await b.send("Input.dispatchKeyEvent", {
+        type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r"
+      });
+      await b.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
       await pause(100);
       assert.strictEqual(await b.eval(`return editorSession.menu;`), true, "the menu is open");
       assert.deepStrictEqual(await b.eval(`return [editorSession.hint, document.getElementById("editor-areas").hidden, document.getElementById("editor-hint-close").hidden];`), [false, true, true], "the hint closed");
@@ -5643,20 +8693,21 @@ function run() {
       }
     });
 
-    test("EHK4 1280x800 the open hint card covers the tab strip", async () => {
-      await fresh(1280, 800);
+    test("EHK4 899x800 Placement help reopens the collapsed drawer and covers the tab strip", async () => {
+      await fresh(899, 800);
       await openAdd();
       await typeLine(NEO);
-      await b.click("#editor-hint-toggle");
-      await pause(250);
-      const r = await b.eval(`${liftInert}
-        try {
+      await b.click("#drawerexp-handle");
+      assert.strictEqual(await b.eval(`return document.getElementById("drawerexp-handle").getAttribute("aria-expanded");`), "false");
+      await openHelp();
+      assert.strictEqual(await b.eval(`return document.getElementById("drawerexp-handle").getAttribute("aria-expanded");`), "true");
+      const r = await b.eval(`
           const areas = document.getElementById("editor-areas");
           return [...document.querySelectorAll("#editor-tabs .edtab")].map((el) => {
             const q = el.getBoundingClientRect(), hit = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2);
             return { id: el.id, covered: !!hit && areas.contains(hit) };
           });
-        } finally { ${dropInert} }`);
+        `);
       assert.ok(r.length > 0, "the tab strip exists");
       assert.deepStrictEqual(r.filter((x) => !x.covered), [], "tabs not under the card: " + JSON.stringify(r));
     });
@@ -5667,8 +8718,7 @@ function run() {
       await typeLine(NEO);
       const stops = () => b.eval(`return editorTabStops().map((e) => e.id);`);
       const closed = await stops();
-      await b.click("#editor-hint-toggle");
-      await pause(250);
+      await openHelp();
       await b.click("#editor-hint-close");
       await pause(250);
       assert.deepStrictEqual(await stops(), closed);
@@ -5680,11 +8730,9 @@ function run() {
         await fresh(w, h);
         await openAdd();
         await typeLine(NEO);
-        await b.click("#editor-hint-toggle");
-        await pause(250);
+        await openHelp();
         assert.strictEqual(await b.eval(`return document.getElementById("editor-areas").hidden;`), false, "the hint is open");
-        const r = await b.eval(`${liftInert}
-          try {
+        const r = await b.eval(`
             const areas = document.getElementById("editor-areas"), card = areas.getBoundingClientRect();
             const tabs = [...document.querySelectorAll("#editor-tabs .edtab")].map((el) => {
               const q = el.getBoundingClientRect(), hit = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2);
@@ -5697,7 +8745,7 @@ function run() {
               closeTop: c.top - card.top, cardTop: card.top, stripTop: strip.top,
               countsTop: document.getElementById("editor-counts").getBoundingClientRect().top - card.top,
               stops: editorTabStops().map((e) => e.id) };
-          } finally { ${dropInert} }`);
+          `);
         assert.ok(r.tabs.length >= 2 && r.tabs.every((t) => t.covered), "tab buttons covered by the card: " + JSON.stringify(r.tabs));
         assert.ok(r.closeHit, "the close button is hit at its centre: " + JSON.stringify(r));
         assert.ok(r.inside, "the close button sits inside the card: " + JSON.stringify(r));
@@ -5728,24 +8776,58 @@ function run() {
   });
 
   describe("editor Neotone hint fit", () => {
-    const pause = (ms) => new Promise((done) => setTimeout(done, ms));
     const LANGS = fs.readdirSync(path.join(REPO, "data/i18n")).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5)).sort();
+    let fallbackBrowser;
+    before(async () => {
+      fallbackBrowser = b;
+      b = await launch({ foregroundSettle: true, realFonts: true });
+    });
+    after(async () => {
+      const fontBrowser = b;
+      b = fallbackBrowser;
+      if (fontBrowser && fontBrowser !== fallbackBrowser) await fontBrowser.close();
+    });
     for (const lang of LANGS) {
       test(`NM hint fit ${lang}: both Neotone hint lines fit`, async () => {
         for (const [w, h] of [[320, 568], [390, 844]]) {
+          const label = `${lang} ${w}x${h}`;
           await fresh(w, h);
           await b.eval(`setLang(${JSON.stringify(lang)}); return true;`);
+          await b.waitFor(`document.documentElement.lang === ${JSON.stringify(lang)}`, { label: lang });
           await openAdd();
           await typeLine("[A2] (D3) A3 Bb3 C4 D4 E4 F4 G4");
           await b.click("#editor-type-neotone");
-          await b.click("#editor-hint-toggle");
-          await pause(250);
-          const r = await b.eval(`const card = document.getElementById("editor-areas"), c = card.getBoundingClientRect(), lines = [...document.querySelectorAll("#editor-hint .neo-help")];
-            return { n: lines.length, cardScroll: [card.scrollWidth - card.clientWidth, card.scrollHeight - card.clientHeight],
-              out: lines.map((l) => { const q = l.getBoundingClientRect(); return { text: l.textContent.slice(0, 24), over: Math.max(c.left - q.left, q.right - c.right, c.top - q.top, q.bottom - c.bottom, l.scrollWidth - l.clientWidth) }; }).filter((x) => x.over > 0.5) };`);
-          assert.strictEqual(r.n, 2, `${lang} ${w}x${h} shows both Neotone lines: ` + JSON.stringify(r));
-          assert.ok(r.cardScroll[0] <= 0 && r.cardScroll[1] <= 0, `${lang} ${w}x${h} the hint card does not scroll: ` + JSON.stringify(r));
-          assert.deepStrictEqual(r.out, [], `${lang} ${w}x${h} a Neotone line leaves the card: ` + JSON.stringify(r));
+          await b.click("#editor-more");
+          await b.click("#editor-placement-help");
+          await b.waitFor(`!editorEl("editor-areas").hidden && document.activeElement.id === "editor-hint-close"`,
+            { label: "Placement help and its focused Close button" });
+          await b.eval("return document.fonts.ready.then(() => true);");
+          const r = await b.eval(`
+            const card = editorEl("editor-areas"), c = card.getBoundingClientRect();
+            const lines = [...document.querySelectorAll("#editor-hint .neo-help")];
+            const close = editorEl("editor-hint-close"), box = close.getBoundingClientRect();
+            const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+            return {
+              copy: lines.map(line => line.textContent.trim()),
+              expected: [t("editor.neo.pair_help"), t("editor.neo.name_hint")],
+              closeHittable: close === hit || close.contains(hit),
+              cardScroll: [card.scrollWidth - card.clientWidth, card.scrollHeight - card.clientHeight],
+              out: lines.map(line => {
+                const q = line.getBoundingClientRect();
+                return { text: line.textContent.slice(0, 24), over: Math.max(
+                  c.left - q.left, q.right - c.right, c.top - q.top, q.bottom - c.bottom,
+                  line.scrollWidth - line.clientWidth
+                ) };
+              }).filter(entry => entry.over > 0.5)
+            };
+          `);
+          assert.deepStrictEqual(r.copy, r.expected, label + ": localized Neotone help copy");
+          assert.ok(r.cardScroll.every(overflow => overflow <= 0), label + ": help card does not scroll " + JSON.stringify(r));
+          assert.deepStrictEqual(r.out, [], label + ": both Neotone lines fit inside the card");
+          assert.equal(r.closeHittable, true, label + ": the Close button receives a tap");
+          await b.click("#editor-hint-close");
+          await b.waitFor(`editorEl("editor-areas").hidden && document.activeElement.id === "editor-more"`,
+            { label: "closing Placement help returns focus to More" });
         }
       });
     }
@@ -5753,7 +8835,7 @@ function run() {
 
   describe("editor name field at 320x568 (NF, owner 2026-11-17)", () => {
     const pause = (ms) => new Promise((done) => setTimeout(done, ms));
-    const LANDSCAPE_NF = [[667, 375, { st: 0, edTop: 0, nt: 171, sb: 159, tt: 221 }], [844, 390, { st: 0, edTop: 0, nt: 171, sb: 159, tt: 221 }]];
+    const LANDSCAPE_NF = [[667, 375], [844, 390]];
     const LANGS = ["en", "de", "es", "fr", "it", "ja", "zh-Hans", "zh-Hant"];
     const crowd = () => b.eval(`editorSession.error = t("editor.crowded", { pt: "2.71", floor: "3.6" }); editorRender(); return true;`);
     const geo = () => b.eval(`const inerts = [...document.querySelectorAll("[inert]")];
@@ -5774,6 +8856,32 @@ function run() {
       await typeLine(SCALE);
       await pause(250);
     };
+    const trayGeometry = ({ atEnd = false, render = false } = {}) => b.eval(`
+      const drawer = editorEl("drawerexp-body");
+      if (${atEnd}) drawer.scrollTop = drawer.scrollHeight;
+      const before = drawer.scrollTop;
+      const bounds = element => {
+        const { top, right, bottom, left } = element.getBoundingClientRect();
+        return { top, right, bottom, left };
+      };
+      const hitOwn = element => {
+        const { top, right, bottom, left } = bounds(element);
+        return element.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2));
+      };
+      const saveBefore = bounds(editorEl("editor-save"));
+      const measure = () => {
+        const first = document.querySelector("#editor-notes button"), octave = editorEl("editor-flats"), save = editorEl("editor-save");
+        return {
+          drawer: bounds(drawer), strip: bounds(editorEl("editor-tabs")), first: bounds(first), octave: bounds(octave),
+          firstHit: hitOwn(first), octaveHit: hitOwn(octave), saveHit: hitOwn(save),
+          saveBefore, saveAfter: bounds(save), before, top: drawer.scrollTop,
+          max: drawer.scrollHeight - drawer.clientHeight, editorTop: editorEl("editor").scrollTop
+        };
+      };
+      if (!${render}) return measure();
+      editorRender();
+      return new Promise(resolve => requestAnimationFrame(() => resolve(measure())));
+    `);
     const clear = (g, label) => {
       assert.ok(g.n.t >= g.strip.b - 0.5, `${label}: the name's top is not under the tab strip: ` + JSON.stringify(g));
       assert.ok(g.n.b <= g.reg.b + 0.5, `${label}: the name's bottom is inside the region: ` + JSON.stringify(g));
@@ -5796,20 +8904,31 @@ function run() {
       }
       test("NF en 320x568: scrolled to its end, a render leaves the region there and the octave row takes its taps", async () => {
         await openAt(320, 568, "en");
-        const r = await b.eval(`const rg = document.getElementById("editor-region"); rg.scrollTop = rg.scrollHeight; const end = rg.scrollTop;
-          editorRender();
-          const o = [...document.querySelectorAll("#editor-panel-scale .editor-octaves .mode")].pop(), q = o.getBoundingClientRect(), hit = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2);
-          return { end, st: rg.scrollTop, max: rg.scrollHeight - rg.clientHeight, ok: !!hit && o.contains(hit), hit: hit && (hit.id || hit.className) };`);
-        assert.ok(r.max > 0 && r.end === r.st, "a render keeps the user's scroll: " + JSON.stringify(r));
-        assert.ok(r.ok, "the last octave button takes its own tap: " + JSON.stringify(r));
+        const initial = await trayGeometry();
+        // On hosts where the natural drawer fits at 568px, shorten the
+        // viewport to exercise real drawer scrolling instead of a zero offset.
+        if (initial.max <= 0) {
+          await b.setViewport(320, 430, true);
+          await b.waitFor(`editorEl("drawerexp-body").scrollHeight > editorEl("drawerexp-body").clientHeight`,
+            { label: "an overflowed drawer on a shorter phone" });
+        }
+        assert.ok((await trayGeometry()).top <= 1, "the overflowed drawer opens at its first row");
+        const r = await trayGeometry({ atEnd: true, render: true });
+        assert.ok(r.max > 0 && Math.abs(r.before - r.max) <= 1 && Math.abs(r.top - r.before) <= 1,
+          "render preserves the user's drawer scroll at the end: " + JSON.stringify(r));
+        assert.equal(r.editorTop, 0, "the editor itself does not scroll");
+        assert.equal(r.octaveHit, true, "the last octave button takes its own tap");
+        assert.equal(r.saveHit, true, "Save remains hittable");
+        assert.deepStrictEqual(r.saveAfter, r.saveBefore, "Save stays pinned through render");
       });
       for (const [w, h] of [[360, 640], [375, 667], [390, 844]]) {
         test(`NF guard ${w}x${h}: in every language the region still rests at its end with the name clear of the strip`, async () => {
           for (const lang of LANGS) {
             await openAt(w, h, lang);
-            const g = await geo();
-            assert.ok(Math.abs(g.st - g.max) <= 1, `${lang} ${w}x${h}: rests at its end: ` + JSON.stringify(g));
-            clear(g, `${lang} ${w}x${h}`);
+            const tray = await trayGeometry();
+            assert.ok(Math.abs(tray.top - tray.max) <= 1,
+              `${lang} ${w}x${h}: drawer rests at its end: ` + JSON.stringify(tray));
+            clear(await geo(), `${lang} ${w}x${h}`);
           }
         });
       }
@@ -5829,22 +8948,40 @@ function run() {
         test(`NF tray ${w}x${h}: at rest the first note row is in view and the region scrolls to the tray's end`, async () => {
           for (const lang of LANGS) {
             await openAt(w, h, lang);
-            const r = await b.eval(`const R = (e) => e.getBoundingClientRect(), rg = document.getElementById("editor-region"), strip = R(document.getElementById("editor-tabs")), reg = R(rg), first = R(document.querySelector("#editor-notes button"));
-              const overflows = rg.scrollHeight > rg.clientHeight;
-              rg.scrollTop = rg.scrollHeight;
-              const oct = [...document.querySelectorAll(".editor-octaves button")].pop(), last = R(oct), reg2 = R(rg);
-              return { firstTop: first.top, firstBottom: first.bottom, stripBottom: strip.bottom, regBottom: reg.bottom, overflows, lastBottom: last.bottom, reg2Bottom: reg2.bottom };`);
-            assert.ok(r.firstTop >= r.stripBottom - 0.5 && r.firstBottom <= r.regBottom + 0.5, `${lang} ${w}x${h}: the first note row is in view at rest: ` + JSON.stringify(r));
-            assert.ok(r.overflows, `${lang} ${w}x${h}: the region scrolls: ` + JSON.stringify(r));
-            assert.ok(r.lastBottom <= r.reg2Bottom + 0.5, `${lang} ${w}x${h}: scrolled to its end the octave row is in view: ` + JSON.stringify(r));
+            const rest = await trayGeometry();
+            assert.ok(rest.first.top >= rest.strip.bottom - 0.5 && rest.first.bottom <= rest.drawer.bottom + 0.5,
+              `${lang} ${w}x${h}: first note is fully in the drawer at rest: ` + JSON.stringify(rest));
+            assert.equal(rest.firstHit, true, `${lang} ${w}x${h}: first note takes its own tap at rest`);
+            const end = await trayGeometry({ atEnd: true });
+            assert.ok(Math.abs(end.top - end.max) <= 1 && end.octave.bottom <= end.drawer.bottom + 0.5,
+              `${lang} ${w}x${h}: the end brings the octave row into view: ` + JSON.stringify(end));
+            assert.equal(end.octaveHit, true, `${lang} ${w}x${h}: the octave row takes taps at the end`);
+            assert.equal(end.saveHit, true, `${lang} ${w}x${h}: Save is still tappable`);
+            assert.deepStrictEqual(end.saveAfter, rest.saveBefore, `${lang} ${w}x${h}: scrolling only moves the drawer body`);
           }
         });
       }
-      for (const [w, h, want] of LANDSCAPE_NF) {
-        test(`NF guard ${w}x${h}: the landscape column is unchanged`, async () => {
+      for (const [w, h] of LANDSCAPE_NF) {
+        test(`NF guard ${w}x${h}: the landscape header name stays clear while feedback shows`, async () => {
           await openAt(w, h, "en");
-          const g = await geo();
-          assert.deepStrictEqual({ st: g.st, edTop: g.edTop, nt: Math.round(g.n.t), sb: Math.round(g.strip.b), tt: Math.round(g.tray.t) }, want, JSON.stringify(g));
+          const before = await geo();
+          const tray = await trayGeometry();
+          assert.ok(before.n.b <= before.strip.t + 0.5, "the name is in the header above the controls");
+          assert.deepStrictEqual(before.hits, ["self", "self", "self", "self"]);
+          assert.equal(tray.top, 0, "the landscape drawer opens at the start");
+          assert.equal(tray.editorTop, 0, "the landscape editor itself does not scroll");
+          assert.equal(tray.firstHit, true, "the first note takes taps");
+          assert.equal(tray.saveHit, true, "the pinned Save takes taps");
+          await crowd();
+          const after = await geo();
+          const feedback = await trayGeometry();
+          assert.equal(after.kind, "error");
+          assert.deepStrictEqual([after.n, after.strip, after.tray], [before.n, before.strip, before.tray],
+            "floating feedback does not move the landscape drawer controls");
+          assert.deepStrictEqual(feedback.saveAfter, tray.saveBefore, "floating feedback does not move Save");
+          assert.equal(feedback.firstHit, true, "the first note takes taps while feedback is shown");
+          assert.equal(feedback.saveHit, true, "Save takes taps while feedback is shown");
+          assert.deepStrictEqual(after.hits, before.hits, "the header field remains hittable");
         });
       }
     });
@@ -5985,20 +9122,45 @@ function run() {
     }
 
     for (const [w, h] of [[320, 568], [360, 640], [390, 844]]) {
-      test(`ECL9 RR3 ${w}x${h}: the info button's top edge is not under the tab strip, even with the region scrolled to its end`, async () => {
+      test(`ECL9 RR3 ${w}x${h}: Placement help stays reachable at the drawer scroll end without info bleed`, async () => {
         await fresh(w, h);
         await openAdd();
         await typeLine(SCALE);
-        await pause(250);
-        await b.eval(`const rg = document.getElementById("editor-region"); rg.scrollTop = rg.scrollHeight; return true;`);
-        const r = await b.eval(`const inerts = [...document.querySelectorAll("[inert]")];
-          inerts.forEach((el) => el.removeAttribute("inert"));
-          try {
-            const el = document.getElementById("editor-hint-toggle"), q = el.getBoundingClientRect();
-            const hit = document.elementFromPoint(q.left + q.width / 2, q.top + 3);
-            return { ok: !!hit && el.contains(hit), hit: hit && (hit.id || hit.className) };
-          } finally { inerts.forEach((el) => el.setAttribute("inert", "")); }`);
-        assert.ok(r.ok, "info button top-centre + 3px hits itself: " + JSON.stringify(r));
+        let short = h;
+        const canScroll = () => b.eval(`
+          const body = document.getElementById("drawerexp-body");
+          return body.scrollHeight > body.clientHeight;
+        `);
+        if (!await canScroll()) {
+          short = Math.min(h, 360);
+          await b.setViewport(w, short, true);
+          await b.waitFor('innerHeight === ' + short + ' && drawerExperiment.state === "OPEN"',
+            { label: "the shorter viewport to leave the drawer open" });
+          await b.eval(`return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));`);
+        }
+        assert.ok(await canScroll(), `${w}x${short}: the drawer can scroll`);
+        await b.eval(`const body = document.getElementById("drawerexp-body"); body.scrollTop = body.scrollHeight; return true;`);
+        await b.waitFor(`(() => {
+          const body = document.getElementById("drawerexp-body");
+          return body.scrollTop > 0 && body.scrollHeight - body.clientHeight - body.scrollTop < 2;
+        })()`, { label: "the drawer to reach its actual scroll end" });
+        const hitAtTop = selector => b.eval(`
+          const el = document.querySelector(${JSON.stringify(selector)}), r = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(r.x + r.width / 2, r.top + 3));
+        `);
+        assert.ok(await hitAtTop("#editor-more"), "the pinned More button is reachable near its top edge");
+        await b.click("#editor-more");
+        assert.ok(await hitAtTop("#editor-placement-help"), "the placement help item is reachable near its top edge");
+        await b.click("#editor-placement-help");
+        await b.waitFor('!document.getElementById("editor-areas").hidden', { label: "Placement help to open" });
+        assert.ok(await hitAtTop("#editor-hint-close"), "help's close button is reachable");
+        assert.equal(await b.eval('return document.getElementById("editor-hint-toggle").getClientRects().length;'), 0);
+        await b.click("#editor-hint-close");
+        assert.equal(await b.eval("return document.activeElement.id;"), "editor-more");
+        await b.click("#drawerexp-handle");
+        await b.waitFor('drawerExperiment.state === "SHUT"', { label: "the drawer to collapse after help closes" });
+        assert.equal(await b.eval('return document.getElementById("editor-hint-toggle").getClientRects().length;'), 0);
+        assert.ok(await hitAtTop("#editor-more"), "More remains reachable with the drawer collapsed");
       });
     }
 
@@ -6447,14 +9609,14 @@ function run() {
       assert.strictEqual(await b.eval(`return editorSession.held.k !== undefined && editorHeldName();`), "D3");
     });
 
-    test("L2 the name box hints the auto name once the scale is valid, and stays empty while the stage is empty or only staged", async () => {
+    test("L2 the name box shows its default hint until the scale has an auto name", async () => {
       await fresh();
       await openAdd(3);
-      assert.strictEqual(await placeholder(), "");
+      assert.strictEqual(await placeholder(), await b.eval('return t("sheet.name_label");'));
       await b.click('.tray-note[data-name="A"]');
       await place("bottom");
       assert.strictEqual(await b.eval(`return editorIsEmpty(editorSession.history.present);`), true, "only staged");
-      assert.strictEqual(await placeholder(), "", "no hint while only staged");
+      assert.strictEqual(await placeholder(), await b.eval('return t("sheet.name_label");'), "the generic hint stays while only staged");
       await b.click("#editor-back");
       await b.eval(`const d = document.getElementById("editor-dialog"); if (d && !d.hasAttribute("hidden")) { const x = d.querySelector("button"); if (x) x.click(); } return true;`);
       await fresh();
@@ -6471,6 +9633,7 @@ function run() {
       await fresh();
       await openAdd(3);
       await typeLine(SCALE);
+      await b.click("#editor-oct-down");
       assert.strictEqual(await kind(), "new");
       await b.click('.tray-note[data-name="A"]');
       await place("bottom");
@@ -6480,8 +9643,8 @@ function run() {
       await b.click('.tray-note[data-name="B"]');
       await place("bottom");
       const r = await b.eval(`const f = editorSolve(editorSession.history.present).value.fields; const o = {}; for (const id of Object.keys(f)) if (f[id][3] === "bottom") o[f[id][0] + f[id][1]] = { a: f[id][4], l: f[id][5] }; return o;`);
-      assert.strictEqual(r.A3.a, 270);
-      assert.strictEqual(r.A3.l, "U1");
+      assert.strictEqual(r.A2.a, 270);
+      assert.strictEqual(r.A2.l, "U1");
     });
 
     test("L3 on the empty stage a new scale's first bottom note is staged at 270 and the ghost draws it there", async () => {
@@ -6489,7 +9652,7 @@ function run() {
       await openAdd(3);
       await b.click('.tray-note[data-name="A"]');
       await place("bottom");
-      assert.deepStrictEqual(await b.eval(`return editorSession.history.present.stage.angles;`), [270]);
+      assert.deepStrictEqual(await b.eval(`return editorSession.history.present.stage.angles.bottom;`), [270]);
       assert.strictEqual(await b.eval(`const f = editorSolve(editorSession.history.present).value.fields; return Object.values(f).find((x) => x[3] === "bottom")[4];`), 270);
     });
 
@@ -6528,23 +9691,34 @@ function run() {
       const dingAt = async () => clientOf(0, -(await b.eval(`return editorSolve(editorSession.history.present).value.geom.ding_dy;`)));
       const tap = async (pt) => { for (const type of ["mousePressed", "mouseReleased"]) await b.send("Input.dispatchMouseEvent", { type, x: pt.x, y: pt.y, button: "left", clickCount: 1 }); };
       const solved = () => b.eval(`const s = editorSolve(editorSession.history.present); return Object.fromEntries(Object.values(s.value.fields).filter((f) => f[3] === "bottom").map((f) => [f[0] + f[1], [f[4], f[5]]]));`);
+      const showTray = async () => {
+        if (!await b.eval("return drawerExperiment.expanded;")) await b.click("#drawerexp-handle");
+        await b.waitFor('drawerExperiment.state === "OPEN"', { label: "the open tray" });
+      };
+      const arm = async name => {
+        await b.click('.tray-note[data-name="' + name + '"]');
+        await b.waitFor('drawerExperiment.state === "SHUT"', { label: "the exposed pan" });
+      };
       const buildTop = async () => {
-        await b.click('.tray-note[data-name="D"]');
+        await showTray();
+        await arm("D");
         await tap(await dingAt());
-        for (const [n, deg] of [["A", 20], ["B", 60], ["C", 100], ["D", 140]]) {
-          await b.click('.tray-note[data-name="' + n + '"]');
-          await tap(await spotAt("rim", deg));
-        }
+        await showTray();
+        await b.click("#editor-oct-up");
+        await arm("A");
+        await tap(await spotAt("rim", 20));
       };
 
       test("tapped angles: A at 100 then a lower C at 200 keep their angles when the scale completes", async () => {
         await fresh();
         await openAdd(3);
-        await b.click('.tray-note[data-name="A"]');
+        await arm("A");
         await tap(await spotAt("bottom", 100));
+        await showTray();
         await b.click("#editor-oct-down");
-        await b.click('.tray-note[data-name="C"]');
+        await arm("C");
         await tap(await spotAt("bottom", 200));
+        await showTray();
         await b.click("#editor-oct-up");
         const preview = await solved();
         await buildTop();
@@ -6608,19 +9782,27 @@ function run() {
         await b.eval(`return document.fonts.ready.then(() => true);`);
         await typeLine(SCALE);
         await pause(250);
-        const geo = () => b.eval(`const inerts = [...document.querySelectorAll("[inert]")]; inerts.forEach((e) => e.removeAttribute("inert"));
-          try {
-            const R = (e) => { const r = e.getBoundingClientRect(); return [r.top, r.left, r.width, r.height]; };
-            const pan = document.getElementById("editor-pan"), q = pan.getBoundingClientRect();
-            const pts = [[0.5, 0.5], [0.12, 0.12], [0.88, 0.12], [0.12, 0.88], [0.88, 0.88]].map(([fx, fy]) => { const h = document.elementFromPoint(q.left + q.width * fx, q.top + q.height * fy); return !!h && pan.contains(h); });
-            return { name: R(document.getElementById("editor-name")), tabs: R(document.getElementById("editor-tabs")), pts };
-          } finally { inerts.forEach((e) => e.setAttribute("inert", "")); }`);
+        const geo = () => b.eval(`const bounds = id => {
+          const r = editorEl(id).getBoundingClientRect();
+          return [r.top, r.left, r.width, r.height];
+        }; return { name: bounds("editor-name"), tabs: bounds("editor-tabs") };`);
         const withHint = await geo();
         assert.match(await placeholder(), /^Auto: /);
-        await b.eval(`document.getElementById("editor-name").placeholder = ""; return true;`);
-        const rest = await geo();
-        for (const k of ["name", "tabs"]) withHint[k].forEach((v, i) => assert.ok(Math.abs(v - rest[k][i]) <= 1, `${k}[${i}] ${v} vs ${rest[k][i]}`));
-        assert.deepStrictEqual(withHint.pts, [true, true, true, true, true], "the pan is hit at its centre and four insets");
+        await b.eval(`editorEl("editor-name").placeholder = ""; return true;`);
+        const withoutHint = await geo();
+        for (const key of ["name", "tabs"]) {
+          withHint[key].forEach((v, i) => assert.ok(Math.abs(v - withoutHint[key][i]) <= 1));
+        }
+        if (w < h) {
+          await b.click("#drawerexp-handle");
+          await b.waitFor('drawerExperiment.state === "SHUT"', { label: "the rim to clear" });
+        }
+        const exposed = await b.eval(`const pan = editorEl("editor-pan");
+          const r = pan.querySelector('svg > circle[r="100"]').getBoundingClientRect();
+          return [[.5,.5],[.25,.25],[.75,.25],[.25,.75],[.75,.75]].every(([x,y]) =>
+            pan.contains(document.elementFromPoint(r.x+r.width*x, r.y+r.height*y)));
+        `);
+        assert.ok(exposed, "the full rim is available after the drawer collapses");
       });
     }
 

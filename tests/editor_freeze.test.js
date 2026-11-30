@@ -1,8 +1,8 @@
-// Lane T0 of the editor RC (TRI-59): freeze the editor's pan, drag and drop oracle BEFORE the
-// panel is rebuilt (docs/plans/2026-11-08-editor-panel-simplify.md, lane T0). Tests only: the
-// expected values are frozen in tests/fixtures/editor_pan_v1.json (CONTRACT rule 2 carve-out) and are
+// Editor RC pan, drag and drop oracle. The Guided placement and drawer redesign is
+// approved in docs/plans/2026-11-26-editor-release-consolidation.md. The
+// expected values are frozen in tests/fixtures/editor_pan_v9.json (CONTRACT rule 2 carve-out) and are
 // regenerated only by an owner-approved render change, never to make a lane pass:
-//   node tools/regen_editor_pan_fixture.js
+//   node tools/regen_editor_pan_fixture.js /tmp/editor-pan-candidate.json
 // Models are built from option literals only (mirror flags, profile.map, angles), never through
 // editorSetMirror or any other function a later lane removes. No oracle here skips on CI.
 const { test, after } = require("node:test");
@@ -15,7 +15,7 @@ const { boot } = require("./helpers/sandbox.js");
 const { launch, findBrowser, APP_READY_EXPR, assertNoUncaught } = require("./helpers/cdp.js");
 
 const REPO = path.resolve(__dirname, "..");
-const FIXTURE = path.join(REPO, "tests", "fixtures", "editor_pan_v1.json");
+const FIXTURE = path.join(REPO, "tests", "fixtures", "editor_pan_v9.json");
 const REGEN = process.env.EDITOR_FREEZE_REGEN === "1";
 const ON_CI = !!process.env.CI;
 
@@ -42,6 +42,13 @@ const SPECS = [
   { name: "over-cap-load", text: "(D3) A3 Bb3 C4 D4 E4 F4 G4 A4 B4 C5 D5 E5 F5 G5", options: {} },
   { name: "neotone-empty", empty: true, options: { profile: { id: "paired", rev: 2, map: EMPTY_MAP } } },
   { name: "neotone-full", text: NEO_TEXT, options: { profile: NEO_PROFILE } },
+  { name: "neotone-fixed-sparse", text: "[E3] (D3) A3 C4", options: {
+    profile: { id: "paired", rev: 3, map: EMPTY_MAP.map((_, index) =>
+      ({ 2: "r57", 5: "r60", 13: "b52" })[index] ?? null) }
+  } },
+  { name: "standard-guided-sparse", text: "(D3) A3 C4 E4", options: {
+    guided: { rim: { size: 7, seats: [1, 3, 0] } }
+  } },
 ];
 const SANDBOX_STATES = ["rest", "selected", "held", "zone"];
 const BROWSER_STATES = ["rest", "selected", "held", "dragging", "settling"];
@@ -53,7 +60,7 @@ const FROZEN_SYMBOLS = ["editorDragMeasure", "editorDragDown", "editorDragLift",
 const FROZEN_CONSTS = ["EDITOR_HIT_AREA", "EDITOR_SCALE"];
 const FROZEN_TEST_PATTERNS = {
   "drag ux": /test\(\s*[`"]drag ux (E[1-7]|E6b|E6c|X4)\b/g,
-  "tap and hold": /test\(\s*[`"](tap-tap placement|holding a note shows|tap-tap swap|D3: 8px or less|the same tap-tap place and swap work by touch|tray chips hold on Enter)/g,
+  "tap and hold": /test\(\s*[`"](tap-tap placement|holding a note exposes its Guided preview|tap-tap swap|D3: 8px or less|the same tap-tap place and swap work by touch|tray chips hold on Enter)/g,
 };
 
 const fixture = REGEN ? null : JSON.parse(fs.readFileSync(FIXTURE, "utf8"));
@@ -114,7 +121,7 @@ const PLAN_JS = `(function (m) {
       if (r.refuse !== undefined) out.refuse = r.refuse;
       if (r.snap) out.snap = true;
       if (r.step) {
-        const x = r.step(editorClone(m));
+        const x = r.step(r.guided ? m : editorClone(m));
         out.step = x.ok
           ? { ok: true, text: HPE.core.formatTyped(x.value.fields, x.value.options.seats), options: x.value.options, pins: x.value.pins, notice: x.notice || null }
           : { ok: false, code: x.code, reason: x.reason };
@@ -205,7 +212,7 @@ function runBrowser() {
     });
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
     base = `http://127.0.0.1:${server.address().port}/index.html`;
-    b = await launch({ foregroundSettle: true });
+    b = await launch({ foregroundSettle: true, realFonts: true });
     assert.ok(b, "browser found but launch() returned null");
   };
   after(async () => {
@@ -221,6 +228,12 @@ function runBrowser() {
       { timeout: 15000, label: "the app to boot" });
     await b.eval(`openScaleSheet(addChip); return true;`);
     await b.waitFor(`!!document.getElementById("editor-line")`, { label: "the editor panel" });
+    // Fit includes SVG label bounds. Use the checked-in font bytes on each host.
+    const loaded = await b.eval(`return Promise.all([
+      document.fonts.load('400 16px "Nunito Sans"'),
+      document.fonts.load('600 16px "Nunito Sans"')
+    ]).then(faces => faces.every(row => row.length > 0));`);
+    assert.ok(loaded, "both editor label font weights loaded");
   }
 
   const show = (spec, state) => b.eval(`
@@ -243,8 +256,14 @@ function runBrowser() {
     const r2 = (n) => Math.round(n * 100) / 100;
     const vb = svg.viewBox.baseVal;
     const padX = (o.width - vb.width * a) / 2, padY = (o.height - vb.height * a) / 2;
-    return { viewBox: svg.getAttribute("viewBox"),
-      ehit: [...svg.querySelectorAll(".ehit")].map((c) => { const r = c.getBoundingClientRect(); return [r2(r.width / a), r2(r.height / a), r2((r.left - o.left - padX) / a), r2((r.top - o.top - padY) / a)]; }) };
+    return {
+      viewBox: svg.getAttribute("viewBox"),
+      ehit: [...svg.querySelectorAll(".ehit")].map(c => {
+        const r = c.getBoundingClientRect();
+        return [r2(r.width / a), r2(r.height / a),
+          r2((r.left - o.left - padX) / a + vb.x), r2((r.top - o.top - padY) / a + vb.y)];
+      })
+    };
   })()`;
 
   const STYLES = (state) => `(() => {
@@ -268,7 +287,6 @@ function runBrowser() {
 
   const near = (actual, expected, label, tol = 0.25) => {
     if (actual === null || expected === null) { assert.strictEqual(actual, expected, label); return; }
-    assert.strictEqual(actual.viewBox, expected.viewBox, `${label}: viewBox`);
     assert.strictEqual(actual.ehit.length, expected.ehit.length, `${label}: ehit count`);
     actual.ehit.forEach((row, i) => row.forEach((v, j) => assert.ok(Math.abs(v - expected.ehit[i][j]) <= tol,
       `${label}: ehit ${i} field ${j} (w,h,dx,dy in viewBox units) is ${v}, frozen ${expected.ehit[i][j]}`)));
@@ -283,16 +301,32 @@ function runBrowser() {
           const key = `${vp.w}x${vp.h}/${spec.name}/${state}`;
           await show(spec, state);
           const measured = await b.eval(`return ${MEASURE};`);
+          if (measured && state !== "dragging" && state !== "settling") {
+            // The bounds include browser-shaped labels, so verify the fit against
+            // the actual content while freezing note positions in SVG coordinates.
+            const fitted = await b.eval(`const svg = document.querySelector("#editor-pan svg");
+              const bb = svg.getBBox(), vb = svg.viewBox.baseVal;
+              return [bb.x - vb.x, bb.y - vb.y, vb.x + vb.width - bb.x - bb.width,
+                vb.y + vb.height - bb.y - bb.height];`);
+            // Text bounds can shift when the viewBox assignment changes the scale.
+            // Keep the allowance smaller than the one-unit padding fault.
+            fitted.forEach(margin => assert.ok(Math.abs(margin - 4) <= 0.75,
+              `${key}: fitted frame margins are ${fitted}`));
+            delete measured.viewBox;
+          }
           if (REGEN) produced.geometry[key] = measured;
           else {
             assert.ok(key in fixture.geometry, `the fixture has no geometry row for ${key}`);
             near(measured, fixture.geometry[key], key);
+            assert.strictEqual(measured?.viewBox, fixture.geometry[key]?.viewBox, `${key}: drag viewBox`);
           }
           const styles = await b.eval(`return ${STYLES(state)};`);
           expectFrozen("styles", key, sha16(JSON.stringify(styles)));
           if (REGEN && spec.name === "kurd" && state === "rest") produced.styles[`sample/${vp.w}x${vp.h}`] = styles;
           if (vp.w === 375 && state !== "dragging" && state !== "settling") {
-            const html = await b.eval(`return document.getElementById("editor-pan").innerHTML;`);
+            const html = await b.eval(`const pan = document.getElementById("editor-pan").cloneNode(true);
+              pan.querySelector("svg")?.removeAttribute("viewBox");
+              return pan.innerHTML;`);
             expectFrozen("domPan", `${spec.name}/${state}`, sha(html));
           }
         }
@@ -301,7 +335,7 @@ function runBrowser() {
     });
   }
 
-  test("T0 hidden panel: while dragging, the areas, layout, toolbar and tray are out of play; at rest they are visible", async (t) => {
+  test("T0 drag controls: the rail stays visible while drag and settle disable control input", async (t) => {
     await boots(t);
     await openEditor(375, 667);
     const spec = specs[0];
@@ -309,10 +343,9 @@ function runBrowser() {
     await show(spec, "rest");
     for (const [visibility] of await b.eval(probe)) assert.strictEqual(visibility, "visible");
     await show(spec, "dragging");
-    for (const [visibility, events] of await b.eval(probe)) {
-      assert.strictEqual(visibility, "hidden");
-      assert.strictEqual(events, "none");
-    }
+    const dragging = await b.eval(probe);
+    assert.strictEqual(dragging[2][0], "visible", "the pinned action rail stays visible");
+    for (const [, events] of dragging) assert.strictEqual(events, "none");
     await show(spec, "settling");
     for (const [, events] of await b.eval(probe)) assert.strictEqual(events, "none");
     assertNoUncaught();
@@ -324,13 +357,15 @@ function runBrowser() {
 after(() => {
   if (!REGEN) return;
   const out = {
-    _what: "Frozen pre-change values of the editor pan, drag and drop oracle (lane T0 of the editor RC, docs/plans/2026-11-08-editor-panel-simplify.md).",
+    _what: "Recorded editor pan, drag and drop oracle with compact spacing on the ring a Standard transfer leaves.",
     _why: "CONTRACT rule 2 carve-out: these are recorded outputs of the editor as it stood on the base SHA below, not derived from the implementation under test. Regenerate only with an owner-approved render change, never to make a lane pass.",
-    _regen: "node tools/regen_editor_pan_fixture.js",
-    _base: "daffb5bed9d03b8846b8a8f6963d97b8e0847a3c",
-    _geometry_note: "geometry rows hold .ehit width, height, dx, dy in viewBox units (px divided by the svg getScreenCTM().a) and the viewBox; absolute rects are never stored. Compared with a 0.25 tolerance. Style rows are sha256/16 of the computed-style records (.editor-panbox transform excluded while dragging and settling). styles.sample/* holds the readable kurd rest record.",
+    _regen: "node tools/regen_editor_pan_fixture.js /tmp/editor-pan-candidate.json",
+    _base: process.env.EDITOR_FREEZE_SOURCE,
+    _geometry_note: "Geometry rows hold .ehit width, height and top-left in SVG coordinates. The frame is compared against the live SVG bounds when fitted, and its viewBox is pinned during drag and settle. Note positions use a 0.25-unit tolerance. Fitted margins allow 0.75 units for re-measuring after the viewport changes. Style rows are sha256/16 of the computed-style records (.editor-panbox transform excluded while dragging and settling). styles.sample/* holds the readable kurd rest record.",
     specs: SPECS,
     ...produced,
   };
-  fs.writeFileSync(FIXTURE, JSON.stringify(out, null, 1) + "\n");
+  const output = process.env.EDITOR_FREEZE_OUTPUT;
+  if (!output || !out._base) throw new Error("Run tools/regen_editor_pan_fixture.js with a new candidate path");
+  fs.writeFileSync(output, JSON.stringify(out, null, 1) + "\n", { flag: "wx" });
 });

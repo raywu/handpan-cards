@@ -12,6 +12,301 @@ const SCALE = "(D3) A3 Bb3 C4 D4 E4 F4 G4 A4 | C5 D5";
 const app = () => boot();
 const withModel = (a, text, options = "undefined") => a.run(`globalThis.__m = editorLoad(${JSON.stringify(text)}, ${options}).value; true`);
 
+test("fresh Standard text seeds legal Guided rows without changing explicit order or reopened layouts", () => {
+  const a = app();
+  const result = plain(a.get(`(() => {
+    const seed = "(D3) A3 C4 [E3] | D4";
+    const empty = editorEmptyModel();
+    const plain = editorLoad(seed).value;
+    const typed = editorCommitText(empty, seed).value;
+    const mirror = editorCommitText({ ...empty, options: { mirror: true } }, seed).value;
+    const draft = editorReplaceDing(empty, "D3").value;
+    const fromDraft = editorCommitText(draft, seed).value;
+    const ordered = editorCommitText(empty, "(D3) C4 A3").value;
+    const angles = m => {
+      const solved = editorSolve(m);
+      return Object.fromEntries(["rim","inner","bottom"].map(ring => [ring, editorAnglesOf(solved, ring)]));
+    };
+    return { stock: angles(plain), typed: angles(typed), mirrored: angles(mirror),
+      guided: typed.options.guided, fromDraft: fromDraft.options.guided,
+      ordered: { line: editorLineText(ordered), seats: ordered.options.seats, guided: ordered.options.guided },
+      unchangedTyped: editorCommitText(typed, editorLineText(typed)).value === typed,
+      unchangedStock: editorCommitText(plain, editorLineText(plain)).value === plain };
+  })()`));
+  assert.deepStrictEqual(result.guided, { rim: { size: 7, seats: [0, 1], basis: "one" }, inner: { size: 1, seats: [0], basis: "inner" } });
+  assert.deepStrictEqual(result.fromDraft, result.guided);
+  assert.deepStrictEqual(result.stock.bottom, [90]);
+  assert.deepStrictEqual(result.typed, { rim: [270, 218.6], inner: [90], bottom: [290] });
+  assert.deepStrictEqual(result.mirrored.rim, [270, 321.4]);
+  assert.deepStrictEqual(result.ordered, { line: "(D3) C4 A3", seats: { rim: [1, 0] } });
+  assert.ok(result.unchangedTyped);
+  assert.ok(result.unchangedStock);
+});
+
+test("typed underside starts bottom-right, alternates by pitch and preserves existing manual angles", () => {
+  const a = app();
+  const result = plain(a.get(`(() => {
+    const top = "(D3) A3 C4 | D4";
+    const notes = ["A2","B2","C3","Db3","E3","F3","G3","Bb3","C#4"];
+    const line = count => notes.slice(0, count).map(note => "[" + note + "]").join(" ") + " " + top;
+    const commit = (model, text) => {
+      const result = editorCommitText(model, text);
+      if (!result.ok) throw Error(result.reason);
+      return result.value;
+    };
+    const layout = model => {
+      const { fields } = editorSolve(model).value;
+      return ringIds(fields, "bottom").map(id => [fields[id][4], fields[id][5]]);
+    };
+    const empty = editorEmptyModel();
+    const fresh = notes.map((_, i) => commit(empty, line(i + 1)));
+    const topOnly = commit(empty, top);
+    const firstBottom = commit(topOnly, line(1));
+    const withLower = commit(commit(empty, "[B2] [C3] " + top), line(3));
+    const mirrored = commit({ ...empty, options: { mirrorBottom: true } }, line(2));
+    const manual = editorLoad(line(2), { angles: { bottom: [135, 225] } }).value;
+    const addToManual = commit(manual, line(3));
+    const movedBack = editorWithAngle(editorWithAngle(fresh[1], "bottom", 0, 305), "bottom", 0, 290);
+    const extendedManual = commit(movedBack, "[G2] " + line(2));
+    return { ranked: fresh.slice(0, 8).map(layout), overflow: fresh[8].options.angles?.bottom ?? null,
+      first: layout(firstBottom), shorter: layout(commit(fresh[2], line(2))), insertedLower: layout(withLower),
+      stableUpper: JSON.stringify(firstBottom.options.guided) === JSON.stringify(topOnly.options.guided),
+      mirrored: layout(mirrored), manual: layout(addToManual), movedBack: layout(extendedManual) };
+  })()`));
+  const eight = [[290, "U1"], [250, "U2"], [340, "U3"], [200, "U4"],
+    [20, "U5"], [160, "U6"], [70, "U7"], [110, "U8"]];
+  assert.deepEqual(result.ranked, eight.map((_, index) => eight.slice(0, index + 1)));
+  assert.equal(result.overflow, null);
+  assert.deepEqual(result.first, eight.slice(0, 1));
+  assert.equal(result.stableUpper, true);
+  assert.deepEqual(result.shorter, eight.slice(0, 2));
+  assert.deepEqual(result.insertedLower, eight.slice(0, 3));
+  assert.deepEqual(result.mirrored, [[250, "U2"], [290, "U1"]]);
+  assert.deepEqual(result.manual.slice(0, 2).map(([angle]) => angle), [135, 225]);
+  assert.deepEqual(result.movedBack.slice(1).map(([angle]) => angle), [290, 250]);
+});
+
+test("typed rim fills pitch ranks in order through twelve notes", () => {
+  const a = app();
+  const layouts = plain(a.get(`(() => {
+    const notes = ["A3","B3","C4","D4","E4","F4","G4","A4","B4","C5","D5","E5"];
+    return notes.map((_, index) => {
+      const result = editorCommitText(editorEmptyModel(), "(D3) " + notes.slice(0, index + 1).join(" "));
+      if (!result.ok) throw Error(result.reason);
+      return editorAnglesOf(editorSolve(result.value), "rim");
+    });
+  })()`));
+  assert.deepEqual(layouts.slice(0, 7).map(angles => angles.length), [1, 2, 3, 4, 5, 6, 7]);
+  assert.deepEqual(layouts[6], [270, 218.6, 321.4, 167.1, 12.9, 115.7, 64.3]);
+  assert.deepEqual(layouts[7], [270, 225, 315, 180, 0, 135, 45, 90]);
+  assert.deepEqual(layouts[8], [250, 290, 210, 330, 170, 10, 130, 50, 90]);
+  assert.equal(layouts[9].length, 10);
+  assert.equal(layouts[10].length, 11);
+  assert.deepEqual(layouts[11], [270, 240, 300, 210, 330, 180, 0, 150, 30, 120, 60, 90]);
+});
+
+test("typed Cyclops ranks every compact fan and growth uses the visible opening", () => {
+  const a = app();
+  const result = plain(a.get(`(() => {
+    const pitches = ["F4", "G4", "A4", "B4", "C5", "D5"];
+    const start = count => editorCommitText(editorEmptyModel(), "(D3) A3 C4 | " + pitches.slice(0, count).join(" ")).value;
+    const angles = m => editorAnglesOf(editorSolve(m), "inner");
+    const growth = [[1, "E4"], [2, "A4"], [3, "E4"], [3, "B4"]].map(([count, name]) => {
+      const before = start(count);
+      const plan = editorGuidedPlan(before, {from:"tray", name}, {kind:"spot", ring:"inner", angle:90});
+      const history = editorApply(editorHistoryNew(before), plan.step).history;
+      const after = history.present;
+      const index = editorNames(after, "inner").indexOf(name);
+      const removed = editorRemove(after, "inner", index);
+      return { landing: plan.guided.projection.landing, committed: angles(after)[index],
+        angles: angles(after), removed: angles(removed.value), undo: angles(editorUndo(history).present),
+        reopened: editorLoadShare(editorExport(after).code).value.orderedGuides ?? null };
+    });
+    const mirror = editorCommitText({ ...editorEmptyModel(), options: { mirror: true } }, "(D3) A3 C4 | F4 G4 A4").value;
+    const mirrored = editorGuidedPlan(mirror, {from:"tray", name:"B4"}, {kind:"spot", ring:"inner", angle:90});
+    return { typed: pitches.map((_, i) => angles(start(i + 1))), growth, mirroredLanding: mirrored.guided.projection.landing };
+  })()`));
+  assert.deepEqual(result.typed, [[90], [128, 52], [90, 166, 14], [120, 60, 180, 0],
+    [90, 135, 45, 180, 0], [108, 72, 144, 36, 180, 0]]);
+  assert.deepEqual(result.growth.map(row => row.landing), [128, 14, 120, 120]);
+  assert.equal(result.mirroredLanding, 60);
+  for (const row of result.growth) {
+    assert.equal(row.committed, row.landing);
+    assert.deepEqual(row.removed, row.undo);
+    assert.equal(row.reopened, null);
+  }
+});
+
+test("automatic ordering is limited to the draft and explicit moves clear it for that ring", () => {
+  const a = app();
+  const result = plain(a.get(`(() => {
+    const model = editorCommitText(editorEmptyModel(), "(D3) A3 C4 [E4] | F4 G4 A4").value;
+    const plan = editorGuidedPlan(model, {from:"pan",ref:{ring:"bottom",i:0}}, {kind:"spot",ring:"rim",angle:321.4});
+    const history = editorApply(editorHistoryNew(model), plan.step).history;
+    const undo = editorUndo(history);
+    const retyped = editorCommitText(model, "(D3) A3 C4 [E4] | E5 F5 G5 A5");
+    const snap = editorGuidedPlan(model, {from:"pan",ref:{ring:"inner",i:2}}, {kind:"spot",ring:"inner",angle:120});
+    return { snap: snap.step(model).value === model, ordered: [history.present.orderedGuides, undo.present.orderedGuides, editorRedo(undo).present.orderedGuides],
+      seats: history.present.options.guided.rim.seats,
+      retyped: editorAnglesOf(editorSolve(retyped.value), "inner") };
+  })()`));
+  assert.equal(result.snap, true, "a snap to the starting seat preserves automatic placement");
+  assert.deepEqual(result.ordered, [["inner"], ["rim", "inner"], ["inner"]]);
+  assert.deepEqual(result.seats, [0, 1, 2], "automatic order matches the chosen manual positions");
+  assert.deepEqual(result.retyped, [120, 60, 180, 0]);
+});
+
+test("a crowded typed arrangement leaves the previous draft intact", () => {
+  const a = app();
+  const result = plain(a.get(`(() => {
+    const m = editorCommitText(editorEmptyModel(), "(D3) A3 C4 | F4 G4 A4").value;
+    const seed = "[A2] (D3) A3 Bb3 C4 D4 E4 F4 G4 A4 | C5 D5 E5 F5 G5";
+    const history = editorHistoryNew(m);
+    const result = editorApply(history, model => editorCommitText(model, seed));
+    return { stock: editorSolve(editorLoad(seed).value).ok, code: result.code, same: result.history === history };
+  })()`));
+  assert.deepEqual(result, {stock:true,code:"NO_ROOM",same:true});
+});
+
+test("typed Guided rim anchor moves the labeled first notes while preserving the other rings", () => {
+  const a = app();
+  const results = plain(a.get(`[false, true].map(mirror => {
+    const empty = editorEmptyModel();
+    const typed = editorCommitText({ ...empty, options: { mirror } },
+      "[E3] (D3) A3 Bb3 C4 D4 E4 F4 G4 A4 | D5").value;
+    const odd = editorCommitText(empty, "(D3) A3 Bb3 C4 D4 E4 F4 G4 A4 B4").value;
+    const oddCenter = editorSetAnchor(odd, "one").value;
+    const history = editorHistoryNew(typed);
+    const split = editorApply(history, m => editorSetAnchor(m, "between")).history;
+    const centered = editorSetAnchor(split.present, "one").value;
+    function firstNotes(model) {
+      const fields = editorSolve(model).value.fields;
+      return ringIds(fields, "rim").slice(0, 2).map(id => [Number(fields[id][5]), fields[id][4]])
+        .sort((left, right) => left[0] - right[0]);
+    }
+    return { split: firstNotes(split.present), center: firstNotes(centered),
+      odd: [editorEffectiveAnchor(odd), editorEffectiveAnchor(oddCenter), firstNotes(oddCenter)[0]],
+      same: editorSetAnchor(split.present, "between").value === split.present,
+      other: ["inner", "bottom"].every(ring => JSON.stringify(editorAnglesOf(editorSolve(split.present), ring))
+        === JSON.stringify(editorAnglesOf(editorSolve(typed), ring))),
+      undo: editorUndo(split).present === typed };
+  })`));
+  assert.deepStrictEqual(results.map(result => result.split), [
+    [[1, 292.5], [2, 247.5]], [[1, 292.5], [2, 247.5]]
+  ]);
+  for (const result of results) {
+    assert.deepStrictEqual(result.center[0], [1, 270]);
+    assert.deepStrictEqual(result.odd, [null, "one", [1, 270]]);
+    assert.ok(result.same && result.other && result.undo);
+  }
+});
+
+test("typed Guided growth expands the affected ring and keeps valid over-cap notation", () => {
+  const a = app();
+  const result = plain(a.get(`(() => {
+    const seed = "(D3) A3 B3 C4 D4 E4 F4 G4";
+    const extended = seed + " A4 | D5";
+    const overCap = seed + " A4 B4 C5 D5 E5 F5";
+    const text = line => editorCommitText(editorEmptyModel(), line);
+    const first = text(seed + " | D5").value;
+    const history = editorHistoryNew(first);
+    const changed = editorApply(history, m => editorCommitText(m, extended));
+    const next = changed.history.present;
+    const dense = text(extended).value;
+    const over = text(overCap).value;
+    const invalid = editorApply(changed.history, m => editorCommitText(m, "(D3) not a scale"));
+    return { before: first.options.guided, expanded: next.options.guided, dense: dense.options.guided,
+      history: changed.history.past.length, after: editorLineText(next),
+      overCap: { count: editorNames(over, "rim").length, guided: !!over.options.guided, legal: editorSolve(over).ok },
+      refused: !invalid.ok && invalid.history === changed.history };
+  })()`));
+  assert.equal(result.before.rim.size, 7);
+  assert.equal(result.expanded.rim.size, 8);
+  assert.equal(result.expanded.rim.seats.length, 8);
+  assert.equal(result.dense.rim.size, 8);
+  assert.deepStrictEqual(result.expanded.inner, result.before.inner);
+  assert.equal(result.history, 1);
+  assert.equal(result.after, "(D3) A3 B3 C4 D4 E4 F4 G4 A4 | D5");
+  assert.deepStrictEqual(result.overCap, { count: 13, guided: false, legal: true });
+  assert.ok(result.refused);
+});
+
+test("fixed Neotone keeps surviving slots through typed and visual edits", () => {
+  const a = app();
+  const results = plain(a.get(`(() => {
+    const map = Array(18).fill(null);
+    map[2] = "r57";
+    map[5] = "r60";
+    const m = editorLoad("(D3) A3 C4", { profile: { id: "paired", rev: 3, map } }).value;
+    const visual = editorNeoPut(m, 7, "E4");
+    const typed = editorCommitText(m, "(D3) A3 C4 E4");
+    return {
+      visual: visual.value.options.profile,
+      landed: visual.notice.landed,
+      typed: typed.value.options.profile,
+      same: editorCommitText(m, "(D3) C4 A3").value === m,
+    };
+  })()`));
+  const expected = Array(18).fill(null);
+  expected[2] = "r57";
+  expected[5] = "r60";
+  expected[7] = "r64";
+  assert.deepStrictEqual(results.visual, { id: "paired", rev: 3, map: expected });
+  assert.strictEqual(results.landed, 7);
+  expected[7] = null;
+  expected[0] = "r64";
+  assert.deepStrictEqual(results.typed, { id: "paired", rev: 3, map: expected });
+  assert.strictEqual(results.same, true);
+});
+
+test("fixed Neotone drafts preserve sparse slots and unpaired mutants", () => {
+  const a = app();
+  const result = plain(a.get(`(() => {
+    const profile = { id: "paired", rev: 3, map: Array(18).fill(null) };
+    const empty = editorEmptyModel();
+    let m = editorWithStage({ ...empty, options: { ...empty.options, profile } }, editorBlankStage("neotone"));
+    m = editorNeoPut(m, 6, "A3").value;
+    m = editorNeoPut(m, 13, "E3").value;
+    const first = m.options.profile.map;
+    m = editorNeoMove(m, 6, 3).value;
+    const moved = m.options.profile.map;
+    const solved = editorSolve(m).ok;
+    m = editorRemove(m, "rim", 0).value;
+    return { first, moved, remaining: m.options.profile.map, solved };
+  })()`));
+  const expected = Array(18).fill(null);
+  expected[6] = "r57";
+  expected[13] = "b52";
+  assert.deepStrictEqual(result.first, expected);
+  expected[6] = null;
+  expected[3] = "r57";
+  assert.deepStrictEqual(result.moved, expected);
+  assert.strictEqual(result.solved, true);
+  expected[3] = null;
+  assert.deepStrictEqual(result.remaining, expected);
+});
+
+test("mode round trips preserve Guided seats and legacy Neotone share layouts", () => {
+  const a = app();
+  const codes = plain(a.get(`(() => {
+    const text = "(D3) A3 C4 E4";
+    const guided = editorLoad(text, { guided: { rim: { size: 7, seats: [1, 3, 0] } } }).value;
+    const map = ["r57", "r60", "r64", ...Array(15).fill(null)];
+    const legacy = editorLoad(text, { anchor: "between", profile: { id: "paired", rev: 2, map } }).value;
+    const code = m => HPE.share.encode({ fields: m.fields, options: editorCommitOptions(m) }).value;
+    const twoSwitches = (m, other, original) =>
+      editorPanType(editorPanType(m, other).value, original).value;
+    return {
+      standard: [code(guided), code(twoSwitches(guided, "neotone", "standard"))],
+      legacy: [code(legacy), code(twoSwitches(legacy, "standard", "neotone"))],
+    };
+  })()`));
+  assert.match(codes.standard[0], /^B/);
+  assert.match(codes.legacy[0], /^9/);
+  assert.strictEqual(codes.standard[0], codes.standard[1]);
+  assert.strictEqual(codes.legacy[0], codes.legacy[1]);
+});
+
 // CARD-SPEC Pan type and Mirror: conversion is one Undo step, Neotone owns
 // placement, and Undo restores the original mirrored Standard scale exactly.
 for (const flags of [{ mirror: true }, { mirrorBottom: false }, { mirrorBottom: true }]) {
@@ -127,7 +422,7 @@ test("U2b-8: pan type Standard to Neotone proposes the profile and back removes 
   assert.strictEqual(a.get("editorKindOf(__n.history.present)"), "neotone");
   const profile = plain(a.get("__n.history.present.options.profile"));
   assert.strictEqual(profile.id, "paired");
-  assert.strictEqual(profile.rev, 2);
+  assert.strictEqual(profile.rev, 3);
   assert.strictEqual(profile.map.length, 18);
   assert.strictEqual(a.get("editorSolve(__n.history.present).ok"), true, "the Neotone model solves");
   a.run(`globalThis.__s = editorApply(__n.history, (m) => editorPanType(m, "standard")); true`);
@@ -140,9 +435,12 @@ test("U2b-8: pan type Standard to Neotone proposes the profile and back removes 
 
 test("U2b-9: switching to Standard drops the profile without touching the seats; unpinning is not involved", () => {
   const a = app();
-  withModel(a, "[A2] (D3) A3 Bb3 C4 D4 E4 F4 G4", `{ palette: 2 }`);
+  withModel(a, "[A2] (D3) A3 Bb3 C4 D4 E4 F4 G4", `{ palette: 2, seats: { rim: [1, 0, 2, 3, 4, 5, 6] } }`);
+  const before = solvedOf(a);
   a.run(`globalThis.__n = editorPanType(__m, "neotone").value; globalThis.__s = editorPanType(__n, "standard").value; true`);
-  assert.strictEqual(a.get("JSON.stringify(__s) === JSON.stringify(__m)"), true);
+  assert.strictEqual(a.get("__n.options.profile.rev"), 3);
+  assert.deepStrictEqual(solvedOf(a, "__s"), before);
+  assert.deepStrictEqual(plain(a.get("editorBare(__s)")), plain(a.get("editorBare(__m)")));
 });
 
 test("U2b-10: a new scale opens as the empty model and a built-in opens with its notes, anchor and palette, no name and no replaces (D15)", () => {
@@ -316,7 +614,21 @@ test("U2c-10 (D23): a tray note replaces the ding; a placed note swaps seats wit
   assert.strictEqual(swap.A2.zone, "ding", "the dropped note is the ding");
   assert.strictEqual(swap.D3.zone, "bottom");
   assert.strictEqual(swap.D3.angle, 90, "the old root took the dropped note's seat");
-  assert.strictEqual(plain(a.get(`editorSwapNames(__m, { ring: "rim", i: 2 }, { ring: "ding", i: 0 })`)).ok, false, "a ding above a rim note is not legal, the engine refuses");
+  const before = plain(a.get("__m"));
+  const staged = plain(a.get(`(() => {
+    const changed = editorApply(editorHistoryNew(__m),
+      m => editorSwapNames(m, { ring: "rim", i: 2 }, { ring: "ding", i: 0 }));
+    const draft = changed.history.present;
+    return { ok: changed.ok, saveable: editorCanSave(draft), ding: editorDingOf(draft),
+      rim: editorNames(draft, "rim"), bottom: editorNames(draft, "bottom"),
+      depth: changed.history.past.length, undoRestores: editorUndo(changed.history).present === __m };
+  })()`));
+  assert.deepStrictEqual(staged, {
+    ok: true, saveable: false, ding: "C4",
+    rim: ["A3", "Bb3", "D3", "D4", "E4", "F4", "G4", "A4"], bottom: ["A2"],
+    depth: 1, undoRestores: true
+  }, "a high Ding swap is editable until the top pitches are repaired");
+  assert.deepStrictEqual(plain(a.get("__m")), before);
 });
 
 test("U2c-11 (D4): a cross-zone swap trades zones and keeps each seat when both stay legal", () => {
@@ -638,7 +950,7 @@ describe("U2f drag classifier and drop plan", () => {
     for (const kind of ["off", "outside"]) assert.strictEqual(a.get(`(() => { const p = editorDropPlan(__m, { from: "tray", name: "B4" }, { kind: ${JSON.stringify(kind)} }); return p.snap === true && !p.step && !p.trade; })()`), true, kind);
   });
 
-  test("U2f-3 (D4, OQA): a placed note released outside the pan is removed; the ding never is; a miss inside the pan snaps back", () => {
+  test("U2f-3 (D4, OQA): a placed note released outside the pan is removed; a missing Ding or rim stays editable; a covered drop snaps back", () => {
     const a = app();
     withModel(a, SCALE);
     plan(a, { from: "pan", ref: { ring: "rim", i: 3 } }, { kind: "outside" });
@@ -646,14 +958,21 @@ describe("U2f drag classifier and drop plan", () => {
     assert.ok(!rimOf(a, "__r.value").includes("D4"));
     assert.strictEqual(a.get("__p.say"), "D4 removed.");
     plan(a, { from: "pan", ref: { ring: "ding", i: 0 } }, { kind: "outside" });
-    assert.strictEqual(a.get("__p.refuse"), "Every scale needs a ding. Drop another note on it to swap.");
-    assert.strictEqual(a.get("__p.step"), undefined);
+    after(a);
+    assert.strictEqual(a.get("__r.ok"), true);
+    assert.strictEqual(a.get("editorDingOf(__r.value)"), "");
+    assert.strictEqual(a.get("editorCanSave(__r.value)"), false);
+    assert.deepStrictEqual(rimOf(a, "__r.value"), rimOf(a, "__m"));
     withModel(a, "(D3) A3");
     plan(a, { from: "pan", ref: { ring: "rim", i: 0 } }, { kind: "outside" });
-    assert.strictEqual(a.get("__p.refuse"), "The rim needs at least 1 note.");
+    after(a);
+    assert.strictEqual(a.get("__r.ok"), true);
+    assert.strictEqual(a.get("editorDingOf(__r.value)"), "D3");
+    assert.strictEqual(a.get("editorCanSave(__r.value)"), false);
+    assert.deepStrictEqual(rimOf(a, "__r.value"), []);
     withModel(a, SCALE);
     plan(a, { from: "pan", ref: { ring: "rim", i: 3 } }, { kind: "off" });
-    assert.strictEqual(a.get("__p.snap"), true);
+    assert.deepStrictEqual(plain(a.get("__p")), { snap: true });
   });
 
   test("U2f-4 (D4, D23): a placed note on another note trades; on itself snaps back; the ding trades through the same path", () => {
@@ -667,30 +986,40 @@ describe("U2f drag classifier and drop plan", () => {
     assert.deepStrictEqual(plain(a.get("__p.trade")), [{ ring: "bottom", i: 0 }, { ring: "ding", i: 0 }]);
   });
 
-  test("U2f-5: a placed cyclops note dropped on a cyclops spot moves to that angle; a rim note dropped on an empty bottom spot moves areas", () => {
+  test("U2f-5: a placed Cyclops note snaps to the projected seat; rim notes move to Guided rim or exact bottom spots", () => {
     const a = app();
     withModel(a, SCALE);
     plan(a, { from: "pan", ref: { ring: "inner", i: 0 } }, { kind: "spot", ring: "inner", angle: 110 });
     after(a);
-    assert.deepStrictEqual(plain(a.get("__r.value.options.angles.inner.filter((x) => x !== null)")), [110]);
+    assert.strictEqual(a.get("__p.guided.projection.landing"), 90);
+    assert.strictEqual(solvedOf(a, "__r.value").C5.angle, 90);
+    assert.strictEqual(a.get("__r.value.options.angles?.inner"), undefined);
+    assert.deepStrictEqual(plain(a.get("__r.value.options.guided.inner")), { size: 3, seats: [2, 1] });
     plan(a, { from: "pan", ref: { ring: "rim", i: 3 } }, { kind: "spot", ring: "bottom", angle: 270 });
     after(a);
     assert.strictEqual(a.get("__r.ok"), true);
     assert.ok(!rimOf(a, "__r.value").includes("D4"));
     assert.deepStrictEqual(plain(a.get(`editorNames(__r.value, "bottom")`)), ["D4"]);
     plan(a, { from: "pan", ref: { ring: "rim", i: 3 } }, { kind: "spot", ring: "rim" });
-    assert.strictEqual(a.get("__p.snap"), true, "a rim spot has no angle to move to");
+    after(a);
+    assert.strictEqual(a.get("__p.guided.projection.landing"), 90);
+    assert.strictEqual(solvedOf(a, "__r.value").D4.angle, 90);
+    assert.deepStrictEqual(rimOf(a, "__r.value"), rimOf(a, "__m"));
   });
 
-  test("U2f-8 (row 24): a tray note placed on an exact cyclops or bottom angle says where and that it stays; on the rim it says added", () => {
+  test("U2f-8 (row 24): a tray note announces Guided reflow or an exact underside placement as appropriate", () => {
     const a = app();
     withModel(a, SCALE);
     plan(a, { from: "tray", name: "G5" }, { kind: "spot", ring: "inner", angle: -40 });
-    assert.strictEqual(a.get("__p.say"), "G5 placed on the cyclops at 320 degrees. It stays there.");
+    after(a);
+    assert.strictEqual(a.get("__p.say"), "G5 placed. Spacing redistributed for cyclops notes.");
+    assert.strictEqual(solvedOf(a, "__r.value").G5.angle, 14);
     plan(a, { from: "tray", name: "G2" }, { kind: "spot", ring: "bottom", angle: 270 });
     assert.strictEqual(a.get("__p.say"), "G2 placed on the bottom at 270 degrees. It stays there.");
     plan(a, { from: "tray", name: "B4" }, { kind: "spot", ring: "rim" });
-    assert.strictEqual(a.get("__p.say"), "B4 added to the rim.");
+    after(a);
+    assert.strictEqual(a.get("__p.say"), "B4 placed. Spacing redistributed for rim notes.");
+    assert.strictEqual(solvedOf(a, "__r.value").B4.angle, 90);
     plan(a, { from: "tray", name: "G2" }, { kind: "spot", ring: "bottom" });
     assert.strictEqual(a.get("__p.say"), "G2 added to the bottom.");
   });
@@ -744,8 +1073,9 @@ describe("OQA-A zone-first, zone state and copy", () => {
   test("OQA N3 N4 N5 copy: ding stays, same zone, zone is full, each a status line and no silent deselect", () => {
     const a = app();
     openSession(a, "[A2] (D3) A3 Bb3 C4 D4 E4 F4 G4", `editorSession.sel = { ring: "ding", i: 0 };`);
-    a.run(`editorSelectTap({ kind: "spot", ring: "rim" }, editorSession.history.present);`);
+    a.run(`editorSelectTap({ kind: "spot", ring: "ding" }, editorSession.history.present);`);
     assert.strictEqual(a.get(`editorSession.say`), a.get(`t("editor.say.ding_stays")`));
+    assert.strictEqual(a.get(`editorSession.history.past.length`), 0);
     assert.deepStrictEqual(plain(a.get(`editorSession.sel`)), { ring: "ding", i: 0 }, "the selection stays");
     openSession(a, "[A2] (D3) A3 Bb3 C4 D4 E4 F4 G4", `editorSession.sel = { ring: "rim", i: 1 };`);
     a.run(`editorSelectTap({ kind: "spot", ring: "rim" }, editorSession.history.present);`);
@@ -754,6 +1084,8 @@ describe("OQA-A zone-first, zone state and copy", () => {
     a.run(`editorPlaceHeld({ kind: "spot", ring: "rim" }, editorSession.history.present);`);
     assert.strictEqual(a.get(`editorSession.error`), a.get(`t("editor.full.rim", { max: EDITOR_CAPS.rim })`), "a held note on a full rim says the rim is full");
     assert.notStrictEqual(a.get(`editorSession.held`), null, "and the note stays held");
+    assert.strictEqual(a.get(`editorSession.history.past.length`), 0, "refusal creates no Undo entry");
+    assert.strictEqual(a.get(`editorSession.history.present === __m`), true, "refusal keeps the model");
   });
 
   test("OQA neotone untouched: Neotone editorHitAt on a fixture grid equals the recorded base result", () => {
@@ -796,7 +1128,12 @@ describe("OQB owner QA gap 8", () => {
 // ---- U2e-1: Neotone in the panel (D19, SE-13) ----
 describe("U2e Neotone panel paths", () => {
   const NEO = "[A2] [C3] (D3) A3 C4 D4 E4 F4 G4 A4";
-  const neo = (a, text = NEO) => a.run(`globalThis.__m = editorPanType(editorLoad(${JSON.stringify(text)}).value, "neotone").value; true`);
+  const neo = (a, text = NEO) => a.run(`{
+    const legacyText = ${JSON.stringify(text)};
+    const legacySeed = editorLoad(legacyText).value;
+    globalThis.__m = editorLoad(legacyText, { profile: editorProfileFor(legacySeed.fields) }).value;
+    true
+  }`);
   const mapOf = (a) => plain(a.get("__m.options.profile.map"));
   const names = (a, ring) => plain(a.get(`editorNames(__m, ${JSON.stringify(ring)})`));
   const apply = (a, call) => { const res = plain(a.get(call)); if (res.ok) a.run(`globalThis.__m = ${call}.value; true`); return res; };
@@ -937,8 +1274,9 @@ describe("U2e Neotone panel paths", () => {
 
   test("U2e-9 (parity 2): Neotone insert, remove, move, swap and replace land on the same record and link as the same Neotone through today's tabs", () => {
     const a = app();
+    neo(a);
     const via = (text, map) => plain(a.get(`(() => { const e = editorExport(editorLoad(${JSON.stringify(text)}, { profile: { id: "paired", rev: 2, map: ${JSON.stringify(map)} } }).value); return { code: e.code, link: e.link, record: e.record }; })()`));
-    const model = (call) => plain(a.get(`(() => { const m0 = editorPanType(editorLoad(${JSON.stringify(NEO)}).value, "neotone").value; const r = ${call}; if (!r.ok) return { refused: r.code }; const e = editorExport(r.value); return { code: e.code, link: e.link, record: e.record }; })()`));
+    const model = (call) => plain(a.get(`(() => { const m0 = __m; const r = ${call}; if (!r.ok) return { refused: r.code }; const e = editorExport(r.value); return { code: e.code, link: e.link, record: e.record }; })()`));
     const base = ["r57", "r60", "r62", "r64", "r65", "r67", "r69", null, null, "b45", "b48", null, null, null, null, null, null, null];
     const edit = (f) => { const m = base.slice(); f(m); return m; };
     const cases = [
@@ -959,7 +1297,8 @@ describe("U2e Neotone panel paths", () => {
   test("U2e-10: v7 Neotone share links decode in the panel and re-export identically", () => {
     const a = app();
     for (const text of [NEO, "[A2] (D3) A3 C4 D4 E4 F4", "[A2] [B2] [C3] (D3) A3 C4 D4 E4 F4 G4 A4 B4 C5"]) {
-      const out = plain(a.get(`(() => { const m = editorPanType(editorLoad(${JSON.stringify(text)}).value, "neotone").value; const e = editorExport(m); const back = editorLoadShare(e.code); const f = editorExport(back.value); return { v: e.code.charAt(0), same: f.code === e.code && JSON.stringify(f.link) === JSON.stringify(e.link) && JSON.stringify(f.record) === JSON.stringify(e.record), ok: back.ok }; })()`));
+      neo(a, text);
+      const out = plain(a.get(`(() => { const e = editorExport(__m); const back = editorLoadShare(e.code); const f = editorExport(back.value); return { v: e.code.charAt(0), same: f.code === e.code && JSON.stringify(f.link) === JSON.stringify(e.link) && JSON.stringify(f.record) === JSON.stringify(e.record), ok: back.ok }; })()`));
       assert.strictEqual(out.ok, true, text);
       assert.strictEqual(out.v, "7", text + " is a v7 link");
       assert.strictEqual(out.same, true, text + " re-exports identically");
@@ -1311,9 +1650,9 @@ describe("empty-state staging", () => {
     const a = app();
     stagedStd(a);
     a.run(`globalThis.__s = editorPlace(__m, "rim", "A3").value; globalThis.__before = JSON.stringify(__s); true`);
-    const same = put(a, `editorReplaceDing(__s, "A3")`);
+    const same = put(a, `editorCheckPitchEdit(__s, editorReplaceDing(__s, "A3"))`);
     assert.strictEqual(same.ok, false);
-    assert.strictEqual(same.code, "NOTE_OUT_OF_ORDER");
+    assert.strictEqual(same.code, "PITCH_REPEATED");
     const bad = put(a, `editorPlace(__s, "rim", "H9")`);
     assert.deepStrictEqual([bad.ok, bad.code], [false, "BAD_NOTE"]);
     const dupe = put(a, `editorPlace(__s, "rim", "A3")`);
@@ -1324,7 +1663,7 @@ describe("empty-state staging", () => {
   test("empty stage: Neotone stages main notes densely, a mutant waits for its main field, and the commit equals the engine's own build", () => {
     const a = app();
     stagedStd(a);
-    a.run(`globalThis.__n = editorPanType(__m, "neotone").value; true`);
+    a.run(`globalThis.__n = editorWithStage({ ...__m, options: { profile: { id: "paired", rev: 2 } } }, editorBlankStage("neotone")); true`);
     const dense = put(a, `editorNeoPut(__n, 3, "A3")`);
     assert.deepStrictEqual(dense.value.stage.main, ["A3"]);
     assert.strictEqual(dense.value.options.profile.map[0], "r57");
@@ -1343,7 +1682,7 @@ describe("empty-state staging", () => {
   test("empty stage: Neotone staging with mutants first keeps main fields dense after a removal", () => {
     const a = app();
     stagedStd(a);
-    a.run(`globalThis.__n = editorPanType(__m, "neotone").value;
+    a.run(`globalThis.__n = editorWithStage({ ...__m, options: { profile: { id: "paired", rev: 2 } } }, editorBlankStage("neotone"));
       globalThis.__s = editorNeoPut(editorNeoPut(editorNeoPut(editorNeoPut(__n, 0, "A3").value, 1, "B3").value, 9, "A2").value, 10, "B2").value; true`);
     assert.deepStrictEqual(plain(a.get("__s.stage")), { kind: "neotone", main: ["A3", "B3"], mutant: ["A2", "B2"] });
     assert.deepStrictEqual(plain(a.get(`editorRemove(__s, "rim", 0).value.stage`)), { kind: "neotone", main: ["B3"], mutant: ["B2"] });
@@ -1386,11 +1725,19 @@ describe("empty-state staging", () => {
     assert.strictEqual(a.get(`editorCanSave(editorPanType(__m, "neotone").value)`), false);
   });
 
-  test("empty stage: staging and the pan type of an empty model do not make it dirty", () => {
+  test("empty stage: placed notes are dirty and a pan type change on an empty model stays clean", () => {
     const a = app();
     stagedStd(a);
-    assert.strictEqual(a.get(`editorIsDirty(__m, editorPlace(__m, "rim", "A3").value)`), false);
+    assert.strictEqual(a.get(`editorIsDirty(__m, editorPlace(__m, "rim", "A3").value)`), true);
     assert.strictEqual(a.get(`editorIsDirty(__m, editorPanType(__m, "neotone").value)`), false);
+    const partial = a.get(`(() => {
+      let m = editorPlace(__m, "bottom", "G#3").value;
+      m = editorPlace(m, "rim", "C4").value;
+      m = editorPlace(m, "rim", "G3").value;
+      return editorLineText(editorReplaceDing(m, "D3").value);
+    })()`);
+    assert.strictEqual(partial, "(D3) G3 [G#3] C4");
+
     assert.strictEqual(a.get(`editorIsDirty(__m, editorPlace(editorReplaceDing(__m, "D3").value, "rim", "A3").value)`), true);
   });
 
@@ -1398,20 +1745,16 @@ describe("empty-state staging", () => {
     globalThis.__n = editorNeoPut(editorNeoPut(editorPanType(editorEmptyModel(), "neotone").value, 0, "A3").value, 9, "A2").value; true`);
   const kindsOf = (st) => ({ kind: st.kind, ding: st.ding, notes: Object.fromEntries(Object.entries(st).filter(([, v]) => Array.isArray(v))) });
 
-  test("empty stage: a Standard stage survives a round trip through Neotone with its notes, and the Neotone stage starts empty", () => {
+  test("empty stage: switching to the current kind keeps the exact Standard draft even when it has Cyclops notes", () => {
     const a = app();
     stagedStd(a);
     stagedBoth(a);
     assert.strictEqual(a.get(`editorPanType(__s, "standard").value === __s`), true);
-    const neo = put(a, `editorPanType(__s, "neotone")`);
-    assert.strictEqual(neo.ok, true);
-    assert.deepStrictEqual(kindsOf(neo.value.stage), { kind: "neotone", ding: "D3", notes: { main: [], mutant: [] } });
-    assert.strictEqual(neo.notice, undefined);
-    assert.strictEqual(neo.value.options.profile.map.every((k) => k === null), true);
-    const back = put(a, `editorPanType(editorPanType(__s, "neotone").value, "standard")`);
-    assert.strictEqual(back.value.options.profile, undefined);
-    assert.deepStrictEqual(kindsOf(back.value.stage), { kind: "standard", ding: "D3", notes: { rim: ["E4"], inner: ["G4"], bottom: ["A2"] } });
-    assert.deepStrictEqual(["rim", "inner", "bottom"].map((r) => names(a, `editorPanType(editorPanType(__s, "neotone").value, "standard").value`, r)), [["E4"], ["G4"], ["A2"]]);
+    const before = a.get("JSON.stringify(__s)");
+    const result = put(a, `editorPanType(__s, "neotone")`);
+    assert.strictEqual(result.ok, false);
+    assert.strictEqual(result.code, "FIELDS_FULL");
+    assert.strictEqual(a.get("JSON.stringify(__s)"), before);
   });
 
   test("empty stage: a Neotone stage maps its notes across to Standard and back, with no ding set", () => {
@@ -1427,11 +1770,11 @@ describe("empty-state staging", () => {
   test("empty stage: the current ding goes both ways when the pan type of an empty model switches, and the last ding set wins", () => {
     const a = app();
     stagedStd(a);
-    stagedBoth(a);
-    a.run(`globalThis.__x = editorReplaceDing(editorPanType(__s, "neotone").value, "C3").value; globalThis.__y = editorPanType(__x, "standard").value; true`);
+    stagedMap(a, ["E4"], ["A2"]);
+    a.run(`globalThis.__x = editorReplaceDing(editorPanType(__sm, "neotone").value, "C3").value; globalThis.__y = editorPanType(__x, "standard").value; true`);
     assert.strictEqual(a.get("editorDingOf(__x)"), "C3");
     assert.strictEqual(a.get("editorDingOf(__y)"), "C3");
-    assert.deepStrictEqual([names(a, "__y", "rim"), names(a, "__y", "inner"), names(a, "__y", "bottom")], [["E4"], ["G4"], ["A2"]]);
+    assert.deepStrictEqual([names(a, "__y", "rim"), names(a, "__y", "inner"), names(a, "__y", "bottom")], [["E4"], [], ["A2"]]);
     a.run(`globalThis.__p = editorReplaceDing(__m, "D3").value; globalThis.__q = editorReplaceDing(editorPanType(__p, "neotone").value, "F3").value; globalThis.__r = editorPanType(__q, "standard").value; true`);
     assert.strictEqual(a.get("editorDingOf(__r)"), "F3");
     assert.strictEqual(a.get(`editorDingOf(editorPanType(__r, "neotone").value)`), "F3");
@@ -1491,62 +1834,76 @@ describe("empty-state staging", () => {
     assert.strictEqual(nrStage(a, "__bk"), nrStage(a, "__sm"));
   });
 
-  test("NR: an edit on the other pan type re-maps the switch back as before", () => {
+  test("NR: an added rim note travels back while unchanged sparse mutant slots are preserved", () => {
     const a = app();
     nrNeo(a, { main: ["E4", "F4"], mutant: [null, "A2"] });
     a.run(`globalThis.__st = editorPlace(editorPanType(__nr, "standard").value, "rim", "G4").value;
-      globalThis.__bk = editorPanType(__st, "neotone").value;
-      globalThis.__want = editorStageMapped((({ other, ...o }) => o)(__st.stage), "neotone"); true`);
-    const want = plain(a.get("__want"));
-    assert.deepStrictEqual(plain(a.get("(({ other, ...st }) => st)(__bk.stage)")), { ...want, ding: "D3" });
-    assert.strictEqual(a.get("__bk.stage.main.length"), 3);
+      globalThis.__bk = editorPanType(__st, "neotone").value; true`);
+    assert.deepStrictEqual(names(a, "__bk", "rim"), ["E4", "F4", "G4"]);
+    assert.strictEqual(a.get("__bk.options.profile.map[10]"), "b45");
   });
 
-  test("NR: a cyclops edit after a mapped switch leaves nothing to restore on the way back", () => {
+  test("NR: adding a Cyclops note after switching blocks conversion and preserves the Standard draft", () => {
     const a = app();
     nrNeo(a, { main: ["E4", "F4"], mutant: [null, "A2"] });
-    a.run(`globalThis.__st = editorPlace(editorPanType(__nr, "standard").value, "inner", "G4").value;
-      globalThis.__bk = editorPanType(__st, "neotone").value; true`);
-    assert.strictEqual(nrStage(a, "__bk"), JSON.stringify({ ding: "D3", kind: "neotone", main: [], mutant: [] }));
+    a.run(`globalThis.__st = editorPlace(editorPanType(__nr, "standard").value, "inner", "G4").value; true`);
+    const before = a.get("JSON.stringify(__st)");
+    const result = put(a, `editorPanType(__st, "neotone")`);
+    assert.strictEqual(result.ok, false);
+    assert.strictEqual(result.code, "FIELDS_FULL");
+    assert.strictEqual(a.get("JSON.stringify(__st)"), before);
+    assert.deepStrictEqual(names(a, "__st", "inner"), ["G4"]);
   });
 
-  test("NR: an edit that leaves a stage which cannot map back commits nothing #1099 would not", () => {
+  test("NR: underside notes added in Standard do not need corresponding Neotone main notes", () => {
     const a = app();
     nrNeo(a, { main: ["E4", "F4"], mutant: [null, "A2"] });
     a.run(`globalThis.__st = editorPanType(__nr, "standard").value;
       for (const n of ["G2", "A3"]) __st = editorPlace(__st, "bottom", n).value;
       globalThis.__bk = editorPanType(__st, "neotone").value; true`);
-    assert.strictEqual(a.get("__st.stage.bottom.length"), 3);
-    assert.strictEqual(nrStage(a, "__bk"), JSON.stringify({ ding: "D3", kind: "neotone", main: [], mutant: [] }));
-    assert.strictEqual(a.get("__bk.stage.other.bottom.length"), 3);
+    assert.deepStrictEqual(names(a, "__bk", "rim"), ["E4", "F4"]);
+    assert.deepStrictEqual(names(a, "__bk", "bottom").sort(), ["A2", "A3", "G2"]);
+    assert.strictEqual(a.get("__bk.options.profile.map[10]"), "b45");
   });
 
-  test("NR: a stage with a cyclops note still maps nothing on the switch", () => {
+  test("NR: a blocked Cyclops conversion adds no Undo step", () => {
     const a = app();
     stagedStd(a);
     stagedBoth(a);
-    a.run(`globalThis.__k = editorPanType(__s, "neotone").value; globalThis.__bk = editorPanType(__k, "standard").value; true`);
-    assert.deepStrictEqual(plain(a.get("__k.stage.main")), []);
-    assert.deepStrictEqual(plain(a.get("__bk.stage.inner")), ["G4"]);
+    const result = put(a, `editorApply(editorHistoryNew(__s), m => editorPanType(m, "neotone"))`);
+    assert.strictEqual(result.ok, false);
+    assert.strictEqual(result.history.past.length, 0);
+    assert.deepStrictEqual(result.history.present.stage.inner, ["G4"]);
   });
 
-  test("empty stage: a stage with a cyclops note keeps today's park and restore on the switch, nothing is mapped", () => {
+  test("empty stage: a blocked Cyclops conversion succeeds after the Cyclops note is removed", () => {
     const a = app();
     stagedMap(a, ["E4"], ["A2"], `, (m) => editorPlace(m, "inner", "G4")`);
-    a.run(`globalThis.__r = editorPanType(__sm, "neotone"); true`);
-    assert.deepStrictEqual(kindsOf(plain(a.get("__r.value.stage"))), { kind: "neotone", ding: "D3", notes: { main: [], mutant: [] } });
-    assert.deepStrictEqual(names(a, `editorPanType(__r.value, "standard").value`, "inner"), ["G4"]);
+    const before = a.get("JSON.stringify(__sm)");
+    const result = put(a, `editorPanType(__sm, "neotone")`);
+    assert.strictEqual(result.ok, false);
+    assert.strictEqual(result.code, "FIELDS_FULL");
+    assert.strictEqual(a.get("JSON.stringify(__sm)"), before);
+    const converted = put(a, `editorPanType(editorRemove(__sm, "inner", 0).value, "neotone")`);
+    assert.strictEqual(converted.ok, true);
+    assert.deepStrictEqual(converted.value.stage.main, ["E4"]);
+    assert.deepStrictEqual(converted.value.stage.mutant, ["A2"]);
   });
 
-  test("empty stage: a stage with more than nine rim notes, or more bottom notes than rim notes, keeps today's park and restore on the switch", () => {
+  test("empty stage: more than nine rim notes block Neotone but unpaired underside notes carry across", () => {
     const a = app();
     stagedMap(a, "B3 C4 D4 E4 F4 G4 B4 C5 D5 E5".split(" "), []);
-    assert.deepStrictEqual(names(a, "__sm", "rim").length, 10);
-    a.run(`globalThis.__r = editorPanType(__sm, "neotone"); true`);
-    assert.deepStrictEqual(kindsOf(plain(a.get("__r.value.stage"))), { kind: "neotone", ding: "D3", notes: { main: [], mutant: [] } });
+    assert.strictEqual(names(a, "__sm", "rim").length, 10);
+    const before = a.get("JSON.stringify(__sm)");
+    const result = put(a, `editorPanType(__sm, "neotone")`);
+    assert.strictEqual(result.ok, false);
+    assert.strictEqual(result.code, "FIELDS_FULL");
+    assert.strictEqual(a.get("JSON.stringify(__sm)"), before);
     stagedMap(a, ["E4"], ["A2", "B2"]);
-    a.run(`globalThis.__r = editorPanType(__sm, "neotone"); true`);
-    assert.deepStrictEqual(kindsOf(plain(a.get("__r.value.stage"))), { kind: "neotone", ding: "D3", notes: { main: [], mutant: [] } });
+    const converted = put(a, `editorPanType(__sm, "neotone")`);
+    assert.strictEqual(converted.ok, true);
+    assert.deepStrictEqual(converted.value.stage.main, ["E4"]);
+    assert.deepStrictEqual(converted.value.stage.mutant, ["A2", "B2"]);
   });
 
   test("empty stage: Neotone to Standard maps the main fields to the rim and the mutants to the bottom, and the round trip returns the same rim and bottom", () => {
@@ -1567,15 +1924,14 @@ describe("empty-state staging", () => {
     assert.strictEqual(a.get("editorCanSave(__h.present)"), false);
     a.run(`globalThis.__u = editorUndo(__h); true`);
     assert.strictEqual(js(plain(a.get("__u.present.stage"))), js(plain(a.get("__sm.stage"))));
-    assert.strictEqual(a.get(`"other" in __h.present.stage`), true);
+    assert.strictEqual(a.get(`"standard" in __h.present.modeLayouts`), true);
     assert.strictEqual(a.get(`JSON.stringify(editorBare(__h.present)).includes("stage") || JSON.stringify(editorBare(__h.present)).includes("other")`), false);
   });
 
   test("empty stage: each switch of an empty model is one Undo step, and Undo and Redo restore the stage with its remembered notes", () => {
     const a = app();
-    stagedStd(a);
-    stagedBoth(a);
-    a.run(`globalThis.__h = editorHistoryNew(__s); __h = editorApply(__h, (m) => editorPanType(m, "neotone")).history; __h = editorApply(__h, (m) => editorPanType(m, "standard")).history; true`);
+    stagedMap(a, ["E4"], ["A2"]);
+    a.run(`globalThis.__h = editorHistoryNew(__sm); __h = editorApply(__h, (m) => editorPanType(m, "neotone")).history; __h = editorApply(__h, (m) => editorPanType(m, "standard")).history; true`);
     assert.strictEqual(a.get("__h.past.length"), 2);
     assert.deepStrictEqual(names(a, "__h.present", "rim"), ["E4"]);
     a.run(`globalThis.__u = editorUndo(__h); true`);
@@ -1584,63 +1940,51 @@ describe("empty-state staging", () => {
     assert.deepStrictEqual(names(a, "editorRedo(__u).present", "rim"), ["E4"]);
   });
 
-  test("empty stage: a remembered stage of the other kind is never saved, shared or dirty, and a commit drops it", () => {
+  test("empty stage: remembered mode layout stays out of the saved model and dirty comparison", () => {
     const a = app();
-    stagedStd(a);
-    stagedBoth(a);
-    a.run(`globalThis.__k = editorPanType(__s, "neotone").value; true`);
-    assert.strictEqual(a.get(`"other" in __k.stage`), true);
+    stagedMap(a, ["E4"], ["A2"]);
+    a.run(`globalThis.__k = editorPanType(__sm, "neotone").value; true`);
+    assert.strictEqual(a.get(`"standard" in __k.modeLayouts`), true);
     assert.strictEqual(a.get("editorCanSave(__k)"), false);
-    assert.strictEqual(a.get("editorIsDirty(__m, __k)"), false);
-    assert.strictEqual(a.get(`JSON.stringify(editorBare(__k)) === JSON.stringify(editorBare(__m))`), true);
-    const done = put(a, `editorPlace(editorPanType(__k, "standard").value, "rim", "A4")`);
-    assert.strictEqual(done.ok, true);
-    assert.strictEqual(a.get(`editorIsEmpty(editorPlace(editorPanType(__k, "standard").value, "rim", "A4").value)`), false);
-    assert.strictEqual("stage" in done.value, false);
-    assert.strictEqual(JSON.stringify(done.value).includes("other"), false);
+    assert.strictEqual(a.get("editorIsDirty(__sm, editorPanType(__k, 'standard').value)"), false);
+    assert.strictEqual(a.get(`"modeLayouts" in editorBare(__k)`), false);
+    const result = put(a, `editorPlace(editorPanType(__k, "standard").value, "rim", "A4")`);
+    assert.strictEqual(result.ok, true);
+    assert.strictEqual("stage" in result.value, false);
   });
 
-  test("empty stage: a switch that restores parked notes commits them when the ding and a fifth are there, in the same one Undo step", () => {
+  test("empty stage: changing the ding on a linked draft completes it in one Undo step", () => {
     const a = app();
-    stagedStd(a);
-    a.run(`globalThis.__s = editorPlace(editorPlace(editorReplaceDing(__m, "D3").value, "rim", "G3").value, "inner", "D5").value;
-      globalThis.__nn = editorReplaceDing(editorPanType(__s, "neotone").value, "C3").value;
-      globalThis.__h = editorApply(editorHistoryNew(__nn), (m) => editorPanType(m, "standard")).history; true`);
-    assert.strictEqual(a.get("editorIsEmpty(__h.present)"), false);
+    stagedMap(a, ["G3"], []);
+    a.run(`globalThis.__nn = editorPanType(__sm, "neotone").value;
+      globalThis.__h = editorApply(editorHistoryNew(__nn), m => editorReplaceDing(m, "C3")).history; true`);
     assert.strictEqual(a.get("editorCanSave(__h.present)"), true);
     assert.strictEqual(a.get("editorDingOf(__h.present)"), "C3");
     assert.deepStrictEqual(names(a, "__h.present", "rim"), ["G3"]);
     assert.strictEqual(a.get("__h.past.length"), 1);
-    assert.strictEqual(a.get("editorIsEmpty(editorUndo(__h).present)"), true);
-    assert.strictEqual(a.get(`"stage" in __h.present`), false);
-    assert.strictEqual(a.get("editorKindOf(editorUndo(__h).present)"), "neotone");
+    assert.strictEqual(a.get("editorCanSave(editorUndo(__h).present)"), false);
   });
 
-  test("empty stage: a restore whose ding equals a parked note stays staged and editable, never refused", () => {
+  test("empty stage: a linked Neotone draft refuses a ding that repeats its existing rim note", () => {
     const a = app();
-    stagedStd(a);
-    a.run(`globalThis.__s = editorPlace(editorPlace(editorReplaceDing(__m, "D3").value, "rim", "G3").value, "inner", "D5").value;
-      globalThis.__nn = editorReplaceDing(editorPanType(__s, "neotone").value, "G3").value;
-      globalThis.__b = editorPanType(__nn, "standard"); true`);
-    assert.strictEqual(a.get("__b.ok"), true);
-    assert.strictEqual(a.get("editorIsEmpty(__b.value)"), true);
-    assert.strictEqual(a.get("editorDingOf(__b.value)"), "G3");
-    assert.deepStrictEqual(names(a, "__b.value", "rim"), ["G3"]);
-    assert.strictEqual(a.get(`editorReplaceDing(__b.value, "C3").ok`), true);
-    assert.strictEqual(a.get(`editorIsEmpty(editorReplaceDing(__b.value, "C3").value)`), false);
+    stagedMap(a, ["G3"], []);
+    a.run(`globalThis.__nn = editorPanType(__sm, "neotone").value; true`);
+    const result = put(a, `editorCheckPitchEdit(__nn, editorReplaceDing(__nn, "G3"))`);
+    assert.deepStrictEqual([result.ok, result.code], [false, "PITCH_REPEATED"]);
+    assert.strictEqual(a.get("editorDingOf(__nn)"), "D3");
+    assert.deepStrictEqual(names(a, "__nn", "rim"), ["G3"]);
   });
 
-  test("empty stage: a refused restore says why in the editor status, and a clean switch says nothing", () => {
+  test("empty stage: a refused Cyclops conversion explains the blocker in status and a clean switch clears it", () => {
     const a = app();
     stagedStd(a);
-    a.run(`globalThis.__s = editorPlace(editorPlace(editorReplaceDing(__m, "D3").value, "rim", "G3").value, "inner", "D5").value;
-      globalThis.__nn = editorReplaceDing(editorPanType(__s, "neotone").value, "G3").value; true`);
-    openSession(a, "(D3) A3 Bb3 C4 D4 E4 F4 G4", `editorSession.history = editorHistoryNew(__nn); editorSession.error = "";`);
-    a.run(`globalThis.__ok = editorDo((m) => editorPanType(m, "standard")); true`);
+    stagedBoth(a);
+    openSession(a, "(D3) A3 Bb3 C4 D4 E4 F4 G4", `editorSession.history = editorHistoryNew(__s); editorSession.error = "";`);
+    a.run(`globalThis.__ok = editorDo(m => editorPanType(m, "neotone")); true`);
+    assert.strictEqual(a.get("__ok"), false);
+    assert.match(a.get("editorSession.error"), /Cyclops/);
+    a.run(`editorDo(m => editorRemove(m, "inner", 0)); globalThis.__ok = editorDo(m => editorPanType(m, "neotone")); true`);
     assert.strictEqual(a.get("__ok"), true);
-    assert.strictEqual(a.get("editorIsEmpty(editorSession.history.present)"), true);
-    assert.match(a.get("editorSession.error"), /G3/);
-    a.run(`editorSession.error = ""; editorDo((m) => editorPanType(m, "neotone")); true`);
     assert.strictEqual(a.get("editorSession.error"), "");
   });
 
@@ -1682,20 +2026,23 @@ describe("empty-state staging", () => {
     assert.deepStrictEqual(plain(full), { ok: false, code: "AREA_FULL" });
   });
 
-  test("empty stage: a staged angle edit leaves the model unchanged, and a bottom note repeated in the bottom is refused", () => {
+  test("empty stage: a staged angle edit pins the Cyclops note, and duplicate pitches are refused", () => {
     const a = app();
     stagedStd(a);
     a.run(`globalThis.__s = editorPlace(editorPlace(__m, "inner", "E4").value, "bottom", "A2").value; true`);
-    assert.strictEqual(a.get(`JSON.stringify(editorSetAngle(__s, "inner", 0, 90, true).value) === JSON.stringify(__s)`), true);
+    const angled = put(a, `editorSetAngle(__s, "inner", 0, 90, true)`);
+    assert.strictEqual(angled.ok, true);
+    assert.deepStrictEqual(angled.value.stage.angles.inner, [90]);
+    assert.strictEqual(a.get("__s.stage.angles"), undefined);
     assert.strictEqual(a.get(`editorPlace(__s, "bottom", "A2").code`), "NOTE_REPEATED");
-    assert.strictEqual(a.get(`editorPlace(__s, "bottom", "E4").ok`), true);
+    assert.strictEqual(a.get(`editorCheckPitchEdit(__s, editorPlace(__s, "bottom", "E4")).code`), "PITCH_REPEATED");
     assert.strictEqual(a.get(`editorPlace(__s, "rim", "E4").code`), "NOTE_REPEATED");
   });
 
   test("empty stage: a Neotone empty pan places, replaces, moves and removes through the same primitives", () => {
     const a = app();
     stagedStd(a);
-    a.run(`globalThis.__n = editorPanType(__m, "neotone").value;
+    a.run(`globalThis.__n = editorWithStage({ ...__m, options: { profile: { id: "paired", rev: 2 } } }, editorBlankStage("neotone"));
       globalThis.__s = editorAdd(editorAdd(editorAdd(__n, "rim", "A3").value, "rim", "B3").value, "rim", "C4").value; true`);
     assert.deepStrictEqual(names(a, "__s", "rim"), ["A3", "B3", "C4"]);
     assert.strictEqual(a.get(`editorAdd(__s, "inner", "E4").code`), "PROFILE_FULL");
@@ -1802,10 +2149,10 @@ test("RCF-2: a new scale's first bottom note on the empty stage is staged at 270
   const a = app();
   asSession(a, "new");
   placeAll(a, [["bottom", "A2"]]);
-  assert.deepStrictEqual(plain(a.get("__m.stage")), { kind: "standard", rim: [], inner: [], bottom: ["A2"], angles: [270] });
+  assert.deepStrictEqual(plain(a.get("__m.stage")), { kind: "standard", rim: [], inner: [], bottom: ["A2"], angles: { bottom: [270] } });
   assert.strictEqual(solvedOf(a).A2.angle, 270, "the ghost draws it at 270");
   placeAll(a, [["bottom", "A2"], ["bottom", "B2"]]);
-  assert.deepStrictEqual(plain(a.get("__m.stage.angles")), [270, null], "only the first pushed bottom note carries the default");
+  assert.deepStrictEqual(plain(a.get("__m.stage.angles")), { bottom: [270, null] }, "only the first pushed bottom note carries the default");
 });
 
 test("RCF-3: committing a staged new scale pins the 270 note, keeps it U1 and registers the pin", () => {
@@ -1860,7 +2207,7 @@ test("RCF-6: typed-then-tapped, a loaded scale and the typed line never get the 
   assert.deepStrictEqual(tapped, plain(a.get(`editorPlace(__m, "bottom", "C3")`)), "same as with no session at all");
   asSession(a, "new");
   a.run(`globalThis.__m = editorCommitText(editorEmptyModel(), "[A2] (D3) A3 Bb3 C4 D4 E4 F4 G4 A4").value; true`);
-  assert.strictEqual(a.get("__m.options.angles"), undefined, "the typed line stores no angle");
+  assert.deepStrictEqual(plain(a.get("__m.options.angles")), { bottom: [290] }, "direct text starts at the bottom-right guide");
 });
 
 test("RCF-7: a tapped or dragged bottom angle is kept on the empty stage and wins over the default, in every session", () => {
@@ -1868,7 +2215,7 @@ test("RCF-7: a tapped or dragged bottom angle is kept on the empty stage and win
     const a = app();
     asSession(a, kind);
     placeAll(a, [["bottom", "A2", 100], ["bottom", "B2"]]);
-    assert.deepStrictEqual(plain(a.get("__m.stage.angles")), [100, null], String(kind));
+    assert.deepStrictEqual(plain(a.get("__m.stage.angles")), { bottom: [100, null] }, String(kind));
     placeAll(a, [["bottom", "A2", 100], ["bottom", "B2", 200], ["rim", "A3"], ["rim", "Bb3"], ["rim", "C4"], ["rim", "D4"]]);
     a.run(`__m = editorReplaceDing(__m, "D3").value; true`);
     assert.deepStrictEqual(plain(a.get("__m.options.angles")), { bottom: [100, 200] }, String(kind));
@@ -1905,11 +2252,11 @@ test("RCF-8: staged bottom angles stay aligned through set, swap and remove", ()
   asSession(a, "new");
   placeAll(a, [["bottom", "A2", 100], ["bottom", "B2", 200], ["bottom", "C3", 300]]);
   a.run(`__m = editorReplace(__m, "bottom", 1, "G2").value; true`);
-  assert.deepStrictEqual(plain(a.get("[__m.stage.bottom, __m.stage.angles]")), [["A2", "G2", "C3"], [100, 200, 300]], "set keeps the slot's angle");
+  assert.deepStrictEqual(plain(a.get("[__m.stage.bottom, __m.stage.angles]")), [["A2", "G2", "C3"], { bottom: [100, 200, 300] }], "set keeps the slot's angle");
   a.run(`__m = editorSwapNames(__m, { ring: "bottom", i: 0 }, { ring: "bottom", i: 2 }).value; true`);
-  assert.deepStrictEqual(plain(a.get("[__m.stage.bottom, __m.stage.angles]")), [["C3", "G2", "A2"], [100, 200, 300]], "swap trades names, each slot keeps its angle");
+  assert.deepStrictEqual(plain(a.get("[__m.stage.bottom, __m.stage.angles]")), [["C3", "G2", "A2"], { bottom: [100, 200, 300] }], "swap trades names, each slot keeps its angle");
   a.run(`__m = editorRemove(__m, "bottom", 0).value; true`);
-  assert.deepStrictEqual(plain(a.get("[__m.stage.bottom, __m.stage.angles]")), [["G2", "A2"], [200, 300]]);
+  assert.deepStrictEqual(plain(a.get("[__m.stage.bottom, __m.stage.angles]")), [["G2", "A2"], { bottom: [200, 300] }]);
   a.run(`__m = editorRemove(editorRemove(__m, "bottom", 0).value, "bottom", 0).value; true`);
   assert.strictEqual(a.get("__m.stage.angles"), undefined, "the key is omitted when no angle is left");
 });
@@ -1942,7 +2289,14 @@ test("RCF-11: an add the pinned angle has no room for is refused, never silently
   const a = app();
   asSession(a, "new");
   a.run(`globalThis.__m = editorEmptyModel(); __m = editorPlace(__m, "bottom", "A2", 270).value; globalThis.__x = editorPlace(__m, "bottom", "B2", 270); true`);
-  assert.strictEqual(a.get("__x.ok"), false);
+  assert.strictEqual(a.get("__x.code"), "NO_ROOM");
+  assert.match(a.get("__x.reason"), /^B2 has no room at 270 degrees/);
+  a.run(`__m = editorPlace(__m, "bottom", "B2", 100).value; true`);
+  const before = JSON.stringify(plain(a.get("__m")));
+  const moved = plain(a.get('editorSetAngle(__m, "bottom", 0, 100, true)'));
+  assert.strictEqual(moved.code, "NO_ROOM");
+  assert.match(moved.reason, /^A2 has no room at 100 degrees/);
+  assert.strictEqual(JSON.stringify(plain(a.get("__m"))), before);
 });
 
 const STAGE_SCENARIO = [["bottom", "A2"], ["bottom", "B2", 100], ["bottom", "C3"]];
@@ -1954,7 +2308,7 @@ test("RCF-14: a free bottom note that would drop a staged pin is refused up fron
   assert.strictEqual(a.get("__r.ok"), false);
   assert.strictEqual(a.get("__r.code"), "NO_ROOM");
   assert.deepStrictEqual(plain(a.get("__m.stage.bottom")), ["A2", "B2"], "nothing added");
-  assert.deepStrictEqual(plain(a.get("__m.stage.angles")), [270, 100]);
+  assert.deepStrictEqual(plain(a.get("__m.stage.angles.bottom")), [270, 100]);
 });
 
 test("RCF-14: the preview of every accepted stage edit shows the stored pins, so the fifth note commits", () => {
@@ -1968,26 +2322,38 @@ test("RCF-14: the preview of every accepted stage edit shows the stored pins, so
   assert.strictEqual(a.get("__f.ok"), true, "no refusal at the fifth note");
 });
 
-test("RCF-14: over every tap order and angle choice of three bottom notes, all placements accepted means the commit is accepted", () => {
+test("RCF-14: over every tap order and angle choice of three bottom notes, setting the Ding either refuses atomically or allows completion", () => {
   const a = app();
   asSession(a, "new");
-  const bad = a.get(`(() => {
+  const result = plain(a.get(`(() => {
     const names = ["A2", "B2", "C3"], choices = [undefined, 100, 200];
     const perms = [[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]];
     const bad = [];
+    let completed = 0, refused = 0;
     for (const p of perms) for (const c0 of choices) for (const c1 of choices) for (const c2 of choices) {
       const cs = [c0, c1, c2];
       for (const dingFirst of [true, false]) {
-      let m = dingFirst ? editorReplaceDing(editorEmptyModel(), "D3").value : editorEmptyModel(), ok = true;
+        let m = dingFirst ? editorReplaceDing(editorEmptyModel(), "D3").value : editorEmptyModel(), ok = true;
       for (const k of p) { const r = editorPlace(m, "bottom", names[k], cs[k]); if (!r.ok) { ok = false; break; } m = r.value; }
       if (!ok) continue;
-      if (!dingFirst) { const r = editorReplaceDing(m, "D3"); if (!r.ok) { bad.push(p.join("") + ":" + cs.join(",") + ":ding"); continue; } m = r.value; }
+      if (!dingFirst) {
+        const before = JSON.stringify(m), r = editorReplaceDing(m, "D3");
+        if (!r.ok) {
+          refused++;
+          if (r.code !== "NO_ROOM" || JSON.stringify(m) !== before)
+            bad.push(p.join("") + ":" + cs.join(",") + ":ding " + r.code);
+          continue;
+        }
+        m = r.value;
+      }
       for (const n of ["A3", "Bb3", "C4", "D4"]) { const r = editorPlace(m, "rim", n); if (!r.ok) { ok = false; bad.push(p.join("") + ":" + cs.join(",") + ":" + n); break; } m = r.value; }
+        if (ok && !editorIsEmpty(m)) completed++;
       }
     }
-    return bad;
-  })()`);
-  assert.deepStrictEqual(plain(bad), []);
+    return { bad, completed, refused };
+  })()`));
+  assert.deepStrictEqual(result.bad, []);
+  assert.ok(result.completed > 0 && result.refused > 0, JSON.stringify(result));
 });
 
 const RCF15_RUN = `globalThis.__rcf15 = (ops) => { let m = editorEmptyModel(); const log = [];
@@ -2077,9 +2443,11 @@ test("RCF-15: the fifth on the cyclops, or a rim note at or below D3 with no din
   const inner = run([["ding", "C3"], ["inner", "G3"], ["bottom", "A2"], ["bottom", "D3"], ["bottom", "B2", 100]]);
   assert.deepStrictEqual(inner.log, ["ok", "ok", "ok", "ok", "NO_ROOM"], "the fifth sits on the cyclops at the stand-in octave: a rim stand-in is tried");
   assert.deepStrictEqual(JSON.parse(inner.stage).bottom, ["A2", "D3"], "the refusal changed nothing");
-  const low = run([["rim", "A2"], ["bottom", "A2"], ["bottom", "B2", 100], ["bottom", "C3"]]);
-  assert.deepStrictEqual(low.log, ["ok", "ok", "ok", "NO_ROOM"], "a rim note below D3 with the ding unset is tried against a ding a fifth under it");
+  const low = run([["rim", "G2"], ["bottom", "A2"], ["bottom", "B2", 100], ["bottom", "C3"]]);
+  assert.deepStrictEqual(low.log, ["ok", "ok", "ok", "NO_ROOM"], "the low rim note stages, but the last placement cannot keep both underside pins");
+  assert.deepStrictEqual(JSON.parse(low.stage).rim, ["G2"]);
   assert.deepStrictEqual(JSON.parse(low.stage).bottom, ["A2", "B2"]);
+  assert.deepStrictEqual(JSON.parse(low.stage).angles.bottom, [270, 100]);
   const alone = run([["ding", "D3"], ["bottom", "A2"], ["bottom", "B2", 100], ["bottom", "C3"]]);
   assert.deepStrictEqual(alone.log, ["ok", "ok", "ok", "NO_ROOM"], "the free note after a pin is refused");
   assert.deepStrictEqual(JSON.parse(alone.stage).bottom, ["A2", "B2"], "the refusal changed nothing");
@@ -2102,7 +2470,7 @@ test("RCF-15: a pan-type switch back to a stage that cannot commit is refused fo
   a.run(RCF15_RUN);
   const r = plain(a.get(`(() => {
     const m = __rcf15([["ding", "F3"], ["bottom", "B2", 135], ["bottom", "A3"]]).m;
-    m.stage = { ...m.stage, bottom: [...m.stage.bottom, "G3"], angles: [135, null, 100] };
+    m.stage = { ...m.stage, bottom: [...m.stage.bottom, "G3"], angles: { bottom: [135, null, 100] } };
     const neo = editorPanType(m, "neotone");
     const neoDinged = editorReplaceDing(neo.value, "F3").value;
     const before = JSON.stringify(neoDinged);
@@ -2115,11 +2483,11 @@ test("RCF-15: a pan-type switch back to a stage that cannot commit is refused fo
   assert.strictEqual(r.same, true, "the Neotone stage and the parked Standard stage are untouched");
 });
 
-test("RCF-15: dragging a staged bottom note to another angle is never refused for room, and a refused drag step leaves the model byte for byte as it was", () => {
+test("RCF-15: moving a staged bottom note keeps its exact accepted angle or refuses atomically", () => {
   const a = app();
   asSession(a, "new");
   const r = plain(a.get(`(() => {
-    const pool = ["A2", "B2", "C3", "E3"], ANG = [undefined, 100, 200, 135], out = { moves: 0, refused: [], changed: 0 };
+    const pool = ["A2", "B2", "C3", "E3"], ANG = [undefined, 100, 200, 135], out = { moves: 0, accepted: 0, refused: 0, bad: [], changed: 0 };
     for (const ding of ["D3", "F3"]) {
       const walk = (m, path, d) => {
         const st = editorStageOf(m);
@@ -2129,18 +2497,26 @@ test("RCF-15: dragging a staged bottom note to another angle is never refused fo
           if (!plan.step) continue;
           out.moves++;
           const res = plan.step(m);
-          if (!res.ok) out.refused.push(ding + path + " " + i + "->" + ang + " " + res.code);
+          if (!res.ok) {
+            out.refused++;
+            if (res.code !== "NO_ROOM" && out.bad.length < 5) out.bad.push(ding + path + " " + i + "->" + ang + " " + res.code);
+          } else {
+            out.accepted++;
+            const placed = editorStageOf(res.value);
+            if (placed.angles?.bottom?.[i] !== ang && out.bad.length < 5)
+              out.bad.push(ding + path + " " + i + "->" + ang + " moved to " + placed.angles?.bottom?.[i]);
+          }
           if (JSON.stringify(m) !== keep) out.changed++;
         }
         if (d < 3) for (const b of pool.filter((x) => x !== ding)) if (!st.bottom.includes(b)) for (const g of ANG) { const q = editorPlace(m, "bottom", b, g); if (q.ok && editorIsEmpty(q.value)) walk(q.value, path + " " + b + "@" + g, d + 1); }
       };
       walk(editorReplaceDing(editorEmptyModel(), ding).value, "", 0);
     }
-    out.refused = out.refused.slice(0, 5);
     return out;
   })()`));
   assert.ok(r.moves > 1000, "the drags ran: " + r.moves);
-  assert.deepStrictEqual(r.refused, []);
+  assert.ok(r.accepted > 1000 && r.refused > 0, "both accepted and crowded moves were tried");
+  assert.deepStrictEqual(r.bad, []);
   assert.strictEqual(r.changed, 0);
 });
 
@@ -2149,18 +2525,19 @@ const RCF16_RUN = `globalThis.__rcf16 = (ops) => { let m = editorEmptyModel(); c
   return { log, m }; }; true`;
 
 // A lockstep walk of staged bottom pushes and removes. Per state: the fifth after a remove must commit
-// (a late refusal is NO_ROOM at the fifth, or at a ding set, after an accepted remove), a remove is never
+// (a late refusal is NO_ROOM after setting the Ding), a remove is never
 // refused, the non-strict preview pins the angles the commit gets, every preview field's hit ref names the
-// drawn note, and each clear is minimal under the settle-only rule.
+// drawn note, and each clear is minimal under the settle-only rule. A newly selected Ding
+// can refuse a draft before those checks and must leave it intact.
 const RCF16_SCAN = (cfg) => `(() => {
   const cfg = ${JSON.stringify(cfg)};
   const PCS = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
   const midi = (n) => editorNameEntry(n, "bottom")[2];
   const nameOf = (x) => PCS[x % 12] + (Math.floor(x / 12) - 1);
-  const out = { states: 0, removes: 0, cleared: 0, late: [], removeRefused: [], mismatch: [], hitBad: [], hits: 0, throws: 0, noGeom: 0, nonMinimal: [], promoted: [], rimInnerRm: 0, dingSet: 0, strictFailPost: 0 };
-  const pinned = (m, fields) => { const st = editorStageOf(m); const names = (st.angles || []).map((g, k) => (g === null ? null : st.bottom[k])).filter(Boolean);
+  const out = { states: 0, removes: 0, cleared: 0, late: [], removeRefused: [], mismatch: [], hitBad: [], hits: 0, throws: 0, noGeom: 0, nonMinimal: [], promoted: [], rimInnerRm: 0, dingSet: 0, dingRefused: [], strictFailPost: 0 };
+  const pinned = (m, fields) => { const st = editorStageOf(m); const names = (st.angles?.bottom || []).map((g, k) => (g === null ? null : st.bottom[k])).filter(Boolean);
     return ringIds(fields, "bottom").map((id) => [fields[id][0] + fields[id][1], fields[id][4]]).filter(([n]) => names.includes(n)).sort().join(); };
-  const pinCount = (m) => (editorStageOf(m).angles || []).filter((x) => x !== null).length;
+  const pinCount = (m) => (editorStageOf(m).angles?.bottom || []).filter((x) => x !== null).length;
   const hitCheck = (m) => { const g = editorGhostSolve(m); if (!g.ok) return; const v = g.value;
     if (!v.geom) { out.noGeom++; return; }
     for (const id of Object.keys(v.fields)) { const f = v.fields[id]; if (f[3] === "ding") continue; const a = f[4] * Math.PI / 180;
@@ -2190,16 +2567,16 @@ const RCF16_SCAN = (cfg) => `(() => {
         out.removes++;
         const q = editorRemove(m, "bottom", i);
         if (!q.ok) { if (out.removeRefused.length < 5) out.removeRefused.push(path + " rm " + n); return; }
-        const pre = editorClone(st); pre.bottom.splice(i, 1); if (pre.angles) { pre.angles.splice(i, 1); editorStageTidyAngles(pre); }
-        const got = (pre.angles || []).filter((x) => x !== null).length - pinCount(q.value);
+        const pre = editorClone(st); pre.bottom.splice(i, 1); if (pre.angles?.bottom) { pre.angles.bottom.splice(i, 1); editorStageTidyAngles(pre); }
+        const got = (pre.angles?.bottom || []).filter((x) => x !== null).length - pinCount(q.value);
         if (got > 0) out.cleared++;
-        if (cfg.minimal && pre.angles) {
-          const pins = pre.angles.map((x, k) => (x === null ? -1 : k)).filter((k) => k >= 0);
+        if (cfg.minimal && pre.angles?.bottom) {
+          const pins = pre.angles.bottom.map((x, k) => (x === null ? -1 : k)).filter((k) => k >= 0);
           let best = pins.length;
-          for (let mask = 0; mask < (1 << pins.length); mask++) { const t = editorClone(pre); let c = 0; pins.forEach((k, j) => { if (mask >> j & 1) { t.angles[k] = null; c++; } }); if (c >= best) continue; editorStageTidyAngles(t); if (editorStageSettle(m, t).code !== "NO_ROOM") best = c; }
+          for (let mask = 0; mask < (1 << pins.length); mask++) { const t = editorClone(pre); let c = 0; pins.forEach((k, j) => { if (mask >> j & 1) { t.angles.bottom[k] = null; c++; } }); if (c >= best) continue; editorStageTidyAngles(t); if (editorStageSettle(m, t).code !== "NO_ROOM") best = c; }
           if (got !== best && out.nonMinimal.length < 5) out.nonMinimal.push(path + " rm " + n + " cleared " + got + " best " + best);
-          const after = editorStageOf(q.value).angles || [];
-          after.forEach((x) => { if (x !== null && !(pre.angles || []).includes(x) && out.promoted.length < 5) out.promoted.push(path + " rm " + n + " gained " + x); });
+          const after = editorStageOf(q.value).angles?.bottom || [];
+          after.forEach((x) => { if (x !== null && !(pre.angles?.bottom || []).includes(x) && out.promoted.length < 5) out.promoted.push(path + " rm " + n + " gained " + x); });
         }
         if (editorIsEmpty(q.value)) { afterRemove(q.value, path + " rm " + n); hitCheck(q.value); walk(q.value, path + " rm " + n, depth + 1); }
       });
@@ -2211,12 +2588,19 @@ const RCF16_SCAN = (cfg) => `(() => {
     };
     walk(editorReplaceDing(editorEmptyModel(), ding).value, "(" + ding + ")", 0);
     if (cfg.dingUnset) {
+      const tryDing = (m, path) => {
+        out.dingSet++;
+        const before = JSON.stringify(m);
+        const done = editorReplaceDing(m, ding);
+        if (!done.ok && (done.code !== "NO_ROOM" || JSON.stringify(m) !== before) && out.dingRefused.length < 5)
+          out.dingRefused.push(path + " ding " + ding + " => " + done.code);
+      };
       const wk = (m, path, depth) => {
         const st = editorStageOf(m);
         st.bottom.forEach((n, i) => { const q = editorRemove(m, "bottom", i); if (!q.ok) { out.removeRefused.push(path + " rm " + n); return; }
-          if (editorIsEmpty(q.value)) { out.dingSet++; const d = editorReplaceDing(q.value, ding); if (!d.ok && d.code === "NO_ROOM" && out.late.length < 5) out.late.push(path + " rm " + n + " ding " + ding + " => " + d.reason); } });
+          if (editorIsEmpty(q.value)) tryDing(q.value, path + " rm " + n); });
         for (const ring of ["rim", "inner"]) st[ring].forEach((n, i) => { out.rimInnerRm++; const q = editorRemove(m, ring, i); if (!q.ok) { out.removeRefused.push(path + " rm " + ring + " " + n); return; }
-          if (editorIsEmpty(q.value)) { const d = editorReplaceDing(q.value, ding); if (!d.ok && d.code === "NO_ROOM" && out.late.length < 5) out.late.push(path + " rm " + ring + " " + n + " ding " + ding + " => " + d.reason); } });
+          if (editorIsEmpty(q.value)) tryDing(q.value, path + " rm " + ring + " " + n); });
         if (depth < cfg.dingUnset) for (const [ring, n] of [["rim", "E4"], ["rim", "A4"], ["inner", "F5"]]) if (!st.rim.includes(n) && !st.inner.includes(n)) { const q = editorPlace(m, ring, n); if (q.ok && editorIsEmpty(q.value)) wk(q.value, path + " " + ring + " " + n, depth + 1); }
         if (depth < cfg.dingUnset) for (const b of pool) if (!st.bottom.includes(b)) for (const g of cfg.angles) { const q = editorPlace(m, "bottom", b, g === null ? undefined : g); if (q.ok && editorIsEmpty(q.value)) wk(q.value, path + " " + b + "@" + g, depth + 1); }
       };
@@ -2234,7 +2618,7 @@ test("RCF-16: remove the 270 note and the fifth still commits", () => {
     return { log: r.log, empty: editorIsEmpty(r.m) }; })()`));
   assert.deepStrictEqual(r.log, ["ok", "ok", "ok", "ok", "ok", "ok", "ok"], "the remove and the fifth are both accepted: " + r.log);
   assert.strictEqual(r.empty, false, "the fifth committed");
-  const pins = plain(a.get(`(() => { const r = __rcf16([["ding", "D3"], ["bottom", "A2"], ["bottom", "B2"], ["bottom", "C3"], ["bottom", "E3", 200], ["rm", "bottom", 0]]); const st = editorStageOf(r.m); return { bottom: st.bottom, angles: st.angles || null }; })()`));
+  const pins = plain(a.get(`(() => { const r = __rcf16([["ding", "D3"], ["bottom", "A2"], ["bottom", "B2"], ["bottom", "C3"], ["bottom", "E3", 200], ["rm", "bottom", 0]]); const st = editorStageOf(r.m); return { bottom: st.bottom, angles: st.angles?.bottom || null }; })()`));
   assert.strictEqual(pins.angles, null, "the pin that would have refused the fifth is cleared: " + JSON.stringify(pins));
 });
 
@@ -2251,7 +2635,7 @@ test("RCF-16: a pin the commit keeps is kept, and the preview shows the angles t
     const angs = (fields) => ringIds(fields, "bottom").map((id) => fields[id][0] + fields[id][1] + "@" + fields[id][4]).sort();
     const pinnedOf = (fields) => angs(fields).filter((s) => /^(E3|C3)@/.test(s));
     let thrown = null; try { editorHitAt(pre.value, [0, 0], null, m); } catch (e) { thrown = String(e); }
-    return { log: run.log, angles: st.angles, bottom: st.bottom, strictOk: strict.ok, preOk: pre.ok, geom: !!(pre.ok && pre.value.geom), thrown,
+    return { log: run.log, angles: st.angles?.bottom, bottom: st.bottom, strictOk: strict.ok, preOk: pre.ok, geom: !!(pre.ok && pre.value.geom), thrown,
       committed: !!sol, preview: pre.ok ? pinnedOf(pre.value.fields) : null, commit: sol && sol.ok ? pinnedOf(sol.value.fields) : null };
   })()`));
   assert.deepStrictEqual(r.log.slice(1), ["ok", "ok", "ok", "ok", "ok"], "every step accepted: " + r.log);
@@ -2279,7 +2663,8 @@ test("RCF-16: over 14 dings and every push and remove path to depth 5, a remove 
   const a = app();
   asSession(a, "new");
   const r = plain(a.get(RCF16_SCAN({ dings: RCF15_DINGS, pool: ["A2", "B2", "C3", "D3", "E3", "G3"], depth: 5, angles: [null, 100, 200, 135], ringInner: true, dingUnset: 3 })));
-  assert.deepStrictEqual(r.late, [], "late refusals");
+  assert.deepStrictEqual(r.late, [], "late refusals once the Ding is set");
+  assert.deepStrictEqual(r.dingRefused, [], "new Ding refusals are atomic and report NO_ROOM");
   assert.deepStrictEqual(r.removeRefused, [], "refused removes");
   assert.deepStrictEqual(r.mismatch, [], "preview and commit disagree on a pinned angle");
   assert.ok(r.cleared >= 1000, "removes that cleared a pin: " + r.cleared);
@@ -2333,7 +2718,7 @@ test("RCF-F5: a staged push the commit accepts is accepted, and its pins are kep
     const fin = (run) => { const q = editorPlace(run.m, "rim", "A3"); const sol = q.ok && !editorIsEmpty(q.value) ? editorSolve(q.value) : null;
       const angs = sol && sol.ok ? ringIds(sol.value.fields, "bottom").map((id) => sol.value.fields[id][0] + sol.value.fields[id][1] + "@" + sol.value.fields[id][4]).sort() : null;
       return { fifth: q.ok, angs }; };
-    return { one: one.log, oneAngles: editorStageOf(one.m).angles, oneFinal: fin(one), two: two.log, twoAngles: editorStageOf(two.m).angles, twoFinal: fin(two) };
+    return { one: one.log, oneAngles: editorStageOf(one.m).angles?.bottom, oneFinal: fin(one), two: two.log, twoAngles: editorStageOf(two.m).angles?.bottom, twoFinal: fin(two) };
   })()`));
   assert.deepStrictEqual(r.one.slice(1), ["ok", "ok", "ok", "ok", "ok", "ok"], "remove then a free A2 accepted: " + r.one);
   assert.deepStrictEqual(r.two.slice(1), ["ok", "ok", "ok"], "push-only C3 accepted: " + r.two);
@@ -2366,7 +2751,7 @@ for (let g = 0; g < 4; g++) {
 const RCF6_PROBE = (pinned) => `(() => {
   editorSession = { kind: "new" };
   const drawn = (m) => { const g = editorGhostSolve(m); return g.ok ? Object.values(g.value.fields).filter((f) => f[3] === "bottom").map((f) => f[0] + f[1] + "@" + Math.round(f[4])) : null; };
-  const want = (m) => { const st = editorStageOf(m); return st.angles.map((x, i) => (x === null || x === undefined ? null : st.bottom[i] + "@" + x)).filter(Boolean); };
+  const want = (m) => { const st = editorStageOf(m); return (st.angles?.bottom || []).map((x, i) => (x === null || x === undefined ? null : st.bottom[i] + "@" + x)).filter(Boolean); };
   let m = editorEmptyModel(); const log = [];
   for (const [n, g] of [["A2", undefined], ["B2", undefined], [${JSON.stringify(pinned)}, 135], ["C3", undefined]]) {
     const q = editorPlace(m, "bottom", n, g); log.push(q.ok ? "ok" : "NO");
@@ -2422,4 +2807,46 @@ test("RCF-16: removing the 270 note promotes no other note to 270", () => {
   asSession(a, "new");
   const r = plain(a.get(RCF16_SCAN({ dings: ["D3", "F3"], pool: ["A2", "B2", "C3", "E3", "G3"], depth: 4, angles: [null, 100, 200, 135], minimal: true })));
   assert.deepStrictEqual(r.promoted, []);
+});
+
+test("Guided circle hit boundaries include the edge and extend only the insertion circle", () => {
+  const a = app();
+  a.els["editor-pan"] = {};
+  const hits = plain(a.get(`(() => {
+    const attributes = { cx: 30, cy: -32, r: 10 };
+    const marks = [];
+    const pan = document.getElementById("editor-pan");
+    pan.querySelectorAll = () => marks;
+    const circle = { getAttribute: name => attributes[name] };
+    const mark = (attribute, dataset) => ({
+      classList: { contains: () => false },
+      dataset,
+      hasAttribute: name => name === attribute,
+      querySelector: () => circle
+    });
+    const insertion = mark("data-insert", { guidedZone: "inner", angle: "120", growth: "true" });
+    const replacement = mark("data-replace", { guidedZone: "inner", replace: "2" });
+    const rows = [
+      [insertion, [0.395, 0.32], 0],
+      [insertion, [0.4, 0.32], 0],
+      [insertion, [0.405, 0.32], 0],
+      [insertion, [0.3, 0.495], 8],
+      [insertion, [0.3, 0.5], 8],
+      [insertion, [0.3, 0.505], 8],
+      [replacement, [0.395, 0.32], 8],
+      [replacement, [0.405, 0.32], 8]
+    ];
+    return rows.map(([target, point, margin]) => {
+      marks[0] = target;
+      const hit = editorGuidedHit(point, false, true, margin);
+      if (!hit) return null;
+      return hit.kind === "spot" ? [hit.kind, hit.guidedAngle, hit.locked] : [hit.kind, hit.i];
+    });
+  })()`));
+  const insertion = ["spot", 120, true];
+  assert.deepStrictEqual(hits, [
+    insertion, insertion, null,
+    insertion, insertion, null,
+    ["note", 2], null
+  ]);
 });

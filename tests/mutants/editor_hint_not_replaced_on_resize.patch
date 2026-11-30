@@ -1,14 +1,14 @@
-# kills: P0 hint resize: an open Hint block is re-placed over the controls area when the viewport rotates
-# suite: node --test --test-name-pattern ^P0.hint.resize tests/editor_e2e.test.js
+# kills: P0 Placement help resize: the open overlay follows the drawer when the viewport rotates
+# suite: node --test --test-name-pattern ^P0.Placement.help.resize: tests/editor_e2e.test.js
 # fault: The resize handler no longer re-places the open Hint block.
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -14028,7 +14028,6 @@ function editorRegionAtEnd() {
- function editorRegionResize() {
-   const rg = editorSession && editorEl("editor-region");
-   if (!rg) return;
--  editorPlaceAreas();
-   if (rg.contains(document.activeElement)) {
-     if (document.activeElement.id === "editor-name") requestAnimationFrame(() => document.activeElement.scrollIntoView({ block: "nearest" }));
-     return;
+@@ -15998,7 +15998,6 @@ function installEditorDrawer() {
+     }
+     if(wide)syncFeedbackFocus(feedbackBanner);
+     if(!revealed)box.style.transform='none';
+-    if(editorSession.hint)editorPlaceAreas();
+   }
+   function camera(e){
+     if(!root.isConnected||!root.classList.contains('dragging')||(e&&(!editorDrag||e.pointerId!==editorDrag.id)))return;

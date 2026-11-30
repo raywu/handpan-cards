@@ -722,7 +722,15 @@ class TestAnchorLinkFixtureV9(unittest.TestCase):
 RELEASE_SAFETY_FIXTURE_SHA256 = {
     "shipped_client_a4ecfc2e.html.txt": "f0c41f3943f7194c15be178daf456c91ef8bad762bd3c7d894c7f4eea63ba91f",
     "shipped_client_4b432f04.html.txt": "d35ea0f6e466277f4da327c984dd901e2d28ac5bdd747b5f0934a99b73bb0ae9",
-    "editor_pan_v1.json": "1485eaf63208c570a84991a79d14d5512b6c77608daf1f5507b826585ea5cd2a",
+    "editor_pan_v1.json": "27aa3ec49dac7d9ef5f184c08e8eed5e4b895e1ac7ccbd858bc1b86ff7a3f4ae",
+    "editor_pan_v2.json": "b5236e7bf8371e92dec780b28c4d6c08bc7b00e6eb9fa860bce23ed667c2ff03",
+    "editor_pan_v3.json": "55f359157abfab717a2b7a87711d0886a7d6fbb94c68f66b1e818d0c1de1dc09",
+    "editor_pan_v4.json": "8f76619443c92a4eb9f6f6365debb54fbb78a028e9d9370af76614e874720e6e",
+    "editor_pan_v5.json": "571adb7cfbfd766398bd705200ecd98589dabd3277c88c2ab83db5b912d18903",
+    "editor_pan_v6.json": "3f7e27dbaabdd1cf556b7c8bc7feda09a92158058d32c758179abdd4b6769d65",
+    "editor_pan_v7.json": "f0c5b416a0782680e98f36ae74cf9a76636240b6fb69345ea576a545942efca9",
+    "editor_pan_v8.json": "272358e15e72c1d403332f7de05105d0f58614f796e37d1476a1c179ced916e6",
+    "editor_pan_v9.json": "a4e3c714b4629b40d1c292341e7e02faec102c3ab9efd7bb6f01d8dfbfdb86a6",
     "engine_parity_golden_v1.json": "9f83e3752b922534286ce714cce1991b711dcdaf47b9290a0eea67e9bec5ae7b",
 }
 

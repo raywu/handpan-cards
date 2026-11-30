@@ -4,12 +4,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -15170,7 +15170,7 @@ const editorCanUndo = (h) => h.past.length > 0;
+@@ -14732,7 +14732,7 @@ const editorCanUndo = (h) => h.past.length > 0;
  const editorCanRedo = (h) => h.future.length > 0;
  function editorApply(h, step) {
    const res = step(h.present);
 -  if (!res.ok) return { ...res, history: h };
 +  if (!res.ok) return res;
-   if (JSON.stringify(res.value) === JSON.stringify(h.present)) return { ok: true, history: h, notice: res.notice };
-   return { ok: true, history: { past: [...h.past, h.present], present: res.value, future: [] }, notice: res.notice };
- }
+   let value = res.value;
+   if (value !== h.present && (value.orderedGuides || h.present.orderedGuides)) {
+     const zones = value.orderedGuides ?? h.present.orderedGuides ?? [];

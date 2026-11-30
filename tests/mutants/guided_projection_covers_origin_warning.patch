@@ -1,0 +1,15 @@
+# kills: EDITOR-RC-CYCLOPS-SNAP: a moved Cyclops note lands at the visible Guided seat
+# suite: node --test --test-name-pattern ^EDITOR-RC-CYCLOPS-SNAP..a.moved.Cyclops.note.lands.at.the.visible.Guided.seat$ tests/editor_e2e.test.js
+# fault: Cover an invalid retained drag origin's warning with the other old marks.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -17212,6 +17212,7 @@ function editorPaintGuidedOriginals(svg, view) {
+     svg.querySelectorAll(`[data-editor-drawn-zone="${ring}"]`).forEach((art, i) =>
+       art.classList.toggle("guided-original-covered", !editorGuidedOriginalVisible(view, ring, i)));
+     svg.querySelectorAll(`:is(.ehit,.editor-draft-pitch)[data-ring="${ring}"]`).forEach(mark =>
+-      mark.classList.toggle("guided-original-covered", !editorGuidedOriginalVisible(view, ring, Number(mark.dataset.i))));
++      mark.classList.toggle("guided-original-covered", (view.rings.has(ring) && mark.matches(".editor-draft-pitch")) ||
++        !editorGuidedOriginalVisible(view, ring, Number(mark.dataset.i))));
+   }
+ }

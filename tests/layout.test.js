@@ -1959,7 +1959,7 @@ test("FPL: an override changes bottom slot 4 and nothing else", () => {
     assert.equal(b[4], want[k], `U${k + 1} angle`);
     assert.deepStrictEqual(b.slice(0, 4), a.slice(0, 4));
   });
-  const labels = bnRank(want);
+  const labels = ["U1", "U2", "U3", "U4", "U5", "U6"];
   assert.deepEqual(ids.map((id) => moved.value.fields[id][5]), labels, "numbers follow the drawn position");
 });
 
@@ -2129,22 +2129,24 @@ const soShow = (o) => {
 const soHome = (mirrorBottom) => soBottom(soSolve({ mirrorBottom })).map((n) => n.angle);
 const soNorm = (v) => ((v % 360) + 360) % 360;
 const soByAngle = (list) => list.map((n) => `${n.angle}=${n.label}`).sort().join(" ");
-/* BN: the bottom number of a note is its rank by distance from bottom centre
- * (270), nearest first, right first on a tie (0.11 degrees tolerance). */
-const bnRank = (angles) => {
-  const gap = (a) => { const d = Math.abs(soNorm(a - 270)); return Math.min(d, 360 - d); };
-  const right = (a) => soNorm(a - 270) < 180;
-  const order = angles.map((a, i) => i).sort((x, y) => {
-    const dx = gap(angles[x]);
-    const dy = gap(angles[y]);
-    if (Math.abs(dx - dy) > 0.11) return dx - dy;
-    if (right(angles[x]) !== right(angles[y])) return right(angles[x]) ? -1 : 1;
-    return x - y;
-  });
-  const out = [];
-  order.forEach((i, k) => { out[i] = `U${k + 1}`; });
-  return out;
-};
+// Check the numbering contract independently of the solver's seat ordering.
+function assertBottomZigzag(notes) {
+  const ordered = notes.slice().sort((a, b) => Number(a.label.slice(1)) - Number(b.label.slice(1)));
+  assert.deepEqual(ordered.map(n => n.label), notes.map((_, i) => `U${i + 1}`));
+  if (ordered.some(n => n.angle === 270)) assert.equal(ordered[0].angle, 270);
+  if (ordered.some(n => n.angle === 90)) assert.equal(ordered.at(-1).angle, 90);
+  const sides = ordered.filter(n => n.angle !== 270 && n.angle !== 90).map(n => ({
+    right: n.angle > 270 || n.angle < 90,
+    height: Math.sin(n.angle * Math.PI / 180)
+  }));
+  const right = sides.filter(n => n.right);
+  const left = sides.filter(n => !n.right);
+  const pairs = 2 * Math.min(right.length, left.length);
+  sides.forEach((n, i) => assert.equal(n.right, i < pairs ? i % 2 === 0 : right.length > left.length));
+  for (const side of [right, left]) {
+    side.slice(1).forEach((n, i) => assert.ok(n.height >= side[i].height - 1e-10));
+  }
+}
 const soLcg = (seed) => {
   let s = seed;
   return () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648;
@@ -2179,18 +2181,18 @@ test("SO: every bottom pair swapped through angles labels the ring as the same s
   }
 });
 
-test("BN-L6: a slide that crosses a note renumbers by position, no swap back: Eb3 to 90 reads Eb3 U6, Bb3 U3 and Db4 U4", () => {
+test("BN-L6: a slide that crosses a note renumbers by position, no swap back: Eb3 to 90 reads Eb3 U6, Bb3 U4 and Db4 U3", () => {
   assert.equal(soShow({ angles: { bottom: [null, null, 90, null, null, null] } }),
-    "C3@300=U1 Db3@240=U2 Eb3@90=U6 Bb3@180=U3 Db4@60=U4 Ab5@120=U5");
+    "C3@300=U1 Db3@240=U2 Eb3@90=U6 Bb3@180=U4 Db4@60=U3 Ab5@120=U5");
   assert.equal(soShow({ angles: { bottom: [null, null, null, 30, null, null] } }),
-    "C3@300=U1 Db3@240=U2 Eb3@0=U3 Bb3@30=U4 Db4@60=U5 Ab5@120=U6");
+    "C3@300=U1 Db3@240=U2 Eb3@0=U3 Bb3@30=U5 Db4@60=U6 Ab5@120=U4");
 });
 
-test("SO: distance wraps through 0 degrees: Eb3 at 355 reads U3, and C3 at 20 with Eb3 at 0 reads C3 U4 and Eb3 U2", () => {
+test("SO: distance wraps through 0 degrees: Eb3 at 355 reads U3, and C3 at 20 with Eb3 at 0 reads C3 U3 and Eb3 U1", () => {
   assert.equal(soShow({ angles: { bottom: [null, null, 355, null, null, null] } }),
     "C3@300=U1 Db3@240=U2 Eb3@355=U3 Bb3@180=U4 Db4@60=U5 Ab5@120=U6");
   assert.equal(soShow({ angles: { bottom: [20, null, null, null, null, null] } }),
-    "C3@20=U4 Db3@240=U1 Eb3@0=U2 Bb3@180=U3 Db4@60=U5 Ab5@120=U6");
+    "C3@20=U3 Db3@240=U2 Eb3@0=U1 Bb3@180=U4 Db4@60=U5 Ab5@120=U6");
 });
 
 test("SO: under MIRROR BOTTOM the swap labels against the unmirrored home: Db3 at 120 reads U6 and Db4 at 300 reads U1", () => {
@@ -2209,7 +2211,7 @@ test("SO: rim seats and a bottom angles swap together label both rings by positi
   assert.notDeepEqual(plainRim(both), plainRim(soSolve({})));
 });
 
-test("SO: across every accepted single slide on Pygmy the bottom labels are the distance order of the final angles and depend only on them", () => {
+test("SO: across every accepted single slide on Pygmy the bottom labels are a zigzag of the final angles and depend only on them", () => {
   for (const mirrorBottom of [false, true]) {
     const home = soBottom(soSolve({ mirrorBottom })).map((n) => n.angle);
     let accepted = 0;
@@ -2221,7 +2223,7 @@ test("SO: across every accepted single slide on Pygmy the bottom labels are the 
         if (!r.ok) continue;
         accepted += 1;
         const notes = soBottom(r);
-        assert.deepEqual(notes.map((n) => n.label), bnRank(notes.map((n) => n.angle)), `note ${i} to ${a}`);
+        assertBottomZigzag(notes);
         const again = soBottom(soSolve({ mirrorBottom, angles: { bottom: entries.slice().reverse() } }));
         assert.equal(soByAngle(again), soByAngle(notes), `final angles only: note ${i} to ${a}`);
       }
@@ -2265,8 +2267,8 @@ test("MN: under angles, MIRROR BOTTOM moves only the null-entry notes, explicit 
   assert.equal(on[0].angle, 270);
   assert.equal(on[5].angle, 90);
   assert.deepEqual(on.filter((n, i) => n.angle !== off[i].angle).map((n) => n.name), ["Db3", "Eb3", "Bb3", "Db4"]);
-  assert.deepEqual(on.map((n) => n.label), bnRank(on.map((n) => n.angle)));
-  assert.deepEqual(off.map((n) => n.label), bnRank(off.map((n) => n.angle)));
+  assertBottomZigzag(on);
+  assertBottomZigzag(off);
 });
 
 test("SO: a swap from any accepted bottom layout trades only the two swapped labels, pinned at C3 140 and Bb3 105, with MIRROR BOTTOM off and on", () => {
@@ -2274,8 +2276,8 @@ test("SO: a swap from any accepted bottom layout trades only the two swapped lab
   const swapped = state.slice();
   swapped[0] = state[3];
   swapped[3] = state[0];
-  assert.equal(soShow({ angles: { bottom: state } }), "C3@140=U3 Db3@80=U6 Eb3@305=U1 Bb3@105=U5 Db4@65=U4 Ab5@340=U2");
-  assert.equal(soShow({ angles: { bottom: swapped } }), "C3@105=U5 Db3@80=U6 Eb3@305=U1 Bb3@140=U3 Db4@65=U4 Ab5@340=U2");
+  assert.equal(soShow({ angles: { bottom: state } }), "C3@140=U2 Db3@80=U6 Eb3@305=U1 Bb3@105=U4 Db4@65=U5 Ab5@340=U3");
+  assert.equal(soShow({ angles: { bottom: swapped } }), "C3@105=U4 Db3@80=U6 Eb3@305=U1 Bb3@140=U2 Db4@65=U5 Ab5@340=U3");
   for (const mirrorBottom of [false, true]) {
     const rand = soLcg(777);
     let checked = 0;
@@ -2321,13 +2323,13 @@ test("MN3: reflectAngles reflects explicit entries across the vertical axis, kee
   }
 });
 
-test("BN-L7: Pygmy C3 slid 300 -> 285 shows U1; with MIRROR BOTTOM on C3 is drawn at 255 and reads U1, Db3 at 300 reads U2", () => {
+test("BN-L7: Pygmy C3 slid 300 -> 285 shows U1; with MIRROR BOTTOM on C3 is drawn at 255 and reads U2, Db3 at 300 reads U1", () => {
   assert.equal(soLine(soSolve({ angles: { bottom: [285, null, null, null, null, null] } })),
     "C3@285=U1 Db3@240=U2 Eb3@0=U3 Bb3@180=U4 Db4@60=U5 Ab5@120=U6");
   const entries = mn3Reflect([285, null, null, null, null, null]);
   assert.deepEqual(entries, [255, null, null, null, null, null]);
   assert.equal(soLine(soSolve({ mirrorBottom: true, angles: { bottom: entries } })),
-    "C3@255=U1 Db3@300=U2 Eb3@180=U4 Bb3@0=U3 Db4@120=U6 Ab5@60=U5");
+    "C3@255=U2 Db3@300=U1 Eb3@180=U4 Bb3@0=U3 Db4@120=U6 Ab5@60=U5");
 });
 
 test("MN3: a reflected layout is the mirror image: every note at 180 minus its angle, in either frame, and reflecting back restores the identical solve", () => {
@@ -2360,13 +2362,13 @@ test("MN3 release safety: records and v6 links with MIRROR BOTTOM and angles dra
     assert.ok(parsed.ok, c.id);
     const recordSolved = MN3E.layout.solve(parsed.value, c.record.o);
     const fromRecord = mn3Line(recordSolved);
-    assert.deepEqual(soBottom(recordSolved).map((n) => n.label), bnRank(soBottom(recordSolved).map((n) => n.angle)), `numbers by position ${c.id}`);
+    assertBottomZigzag(soBottom(recordSolved));
     assert.equal(mn3Angles(fromRecord), mn3Angles(c.mainExpected), `angles vs main ${c.id}`);
     const decoded = MN3E.share.decode(c.link);
     assert.ok(decoded.ok, `${c.id} ${decoded.code}`);
     const linkSolved = MN3E.layout.solve(decoded.value, {});
     const fromLink = mn3Line(linkSolved);
-    assert.deepEqual(soBottom(linkSolved).map((n) => n.label), bnRank(soBottom(linkSolved).map((n) => n.angle)), `link numbers by position ${c.id}`);
+    assertBottomZigzag(soBottom(linkSolved));
     assert.equal(mn3Angles(fromLink), mn3Angles(c.mainLinkExpected), `link angles vs main ${c.id}`);
     assert.equal(MN3E.share.encode({ fields: parsed.value.fields, options: c.record.o }).value, c.link, `encode ${c.id}`);
   }
@@ -2796,23 +2798,29 @@ test("SE: an inner angle outside the top fan (past 180 degrees) is BAD_NOTE and 
   }
 });
 
-test("SE: a pinned inner angle near the fan ends is BAD_NOTE: its number would sit inside the ding (clearance below INNER_CLEARANCE), never clamped", () => {
-  for (const pair of [[180, 0], [0, 180], [5, 90], [175, 90], [180, null], [null, 0]]) {
+function renderedInnerClearance(geom, field, id) {
+  const alternate = geom.innerLabels?.[id];
+  if (!alternate) return HPE.layout.innerClearance(geom, [field[4]]);
+  const [x, y] = alternate;
+  return Math.hypot(x, y + geom.ding_dy) - geom.r_ding - 0.7 * geom.f_num * String(field[5]).length;
+}
+
+test("SE: fan-end label fallbacks retain the exact pinned angles and keep both numerals clear", () => {
+  for (const pair of [[180, 0], [0, 180]]) {
     const res = seSolve({ angles: { inner: pair } });
-    assert.equal(res.ok, false, String(pair));
-    assert.equal(res.code, "BAD_NOTE", String(pair));
+    assert.equal(res.ok, true, String(pair));
+    assert.deepEqual(innerAnglesOf(res.value.fields), pair);
+    const { geom, fields } = res.value;
+    assert.equal(Object.keys(geom.innerLabels).length, 2);
+    for (const id of innerIds(fields)) assert.ok(renderedInnerClearance(geom, fields[id], id) >= 0.01);
   }
-  for (const pin of [180, 0, 175]) {
-    const res = HPE.layout.solve(panFields(9, 1, 0), { angles: { inner: [pin] } });
-    assert.equal(res.code, "BAD_NOTE", `9/1/0 at ${pin}`);
-  }
-  assert.equal(HPE.layout.solve(panFields(9, 1, 0), { angles: { inner: [90] } }).ok, true, "the solved angle itself still passes");
 });
 
-test("SE: every accepted pinned inner angle keeps innerClearance at or above 0.01 (sweep over counts and 5-degree pins)", () => {
+test("SE: every accepted pinned inner angle keeps the rendered label clear of the Ding by 0.01", () => {
   let accepted = 0;
   let refused = 0;
-  for (const [rim, inner, bottom] of [[9, 1, 0], [9, 2, 6], [8, 1, 0], [7, 3, 4], [10, 2, 0], [6, 1, 0], [5, 4, 2]]) {
+  let relocated = 0;
+  for (const [rim, inner, bottom] of [[1, 1, 0], [2, 2, 0], [9, 1, 0], [9, 2, 6], [8, 1, 0], [7, 3, 4], [10, 2, 0], [6, 1, 0], [5, 4, 2], [8, 6, 4]]) {
     const home = HPE.layout.solve(panFields(rim, inner, bottom)).value;
     assert.ok(HPE.layout.innerClearance(home.geom, innerAnglesOf(home.fields)) >= 0.01, `${rim}/${inner}/${bottom} home`);
     for (let slot = 0; slot < inner; slot += 1) {
@@ -2826,13 +2834,29 @@ test("SE: every accepted pinned inner angle keeps innerClearance at or above 0.0
           continue;
         }
         accepted += 1;
-        const got = innerAnglesOf(res.value.fields);
-        const clearance = HPE.layout.innerClearance(res.value.geom, got);
-        assert.ok(clearance >= 0.01, `${rim}/${inner}/${bottom} slot ${slot} at ${angle}: clearance ${clearance}`);
+        const { geom, fields } = res.value;
+        assert.equal(innerAnglesOf(fields)[slot], angle);
+        for (const id of innerIds(fields)) {
+          const alternate = geom.innerLabels?.[id];
+          if (alternate) {
+            relocated += 1;
+            const toNote = ([, , , zone, at]) => {
+              if (zone === "ding") return Math.hypot(alternate[0], alternate[1] + geom.ding_dy);
+              const radians = at * Math.PI / 180;
+              return Math.hypot(alternate[0] - geom[zone] * Math.cos(radians),
+                alternate[1] - geom[zone] * Math.sin(radians));
+            };
+            const ownDistance = toNote(fields[id]);
+            assert.ok(Object.values(fields).every(field => ownDistance <= toNote(field) + 1e-9),
+              "a relocated number remains closest to its own note");
+          }
+          assert.ok(renderedInnerClearance(geom, fields[id], id) >= 0.01 - 1e-6,
+            `${rim}/${inner}/${bottom} slot ${slot} at ${angle}, field ${id}`);
+        }
       }
     }
   }
-  assert.ok(accepted > 50 && refused > 20, `accepted ${accepted}, refused ${refused}`);
+  assert.ok(accepted > 50 && refused > 20 && relocated > 0, `accepted ${accepted}, refused ${refused}`);
 });
 
 test("SE: innerClash names a rim note or a bottom note whose circle the pinned inner note would touch", () => {
@@ -3192,6 +3216,24 @@ test("BN-L1: untouched rings of 1 to 116 notes read U1, U2, ... by index, and mi
   }
 });
 
+test("Custom underside labels alternate right first while keeping every angle", () => {
+  const parsed = HPE.core.parseSeed("(D3) [D#3] A3 Bb3 C4 D4 E4 F4 G4 A4 C5 D5 [G#5] [A5]");
+  assert.ok(parsed.ok);
+  for (const [angles, labels] of [
+    [[350, 205, 220], ["U1", "U3", "U2"]],
+    [[350, 190, 220], ["U1", "U3", "U2"]],
+    [HPE.layout.reflectAngles({ bottom: [350, 205, 220] }).bottom, ["U2", "U3", "U1"]],
+    [[90, 270, 320], ["U3", "U1", "U2"]],
+    [[350, 185, 220], ["U1", "U3", "U2"]],
+  ]) {
+    const result = HPE.layout.solve(parsed.value, { angles: { bottom: angles } });
+    assert.ok(result.ok, JSON.stringify(angles));
+    const notes = soBottom(result);
+    assert.deepEqual(notes.map(note => note.angle), angles, "custom coordinates");
+    assert.deepEqual(notes.map(note => note.label), labels, "right-first U labels");
+  }
+});
+
 test("BN-L3: a bottom note drawn at 270 reads U1 and one drawn at 90 reads the last number", () => {
   const notes = soBottom(soSolve({ angles: { bottom: [270, null, null, null, null, 90] } }));
   assert.equal(notes[0].label, "U1");
@@ -3217,7 +3259,7 @@ test("BN-L5: a lone bottom note reads U1 at every accepted angle", () => {
   assert.ok(accepted > 20);
 });
 
-test("BN-L8: saved records and v6 links with bottom angles keep their angles and read by distance order", () => {
+test("BN-L8: saved records and v6 links with bottom angles keep their angles and read in the same zigzag", () => {
   for (const c of mn3Fixture.cases) {
     const parsed = MN3E.core.parseSeed(c.record.s, {});
     const fromRecord = soBottom(MN3E.layout.solve(parsed.value, c.record.o));
@@ -3226,7 +3268,8 @@ test("BN-L8: saved records and v6 links with bottom angles keep their angles and
     const fromLink = soBottom(MN3E.layout.solve(decoded.value, {}));
     assert.deepEqual(fromLink.map((n) => n.angle), fromRecord.map((n) => n.angle), c.id);
     assert.deepEqual(fromLink.map((n) => n.angle), c.mainExpected.split(" ").map((x) => Number(x.split("@")[1].split("=")[0])), `angles as before ${c.id}`);
-    assert.deepEqual(fromLink.map((n) => n.label), bnRank(fromLink.map((n) => n.angle)), c.id);
+    assertBottomZigzag(fromLink);
+    assert.deepEqual(fromLink.map(n => n.label), fromRecord.map(n => n.label), c.id);
   }
 });
 
@@ -3246,4 +3289,101 @@ test("BN-L10: the cyclops ring keeps its cyclic match: F4@10 = 6, G4@60 = 8, Ab4
   const f = r.value.fields;
   const inner = Object.keys(f).filter((id) => f[id][3] === "inner").map((id) => `${f[id][0]}${f[id][1]}@${f[id][4]}=${f[id][5]}`);
   assert.deepEqual(inner.sort(), ["Ab4@105=7", "C5@165=5", "F4@10=6", "G4@60=8"].sort());
+});
+
+test("Cyclops 15-degree pin keeps its tonefield when the seat number needs another position", () => {
+  const parsed = HPE.core.parseSeed("(A3) E4 | A#3");
+  assert.equal(parsed.ok, true);
+  const baseline = HPE.layout.solve(parsed.value).value;
+  const changed = HPE.layout.solve(parsed.value, { angles: { inner: [15] } });
+  assert.equal(changed.ok, true, changed.reason);
+  assert.deepEqual(innerAnglesOf(changed.value.fields), [15]);
+  assert.equal(changed.value.geom.ding_dy, baseline.geom.ding_dy);
+  assert.equal(changed.value.geom.inner, baseline.geom.inner);
+  assert.equal(innerAnglesOf(baseline.fields)[0], 90);
+  assert.equal(baseline.geom.innerLabels, undefined);
+  const [id] = innerIds(changed.value.fields);
+  const [x, y] = changed.value.geom.innerLabels[id];
+  const labelReach = 0.7 * changed.value.geom.f_num;
+  assert.ok(Math.hypot(x, y + baseline.geom.ding_dy) - baseline.geom.r_ding - labelReach >= 0.01);
+});
+
+test("Cyclops alternate numbers stay associated on both sides of a mirrored sparse fan", () => {
+  const seed = HPE.core.parseSeed("(A3) E4 | A#3").value;
+  for (const mirror of [false, true]) {
+    const angle = mirror ? 165 : 15;
+    const solved = HPE.layout.solve(seed, { mirror, angles: { inner: [angle] } });
+    assert.equal(solved.ok, true, solved.reason);
+    const { geom, fields } = solved.value;
+    const [id] = innerIds(fields);
+    assert.equal(fields[id][4], angle);
+    const [x] = geom.innerLabels[id];
+    assert.equal(Math.sign(x), mirror ? -1 : 1);
+    assert.ok(renderedInnerClearance(geom, fields[id], id) >= 0.01);
+  }
+});
+
+test("Guided grows both rings without replacing any note and checks combined geometry", () => {
+  for (const [zone, capacity] of [["rim", 12], ["inner", 6]]) {
+    let rings = { rim: [], inner: [] };
+    let gridSize;
+    for (let id = 1; id <= capacity; id += 1) {
+      const prior = JSON.stringify(rings);
+      const plan = HPE.layout.projectGuided(rings, { zone, id, gridSize }, (candidate) => {
+        assert.equal(candidate[zone].length, id);
+        return new Set(candidate[zone].map((note) => note.angle)).size === id;
+      });
+      assert.ok(plan.rings, plan.reason);
+      assert.equal(JSON.stringify(rings), prior);
+      assert.deepEqual(Array.from(plan.rings[zone], (note) => note.id).sort((a, b) => a - b),
+        Array.from({ length: id }, (_, index) => index + 1));
+      assert.ok(plan.rings[zone].every((note) => note.angle >= 0 && note.angle < 360));
+      rings = plan.rings;
+      gridSize = plan.gridSize;
+    }
+    assert.equal(HPE.layout.projectGuided(rings, { zone, id: 99, gridSize }).reason, "capacity");
+  }
+});
+
+test("Guided moves across rings atomically and leaves surviving source coordinates intact", () => {
+  const rings = { rim: [{ id: 1, angle: 90 }, { id: 2, angle: 270 }], inner: [] };
+  const request = { zone: "inner", id: 1 };
+  assert.equal(HPE.layout.projectGuided(rings, request, () => false).reason, "clearance");
+  const plan = HPE.layout.projectGuided(rings, request);
+  assert.deepEqual(Array.from(plan.rings.rim), [{ id: 2, angle: 270 }]);
+  assert.equal(plan.rings.inner[0].id, 1);
+  assert.equal(plan.landing, 90);
+  assert.equal(rings.rim.length, 2);
+});
+
+test("Guided mock starts new rim grids at bottom center and expands at top center", () => {
+  const initial = HPE.layout.projectGuided({ rim: [], inner: [] }, {
+    zone: "rim", id: 1, angle: 270, initialRimBasis: "one"
+  });
+  assert.equal(initial.landing, 270);
+  assert.equal(initial.basis, "one");
+  const rim = HPE.layout.guidedGrid("rim", 7, initial.basis).map((angle, id) => ({ id, angle }));
+  const expanded = HPE.layout.projectGuided({ rim, inner: [] }, {
+    zone: "rim", id: 8, angle: 90, gridSize: 7, initialRimBasis: "one"
+  });
+  assert.equal(expanded.landing, 90);
+  assert.equal(expanded.gridSize, 8);
+  assert.equal(expanded.basis, undefined);
+  const counts = { rim: 1, inner: 0, bottom: 0 };
+  assert.equal(HPE.layout.readGuided({ rim: { size: 7, seats: [0] } }, counts).value.rim[0], 90);
+  assert.equal(HPE.layout.readGuided({ rim: { size: 7, seats: [0], basis: initial.basis } }, counts).value.rim[0], 270);
+});
+
+test("Guided fills sparse saved grids without reflowing surviving notes", () => {
+  for (const [zone, size, basis] of [["rim", 10, "between"], ["rim", 7, "one"], ["inner", 4, "inner"]]) {
+    const grid = HPE.layout.guidedGrid(zone, size, basis);
+    const kept = [{ id: 1, angle: grid[0] }, { id: 2, angle: grid[2] }];
+    const candidate = HPE.layout.projectGuided({ rim: [], inner: [], [zone]: kept }, {
+      zone, id: 3, angle: grid[1], gridSize: size, gridBasis: basis
+    });
+    assert.equal(candidate.reflow, false);
+    assert.equal(candidate.gridSize, size);
+    assert.equal(candidate.basis, basis);
+    assert.deepEqual(Array.from(candidate.rings[zone].slice(0, 2)), kept);
+  }
 });
