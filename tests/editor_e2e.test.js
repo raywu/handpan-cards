@@ -1886,7 +1886,7 @@ function run() {
 
     const standardGuide = "Drag a note onto the handpan. The outlines suggest where to place notes. You can add more or fewer.";
     const neotoneGuide = "Drag a note onto the handpan. You can leave outlines empty.";
-    const guidePresent = () => b.eval('return editorEl("editor-status").hasAttribute("data-empty-guide");');
+    const guidePresent = () => b.eval('return editorEl("editor-status").matches("[data-idle][data-empty-guide]");');
 
     test("OUTLINE-HINT: an empty visual Add draft explains each mode and restores the hint on undo", async () => {
       await fresh(380, 800);
@@ -1906,7 +1906,7 @@ function run() {
       try {
         await touch("touchMove", { x: dragStart.x, y: dragStart.y - 30 });
         await b.waitFor("!!editorDrag?.live", { label: "the native note drag to start" });
-        assert.equal(await guidePresent(), false, "the drag banner clears the idle guide marker");
+        assert.equal(await guidePresent(), false, "the drag banner deactivates the idle guide");
         assert.match(await statusText(), /Dragging D3/);
       } finally {
         await touch("touchCancel");

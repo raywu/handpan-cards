@@ -15953,7 +15953,7 @@ function installEditorDrawer() {
   #editor[data-drawer-layout="wide"][data-feedback-in-rail] .editor-statusrow{left:calc(var(--dock-start) + 8px)!important;right:8px!important}
   #editor[data-drawer-layout="wide"]:not([data-feedback-in-rail]) .editor-statusrow{top:var(--wide-feedback-top)!important;bottom:auto!important}
   #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]) #editor-status:not(:empty){max-height:var(--split-feedback);overflow:auto;overscroll-behavior:contain;pointer-events:none}
-  #editor[data-drawer-layout="compact"] #editor-status[data-empty-guide]:not(:empty){max-height:none}
+  #editor[data-drawer-layout="compact"] #editor-status[data-idle][data-empty-guide]:not(:empty){max-height:none}
   #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]) #editor-status[tabindex="0"]{pointer-events:auto}
   #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]).dragging #editor-status:not(:has(button)){opacity:.3}
   #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]).dragging #editor-tabs,#editor[data-drawer-layout]:not([data-drawer-layout="stacked"]).dragging #editor-panels,
@@ -16171,7 +16171,7 @@ function installEditorDrawer() {
     if(focus&&was!==expanded)handle.focus({preventScroll:true});
   }
   function syncFeedbackFocus(banner){
-    if(docked()&&!banner.hasAttribute("data-empty-guide")&&banner.scrollHeight>banner.clientHeight)banner.tabIndex=0;
+    if(docked()&&!banner.matches("[data-idle][data-empty-guide]")&&banner.scrollHeight>banner.clientHeight)banner.tabIndex=0;
     else banner.removeAttribute('tabindex');
   }
   let lineFocusWidth=null, splitBottom=0;
@@ -18140,7 +18140,7 @@ function editorStartEdit() {
   s.lineStart = editorEl("editor-line").value;
   s.lineStartError = s.error;
   editorEl("editor-line").readOnly = false;
-  if (editorEl("editor-status").hasAttribute("data-empty-guide")) editorRender();
+  if (editorEl("editor-status").matches("[data-idle][data-empty-guide]")) editorRender();
 }
 function editorStopEdit() {
   const s = editorSession;
@@ -18367,7 +18367,6 @@ function editorDragLift(d) {
   const status = editorEl("editor-status");
   status.removeAttribute("data-kind");
   status.removeAttribute("data-idle");
-  status.removeAttribute("data-empty-guide");
   status.textContent = editorDragMessage(d.src);
   editorGuidedDragStart(d);
 }
