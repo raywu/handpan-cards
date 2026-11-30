@@ -3534,8 +3534,10 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       await b.waitFor('!document.getElementById("print-download").disabled', { label: "the download to complete" });
     };
     const classic = await capturePdfDownload(activate);
+    await openSettingsPanel();
     await clickMenu("pitch-color-toggle", "color-code notes");
     const colorful = await capturePdfDownload(activate);
+    await openSettingsPanel();
     await clickMenu("pitch-color-toggle", "turn off color-code notes");
     const classicAgain = await capturePdfDownload(activate);
     assert.deepStrictEqual(classicAgain.bytes, classic.bytes, "a later Classic download returns the same bytes");
