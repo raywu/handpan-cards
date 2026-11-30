@@ -471,6 +471,11 @@ function run() {
   // The reviewed Practice display allowance is 166 CSS px. A first-open
   // exception requires the old action to move down by the new section's
   // measured footprint or less, with all unrelated dimensions preserved.
+  const NOTE_COLOR_MENU_COPY = {
+    heading: "Screen and PDF cards",
+    toggle: "Color-code notes",
+    hint: "C3 and C4 share a color across scales.",
+  };
   const PRACTICE_DISPLAY_MAX = 166;
   const PRACTICE_DISPLAY_FOLLOWS = new Set(["deck-restore", "backup-open",
     "print-download", "print-paper", "res-explore", "res-handpan-101", "about-open", "lang-select"]);
@@ -2854,7 +2859,7 @@ function run() {
           const label = `${vw}x${vh}`;
           assert.ok(m.n >= 10, `${label}: expected the panel's buttons and links to be measured, got ${m.n}`);
           assert.deepStrictEqual(m.bad, [], `${label}: labels not centred in their controls`);
-          assert.ok(m.split.children && m.split.separated && m.split.label === "Color-code notes" &&
+          assert.ok(m.split.children && m.split.separated && m.split.label === NOTE_COLOR_MENU_COPY.toggle &&
             m.split.state === "Off" && Math.abs(m.split.leftGap) <= 1 &&
             Math.abs(m.split.rightGap) <= 1 && Math.abs(m.split.centre) <= 1,
           `${label}: Practice display places the label at the start and the state chip at the end: ${JSON.stringify(m.split)}`);
@@ -7999,7 +8004,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         assert.deepStrictEqual(r.order, [true, true, true], `mode ${mode}: Flash cards before modeA, Chord progression between modeB and the tiers`);
         assert.strictEqual(r.secondRendered, true, `mode ${mode}: the second heading renders in both states`);
         assert.strictEqual(r.h3Count, 7, `mode ${mode}: six original h3 and Practice display`);
-        assert.deepStrictEqual(r.display, ["H3", "panel-heading", "Practice display", -1, "pitch-color-setting", true, true],
+        assert.deepStrictEqual(r.display, ["H3", "panel-heading", NOTE_COLOR_MENU_COPY.heading, -1, "pitch-color-setting", true, true],
           `mode ${mode}: Practice display is a distinct heading after the practice mode controls`);
         assert.ok(!r.h3Texts.includes("Practice"), `mode ${mode}: no heading is named Practice`);
         assert.ok(r.stops[0].every((t) => t === -1), `mode ${mode}: a heading is a Tab stop`);
@@ -11591,7 +11596,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
 
     test("PITCH-MENU: Practice display is opt-in and keeps the current card", async () => {
       const control = "#pitch-color-toggle";
-      const englishCopy = ["Screen and PDF cards", "Color-code notes", "C3 and C4 share a color across scales."];
+      const englishCopy = [NOTE_COLOR_MENU_COPY.heading, NOTE_COLOR_MENU_COPY.toggle, NOTE_COLOR_MENU_COPY.hint];
       const pressed = () => b.eval(`return document.querySelector("${control}").getAttribute("aria-pressed");`);
       const currentCard = () => b.eval(`return {selection: selection.id, mode, flipped, idx, chord: order[idx], hash: location.hash};`);
       const revealToggle = () => b.eval(`document.querySelector("${control}").scrollIntoView({block:"nearest"}); return true;`);
