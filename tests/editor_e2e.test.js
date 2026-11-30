@@ -233,6 +233,11 @@ function run() {
       }
       return null;
     `);
+    const panPointOnScreen = point => b.eval(`
+      const svg = document.querySelector("#editor-pan svg");
+      const target = new DOMPoint(...${JSON.stringify(point)}).matrixTransform(svg.getScreenCTM());
+      return { x: target.x, y: target.y };
+    `);
     const angleSnapshot = () => b.eval(`
       const solved = editorSolve(editorSession.history.present);
       return Object.fromEntries(["rim", "inner", "bottom"].map(ring => [ring, editorAnglesOf(solved, ring)]));
@@ -506,48 +511,52 @@ function run() {
       await b.waitFor("editorSession.history.past.length === 1", { label: "the keyboard insertion to commit" });
       assert.equal(Object.keys(await fieldAngles("inner")).length, 4);
 
-      await fixture("", {}, 4);
-      await typeLine(seed);
-      await lift(tray);
-      await b.waitFor(`!!document.querySelector(${JSON.stringify(landing)})`,
-        { label: "the typed scale to show its ordered rim projection" });
-      const overlap = await b.eval(`
-        const drag = editorDrag, svg = document.querySelector("#editor-pan svg");
-        const circles = (selector, index) => [...svg.querySelectorAll(selector)].map(node => ({
-          i: Number(index(node)), x: node.cx.baseVal.value, y: node.cy.baseVal.value, r: node.r.baseVal.value
-        }));
-        const originals = circles('.ehit[data-ring="rim"]', node => node.dataset.i);
-        const painted = circles('.guided-reflow[data-guided-zone="rim"][data-replace] circle',
-          node => node.parentElement.dataset.replace);
-        const closest = (fields, x, y) => fields
-          .map(field => ({ ...field, d: Math.hypot(field.x - x, field.y - y) }))
-          .filter(field => field.d < field.r).sort((a, b) => a.d - b.d)[0];
-        const witnesses = {};
-        for (const from of originals) for (const to of painted) for (const fraction of [0.25, 0.5, 0.75]) {
-          const x = from.x + (to.x - from.x) * fraction, y = from.y + (to.y - from.y) * fraction;
-          const original = closest(originals, x, y), projected = closest(painted, x, y);
-          if (!original || !projected) continue;
-          const p = new DOMPoint(x, y).matrixTransform(svg.getScreenCTM());
-          if (!svg.contains(document.elementFromPoint(p.x, p.y))) continue;
-          witnesses[original.i === projected.i ? "same" : "different"] ??= { p, projected: projected.i };
+      async function orderedOverlap(arrangement, sameNote, approach = null) {
+        await fixture("", {}, 4);
+        await typeLine(arrangement);
+        await lift(tray);
+        if (approach) {
+          await touch("touchMove", await panPointOnScreen(approach));
         }
-        if (!witnesses.same || !witnesses.different) throw Error("The rim fixture must expose both overlaps");
-        const target = (witness, movement) => {
-          const { p } = witness;
-          drag.orderedPointer = [p.x - movement, p.y];
-          const hit = editorDropTarget({ clientX: p.x, clientY: p.y, pointerType: "touch" }, drag.src);
-          return { kind: hit.kind, rightNote: hit.i === witness.projected };
-        };
-        return { same: target(witnesses.same, 0), stationary: target(witnesses.different, 0),
-          moved: target(witnesses.different, 5) };
-      `);
-      assert.deepEqual(overlap, {
-        same: { kind: "note", rightNote: true },
-        stationary: { kind: "preview-gap", rightNote: false },
-        moved: { kind: "note", rightNote: true }
-      }, "ordered insertion makes only a same-note overlap replace immediately");
-      await touch("touchCancel");
-      await b.waitFor('!editorDrag && !editorEl("editor").matches(".dragging, .settling")');
+        await b.waitFor(`!!document.querySelector(${JSON.stringify(landing)})`,
+          { label: "the typed scale to show its ordered rim projection" });
+        const outcome = await b.eval(`
+          const drag = editorDrag, svg = document.querySelector("#editor-pan svg");
+          const circles = (selector, index) => [...svg.querySelectorAll(selector)].map(node => ({
+            i: Number(index(node)), x: node.cx.baseVal.value, y: node.cy.baseVal.value, r: node.r.baseVal.value
+          }));
+          const originals = circles('.ehit[data-ring="rim"]', node => node.dataset.i);
+          const painted = circles('.guided-reflow[data-guided-zone="rim"][data-replace] circle',
+            node => node.parentElement.dataset.replace);
+          const closest = (fields, x, y) => fields
+            .map(field => ({ ...field, d: Math.hypot(field.x - x, field.y - y) }))
+            .filter(field => field.d < field.r).sort((a, b) => a.d - b.d)[0];
+          const target = (point, index, movement) => {
+            drag.orderedPointer = [point.x - movement, point.y];
+            const hit = editorDropTarget({ clientX: point.x, clientY: point.y, pointerType: "touch" }, drag.src);
+            return { kind: hit.kind, rightNote: hit.i === index };
+          };
+          for (const from of originals) for (const to of painted) for (const fraction of [0.25, 0.5, 0.75]) {
+            const x = from.x + (to.x - from.x) * fraction, y = from.y + (to.y - from.y) * fraction;
+            const original = closest(originals, x, y), projected = closest(painted, x, y);
+            if (!original || !projected || (original.i === projected.i) !== ${sameNote}) continue;
+            const point = new DOMPoint(x, y).matrixTransform(svg.getScreenCTM());
+            if (drawerExperiment.covered({ clientX: point.x, clientY: point.y })) continue;
+            return { stationary: target(point, projected.i, 0), moved: target(point, projected.i, 5) };
+          }
+          throw Error("No matching rendered overlap for the ordered rim fixture: " + JSON.stringify({ originals, painted }));
+        `);
+        await touch("touchCancel");
+        await b.waitFor('!editorDrag && !editorEl("editor").matches(".dragging, .settling")');
+        return outcome;
+      }
+      const replaced = { kind: "note", rightNote: true };
+      assert.deepEqual(await orderedOverlap(seed, true), { stationary: replaced, moved: replaced },
+        "the same note under both drawings can be replaced immediately");
+      const sparse = "(D3) A3 B3 C4 D4 E4 | D#4 G#4 A#4";
+      assert.deepEqual(await orderedOverlap(sparse, false, [31.31, -65.06]), {
+        stationary: { kind: "preview-gap", rightNote: false }, moved: replaced
+      }, "a different projected note requires movement before it can be replaced");
 
       for (const [ring, arrangement, old, index] of [
         ["rim", seed, "C4", 2],
@@ -653,12 +662,7 @@ function run() {
           await lift(source);
           // Replay the captured SVG point through the live camera. The drop
           // resolver is not used to choose the input or the abandoned centers.
-          const point = await b.eval(`
-            const svg = document.querySelector("#editor-pan svg");
-            const p = new DOMPoint(...${JSON.stringify(aim)}).matrixTransform(svg.getScreenCTM());
-            return { x: p.x, y: p.y };
-          `);
-          await touch("touchMove", point);
+          await touch("touchMove", await panPointOnScreen(aim));
         } else {
           await b.eval(`document.querySelector(${JSON.stringify(source)}).focus(); return true;`);
           await b.key("Enter", "Enter", 13);
@@ -736,6 +740,25 @@ function run() {
         assert.deepEqual(await angleSnapshot(), previousAngles, name + " leaves all angles unchanged on cancellation");
         assert.deepEqual(await originalCenters(), oldCenters, name + " restores the original drawing");
         assert.equal(await b.eval("return editorSession.history.past.length"), 0, name + " leaves history untouched");
+
+        if (aim && ring === "rim") {
+          await lift(source);
+          await touch("touchMove", await panPointOnScreen(aim));
+          await b.waitFor(`!!document.querySelector('${preview}.guided-landing')`);
+          const pictured = await b.eval(`
+            return [...document.querySelectorAll(${JSON.stringify(preview)})].map(mark =>
+              [mark.querySelector("text")?.textContent.trim() || "D#4", Number(mark.dataset.angle)]).sort();
+          `);
+          await touch("touchEnd");
+          await b.waitFor("editorSession.history.past.length === 1", { label: "the unchanged painted free release to commit" });
+          const actual = await b.eval(`
+            return Object.values(editorSolve(editorSession.history.present).value.fields)
+              .filter(field => field[3] === "rim").map(([note, oct, , , angle]) => [note + oct, angle]).sort();
+          `);
+          assert.deepEqual(actual, pictured);
+          await clickReady("#editor-undo");
+          assert.deepEqual(await angleSnapshot(), previousAngles);
+        }
       }
       assert.deepEqual(result, expected, "only displayed destination notes and permitted source/preview roles are live");
     }
@@ -836,6 +859,27 @@ function run() {
       assert.deepEqual(await originalArt(drawnInner), beforeInner);
 
       await guidedMoveVisibilityCases();
+
+      await fixture("(D3) A3 | D#4 G#4", {
+        guided: { inner: { size: 2, seats: [0, 1], basis: "inner" } }
+      }, 4, 667, 380);
+      await b.eval(`
+        if (!editorDo(m => editorReplace(m, "inner", 0, "C#3"))) throw Error("The low Cyclops note must stage");
+        editorRender();
+        return true;
+      `);
+      await b.click("#drawerexp-handle");
+      const warning = '#editor-pan .editor-draft-pitch[data-ring="inner"][data-i="0"]';
+      await b.waitFor(`!!document.querySelector(${JSON.stringify(warning)})`, { label: "the lifted note's draft warning" });
+      await lift('#editor-pan .ehit[data-ring="inner"][data-i="0"]');
+      await touch("touchMove", await panPointOnScreen([0, -38]));
+      await b.waitFor(`!!document.querySelector('.guided-reflow[data-growth][data-guided-zone="inner"]')`,
+        { label: "the staged Cyclops survivor's projected position" });
+      assert.equal(await b.eval(`
+        return getComputedStyle(document.querySelector(${JSON.stringify(warning)})).visibility;
+      `), "visible", "the retained invalid origin keeps its warning while its peer reflows");
+      await touch("touchCancel");
+      await b.waitFor('!editorDrag && !editorEl("editor").matches(".dragging, .settling")');
     });
 
     test("D5: a Cyclops tap saves and reloads the exact visible Guided seat", async () => {
