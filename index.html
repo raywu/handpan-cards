@@ -16306,7 +16306,7 @@ function editorRenderBody() {
   if (!s) return;
   const m = s.history.present;
   const empty = editorIsEmpty(m);
-  const previews = editorDrag?.live ? [] : editorGuidedTapPreviews(m);
+  const previews = editorGuidedRenderPreviews(m);
   const line = editorEl("editor-line");
   if (!s.editing) line.value = editorLineText(m);
   const nameBox = editorEl("editor-name");
@@ -16802,7 +16802,7 @@ function editorRover(m, previews) {
   const s = editorSession;
   return s && keys.includes(s.focusKey) ? s.focusKey : keys[0];
 }
-function editorWithOverlay(markup, m, solved, previews = editorDrag?.live ? [] : editorGuidedTapPreviews(m)) {
+function editorWithOverlay(markup, m, solved, previews = editorGuidedRenderPreviews(m)) {
   const { fields, geom } = solved;
   const labels = editorNoteLabels(m);
   const draftIssues = editorDraftPitchIssues(m);
@@ -17161,28 +17161,44 @@ function editorGuidedPoint(geom, ring, angle) {
   return [...editorRingSvgPoint(geom[ring] * 100, angle), editorDrawnReach(geom, ring) * 100];
 }
 
-function editorGuidedMarks(guided, m, tab = null) {
+function editorGuidedFrame(guided, model) {
   const { ring, id, solved, insert } = guided;
-  const fields = ringIds(solved.fields, ring).map(key => solved.fields[key]);
   const grows = editorGuidedShowsProjection(guided.projection);
-  const previous = insert && grows ? editorNames(m, ring).map(name => editorNameEntry(name, ring)[2]) : [];
-  const issues = previous.length ? editorDraftPitchIssues(m) : [];
-  return fields.map(field => {
-    const [letter, octave, pitch, , angle] = field;
+  const previous = insert && grows ? editorNames(model, ring).map(name => editorNameEntry(name, ring)[2]) : [];
+  const issues = previous.length ? editorDraftPitchIssues(model) : [];
+  const marks = [];
+  for (const fieldId of ringIds(solved.fields, ring)) {
+    const [letter, octave, pitch, , angle] = solved.fields[fieldId];
     const note = letter + octave;
     const landing = note === id;
-    if (!landing && !grows) return "";
-    const [x, y, r] = editorGuidedPoint(solved.geom, ring, angle);
-    const index = landing ? -1 : previous.indexOf(pitch);
-    const replace = index >= 0;
+    if (!landing && !grows) continue;
+    const replacement = landing ? -1 : previous.indexOf(pitch);
+    marks.push({
+      note, angle, landing, replacement,
+      point: editorGuidedPoint(solved.geom, ring, angle),
+      invalid: replacement >= 0 && issues.some(issue => issue.ring === ring && issue.i === replacement)
+    });
+  }
+  return { ring, id, insert, grows, marks };
+}
+
+function editorGuidedRenderPreviews(model) {
+  return editorDrag?.live ? [] : editorGuidedTapPreviews(model).map(preview => ({
+    ...preview, frame: editorGuidedFrame(preview, model)
+  }));
+}
+
+function editorGuidedMarks(guided, model, tab = null) {
+  const { ring, id, insert, grows, marks } = guided.frame || editorGuidedFrame(guided, model);
+  return marks.map(({ note, angle, point: [x, y, r], landing, replacement, invalid }) => {
+    const replace = replacement >= 0;
     const intent = landing && insert ? t("editor.guided.insert_" + ring, { name: note }) : null;
     const focus = !tab ? "" : replace
-      ? ` role="button" ${tab(ring + ":" + index)} aria-label="${escapeHtml(t("editor.guided.replace", { old: note, new: id })).replace(/"/g, "&quot;")}"`
+      ? ` role="button" ${tab(ring + ":" + replacement)} aria-label="${escapeHtml(t("editor.guided.replace", { old: note, new: id })).replace(/"/g, "&quot;")}"`
       : editorGuidedFocusAttrs(tab, ring, angle, intent);
-    const attrs = landing && insert ? " data-insert" : replace ? ` data-replace="${index}"` : "";
+    const attrs = landing && insert ? " data-insert" : replace ? ` data-replace="${replacement}"` : "";
     const label = !landing || insert ? `<text x="${x}" y="${y}">${escapeHtml(note)}</text>` : "";
-    const warning = replace && issues.some(issue => issue.ring === ring && issue.i === index)
-      ? `<circle class="editor-draft-pitch" aria-hidden="true" cx="${x}" cy="${y}" r="${r + 2}"/>` : "";
+    const warning = invalid ? `<circle class="editor-draft-pitch" aria-hidden="true" cx="${x}" cy="${y}" r="${r + 2}"/>` : "";
     return `<g class="guided-seat ${landing ? "guided-landing" : "guided-reflow"}" data-guided-zone="${ring}" data-angle="${angle}"${attrs}${grows ? ' data-growth="true"' : ""}${focus}>
       <circle cx="${x}" cy="${y}" r="${r}"/>${warning}${label}</g>`;
   }).join("");
@@ -17447,8 +17463,10 @@ function editorGuidedFocusAttrs(tab, ring, angle, intent) {
   return ` role="button" ${tab(editorGuidedKeyId(ring, angle))} aria-label="${escapeHtml(label)}"`;
 }
 function editorGuidedFocusKeys(m, previews = editorGuidedTapPreviews(m)) {
-  return previews.flatMap(({ ring, projection, solved, insert }) => {
-    const candidates = editorGuidedShowsProjection(projection) ? insert ? [projection.landing] : ringIds(solved.fields, ring).map(id => solved.fields[id][4])
+  return previews.flatMap(preview => {
+    const { ring, projection, insert } = preview;
+    const candidates = editorGuidedShowsProjection(projection)
+      ? insert ? [projection.landing] : (preview.frame || editorGuidedFrame(preview, m)).marks.map(mark => mark.angle)
       : HPE.layout.guidedGrid(ring, projection.gridSize, projection.basis).filter(angle =>
         !projection.rings[ring].some(note =>
           note.angle !== projection.landing && editorGuidedGap(note.angle, angle) < 1e-6));

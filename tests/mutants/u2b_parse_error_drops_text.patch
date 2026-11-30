@@ -6,7 +6,7 @@ diff --git a/index.html b/index.html
 +++ b/index.html
 @@ -16308,7 +16308,7 @@ function editorRenderBody() {
    const empty = editorIsEmpty(m);
-   const previews = editorDrag?.live ? [] : editorGuidedTapPreviews(m);
+   const previews = editorGuidedRenderPreviews(m);
    const line = editorEl("editor-line");
 -  if (!s.editing) line.value = editorLineText(m);
 +  line.value = editorLineText(m);
