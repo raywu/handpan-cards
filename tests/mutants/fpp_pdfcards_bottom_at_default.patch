@@ -9,9 +9,9 @@
 diff --git a/src/engine/pdfcards.js b/src/engine/pdfcards.js
 --- a/src/engine/pdfcards.js
 +++ b/src/engine/pdfcards.js
-@@ -347,6 +347,7 @@ HPE.pdfcards = (function () {
-       var i = Number(key);
+@@ -727,6 +727,7 @@
        var val = spec[key];
+       var pitch = pitches && pitches[i];
        var nm = val[0], ov = val[1], zone = val[3], ang = val[4], lab = val[5];
 +      if (zone === "bottom") ang = {U1: 300, U2: 240, U3: 0, U4: 180, U5: 60, U6: 120}[lab];
        if (zone === "ding") {
