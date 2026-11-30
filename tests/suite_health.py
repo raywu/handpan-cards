@@ -75,7 +75,7 @@ FLOORS = {
     "tests/storage_corpus.test.js": 25,
     "tests/preview.test.js": 2,
     "tests/pdf.test.js": 16,
-    "tests/pdfcards.test.js": 81,
+    "tests/pdfcards.test.js": 82,
     "tests/coverage_merge.test.js": 18,
     "tests/mutation_harness.test.js": 54,
     "tests/pdf_builtin.test.js": 13,
