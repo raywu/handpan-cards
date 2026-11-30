@@ -1,0 +1,15 @@
+# kills: Custom underside labels alternate right first while keeping every angle
+# suite: node --test --test-name-pattern ^Custom.underside.labels.alternate.right.first.while.keeping.every.angle$ tests/layout.test.js
+# Rank custom labels using the legacy distance order.
+diff --git a/src/engine/layout.js b/src/engine/layout.js
+--- a/src/engine/layout.js
++++ b/src/engine/layout.js
+@@ -962,7 +962,7 @@
+    * centre (270), then upward by distance, right first on a tie. Distances
+    * within 0.11 degrees tie (solved angles round to 0.1). */
+   function positionLabels(source, ids, fields, custom) {
+-    if (custom) {
++    if (false) {
+       var zigzag = bottomZigzagOrder(ids, fields);
+       for (var j = 0; j < zigzag.length; j += 1) fields[ids[zigzag[j]]][5] = source[ids[j]][5];
+       return;

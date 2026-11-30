@@ -1,0 +1,15 @@
+# kills: LS 844x390: at rest the drawer and pan occupy separate landscape columns
+# suite: node --test --test-name-pattern ^LS.844x390..at.rest.the.drawer.and.pan.occupy.separate.landscape.columns$ tests/editor_e2e.test.js
+# fault: Give the pan the full landscape width so it overlaps the open drawer.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -15706,7 +15706,7 @@
+   #editor[data-drawer-layout="compact"]{--dock-start:50%;--dock-gap:8px}
+   #editor[data-drawer-layout="wide"]{--dock-start:calc(100% - 360px);--dock-gap:28px}
+   #editor[data-drawer-layout="compact"]>.editor-line{position:absolute;top:var(--split-line-top);left:50%;right:max(8px,env(safe-area-inset-right,0px));margin:0;width:auto}
+-  #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]) .panexp-stage{width:calc(var(--dock-start) - var(--dock-gap) - env(safe-area-inset-left,0px));margin:0 0 0 env(safe-area-inset-left,0px)}
++  #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]) .panexp-stage{width:100%;margin-inline:0}
+   #editor[data-drawer-layout="wide"] .panexp-stage{margin-top:12px}
+   #editor[data-drawer-layout="wide"] .editor-toolbar{bottom:var(--wide-actions-bottom,0px)!important}
+   #editor[data-drawer-layout="wide"] .drawerexp{bottom:calc(var(--rail-height,60px) + var(--wide-actions-bottom,0px))}

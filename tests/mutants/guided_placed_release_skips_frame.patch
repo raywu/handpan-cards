@@ -1,0 +1,14 @@
+# kills: EDITOR-RC-CYCLOPS-SNAP: a moved Cyclops note lands at the visible Guided seat
+# suite: node --test --test-name-pattern ^EDITOR.RC.CYCLOPS.SNAP: tests/editor_e2e.test.js
+# fault: Accept a placed-note reflow even when a final pointerup skipped painting its layout.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -18335,6 +18335,7 @@ function editorDropTarget(e, src, drag = editorDrag) {
+ function editorGuidedReleaseShown(drag, model, guided, target) {
+   if (!editorGuidedShowsProjection(guided?.projection)) return true;
+   if (guided.insert) return !!target.locked;
++  return true;
+   const view = drag.guidedView;
+   const source = drag.src.ref;
+   if (view?.model !== model || view.origin?.ring !== source.ring || view.origin?.i !== source.i) return false;

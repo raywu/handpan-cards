@@ -1,0 +1,15 @@
+# kills: U2a-H2: a refused action adds no history step and hands the history back unchanged
+# suite: node --test --test-name-pattern ^U2a-H2:.a.refused.action.adds.no.history.step.and.hands.the.history.back.unchanged$ tests/editor_model.test.js
+# fault: A refused action returns the bare refusal with no history to keep.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -14732,7 +14732,7 @@ const editorCanUndo = (h) => h.past.length > 0;
+ const editorCanRedo = (h) => h.future.length > 0;
+ function editorApply(h, step) {
+   const res = step(h.present);
+-  if (!res.ok) return { ...res, history: h };
++  if (!res.ok) return res;
+   let value = res.value;
+   if (value !== h.present && (value.orderedGuides || h.present.orderedGuides)) {
+     const zones = value.orderedGuides ?? h.present.orderedGuides ?? [];

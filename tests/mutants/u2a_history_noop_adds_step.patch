@@ -1,0 +1,14 @@
+# kills: U2a-H3: an action that changes nothing adds no Undo step
+# suite: node --test --test-name-pattern ^U2a-H3:.an.action.that.changes.nothing.adds.no.Undo.step$ tests/editor_model.test.js
+# fault: An action that changes nothing still adds an Undo step.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -14745,7 +14745,6 @@
+     if (ordered.length) value.orderedGuides = ordered;
+     else delete value.orderedGuides;
+   }
+-  if (JSON.stringify(value) === JSON.stringify(h.present)) return { ok: true, history: h, notice: res.notice };
+   return { ok: true, history: { past: [...h.past, h.present], present: value, future: [] }, notice: res.notice };
+ }
+ const editorUndo = (h) => (editorCanUndo(h)

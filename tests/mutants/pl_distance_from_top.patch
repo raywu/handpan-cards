@@ -1,0 +1,15 @@
+# kills: BN-L1: untouched rings of 1 to 116 notes read U1, U2, ... by index, and mirrored rings carry the mirror-off number at each drawn angle, both anchors
+# suite: node --test --test-name-pattern ^BN.L1..untouched.rings.of.1.to.116.notes.read.U1..U2......by.index..and.mirrored.rings.carry.the.mirror.off.number.at.each.drawn.angle..both.anchors$ tests/layout.test.js
+# Distance is measured from the top of the ring, not bottom centre.
+diff --git a/src/engine/layout.js b/src/engine/layout.js
+--- a/src/engine/layout.js
++++ b/src/engine/layout.js
+@@ -807,7 +807,7 @@
+     var order = ids.map(function (id, i) { return i; });
+     var key = function (i) {
+       var a = fields[ids[i]][4];
+-      return { d: angleGap(a, 270), right: norm(a - 270) < 180 };
++      return { d: angleGap(a, 90), right: norm(a - 270) < 180 };
+     };
+     order.sort(function (x, y) {
+       var kx = key(x);

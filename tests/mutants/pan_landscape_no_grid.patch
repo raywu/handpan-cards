@@ -1,0 +1,15 @@
+# kills: P0 phone landscape 844x390: the rim and scrollable drawer are side by side with a pinned action rail
+# suite: node --test --test-name-pattern ^P0.phone.landscape.844x390 tests/editor_e2e.test.js
+# fault: The short wide editor stacks the drawer over the rim instead of arranging them side by side.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -15712,7 +15712,7 @@
+   #editor[data-drawer-layout="wide"] .drawerexp{bottom:calc(var(--rail-height,60px) + var(--wide-actions-bottom,0px))}
+   #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]) .editor-toolbar{left:var(--dock-start)!important;padding-right:max(8px,env(safe-area-inset-right,0px))}
+   #editor[data-drawer-layout="compact"]>.editor-head{padding-inline:env(safe-area-inset-left,0px) env(safe-area-inset-right,0px)}
+-  #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]) .drawerexp{left:var(--dock-start);top:var(--split-top);transform:none;box-shadow:none;border-top:0}
++  #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]) .drawerexp{left:0;top:var(--split-top);transform:none;box-shadow:none;border-top:0}
+   #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]) .drawerexp-chrome{display:none}
+   #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]) .drawerexp-body{height:100%;max-height:none;padding-inline:8px max(8px,env(safe-area-inset-right,0px))}
+   #editor[data-drawer-layout]:not([data-drawer-layout="stacked"]) .editor-statusrow{inset:auto calc(100% - var(--dock-start) + var(--dock-gap)) var(--split-status-bottom) max(8px,env(safe-area-inset-left,0px))!important}
