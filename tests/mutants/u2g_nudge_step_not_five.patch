@@ -4,7 +4,7 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -16089,7 +16089,7 @@
+@@ -16770,7 +16770,7 @@ function editorNeoMarks(m, fields, geom, part) {
  // Keyboard (D7, SE-5). The pan is one roving tab stop: every placed note and, on a
  // standard pan, the cyclops area and the bottom ring is a button keyed "ring:i" or
  // "zone:ring", in the order the arrows walk (ding, rim by seat, each area then its notes).
@@ -12,4 +12,4 @@ diff --git a/index.html b/index.html
 +const EDITOR_NUDGE = 10;
  const editorNudgeTarget = (current, dir) => current + dir * EDITOR_NUDGE;
  const editorSeatDigits = (m, id) => parseInt(String(m.fields[id][5]).replace(/\D/g, ""), 10);
- function editorFocusKeys(m, previews) {
+ function editorFocusKeys(m, previews = editorGuidedRenderPreviews(m), guidedView = editorGuidedView(m, previews, editorGuidedTapSource(m))) {

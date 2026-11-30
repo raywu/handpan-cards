@@ -1,15 +1,15 @@
 # kills: EDITOR-RC-CYCLOPS-SNAP: a moved Cyclops note lands at the visible Guided seat
 # suite: node --test --test-name-pattern ^EDITOR-RC-CYCLOPS-SNAP..a.moved.Cyclops.note.lands.at.the.visible.Guided.seat$ tests/editor_e2e.test.js
-# Draw the old Cyclops notes underneath the move preview.
+# fault: Draw the old notes underneath the move preview.
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -1361,7 +1361,7 @@
- #editor-pan svg:has(.guided-landing[data-insert][data-growth][data-guided-zone="rim"]) :is([data-editor-drawn-zone="rim"],.ehit[data-ring="rim"],.editor-draft-pitch[data-ring="rim"]),
- #editor-pan svg:has(.guided-landing[data-insert][data-growth][data-guided-zone="inner"]) :is([data-editor-drawn-zone="inner"],.ehit[data-ring="inner"],.editor-draft-pitch[data-ring="inner"]){visibility:hidden}
- /* During a cross-ring move, keep the lifted source but paint the destination once. */
--#editor.dragging #editor-pan svg:has(.ehit.lift[data-ring="rim"]):has(.guided-landing[data-growth][data-guided-zone="inner"]):has(.guided-reflow[data-growth][data-guided-zone="inner"]) [data-editor-drawn-zone="inner"]{visibility:hidden}
-+#editor.dragging #editor-pan svg:has(.ehit.lift[data-ring="rim"]):has(.guided-landing[data-growth][data-guided-zone="inner"]):has(.guided-reflow[data-growth][data-guided-zone="inner"]) [data-editor-drawn-zone="inner"]{visibility:visible}
+@@ -1358,7 +1358,7 @@ html.account-open, html.export-open{overflow:hidden}
+ #editor-pan .guided-reflow circle{fill:#f3efff;stroke:#6c55a4;stroke-dasharray:3 2.5}
+ #editor-pan .guided-seat:focus-visible circle{stroke:#241b35;stroke-width:3}
+ #editor-pan .guided-seat text{fill:#443361;font-size:7px;text-anchor:middle;dominant-baseline:central}
+-#editor-pan .guided-original-covered{visibility:hidden}
++#editor-pan .guided-original-covered{visibility:visible}
  #editor-pan .guided-landing[data-insert] circle{stroke-dasharray:3 2.5}
  #editor-pan .guided-reflow[data-replace] > circle:first-child{fill:#fff;stroke:#242424;stroke-dasharray:none}
  #editor-pan .editor-landing[data-replace]{fill:none;stroke:#443361;stroke-dasharray:none}
