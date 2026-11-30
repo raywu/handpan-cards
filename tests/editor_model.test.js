@@ -1274,6 +1274,53 @@ test("Guided removal contracts expanded rim and Cyclops grids in saved and unfin
   }
 });
 
+test("Guided transfers redistribute the ring they leave in one edit", () => {
+  const app = appBoot();
+  const results = plain(app.get(`(() => {
+    const rows = [];
+    const seed = "[B2] (D3) A3 B3 C4 D4 E4 F4 G4 | D#4 G#4 A#4";
+    for (const mirror of [false, true]) {
+      const original = editorLoad(seed, { mirror, mirrorBottom: false, angles: { bottom: [290] } }).value;
+      for (const ring of ["rim", "inner"]) {
+        const destination = ring === "rim" ? "inner" : "rim";
+        const grown = editorDropPlan(original, { from: "tray", name: "C#4" },
+          { kind: "spot", ring, angle: 90 }).step(original).value;
+        for (const from of [grown, original]) {
+          const i = editorNames(from, ring).indexOf(from === grown ? "C#4" : ring === "rim" ? "G4" : "A#4");
+          const name = editorNameAt(from, { ring, i });
+          const plan = editorDropPlan(from, { from: "pan", ref: { ring, i } },
+            { kind: "spot", ring: destination, angle: 90 });
+          if (!plan.step) throw Error(plan.refuse);
+          const done = editorApply(editorHistoryNew(from), plan.step);
+          if (!done.ok) throw Error(done.reason);
+          const next = done.history.present;
+          const after = editorSolve(next);
+          const arrival = editorNames(next, destination).indexOf(name);
+          const angles = editorAnglesOf(after, ring).sort((a, b) => a - b);
+          const gaps = angles.slice(1).map((angle, i) => angle - angles[i]);
+          if (ring === "rim") gaps.push(360 + angles[0] - angles.at(-1));
+          rows.push({
+            ring, mirror, count: angles.length, sourceSize: next.options.guided?.[ring]?.size,
+            uniform: Math.max(...gaps) - Math.min(...gaps) <= 0.11,
+            landing: editorGuidedGap(editorAnglesOf(after, destination)[arrival], plan.guided.projection.landing) < 1e-6,
+            bottom: editorAnglesOf(after, "bottom"),
+            undo: done.history.past.length === 1 && editorUndo(done.history).present === from
+          });
+        }
+      }
+    }
+    return rows;
+  })()`));
+  assert.equal(results.length, 8);
+  for (const row of results) {
+    assert.equal(row.sourceSize, row.count, JSON.stringify(row));
+    assert.equal(row.uniform, true, JSON.stringify(row));
+    assert.equal(row.landing, true, JSON.stringify(row));
+    assert.deepEqual(row.bottom, [290]);
+    assert.equal(row.undo, true);
+  }
+});
+
 test("Guided removal contracts expanded sparse grids to the default floor", () => {
   const app = appBoot();
   const rows = plain(app.get(`(() => {
