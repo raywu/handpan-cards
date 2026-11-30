@@ -574,6 +574,102 @@ function run() {
       }
     });
 
+    async function guidedMoveVisibilityCases() {
+      const fullRim = "(D3) A3 B3 C4 D4 E4 F4 G4 | D#4 G#4 A#4";
+      const fullRimSurvivors = ["A3", "B3", "C4", "D4", "E4", "F4", "G4"];
+      const cases = [
+        { name: "Cyclops to rim by touch", notation: fullRim, ring: "rim", aim: [80.86, 0], survivors: fullRimSurvivors },
+        {
+          name: "Compact Cyclops pair by touch", notation: "(D3) A3 | D#4 G#4", ring: "inner", aim: [42.56, 0],
+          options: { guided: { inner: { size: 2, seats: [0, 1], basis: "inner" } } }, survivors: ["G#4"]
+        },
+        { name: "Cyclops selection by keyboard", notation: fullRim, ring: "rim", survivors: fullRimSurvivors }
+      ];
+      const result = [];
+      const expected = [];
+      for (const { name, notation, ring, aim, options = {}, survivors } of cases) {
+        await fixture(notation, options, 4, 667, 380);
+        await b.click("#drawerexp-handle");
+        const source = '#editor-pan .ehit[data-ring="inner"][data-i="0"]';
+        const oldCenters = await b.eval(`
+          const notes = document.querySelectorAll('#editor-pan [data-editor-drawn-zone="${ring}"]');
+          return [...notes].map(note => {
+            const circle = note.querySelector("circle");
+            return { name: note.querySelector("text").textContent.trim(),
+              x: Number(circle.getAttribute("cx")), y: Number(circle.getAttribute("cy")) };
+          });
+        `);
+        if (aim) {
+          await lift(source);
+          // Replay the captured SVG point through the live camera. The drop
+          // resolver is not used to choose the input or the abandoned centers.
+          const point = await b.eval(`
+            const svg = document.querySelector("#editor-pan svg");
+            const p = new DOMPoint(...${JSON.stringify(aim)}).matrixTransform(svg.getScreenCTM());
+            return { x: p.x, y: p.y };
+          `);
+          await touch("touchMove", point);
+        } else {
+          await b.eval(`document.querySelector(${JSON.stringify(source)}).focus(); return true;`);
+          await b.key("Enter", "Enter", 13);
+        }
+
+        const preview = `#editor-pan .guided-seat[data-growth][data-guided-zone="${ring}"]`;
+        await b.waitFor(`!!document.querySelector('${preview}.guided-reflow')`, { label: name + " projects its survivors" });
+        const seen = await b.eval(`
+          const ring = ${JSON.stringify(ring)};
+          const names = ${JSON.stringify(survivors)};
+          const svg = document.querySelector("#editor-pan svg");
+          const visible = el => getComputedStyle(el).visibility === "visible" && getComputedStyle(el).display !== "none";
+          const nameOf = el => el.querySelector("text")?.textContent.trim();
+          const marks = [...document.querySelectorAll(${JSON.stringify(preview)})].filter(visible);
+          const circles = marks.map(mark => {
+            const c = mark.querySelector("circle");
+            return [Number(c.getAttribute("cx")), Number(c.getAttribute("cy")), Number(c.getAttribute("r"))];
+          });
+          const abandoned = ${JSON.stringify(oldCenters)}.filter(({ name, x, y }) =>
+            names.includes(name) && circles.every(([cx, cy, r]) => Math.hypot(x - cx, y - cy) > r));
+          const obsoleteTargets = ${!!aim} ? abandoned.filter(({ x, y }) => {
+            const p = new DOMPoint(x, y).matrixTransform(svg.getScreenCTM());
+            const hit = editorDropTarget({ clientX: p.x, clientY: p.y, pointerType: "touch" }, editorDrag.src);
+            return hit.kind === "note" && hit.ring === ring;
+          }).map(note => note.name) : [];
+          const originals = [...svg.querySelectorAll('[data-editor-drawn-zone="' + ring + '"]')]
+            .filter(note => visible(note) && names.includes(nameOf(note))).map(nameOf);
+          return {
+            originals, obsoleteTargets,
+            projection: marks.filter(mark => mark.classList.contains("guided-reflow")).map(nameOf).sort(),
+            replacement: marks.some(mark => mark.hasAttribute("data-replace")),
+            landing: marks.filter(mark => mark.classList.contains("guided-landing")).length,
+            origin: ${!!aim} ? [...svg.querySelectorAll(".ehit.lift[data-ring=inner]")].some(visible) : true
+          };
+        `);
+        let keyboardMovesPastOldNotes = true;
+        if (!aim) {
+          // A normal arrow from the Ding must move to a live target and
+          // cannot walk the hidden original notes of the projected rim.
+          await b.eval(`document.querySelector('#editor-pan [data-fk="ding:0"]').focus(); return true;`);
+          await b.key("ArrowDown", "ArrowDown", 40);
+          keyboardMovesPastOldNotes = await b.eval(`
+            const key = document.activeElement?.dataset.fk;
+            return !!key && key !== "ding:0" && !key.startsWith("rim:");
+          `);
+        }
+        const historyDepth = await b.eval("return editorSession.history.past.length");
+        result.push({ name, ...seen, keyboardMovesPastOldNotes, historyDepth });
+        expected.push({
+          name, originals: [], obsoleteTargets: [], projection: survivors,
+          replacement: false, landing: 1, origin: true, keyboardMovesPastOldNotes: true, historyDepth: 0
+        });
+        if (aim) {
+          await touch("touchCancel");
+          await b.waitFor('!editorDrag && !editorEl("editor").matches(".dragging, .settling")');
+        } else await b.key("Escape", "Escape", 27);
+        assert.equal(await text(), notation, name + " does not commit a preview");
+      }
+      assert.deepEqual(result, expected, "only displayed destination notes and permitted source/preview roles are live");
+    }
+
     test("EDITOR-RC-CYCLOPS-SNAP: a moved Cyclops note lands at the visible Guided seat", async () => {
       await fixture("");
       await b.eval(`
@@ -668,6 +764,8 @@ function run() {
       await clickReady("#editor-undo");
       assert.deepEqual(await angleSnapshot(), crossAngles);
       assert.deepEqual(await originalArt(drawnInner), beforeInner);
+
+      await guidedMoveVisibilityCases();
     });
 
     test("D5: a Cyclops tap saves and reloads the exact visible Guided seat", async () => {
