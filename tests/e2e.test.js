@@ -440,22 +440,32 @@ function run() {
     );
   }
 
-  // When the Menu scrolls, reveal the actual launcher before a native click.
-  async function revealMenuControl(browser, id, label) {
-    const hit = await browser.eval(`
+  async function measureMenuControl(browser, id, reveal = false) {
+    return browser.eval(`
       const target = document.getElementById(${JSON.stringify(id)});
-      target.scrollIntoView({ block: "center", inline: "nearest" });
+      if (${reveal}) target.scrollIntoView({ block: "center", inline: "nearest" });
       const r = target.getBoundingClientRect();
-      const panel = document.getElementById("settings-panel").getBoundingClientRect();
+      const panel = document.getElementById("settings-panel");
+      const bounds = panel.getBoundingClientRect();
       const points = [[r.left + 4, r.top + 4], [r.right - 4, r.top + 4],
         [r.left + 4, r.bottom - 4], [r.right - 4, r.bottom - 4],
         [r.x + r.width / 2, r.y + r.height / 2]];
-      return r.width >= 44 && r.height >= 44 && r.left >= 0 && r.right <= innerWidth
-        && r.top >= Math.max(0, panel.top) - 0.5
-        && r.bottom <= Math.min(innerHeight, panel.bottom) + 0.5
-        && points.every(([x, y]) => target.contains(document.elementFromPoint(x, y)));
+      return {
+        box: [r.left, r.top, r.width, r.height],
+        hit: r.width >= 44 && r.height >= 44 && r.left >= 0 && r.right <= innerWidth
+          && r.top >= 0 && r.bottom <= innerHeight
+          && (!panel.contains(target) || (r.top >= bounds.top - 0.5 && r.bottom <= bounds.bottom + 0.5))
+          && points.every(([x, y]) => target.contains(document.elementFromPoint(x, y))),
+        focus: document.activeElement.id,
+        scrollTop: panel.scrollTop,
+      };
     `);
-    assert.ok(hit, `${label}: #${id} has a full tappable target after scrolling`);
+  }
+
+  // Reveal the actual launcher before a native click.
+  async function revealMenuControl(browser, id, label) {
+    const control = await measureMenuControl(browser, id, true);
+    assert.ok(control.hit, `${label}: #${id} has a full tappable target after scrolling`);
   }
 
   // The reviewed Practice display allowance is 166 CSS px. A first-open
@@ -1686,6 +1696,41 @@ function run() {
   const RES_IDS = RESOURCES.map((r) => r.id);
   const RES_IDS_JS = JSON.stringify(RES_IDS);
 
+  async function assertDesktopPracticeOverflow(browser, label, exactFitWithoutDisplay) {
+    const m = await browser.eval(`
+      const panel = document.getElementById("settings-panel");
+      const section = document.getElementById("pitch-color-setting");
+      const scrollTop = panel.scrollTop;
+      panel.scrollTop = 0;
+      const extraHeight = () => panel.scrollHeight - panel.clientHeight;
+      const live = extraHeight();
+      const style = getComputedStyle(section);
+      const footprint = section.getBoundingClientRect().height + parseFloat(style.marginBlockStart)
+        + parseFloat(style.marginBlockEnd) + parseFloat(getComputedStyle(section.parentElement).rowGap);
+      const panelTop = panel.getBoundingClientRect().top;
+      const unreachable = [...panel.querySelectorAll("button, a, select")].filter(el => el.getClientRects().length)
+        .filter(el => el.getBoundingClientRect().bottom - panelTop > panel.scrollHeight + 0.5).map(el => el.id);
+      const resources = ${RES_IDS_JS}.every(id => document.getElementById(id)?.getClientRects().length > 0);
+      const originalDisplay = section.style.display;
+      try {
+        section.style.display = "none";
+        return { live, withoutDisplay: extraHeight(), footprint, unreachable, resources };
+      } finally {
+        section.style.display = originalDisplay;
+        panel.scrollTop = scrollTop;
+      }
+    `);
+    if (exactFitWithoutDisplay) {
+      assert.ok(m.withoutDisplay <= 1,
+        `${label}: the original sidebar overflows by ${m.withoutDisplay}px with Practice display suppressed`);
+    }
+    const extraScroll = m.live - m.withoutDisplay;
+    assert.ok(m.footprint > 0 && extraScroll <= Math.min(m.footprint, 110) + 1,
+      `${label}: Practice display adds ${extraScroll}px scroll (section footprint ${m.footprint}px, approved budget 110px)`);
+    assert.deepStrictEqual(m.unreachable, [], `${label}: a control lies beyond the scrollable height`);
+    assert.ok(m.resources, `${label}: the Resources links are not all rendered in the sidebar`);
+  }
+
   test("Tab is trapped inside the settings panel and cycles every stop, wrapping both ways",
     async () => {
       await freshLoad();
@@ -2263,14 +2308,7 @@ function run() {
       }
     });
 
-  // R186-1: the HORIZONTAL test above only ever asserted scrollW <= clientW,
-  // despite its own comment citing a VERTICAL baseline (scrollHeight ===
-  // clientHeight at 1024x700 before the Resources group existed). This is
-  // the test that actually checks that baseline still holds: no NEW vertical
-  // scroll from the Resources group, in modes A, B and S. A rename of the
-  // HORIZONTAL test is a non-goal (it would break the mutant `# suite:`
-  // pattern that targets it by name), so this is a new, separate test.
-  test("the desktop sidebar at 1024x700 gains no new VERTICAL scroll from the Resources group, in modes A, B and S",
+  test("the desktop sidebar at 1024x700 bounds VERTICAL scroll from Practice display in modes A, B and S",
     async () => {
       await freshLoad();
       try {
@@ -2279,40 +2317,7 @@ function run() {
         for (const mode of ["A", "B", "S"]) {
           await b.click(`#${modeBtn(mode)}`);
           await b.settle();
-          const m = await b.eval(`
-            const p = document.getElementById("settings-panel");
-            const resIds = ${RES_IDS_JS};
-            return {
-              scrollH: p.scrollHeight, clientH: p.clientHeight,
-              resVisible: resIds.every(id => {
-                const el = document.getElementById(id);
-                return el && el.getClientRects().length > 0;
-              }),
-            };
-          `);
-          const label = `1024x700 mode ${mode}`;
-          if (mode === "S") {
-            // D2 step 6b (H-9): progression at 1024x700 needed 673.75 (macOS; 669.75 on the Linux runner) of 688 on
-            // main (fallback fonts, which this harness loads) and now needs the
-            // second heading's H + g more, so it scrolls by exactly that much
-            // less main's spare: two-sided within 1px, and every control is
-            // still reachable by scrolling (its bottom is inside scrollHeight).
-            const unreachable = await b.eval(`
-              const p = document.getElementById("settings-panel");
-              const top = p.getBoundingClientRect().top - p.scrollTop;
-              return [...p.querySelectorAll("button, a")].filter(e => e.getClientRects().length)
-                .filter(e => e.getBoundingClientRect().bottom - top > p.scrollHeight + 0.5).map(e => e.id);`);
-            assert.deepStrictEqual(unreachable, [], `${label}: a control lies beyond the scrollable height`);
-          } else {
-            // Every control stays reachable by scrolling.
-            const unreachable = await b.eval(`
-              const p = document.getElementById("settings-panel");
-              const top = p.getBoundingClientRect().top - p.scrollTop;
-              return [...p.querySelectorAll("button, a")].filter(e => e.getClientRects().length)
-                .filter(e => e.getBoundingClientRect().bottom - top > p.scrollHeight + 0.5).map(e => e.id);`);
-            assert.deepStrictEqual(unreachable, [], `${label}: a control lies beyond the scrollable height`);
-          }
-          assert.ok(m.resVisible, `${label}: the Resources links are not all rendered in the sidebar`);
+          await assertDesktopPracticeOverflow(b, `1024x700 mode ${mode}`, false);
         }
       } finally {
         await b.setViewport(900, 900, false);
@@ -2333,7 +2338,7 @@ function run() {
   // 1024 and 1280 wide, in all three modes - modes A/B are included so a
   // future fix that over-corrects for mode S and reintroduces an A/B
   // regression is also caught.
-  test("the desktop sidebar has no vertical scroll at 1024x746/750/757 and 1280x746 (reviewer FAIL #2 mode-S gap), in modes A, B and S",
+  test("the desktop sidebar bounds Practice display overflow at 1024x746/750/757 and 1280x746 in modes A, B and S",
     async () => {
       await freshLoad();
       try {
@@ -2343,23 +2348,7 @@ function run() {
           for (const mode of ["A", "B", "S"]) {
             await b.click(`#${modeBtn(mode)}`);
             await b.settle();
-            const m = await b.eval(`
-              const p = document.getElementById("settings-panel");
-              const resIds = ${RES_IDS_JS};
-              return {
-                scrollH: p.scrollHeight, clientH: p.clientHeight,
-                resVisible: resIds.every(id => {
-                  const el = document.getElementById(id);
-                  return el && el.getClientRects().length > 0;
-                }),
-              };
-            `);
-            const label = `${w}x${h} mode ${mode}`;
-            if (mode !== "S") {
-              assert.ok(m.scrollH <= m.clientH + 1,
-                `${label}: the sidebar (${m.scrollH}px) overflows its own box (${m.clientH}px) vertically by ${m.scrollH - m.clientH}px`);
-            }
-            assert.ok(m.resVisible, `${label}: the Resources links are not all rendered in the sidebar`);
+            await assertDesktopPracticeOverflow(b, `${w}x${h} mode ${mode}`, mode !== "S");
           }
         }
       } finally {
@@ -6921,7 +6910,7 @@ function run() {
     });
     after(async () => { if (rb) await rb.close(); });
 
-    async function panelOverflow(w, h, mode, mobile) {
+    async function selectPanelMode(w, h, mode, mobile) {
       await rb.setViewport(w, h, mobile);
       await rb.settle();
       if (mobile) {
@@ -6938,25 +6927,7 @@ function run() {
           { label: "panel reopen" });
       }
       await rb.settle();
-      const m = await rb.eval(`
-        const p = document.getElementById("settings-panel");
-        const resIds = ${RES_IDS_JS};
-        return {
-          scrollH: p.scrollHeight, clientH: p.clientHeight,
-          resVisible: resIds.every(id => {
-            const el = document.getElementById(id);
-            return el && el.getClientRects().length > 0;
-          }),
-        };
-      `);
-      if (mobile) {
-        await rb.click("#settings-trigger");
-        await rb.waitFor(`getComputedStyle(document.getElementById("settings-panel")).display === "none"`,
-          { label: "panel close for next case" });
-      }
-      return m;
     }
-
 
     // The desktop sidebar cells reviewer #3 measured with real fonts:
     // 1024/1280 wide, heights 746-760 (overflow +16px->+2px under the OLD
@@ -6965,7 +6936,7 @@ function run() {
     // real fonts' own 762px exact-fit). Widened to 765px, every one of these
     // is a real-font exact fit (0px overflow) - see index.html's "narrow-
     // height budget" comment for the measurement this bound is now based on.
-    test("the desktop sidebar has no vertical scroll under REAL fonts at the heights reviewer #3 measured",
+    test("the desktop sidebar bounds Practice display overflow under REAL fonts at the heights reviewer #3 measured",
       async () => {
         const cases = [
           [1024, 746], [1024, 750], [1024, 754], [1024, 758], [1024, 760],
@@ -6973,11 +6944,8 @@ function run() {
         ];
         for (const [w, h] of cases) {
           for (const mode of ["A", "B"]) {
-            const m = await panelOverflow(w, h, mode, false);
-            const label = `${w}x${h} mode ${mode} (real fonts)`;
-            assert.ok(m.scrollH <= m.clientH + 1,
-              `${label}: the sidebar (${m.scrollH}px) overflows its own box (${m.clientH}px) by ${m.scrollH - m.clientH}px`);
-            assert.ok(m.resVisible, `${label}: the Resources links are not all rendered in the sidebar`);
+            await selectPanelMode(w, h, mode, false);
+            await assertDesktopPracticeOverflow(rb, `${w}x${h} mode ${mode} (real fonts)`, true);
           }
         }
       });
@@ -6988,8 +6956,12 @@ function run() {
     // full-screen portrait panel, not the fixed sidebar).
     test("the 320x568 full-screen panel has no vertical scroll under REAL fonts in mode S",
       async () => {
-        const m = await panelOverflow(320, 568, "S", true);
-        assert.ok(m.resVisible, "320x568 mode S (real fonts): the Resources links are not all rendered");
+        await selectPanelMode(320, 568, "S", true);
+        const resources = await rb.eval(`return ${RES_IDS_JS}.every(id => document.getElementById(id)?.getClientRects().length > 0);`);
+        await rb.click("#settings-trigger");
+        await rb.waitFor(`getComputedStyle(document.getElementById("settings-panel")).display === "none"`,
+          { label: "panel close for next case" });
+        assert.ok(resources, "320x568 mode S (real fonts): the Resources links are not all rendered");
       });
 
     // Bounce 5 (reviewer FAIL #4): adding the Difficulty panel-group shifted
@@ -7786,13 +7758,44 @@ function run() {
           await freshLoad();
           await b.setViewport(w, h, false);
           await b.settle();
-          for (const prog of [false, true]) {
-            if (prog) { await b.click("#tier-advanced"); await b.settle(); }
+          for (const mode of w === 1024 ? ["A", "B", "S"] : ["A", "S"]) {
+            await b.click(mode === "S" ? "#tier-advanced" : `#${modeBtn(mode)}`);
+            await b.settle();
+            const label = `${w}x${h} mode ${mode}`;
             const ids = await b.eval(`return [...document.querySelectorAll("#settings-panel button, #settings-panel a[href], #settings-panel select, #menu-support")].filter(el => !el.disabled && el.getClientRects().length > 0)
               .map(el => el.id || "");`);
-            assert.deepStrictEqual(ids, (prog ? PROG_STOPS : FLASH_STOPS).slice(1), `${w}x${h} prog=${prog}`);
+            const stops = (mode === "S" ? PROG_STOPS : FLASH_STOPS).slice(1);
+            assert.deepStrictEqual(ids, stops, label);
             const panelStops = await b.eval(`return window.panelStops().map(e => e.id || "");`);
-            assert.deepStrictEqual(panelStops, ids, `${w}x${h} prog=${prog}: panelStops agrees`);
+            assert.deepStrictEqual(panelStops, ids, `${label}: panelStops agrees`);
+            if (w !== 1024) continue;
+
+            await b.eval(`
+              document.getElementById("settings-panel").scrollTop = 0;
+              document.getElementById("deck-add").focus();
+              return true;
+            `);
+            for (const id of FLASH_STOPS.slice(1, 7)) {
+              assert.ok((await measureMenuControl(b, id)).hit, `${label}: #${id} is fully tappable at the top`);
+            }
+            const support = await measureMenuControl(b, "menu-support");
+            assert.ok(support.hit, `${label}: Coffee is fully tappable at the top`);
+
+            let scrolled = false;
+            for (const [reverse, order] of [[false, stops.slice(1)], [true, stops.slice(0, -1).reverse()]]) {
+              for (const id of order) {
+                await tabKey(reverse);
+                const current = await measureMenuControl(b, id);
+                const step = `${label}, ${reverse ? "Shift+Tab" : "Tab"} to #${id}`;
+                assert.equal(current.focus, id, step);
+                assert.ok(current.hit, `${step}: keyboard focus reveals the full tappable target`);
+                scrolled ||= current.scrollTop > 0;
+              }
+              const pinned = await measureMenuControl(b, "menu-support");
+              assert.ok(pinned.hit, `${label}: Coffee is fully tappable after keyboard navigation`);
+              assert.deepStrictEqual(pinned.box, support.box, `${label}: Coffee stays pinned`);
+            }
+            assert.ok(scrolled, `${label}: native focus exercised vertical scrolling`);
           }
         }
       } finally { await b.setViewport(900, 900, false); }
