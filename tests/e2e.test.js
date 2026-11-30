@@ -446,10 +446,16 @@ function run() {
       const target = document.getElementById(${JSON.stringify(id)});
       target.scrollIntoView({ block: "center", inline: "nearest" });
       const r = target.getBoundingClientRect();
-      const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-      return r.width >= 44 && r.height >= 44 && target.contains(hit);
+      const panel = document.getElementById("settings-panel").getBoundingClientRect();
+      const points = [[r.left + 4, r.top + 4], [r.right - 4, r.top + 4],
+        [r.left + 4, r.bottom - 4], [r.right - 4, r.bottom - 4],
+        [r.x + r.width / 2, r.y + r.height / 2]];
+      return r.width >= 44 && r.height >= 44 && r.left >= 0 && r.right <= innerWidth
+        && r.top >= Math.max(0, panel.top) - 0.5
+        && r.bottom <= Math.min(innerHeight, panel.bottom) + 0.5
+        && points.every(([x, y]) => target.contains(document.elementFromPoint(x, y)));
     `);
-    assert.ok(hit, `${label}: #${id} has a tappable centre after scrolling`);
+    assert.ok(hit, `${label}: #${id} has a full tappable target after scrolling`);
   }
 
   // The reviewed Practice display allowance is 166 CSS px. A first-open
