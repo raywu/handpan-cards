@@ -7756,7 +7756,7 @@ function run() {
         await openSettingsPanel();
         const r = await b.eval(`
           const panel = document.getElementById("settings-panel");
-          const group = document.querySelector("#settings-panel > .panel-group");
+          const group = document.getElementById("panel-practice-group");
           const all = [...panel.querySelectorAll("h3")];
           const inGroup = [...group.querySelectorAll(".panel-heading")];
           const pos = (el) => [...group.querySelectorAll("*")].indexOf(el);
@@ -7792,7 +7792,7 @@ function run() {
       after(async () => { for (const br of Object.values(fontsFor)) await br.close(); });
 
       const probe = `
-        const hs = [...document.querySelector("#settings-panel > .panel-group").querySelectorAll(".panel-heading")];
+        const hs = [...document.getElementById("panel-practice-group").querySelectorAll(".panel-heading")];
         const scales = document.querySelector("#panel-scales-group .panel-heading");
         const style = (el) => { const c = getComputedStyle(el); return [c.fontFamily, c.fontSize, c.fontWeight, c.color, c.letterSpacing, c.textTransform].join("|"); };
         const lines = (el) => { const r = document.createRange(); r.selectNodeContents(el);
