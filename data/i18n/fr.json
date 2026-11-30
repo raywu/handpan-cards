@@ -178,6 +178,8 @@
   "editor.dlg.discard": "Abandonner",
   "editor.dlg.keep": "Continuer à modifier",
   "editor.empty": "Glissez une note sur le handpan.",
+  "editor.empty_guide.standard": "Glissez une note sur le handpan. Les contours indiquent où placer les notes. Vous pouvez en ajouter plus ou moins.",
+  "editor.empty_guide.neotone": "Glissez une note sur le handpan. Vous pouvez laisser des contours vides.",
   "editor.say.stage_need_ding": "Placez maintenant le Ding.",
   "editor.say.stage_need_fifth": "Ding {ding}. Ajoutez maintenant une note une quinte au-dessus.",
   "editor.say.ding_first": "{name} est le Ding.",

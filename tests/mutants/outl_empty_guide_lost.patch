@@ -1,0 +1,15 @@
+# kills: OUTLINE-HINT: an empty visual Add draft explains each mode and restores the hint on undo
+# suite: node --test --test-name-pattern ^OUTLINE-HINT:.an.empty.visual.Add.draft.explains.each.mode.and.restores.the.hint.on.undo$ tests/editor_e2e.test.js
+# fault: Restore the old generic empty prompt in both visual editor modes.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -16362,7 +16362,7 @@ function editorRenderBody() {
+   } else if (s.held || s.say || s.notice) editorStatusNotes(status, s, m, empty, previews);
+   else if (empty) {
+     if (!editorDraftPitchIssues(m).length) {
+-      const guide = editorEmptyGuide(s, m);
++      const guide = "";
+       status.textContent = guide || editorEmptyPrompt(m);
+       status.setAttribute("data-idle", "");
+       if (guide) status.setAttribute("data-empty-guide", "");

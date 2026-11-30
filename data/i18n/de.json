@@ -178,6 +178,8 @@
   "editor.dlg.discard": "Verwerfen",
   "editor.dlg.keep": "Weiter bearbeiten",
   "editor.empty": "Zieh einen Ton auf die Handpan.",
+  "editor.empty_guide.standard": "Zieh einen Ton auf die Handpan. Die Umrisse zeigen mögliche Positionen für die Töne. Du kannst mehr oder weniger Töne hinzufügen.",
+  "editor.empty_guide.neotone": "Zieh einen Ton auf die Handpan. Du kannst Umrisse frei lassen.",
   "editor.say.stage_need_ding": "Setze jetzt das Ding.",
   "editor.say.stage_need_fifth": "Ding {ding}. Füge jetzt eine Note eine Quinte darüber hinzu.",
   "editor.say.ding_first": "{name} ist das Ding.",

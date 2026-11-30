@@ -1,5 +1,5 @@
-# kills: RCF-16: every preview field's hit ref names the drawn note
-# suite: node --test --test-name-pattern RCF.16..every.preview.field tests/editor_shell.test.js
+# kills: RCF-16: preview fallback hits the drawn underside note
+# suite: node --test --test-name-pattern RCF.16..preview.fallback.hits.the.drawn.underside.note tests/editor_shell.test.js
 # fault: The preview keeps the commit's field ids instead of seating names in tap order, so a hit names another note.
 diff --git a/index.html b/index.html
 --- a/index.html
