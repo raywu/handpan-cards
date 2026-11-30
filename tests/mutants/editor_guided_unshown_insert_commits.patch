@@ -1,0 +1,15 @@
+# kills: EDITOR-RC-GUIDED-STABLE: Guided tray reflow keeps one stable drawing while switching between insert and replace
+# suite: node --test --test-name-pattern ^EDITOR.RC.GUIDED.STABLE: tests/editor_e2e.test.js
+# fault: Pointerup is allowed to insert a reflow that never painted.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -18334,7 +18334,7 @@
+ }
+ function editorGuidedReleaseShown(drag, model, guided, target) {
+   if (!editorGuidedShowsProjection(guided?.projection)) return true;
+-  if (guided.insert) return !!target.locked;
++  if (guided.insert) return true;
+   const view = drag.guidedView;
+   const source = drag.src.ref;
+   if (view?.model !== model || view.origin?.ring !== source.ring || view.origin?.i !== source.i) return false;

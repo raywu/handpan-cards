@@ -1,0 +1,15 @@
+# kills: Guided removal contracts expanded rim and Cyclops grids in saved and unfinished layouts
+# suite: node --test --test-name-pattern ^Guided.removal.contracts.expanded.rim tests/editor_model.test.js
+# fault: Leaving the original grid size after removal strands empty seats in an expanded row.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -17432,7 +17432,7 @@ function editorGuidedCompact(result, ring, previous, { even = false } = {}) {
+   }
+   const floor = ring === "rim" ? 7 : 3;
+   const size = even ? count : Math.max(floor, count);
+-  if (!count || stage.angles?.[ring] || (!even && (!row || size >= row.size))) return result;
++  return result;
+   // Small grids use the normal rim anchor or the compact Cyclops arc.
+   // Expanded grids use their current spacing convention.
+   const basis = ring === "rim" && size <= 7 ? row?.basis || m.options.anchor || "one"

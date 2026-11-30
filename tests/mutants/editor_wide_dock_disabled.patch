@@ -1,0 +1,15 @@
+# kills: EDITOR-RC-LANDSCAPE: compact and wide docks keep controls and the full pan accessible
+# suite: node --test --test-name-pattern EDITOR-RC-LANDSCAPE tests/editor_e2e.test.js
+# fault: Keep the stacked drawer when a landscape viewport fits the wide dock.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -16576,7 +16576,7 @@
+ function editorDrawerLayout() {
+   if (!matchMedia("(orientation:landscape)").matches) return "stacked";
+   if (matchMedia("(max-height:500px) and (min-width:560px)").matches) return "compact";
+-  return matchMedia("(min-width:900px)").matches ? "wide" : "stacked";
++  return "stacked";
+ }
+ const editorAppliedLayout = (root = window.drawerExperiment?.root) => root?.dataset.drawerLayout ?? "stacked";
+ const editorDocked = (root) => {

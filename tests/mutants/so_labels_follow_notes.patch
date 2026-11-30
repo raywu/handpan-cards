@@ -1,5 +1,5 @@
-# kills: BN-L6: a slide that crosses a note renumbers by position, no swap back: Eb3 to 90 reads Eb3 U6, Bb3 U3 and Db4 U4
-# suite: node --test --test-name-pattern ^BN.L6..a.slide.that.crosses.a.note.renumbers.by.position..no.swap.back..Eb3.to.90.reads.Eb3.U6..Bb3.U3.and.Db4.U4$ tests/layout.test.js
+# kills: BN-L6: a slide that crosses a note renumbers by position, no swap back: Eb3 to 90 reads Eb3 U6, Bb3 U4 and Db4 U3
+# suite: node --test --test-name-pattern ^BN.L6..a.slide.that.crosses.a.note.renumbers.by.position..no.swap.back..Eb3.to.90.reads.Eb3.U6..Bb3.U4.and.Db4.U3$ tests/layout.test.js
 # Under angles the labels stay on the seats, not on the drawn positions.
 diff --git a/src/engine/layout.js b/src/engine/layout.js
 --- a/src/engine/layout.js
@@ -8,7 +8,7 @@ diff --git a/src/engine/layout.js b/src/engine/layout.js
          fields[ids[i]][5] = source[ids[map ? map[seat] : seat]][5];
        }
      }
--    positionLabels(source, zones.bottom, fields);
+-    positionLabels(source, zones.bottom, fields, seats && seats.angles);
 +
      if (seats && seats.innerAngles && seats.innerHome) {
        cyclicLabels(source, zones.inner, seats.innerHome, seats.innerAngles, fields);

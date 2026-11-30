@@ -1,0 +1,15 @@
+# kills: fresh Standard text seeds legal Guided rows without changing explicit order or reopened layouts
+# suite: node --test --test-name-pattern ^fresh.Standard.text.seeds tests/editor_shell.test.js
+
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -15010,7 +15010,7 @@
+       delete next.options.seats;
+     } else if (profile) next.options.profile = profile;
+   }
+-  const arranged = editorOrderTypedGuides(next, ordered);
++  const arranged = editorOrderTypedGuides(next, []);
+   if (!arranged.ok) return arranged;
+   const solved = editorSolve(unarranged ? next : arranged.value);
+   if (!solved.ok) return solved;

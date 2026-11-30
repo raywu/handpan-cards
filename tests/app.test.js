@@ -1264,7 +1264,7 @@ test("a newer share string reaches the user as section 2's NEEDS_NEWER_APP sente
   // is spelled out here rather than read out of the engine (CONTRACT rule 2).
   const VERSION_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ" +
                         "abcdefghijklmnopqrstuvwxyz-_";
-  const newer = VERSION_CHARS.charAt(app.get("HPE.share.PROFILE_ANCHOR_VERSION") + 1) +
+  const newer = VERSION_CHARS.charAt(app.get("HPE.share.GUIDED_VERSION") + 1) +
                 payload(url.value).slice(1);
   const res = openShare(app, newer);
   assert.strictEqual(res.ok, false);
@@ -5126,8 +5126,11 @@ test("S3: an anchor and a seat list are solved together, not one after the other
 
 
 test("S3: saved instances live under the new envelope and records keep version 4", async () => {
-  const app=await durableBoot();await makeCustom(app,PYGMY_STRING);const e=savedEnvelope(app);
+  const app=await durableBoot();
+  await makeCustom(app, PYGMY_STRING.replace("G3 Ab3", "Ab3 G3"));
+  const e=savedEnvelope(app);
   assert.strictEqual(e.schema,1);assert.strictEqual(e.entries.length,1);assert.strictEqual(e.entries[0].record.v,4);
+  assert.deepStrictEqual(e.entries[0].record.o.seats.rim.slice(0, 2), [1, 0]);
   assert.strictEqual(app.store["hpfc.scales.v3"],undefined);assert.strictEqual(app.store["hpfc.scales"],undefined,"new writes do not touch either legacy key");
 });
 
@@ -9030,16 +9033,35 @@ describe("OF: the sheet's seats follow the typed order", () => {
 
 
 
-  test("OF: a line typed in ascending order saves no seats key and the record equals the base's", async () => {
+  test("OF: ascending typed notes save Guided seats and preserve the base pitches and chords", async () => {
     const app = add();
     app.type(ASC);
     assert.strictEqual(d2Seats(app), null);
     const rec = await save(app);
     assert.strictEqual("seats" in rec.options, false);
-    assert.deepStrictEqual(ofPlain(rec.options), { palette: 0, mirror: false, mirrorBottom: false, anchor: "one", parent: null });
+    assert.deepStrictEqual(ofPlain(rec.options), {
+      palette: 0, mirror: false, mirrorBottom: false, anchor: "one", parent: null,
+      guided: { rim: { size: 8, seats: [4, 3, 5, 2, 6, 1, 7, 0] } }
+    });
+    const stored = ofPlain(app.get("savedState.entries[0].record"));
+    assert.strictEqual(stored.v, 9);
+    assert.strictEqual(stored.s, ASC);
+    assert.deepStrictEqual(stored.o.guided, ofPlain(rec.options.guided));
     const base = boot().generate(ASC, {});
-    assert.deepStrictEqual(ofPlain(rec.fields), ofPlain(base.value.fields));
     assert.deepStrictEqual(ofPlain(rec.chords), ofPlain(base.value.chords));
+    const withoutAngles = fields => Object.fromEntries(
+      Object.entries(ofPlain(fields)).map(([id, field]) => [id, field.filter((_, index) => index !== 4)])
+    );
+    assert.deepStrictEqual(withoutAngles(rec.fields), withoutAngles(base.value.fields));
+  });
+
+  test("OF: explicitly ordered typed notes keep their legacy placement and format", async () => {
+    const app = add();
+    app.type(NAMED);
+    const rec = await save(app);
+    assert.deepStrictEqual(ofPlain(rec.options.seats), { rim: RIM });
+    assert.strictEqual("guided" in rec.options, false);
+    assert.strictEqual(app.get("savedState.entries[0].record.v"), 4);
   });
 
 
@@ -9301,15 +9323,47 @@ describe("I18N", () => {
     assert.strictEqual(contract.keyCount, 250);
     const savedKeys=["saved.ackPending","saved.failure","saved.importFailure","saved.legacy","saved.presetToken","saved.recovery","saved.resetConflict","saved.resetFailure","saved.savedToken","saved.session","saved.sessionAckPending","saved.sessionImportAckPending","saved.temporary"];
     const syncKeys=["entryErr","entrySignIn","entrySub","pageSignIn","pageAccount","pageBack","resendAt","signedIn","intro","title","email","send","sending","code","signIn","signingIn","otherEmail","resend","resending","sent","status.syncing","status.synced","status.count","status.pending","retry","signOut","signedOutDone","delete","deleteArmed","deleteConfirm","err.deleteFailed","err.badEmail","err.badCode","err.expired","err.rateLimited","err.sendFailed","err.offline","err.signedOut","err.rate","err.cap"].map(k=>"sync."+k);
-    const retiredKeys=["panel.res_amy_bottom","panel.res_amy_bottom.aria","panel.res_amy_prog","panel.res_amy_prog.aria","footer.shuffle_off","footer.shuffle_on","seq.no_playable","about.title","sheet.your_scale","sheet.note_by_note","sheet.lip.aria","sheet.duplicate","sheet.hit_label","sheet.only_note","sheet.mirror_reflow"],neotoneKeys=["sheet.layout_mode", "sheet.mode_standard", "sheet.neotone_check", "sheet.mode_neotone", "sheet.neotone_inner_extra", "sheet.neotone_top_extra", "sheet.neotone_both_extra", "sheet.neotone_extra_mutant", "sheet.neotone_extra_main", "sheet.neotone_and", "sheet.neotone_pair_help", "sheet.neotone_unused", "sheet.neotone_range", "sheet.neotone_rearrange", "sheet.neotone_builtin", "sheet.neotone_builtin_plain", "sheet.neotone_name_label", "sheet.neotone_name_suffix", "sheet.neotone_name_suffix_plain", "sheet.neotone_name_hint", "sheet.drawer_hint_neotone", "sheet.tonefield_label", "sheet.neotone_ring_main", "sheet.neotone_ring_mutant", "sheet.neotone_empty", "sheet.neotone_demo", "sheet.neotone_picked", "sheet.neotone_swapped", "sheet.neotone_moved", "sheet.neotone_other_ring", "sheet.neotone_input_inner", "reason.NEOTONE_INPUT", "reason.PROFILE_UNKNOWN", "reason.PROFILE_MAP_INVALID", "reason.PROFILE_NOTE_MISSING", "reason.PROFILE_NOTE_TWICE", "reason.PROFILE_FULL", "reason.PROFILE_CONFLICT"],addedKeys=["support.label","support.aria","fab.label","fab.aria","panel.explore","header.share","sheet.mirror_keeps_numbers","move.notice","move.failed","move.banner","move.banner_empty","move.banner_overcap","move.go","move.go_plain","move.dismiss","move.banner_label","move.deadline","move.deadline_empty","panel.pdf_menu","panel.pdf_easy","panel.pdf_easy_medium","panel.pdf_all","editor.line.aria","editor.name.aria","editor.name.auto","editor.pins_reset","editor.undo","editor.redo","editor.remove","editor.reset","editor.save","editor.dlg.title","editor.dlg.body","editor.dlg.save","editor.dlg.discard","editor.dlg.keep","editor.empty","editor.pan.aria","editor.pantype","editor.standard","editor.neotone","editor.held","editor.cancel","editor.say.swapped","editor.say.ding_swap","editor.say.ding_replace","editor.say.replaced","editor.say.removed","editor.say.went_back","editor.release_remove","editor.say.ding_stays","editor.say.same_zone","editor.say.zone_is_full","editor.say.no_room","editor.zone_full","editor.say.placed","editor.say.added","editor.say.picked","editor.say.zone_inner","editor.say.zone_bottom","editor.say.ding_required","editor.say.rim_min","editor.say.moved","editor.say.nudged","editor.area.aria.inner","editor.area.aria.bottom","editor.neo.field_empty","editor.neo.own_row","editor.seats_reset","editor.tray.aria","editor.octave","editor.octave_label","editor.dragging","editor.octave_down","editor.octave_up","editor.flats","editor.palette","editor.palette_n","editor.layout.aria","editor.note.aria","editor.note.aria_ding","editor.zone.rim","editor.zone.inner","editor.zone.bottom","editor.zone.ding","editor.ding_bottom_only","editor.full.rim","editor.full.inner","editor.full.bottom","editor.crowded","editor.reset.inner","editor.reset.bottom","editor.reset_both","editor.reset_both_aria","editor.hint.place","editor.hint.ding","editor.hint.toggle","editor.hint.toggle.aria","editor.hint.close","editor.tabs.aria","editor.accidentals.aria","editor.sharps","editor.more.aria","editor.menu.delete","editor.menu.delete_armed","editor.count.rim","editor.count.inner","editor.count.bottom","editor.count.ding","editor.count.main","editor.count.mutant","editor.neo.pair_help","editor.neo.builtin","editor.neo.name_hint","editor.say.stage_need_ding","editor.say.stage_need_fifth","editor.say.ding_first","editor.rebound","editor.say.del_kept","editor.note.aria_ding_empty","editor.area.aria.rim",...["open","intro","session","restore","text.aria","share","copy","download","empty","copied","shared","select","downloaded","last","file_title","file_hidden","file_newer","file_newer_none","signIn"].map(k=>"backup."+k),"saved.newer",...neotoneKeys,...syncKeys],addedPluralKeys=["move.notice","move.banner","saved.newer","backup.file_newer","backup.file_newer_none","sync.status.count"];
+    const retiredKeys=["panel.res_amy_bottom","panel.res_amy_bottom.aria","panel.res_amy_prog","panel.res_amy_prog.aria","footer.shuffle_off","footer.shuffle_on","seq.no_playable","about.title","sheet.your_scale","sheet.note_by_note","sheet.lip.aria","sheet.duplicate","sheet.hit_label","sheet.only_note","sheet.mirror_reflow"],neotoneKeys=["sheet.layout_mode", "sheet.mode_standard", "sheet.neotone_check", "sheet.mode_neotone", "sheet.neotone_inner_extra", "sheet.neotone_top_extra", "sheet.neotone_both_extra", "sheet.neotone_extra_mutant", "sheet.neotone_extra_main", "sheet.neotone_and", "sheet.neotone_pair_help", "sheet.neotone_unused", "sheet.neotone_range", "sheet.neotone_rearrange", "sheet.neotone_builtin", "sheet.neotone_builtin_plain", "sheet.neotone_name_label", "sheet.neotone_name_suffix", "sheet.neotone_name_suffix_plain", "sheet.neotone_name_hint", "sheet.drawer_hint_neotone", "sheet.tonefield_label", "sheet.neotone_ring_main", "sheet.neotone_ring_mutant", "sheet.neotone_empty", "sheet.neotone_demo", "sheet.neotone_picked", "sheet.neotone_swapped", "sheet.neotone_moved", "sheet.neotone_other_ring", "sheet.neotone_input_inner", "reason.NEOTONE_INPUT", "reason.PROFILE_UNKNOWN", "reason.PROFILE_MAP_INVALID", "reason.PROFILE_NOTE_MISSING", "reason.PROFILE_NOTE_TWICE", "reason.PROFILE_FULL", "reason.PROFILE_CONFLICT"],addedKeys=["fab.label","fab.aria","panel.explore","header.share","sheet.mirror_keeps_numbers","move.notice","move.failed","move.banner","move.banner_empty","move.banner_overcap","move.go","move.go_plain","move.dismiss","move.banner_label","move.deadline","move.deadline_empty","panel.pdf_menu","panel.pdf_easy","panel.pdf_easy_medium","panel.pdf_all","editor.line.aria","editor.name.aria","editor.name.auto","editor.pins_reset","editor.undo","editor.redo","editor.remove","editor.reset","editor.save","editor.dlg.title","editor.dlg.body","editor.dlg.save","editor.dlg.discard","editor.dlg.keep","editor.empty","editor.pan.aria","editor.pantype","editor.standard","editor.neotone","editor.held","editor.cancel","editor.say.swapped","editor.say.ding_swap","editor.say.ding_replace","editor.say.replaced","editor.say.removed","editor.say.went_back","editor.release_remove","editor.say.ding_stays","editor.say.same_zone","editor.say.zone_is_full","editor.say.no_room","editor.zone_full","editor.say.placed","editor.say.added","editor.say.picked","editor.say.zone_inner","editor.say.zone_bottom","editor.say.ding_required","editor.say.rim_min","editor.say.moved","editor.say.nudged","editor.area.aria.inner","editor.area.aria.bottom","editor.neo.field_empty","editor.neo.own_row","editor.seats_reset","editor.tray.aria","editor.octave","editor.octave_label","editor.dragging","editor.octave_down","editor.octave_up","editor.flats","editor.palette","editor.palette_n","editor.layout.aria","editor.note.aria","editor.note.aria_ding","editor.zone.rim","editor.zone.inner","editor.zone.bottom","editor.zone.ding","editor.ding_bottom_only","editor.full.rim","editor.full.inner","editor.full.bottom","editor.crowded","editor.reset.inner","editor.reset.bottom","editor.reset_both","editor.reset_both_aria","editor.hint.place","editor.hint.ding","editor.hint.toggle","editor.hint.toggle.aria","editor.hint.close","editor.tabs.aria","editor.accidentals.aria","editor.sharps","editor.more.aria","editor.menu.delete","editor.menu.delete_armed","editor.count.rim","editor.count.inner","editor.count.bottom","editor.count.ding","editor.count.main","editor.count.mutant","editor.neo.pair_help","editor.neo.builtin","editor.neo.name_hint","editor.say.stage_need_ding","editor.say.stage_need_fifth","editor.say.ding_first","editor.rebound","editor.say.del_kept","editor.note.aria_ding_empty","editor.area.aria.rim",...["open","intro","session","restore","text.aria","share","copy","download","empty","copied","shared","select","downloaded","last","file_title","file_hidden","file_newer","file_newer_none","signIn"].map(k=>"backup."+k),"saved.newer",...neotoneKeys,...syncKeys],addedPluralKeys=["move.notice","move.banner","saved.newer","backup.file_newer","backup.file_newer_none","sync.status.count"];
     const legacySheetKeys=["compose.DING_EMPTY", "compose.DING_ONE", "compose.DOUBLE_B", "compose.DUPLICATE_NOTE.ding", "compose.DUPLICATE_NOTE.inner", "compose.DUPLICATE_NOTE.top", "compose.INNER_BELOW_TOP", "compose.IN_BOTTOM", "compose.IN_TOP", "compose.NOT_ABOVE_DING", "compose.NOT_A_NOTE", "compose.NO_FIFTH", "compose.NO_OCTAVE_FITS", "compose.OCTAVES_GUESSED", "compose.OCTAVES_GUESSED_INNER", "compose.OUT_OF_RANGE", "compose.SOLFEGE", "compose.TOP_EMPTY", "compose.TYPE_NOTES_ONLY", "sheet.anchor_hint", "sheet.angle_next", "sheet.angle_next.aria", "sheet.angle_prev", "sheet.angle_prev.aria", "sheet.angles_reset", "sheet.at", "sheet.bottom", "sheet.bottom_now_has", "sheet.bottom_now_has_angles", "sheet.bottom_now_has_both", "sheet.bottom_opt", "sheet.cancelled", "sheet.counts", "sheet.del_armed", "sheet.del_idle", "sheet.ding", "sheet.drawer.aria", "sheet.drawer_hint", "sheet.drawer_hint_neotone", "sheet.drawer_hint_slide", "sheet.drop_swap", "sheet.field_msg", "sheet.fields_follow", "sheet.fields_head", "sheet.fields_stale", "sheet.fine_hide", "sheet.fine_show", "sheet.generating", "sheet.in_way", "sheet.inner", "sheet.inner_below", "sheet.inner_follows", "sheet.inner_short", "sheet.layout_changed", "sheet.layout_hint_empty", "sheet.layout_reset", "sheet.layout_unsaved_add", "sheet.layout_unsaved_edit", "sheet.line_follows", "sheet.line_label", "sheet.line_stale", "sheet.line_sub", "sheet.lip_show", "sheet.list_and", "sheet.mirror_bottom", "sheet.mirror_bottom_off", "sheet.mirror_bottom_on", "sheet.mirror_hint", "sheet.mirror_keeps_numbers", "sheet.mirror_top", "sheet.mirror_top_off", "sheet.mirror_top_on", "sheet.mode_standard", "sheet.moved_to", "sheet.name_label", "sheet.neotone_and", "sheet.neotone_both_extra", "sheet.neotone_builtin", "sheet.neotone_builtin_plain", "sheet.neotone_demo", "sheet.neotone_empty", "sheet.neotone_extra_main", "sheet.neotone_extra_mutant", "sheet.neotone_inner_extra", "sheet.neotone_input_inner", "sheet.neotone_moved", "sheet.neotone_name_hint", "sheet.neotone_name_label", "sheet.neotone_other_ring", "sheet.neotone_pair_help", "sheet.neotone_picked", "sheet.neotone_range", "sheet.neotone_rearrange", "sheet.neotone_ring_main", "sheet.neotone_ring_mutant", "sheet.neotone_swapped", "sheet.neotone_top_extra", "sheet.neotone_unused", "sheet.next", "sheet.next_note", "sheet.next_seat", "sheet.no_free_place", "sheet.no_two_ring", "sheet.not_moved", "sheet.octave_sentence", "sheet.or", "sheet.or.aria", "sheet.order_hint", "sheet.orientation", "sheet.palette", "sheet.palette_n", "sheet.pan_example", "sheet.pan_held", "sheet.parse_hint", "sheet.parse_summary", "sheet.parse_zone", "sheet.pick_bottom_many", "sheet.pick_bottom_many_fine", "sheet.pick_bottom_one", "sheet.pick_bottom_one_fine", "sheet.pick_keys", "sheet.pick_note", "sheet.pick_tap", "sheet.pick_tap_seat", "sheet.place.bottom", "sheet.place.left", "sheet.place.lower_left", "sheet.place.lower_right", "sheet.place.right", "sheet.place.top", "sheet.place.upper_left", "sheet.place.upper_right", "sheet.prev_note", "sheet.prev_seat", "sheet.preview.aria", "sheet.put_down", "sheet.put_down_kept", "sheet.put_down_kept_moves", "sheet.reset_layout", "sheet.rim_follows", "sheet.ring_back", "sheet.ring_bottom", "sheet.ring_inner", "sheet.ring_reset", "sheet.ring_rim", "sheet.save", "sheet.saving", "sheet.seat_is_now", "sheet.seat_renumber", "sheet.seat_stays", "sheet.seats_angles_reset", "sheet.seats_reset", "sheet.stays", "sheet.stays_at", "sheet.swapped", "sheet.tablist", "sheet.tonefield_label", "sheet.too_close_so", "sheet.too_close_steps", "sheet.top", "sheet.zone_bottom", "sheet.zone_inner", "sheet.zone_top"];
-    assert.strictEqual(Object.keys(en).length,contract.keyCount+13-retiredKeys.length+addedKeys.length-legacySheetKeys.length,"frozen base plus the thirteen approved saved-variants messages, less the four retired Amy keys and the nine dead keys the Editor RC I1 sweep retired (no reference in index.html, src or tools), less the legacy scale sheet keys the Editor RC U2j-2r sweep removed with the sheet, plus panel.explore (menu Resources redesign), header.share (native share), sheet.mirror_keeps_numbers, move.notice / move.failed / the click-to-move banner keys (domain move handoff), the four panel.pdf_* tier-menu keys, the editor tab, menu and zone-count keys (Editor RC W3 P1), the eighteen backup.* keys (Safari storage lane B plus backup.file_newer and backup.file_newer_none), saved.newer (rollback guard), the Neotone keys (Neotone lane U2) and the thirty-five sync.* keys (login sync lane A2, polished by TRI-28)");
-    for(const key of savedKeys)assert.strictEqual(typeof en[key],"string",key+" is a required new scalar message");
-    const baseKeys=Object.keys(en).filter(key=>!savedKeys.includes(key)&&!addedKeys.includes(key)).concat(retiredKeys,legacySheetKeys.filter(key=>!addedKeys.includes(key)&&!savedKeys.includes(key)));
+    // The reviewed editor RC restores the field editor's existing vocabulary
+    // and adds Guided placement, drawer, and draft feedback messages.
+    const restoredFieldKeys = [
+      "compose.DING_EMPTY", "compose.DING_ONE", "compose.DOUBLE_B", "compose.DUPLICATE_NOTE.ding",
+      "compose.DUPLICATE_NOTE.inner", "compose.DUPLICATE_NOTE.top", "compose.INNER_BELOW_TOP",
+      "compose.IN_BOTTOM", "compose.IN_TOP", "compose.NOT_ABOVE_DING", "compose.NOT_A_NOTE",
+      "compose.NO_FIFTH", "compose.NO_OCTAVE_FITS", "compose.OCTAVES_GUESSED",
+      "compose.OCTAVES_GUESSED_INNER", "compose.OUT_OF_RANGE", "compose.SOLFEGE", "compose.TOP_EMPTY",
+      "compose.TYPE_NOTES_ONLY", "sheet.bottom", "sheet.ding", "sheet.inner", "sheet.line_label",
+      "sheet.line_sub", "sheet.name_label", "sheet.top",
+    ];
+    const guidedDrawerKeys = [
+      "editor.drawer.collapse", "editor.drawer.expand", "editor.next_note", "editor.placement_help",
+      "editor.fixed_slots", "editor.fixed_slots_active", "editor.drop_rejected", "editor.drop_not_placed",
+      "editor.pitch_repeat", "editor.stage_continue", "editor.switch_cyclops", "editor.scale_prefix",
+      "editor.save_needs_ding", "editor.save_needs_rim", "editor.form.fields", "editor.form.tray",
+      "editor.form.mutant", "editor.form.changed", "reason.BAD_NOTE.innerLabelRoom", "editor.guided.tap",
+      "editor.guided.reflow", "editor.guided.no_room", "editor.guided.offer", "editor.guided.space",
+      "editor.guided.keep", "editor.guided.rim_space", "editor.guided.inner_space", "editor.guided.distributed",
+      "editor.guided.tap_growth", "editor.guided.use_tray", "editor.guided.pins", "editor.guided.tap_both",
+      "editor.guided.place", "editor.guided.switch_input", "editor.guided.switch_visual", "editor.guided.save_pitch",
+      "editor.guided.insert_rim", "editor.guided.insert_inner", "editor.guided.replace", "editor.guided.tap_intent",
+      "editor.dragging_tray", "editor.guided.cyclops_drop_hint",
+    ];
+    const removedLegacyKeys = legacySheetKeys.filter(key => !restoredFieldKeys.includes(key));
+    const supportKeys = ["support.label", "support.aria"];
+    const postBaselineKeys = [...savedKeys, ...addedKeys, ...guidedDrawerKeys, ...supportKeys];
+    assert.strictEqual(Object.keys(en).length,
+      contract.keyCount + postBaselineKeys.length - retiredKeys.length - removedLegacyKeys.length,
+      "frozen base plus approved additions and restorations, less retired keys");
+    for (const key of restoredFieldKeys) assert.ok(Object.hasOwn(en, key), key + " is a restored field message");
+    for (const key of [...savedKeys, ...guidedDrawerKeys, ...supportKeys])
+      assert.strictEqual(typeof en[key], "string", key + " is a required scalar message");
+    const baseKeys = Object.keys(en).filter(key => !postBaselineKeys.includes(key)).concat(retiredKeys,
+      removedLegacyKeys.filter(key => !postBaselineKeys.includes(key)));
     assert.strictEqual(require("node:crypto").createHash("sha256")
       .update(JSON.stringify(baseKeys.sort())).digest("hex"),contract.sortedKeySha256,"all frozen baseline key identities remain unchanged");
     assert.deepStrictEqual(Object.keys(en).filter((k) => isPlural(en[k])).sort(),
-      [...contract.pluralKeys.filter((k) => !legacySheetKeys.includes(k)), ...addedPluralKeys, ...neotoneKeys.filter((k) => isPlural(en[k]))].sort(), "frozen plural keys plus the handoff notice and the Neotone plurals");
+      [...contract.pluralKeys.filter((k) => !removedLegacyKeys.includes(k)), ...addedPluralKeys, ...neotoneKeys.filter((k) => isPlural(en[k]))].sort(), "frozen plural keys plus the handoff notice and the Neotone plurals");
     assert.deepStrictEqual(Object.keys(contract.pluralFormsByLocale).sort(), [...locales].sort());
     // This is the single independently reviewed baseline exception. Adding an
     // exception to make a changed table pass requires a new semantic decision.
@@ -9361,9 +9415,18 @@ describe("I18N", () => {
     assert.deepStrictEqual(left, []);
   });
 
-  test("I18N: the Neotone refusal names the pan type through a table key, not a literal", async () => {
-    assert.ok(!/editorRefusal\("Neotone"\)/.test(INDEX_HTML()));
-    assert.ok(/editorRefusal\(t\("editor\.neotone"\)\)/.test(INDEX_HTML()));
+  test("I18N: the Neotone refusal messages use the selected locale", async () => {
+    const app = bootLang(ALL, ["de"]);
+    const en = readEn();
+    for (const [notes, key] of [
+      ["(D3) A3 C4 E4 | G4", "editor.switch_cyclops"],
+      ["(D3) A3 Bb3 C4 D4 E4 F4 G4 A4 Bb4 C5", "reason.PROFILE_FULL"],
+    ]) {
+      const outcome = app.get(`editorPanType(editorLoad(${JSON.stringify(notes)}).value, "neotone")`);
+      assert.strictEqual(outcome.ok, false, notes);
+      assert.strictEqual(outcome.code, "FIELDS_FULL", notes);
+      assert.strictEqual(outcome.reason, wrapOne(en[key]), key);
+    }
   });
 
   test("I18N: no table value says deck", async () => {
@@ -11125,12 +11188,17 @@ describe("SHC asynchronous LINK ownership", () => {
   test("IDB12 U1: saved-scale temporary and durable workflows preserve own-property behavior without Object.hasOwn", async () => {
     const hostHasOwn=Object.hasOwn,source=fs.readFileSync(path.join(ROOT,"index.html"),"utf8");
     const seed="(D3) A3 C4 D4 E4 F4 G4 A4 C5";
-    const checkLink=(app,name)=>{
+    const checkLink=(app,name,guided=false)=>{
       const shared=plain(app.get("shareLink(deck())"));assert.strictEqual(shared.ok,true);
-      assert.ok(shared.value.includes("#s=6/"),"a usable portable link is generated");
+      assert.ok(shared.value.includes(guided ? "#s=B/" : "#s=6/"),"a usable portable link preserves the layout format");
       const code=shared.value.split("#s=")[1];
       const decoded=plain(app.get(`HPE.share.decode(${JSON.stringify(code)})`));
       assert.strictEqual(decoded.ok,true);assert.strictEqual(decoded.value.options.name,name);
+      if (guided) {
+        const record = plain(app.get("savedState.entries[0].record"));
+        assert.strictEqual(record.v, 9);
+        assert.deepStrictEqual(decoded.value.options.guided, record.o.guided);
+      }
     };
     // The first iteration is a normal-API positive control for these same
     // workflows. The prefix changes only the application's VM intrinsic.
@@ -11147,7 +11215,7 @@ describe("SHC asynchronous LINK ownership", () => {
       editSelected(temporary);rename(temporary,"COMPAT TEMP EDIT");
       await assert.doesNotReject(()=>submit(temporary),context+": temporary Edit completes");
       assert.strictEqual(temporary.sheetOpen(),false);assert.strictEqual(temporary.currentDeck().name,"COMPAT TEMP EDIT");
-      checkLink(temporary,"COMPAT TEMP EDIT");
+      checkLink(temporary,"COMPAT TEMP EDIT",true);
 
       const origin=createOrigin();let durable;
       assert.doesNotThrow(()=>{durable=boot({origin,html,indexedDB:true,broadcastChannel:true,locks:true,crypto:cryptoFixture(),abortController:true,isSecureContext:true});},context+": durable script startup must not throw");
@@ -11542,7 +11610,7 @@ describe("NEO: Neotone sheet, saves and links", () => {
 
 
 
-  test("NEO10: a Neotone SAVE on a seeded scale writes a v5 rev 2 record as a separate entry with no replaces", async () => {
+  test("NEO10: a Neotone SAVE on a seeded scale writes a v8 rev 3 record as a separate entry with no replaces", async () => {
     const app = await durableBoot();
     openBuiltin(app, "amara");
     app.els["scale-neotone"].checked = true;
@@ -11552,9 +11620,9 @@ describe("NEO: Neotone sheet, saves and links", () => {
     const env = savedEnvelope(app);
     assert.strictEqual(env.entries.length, 1);
     const r = env.entries[0].record;
-    assert.strictEqual(r.v, 5);
+    assert.strictEqual(r.v, 8);
     assert.strictEqual(r.o.profile.id, "paired");
-    assert.strictEqual(r.o.profile.rev, 2);
+    assert.strictEqual(r.o.profile.rev, 3);
     assert.strictEqual(r.o.profile.map.length, 18);
     for (const name of ["mirror", "mirrorBottom", "anchor", "seats", "angles", "replaces"]) assert.strictEqual(name in r.o, false, name);
     assert.deepStrictEqual(env.slots, {});
@@ -11563,20 +11631,20 @@ describe("NEO: Neotone sheet, saves and links", () => {
     assert.ok(decks(app).some((d) => d.id === "amara"), "the built-in is still listed");
   });
 
-  test("NEO11: a typed Neotone scale saves a v5 rev 2 record and its link is v7", async () => {
+  test("NEO11: a typed Neotone scale saves a v8 rev 3 record and its link is v10", async () => {
     const app = await durableBoot();
     openNeo(app);
     await generateClick(app);
     await writeBarrier(app);
     const r = entries(app)[0].record;
-    assert.strictEqual(r.v, 5);
-    assert.strictEqual(r.o.profile.rev, 2);
+    assert.strictEqual(r.v, 8);
+    assert.strictEqual(r.o.profile.rev, 3);
     const link = plain(app.get(`shareLink(savedEntries.get(selection.id).deck)`));
     assert.strictEqual(link.ok, true);
-    assert.match(link.value, /#s=7\//);
+    assert.match(link.value, /#s=A\//);
   });
 
-  test("NEO12: editing a Neotone scale opens in Neotone, a rearrangement keeps v5, and Standard rewrites in place as v4 with the same handle", async () => {
+  test("NEO12: editing a Neotone scale opens in Neotone, a rearrangement keeps v8, and Standard rewrites in place as v4 with the same handle", async () => {
     const app = await durableBoot();
     openNeo(app, BOTTOM_AMARA);
     await generateClick(app);
@@ -11591,7 +11659,9 @@ describe("NEO: Neotone sheet, saves and links", () => {
     await writeBarrier(app);
     let rows = entries(app);
     assert.strictEqual(rows.length, 1);
-    assert.strictEqual(rows[0].record.v, 5);
+    assert.strictEqual(rows[0].record.v, 8);
+    assert.strictEqual(rows[0].instanceId, handle);
+    assert.strictEqual(rows[0].record.o.profile.rev, 3);
     assert.deepStrictEqual(rows[0].record.o.profile.map, moved);
     openEdit(app, { ...app.currentDeck(), instanceId: handle });
     app.els["scale-neotone"].checked = false;
@@ -11627,7 +11697,8 @@ describe("NEO: Neotone sheet, saves and links", () => {
     assert.deepStrictEqual(owner.record, record);
     assert.deepStrictEqual(after.slots, { amara: OWNER });
     const added = after.entries.find((e) => e !== owner);
-    assert.strictEqual(added.record.v, 5);
+    assert.strictEqual(added.record.v, 8);
+    assert.strictEqual(added.record.o.profile.rev, 3);
     assert.strictEqual("replaces" in added.record.o, false);
   });
 
@@ -11792,7 +11863,7 @@ describe("NEO: Neotone sheet, saves and links", () => {
     };
     check(NOMUT, "no mutants filled");
     check(MUTANT_PYGMY, "some mutants filled");
-    assert.match(fs.readFileSync(path.join(ROOT, "index.html"), "utf8"), /#editor-pan \.eslot\[data-mut\]\{[^}]*stroke:#E27005/);
+    assert.match(fs.readFileSync(path.join(ROOT, "index.html"), "utf8"), /#editor-pan \.balanced-outline:is\(\.inner,\.bottom\),#editor-pan \.eslot\.eslot\[data-mut\]\{[^}]*stroke:#ad792f/);
   });
 
   test("TRI59d A1: the drop ring on a turned pan lands on the turned slot", async () => {
@@ -12734,11 +12805,11 @@ describe("PDF tier menu (lane U)", () => {
 describe("sync-apply", () => {
   const syncId = () => require("node:crypto").randomUUID();
   const remoteRecord = async (text, replaces) => {
+    // Slot owners are stored in the legacy format; Guided records cannot claim a built-in slot.
+    if (replaces) return { v: 4, s: text, o: { replaces } };
     const donor = boot();
     await makeCustom(donor, text);
-    const record = plain(donor.get("savedState.entries[0].record"));
-    if (replaces) record.o = { ...(record.o || {}), replaces };
-    return record;
+    return plain(donor.get("savedState.entries[0].record"));
   };
   const applySync = (app, ops) => plain(app.get(
     `commitSavedSession({type:"sync-apply",collectionId:savedState.collectionId,ops:${JSON.stringify(ops)}})`));

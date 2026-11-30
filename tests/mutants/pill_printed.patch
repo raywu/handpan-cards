@@ -5,7 +5,7 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -1432,7 +1432,7 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
+@@ -1461,7 +1461,7 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
    #app{display:block; height:auto}
    #about, #account, #export{display:none}
    #menu-support-footer{display:none !important}
@@ -13,4 +13,4 @@ diff --git a/index.html b/index.html
 +  #share-copy, #share-url, #saved-status, #saved-temporary-use, #scale-swipe-cue, .move-banner{display:none}
    #strip-add + *{margin-left:auto}
  }
- 
+ </style>
