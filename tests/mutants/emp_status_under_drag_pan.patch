@@ -4,10 +4,10 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -15643,7 +15643,7 @@
-     const minX=(split?r.left:0)+4-r.left-left*z,maxX=(split?r.right:innerWidth)-4-r.left-right*z;
+@@ -16069,7 +16069,7 @@ function installEditorDrawer() {
      const anchorX=-r.width*(z-1)*ax;
-     const x=minX<=maxX?Math.max(minX,Math.min(maxX,anchorX)):anchorX;
+     // A width fit has one valid position even when rounding reverses the bounds.
+     const x=z===fitWidth?(minX+maxX)/2:minX<=maxX?Math.max(minX,Math.min(maxX,anchorX)):anchorX;
 -    transform={x,y:Math.max(band-r.top-top*z,Math.min(limit-r.top-bottom*z,-r.height*(z-1)*ay)),z};paint();
 +    transform={x,y:limit-r.top-bottom*z+80,z};paint();
    }
