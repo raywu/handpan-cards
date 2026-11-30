@@ -204,7 +204,7 @@ class RunNodeFileTimeoutTest(unittest.TestCase):
         self.assertIn("TIMED OUT after 2s", output)
 
     def assert_dead(self, pid, what):
-        deadline = time.time() + 15
+        deadline = time.time() + 5
         while process_alive(pid) and time.time() < deadline:
             time.sleep(0.1)
         if process_alive(pid):
@@ -342,7 +342,7 @@ class ProbeBrowserTimeoutTest(unittest.TestCase):
             # unless the whole GROUP is signaled, which is exactly what F1
             # says probe_browser used to fail to do.
             with open(fake_node_path, "w") as f:
-                f.write(f"#!/bin/bash\nsleep 100 &\necho $! > {pid_file}\nsleep 100\n")
+                f.write(f"#!/bin/bash\nsleep 100 &\necho $! > {pid_file}\nexec sleep 100\n")
             os.chmod(fake_node_path, os.stat(fake_node_path).st_mode | stat.S_IEXEC)
 
             old_path = os.environ.get("PATH", "")
@@ -371,7 +371,7 @@ class ProbeBrowserTimeoutTest(unittest.TestCase):
             # bounded RETURN is not the same thing as a bounded PROCESS TREE).
             with open(pid_file) as f:
                 probe_pid = int(f.read().strip())
-            deadline = time.time() + 15
+            deadline = time.time() + 5
             while process_alive(probe_pid) and time.time() < deadline:
                 time.sleep(0.1)
             if process_alive(probe_pid):
