@@ -471,6 +471,11 @@ function run() {
   // The reviewed Practice display allowance is 166 CSS px. A first-open
   // exception requires the old action to move down by the new section's
   // measured footprint or less, with all unrelated dimensions preserved.
+  const NOTE_COLOR_MENU_COPY = {
+    heading: "Screen and PDF cards",
+    toggle: "Color-code notes",
+    hint: "C3 and C4 share a color across scales.",
+  };
   const PRACTICE_DISPLAY_MAX = 166;
   const PRACTICE_DISPLAY_FOLLOWS = new Set(["deck-restore", "backup-open",
     "print-download", "print-paper", "res-explore", "res-handpan-101", "about-open", "lang-select"]);
@@ -2854,7 +2859,7 @@ function run() {
           const label = `${vw}x${vh}`;
           assert.ok(m.n >= 10, `${label}: expected the panel's buttons and links to be measured, got ${m.n}`);
           assert.deepStrictEqual(m.bad, [], `${label}: labels not centred in their controls`);
-          assert.ok(m.split.children && m.split.separated && m.split.label === "Color notes by pitch" &&
+          assert.ok(m.split.children && m.split.separated && m.split.label === NOTE_COLOR_MENU_COPY.toggle &&
             m.split.state === "Off" && Math.abs(m.split.leftGap) <= 1 &&
             Math.abs(m.split.rightGap) <= 1 && Math.abs(m.split.centre) <= 1,
           `${label}: Practice display places the label at the start and the state chip at the end: ${JSON.stringify(m.split)}`);
@@ -3243,6 +3248,74 @@ function run() {
   });
 
 
+  // Capture the browser's download Blob and filename without writing through Chrome.
+  async function capturePdfDownload(activate) {
+    await b.eval(`
+      const create = URL.createObjectURL;
+      const download = HTMLAnchorElement.prototype.click;
+      const tap = { blobs: [], names: [], restore() {
+        URL.createObjectURL = create;
+        HTMLAnchorElement.prototype.click = download;
+        delete window.__pdfDownloadTap;
+      }};
+      window.__pdfDownloadTap = tap;
+      URL.createObjectURL = function (blob) { tap.blobs.push(blob); return create.call(URL, blob); };
+      HTMLAnchorElement.prototype.click = function () {
+        if (this.download && this.href.startsWith("blob:")) tap.names.push(this.download);
+        return download.call(this);
+      };
+      return true;
+    `);
+    try {
+      await activate();
+      const cap = await b.eval(`
+        return (async () => {
+          const { blobs, names } = window.__pdfDownloadTap;
+          if (blobs.length !== 1) return { error: blobs.length + " blobs, not 1" };
+          const blob = blobs[0];
+          const u8 = new Uint8Array(await blob.arrayBuffer());
+          let text = "";
+          for (let i = 0; i < u8.length; i += 4096) {
+            text += String.fromCharCode.apply(null, u8.subarray(i, i + 4096));
+          }
+          return { type: blob.type, n: u8.length, b64: btoa(text), names };
+        })();
+      `);
+      assert.ok(!cap.error, cap.error);
+      assert.equal(cap.type, "application/pdf");
+      assert.ok(cap.n > 10000, `the CTA produced ${cap.n} bytes; that is not a card sheet`);
+      return { bytes: Buffer.from(cap.b64, "base64"), names: cap.names };
+    } finally {
+      await b.eval("window.__pdfDownloadTap.restore(); return true;");
+    }
+  }
+
+  function inspectDownloadedPdfs(pdfs, probe) {
+    const { spawnSync } = require("node:child_process");
+    const os = require("node:os");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "emitted-pdf-"));
+    let result;
+    try {
+      const files = pdfs.map((bytes, i) => {
+        const pdf = path.join(dir, i + ".pdf");
+        fs.writeFileSync(pdf, bytes);
+        return pdf;
+      });
+      result = spawnSync("python3", ["-c", probe, ...files], { encoding: "utf8", timeout: 120000 });
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+    assert.equal(result.status, 0,
+      `the PyMuPDF probe failed (install PyMuPDF):\n${(result.stdout || "") + (result.stderr || "")}`);
+    return result.stdout.trim().split("\n").pop();
+  }
+
+  const useAllPdfItem = () => b.eval(`
+    togglePrintMenu();
+    document.getElementById("print-pdf-all").click();
+    return true;
+  `);
+
   /* The rendered download oracle (queue row 148 named this gap). The emitter's
      bytes are already held against tools/hifi.py glyph for glyph by
      tests/test_pdf_parity.py - but that runs the emitter in node, from a deck
@@ -3256,41 +3329,11 @@ function run() {
      effect nobody wants in a repo. */
   test("the custom-deck CTA downloads a PDF a reader can open", async () => {
     if (process.env.E2E_HARNESS_CHILD) return;
-    const { spawnSync } = require("node:child_process");
-    const os = require("node:os");
-
     await freshLoad();
     await generate(SIX_SCALES[1]);
     await openSettingsPanel();
-    // The anchor click is real, so the transfer is real unless it is refused.
     await b.send("Page.setDownloadBehavior", { behavior: "deny" }).catch(() => {});
-
-    const cap = await b.eval(`
-      return (async () => {
-        const real = URL.createObjectURL;
-        const seen = [];
-        URL.createObjectURL = function (blob) { seen.push(blob); return real.call(URL, blob); };
-        togglePrintMenu();
-        const btn = document.getElementById("print-pdf-all");
-        if (!btn) return { err: "no ALL item in the DOWNLOAD PDF menu" };
-        try { btn.click(); } finally { URL.createObjectURL = real; }
-        if (seen.length !== 1) return { err: seen.length + " blobs, not 1" };
-        const u8 = new Uint8Array(await seen[0].arrayBuffer());
-        // Chunked: spreading 200k bytes into one call blows the stack.
-        let s = "";
-        for (let i = 0; i < u8.length; i += 4096) {
-          s += String.fromCharCode.apply(null, u8.subarray(i, i + 4096));
-        }
-        return { type: seen[0].type, n: u8.length, b64: btoa(s) };
-      })();`);
-
-    assert.ok(!cap.err, cap.err);
-    assert.strictEqual(cap.type, "application/pdf");
-    assert.ok(cap.n > 10000, `the CTA produced ${cap.n} bytes; that is not a card sheet`);
-
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "emitted-pdf-"));
-    const pdf = path.join(dir, "deck.pdf");
-    fs.writeFileSync(pdf, Buffer.from(cap.b64, "base64"));
+    const { bytes } = await capturePdfDownload(useAllPdfItem);
 
     // Same oracle the printed-sheet test above uses, and the same reason:
     // pymupdf is already a documented test requirement and the js suite is
@@ -3315,15 +3358,7 @@ function run() {
       "print(json.dumps(out))",
     ].join("\n");
 
-    let r;
-    try {
-      r = spawnSync("python3", ["-c", probe, pdf], { encoding: "utf8", timeout: 120000 });
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-    assert.strictEqual(r.status, 0,
-      `the pymupdf probe failed (install pymupdf):\n${(r.stdout || "") + (r.stderr || "")}`);
-    const got = JSON.parse(r.stdout.trim().split("\n").pop());
+    const got = JSON.parse(inspectDownloadedPdfs([bytes], probe));
 
     // The deck the app just generated, counted the app's own way: the button
     // builds the chord-only variant (lane PM, 2026-10-08), so one card per
@@ -3417,39 +3452,10 @@ function run() {
      field, a bad geom.ext fallback - not to re-prove the renderer itself. */
   test("a built-in deck's DOWNLOAD PDF tap produces bytes that open as a PDF", async () => {
     if (process.env.E2E_HARNESS_CHILD) return;
-    const { spawnSync } = require("node:child_process");
-    const os = require("node:os");
-
     await freshLoad();
     await openSettingsPanel();
     await b.send("Page.setDownloadBehavior", { behavior: "deny" }).catch(() => {});
-
-    const cap = await b.eval(`
-      return (async () => {
-        const real = URL.createObjectURL;
-        const seen = [];
-        URL.createObjectURL = function (blob) { seen.push(blob); return real.call(URL, blob); };
-        togglePrintMenu();
-        const btn = document.getElementById("print-pdf-all");
-        if (!btn) return { err: "no ALL item in the DOWNLOAD PDF menu" };
-        try { btn.click(); } finally { URL.createObjectURL = real; }
-        if (seen.length !== 1) return { err: seen.length + " blobs, not 1" };
-        const u8 = new Uint8Array(await seen[0].arrayBuffer());
-        let s = "";
-        for (let i = 0; i < u8.length; i += 4096) {
-          s += String.fromCharCode.apply(null, u8.subarray(i, i + 4096));
-        }
-        return { type: seen[0].type, n: u8.length, b64: btoa(s) };
-      })();`);
-
-    assert.ok(!cap.err, cap.err);
-    assert.strictEqual(cap.type, "application/pdf");
-    assert.ok(cap.n > 10000, `the CTA produced ${cap.n} bytes; that is not a card sheet`);
-
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "builtin-pdf-"));
-    const pdf = path.join(dir, "deck.pdf");
-    fs.writeFileSync(pdf, Buffer.from(cap.b64, "base64"));
-
+    const { bytes } = await capturePdfDownload(useAllPdfItem);
     const probe = [
       "import sys, fitz",
       "d = fitz.open(sys.argv[1])",
@@ -3459,14 +3465,124 @@ function run() {
       "print('ok')",
     ].join("\n");
 
-    let r;
-    try {
-      r = spawnSync("python3", ["-c", probe, pdf], { encoding: "utf8", timeout: 120000 });
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-    assert.strictEqual(r.status, 0,
-      `the pymupdf probe failed (install pymupdf):\n${(r.stdout || "") + (r.stderr || "")}`);
+    assert.equal(inspectDownloadedPdfs([bytes], probe), "ok");
+  });
+
+  const pitchPdfProbe = `
+import fitz
+import json
+import sys
+
+def coords(values):
+    return tuple(round(value, 2) for value in values)
+
+def frames(page):
+    # Poker-size card frame dimensions from the print specification.
+    return [d["rect"] for d in page.get_drawings()
+            if abs(d["rect"].width - 177.6) < 0.1 and abs(d["rect"].height - 247.2) < 0.1]
+
+def glyphs(page):
+    # Color and separate root marks may differ. Glyphs and their origins may not.
+    return sorted((ch["c"], coords(ch["origin"]))
+                  for block in page.get_text("rawdict")["blocks"]
+                  for line in block.get("lines", [])
+                  for span in line["spans"]
+                  for ch in span["chars"])
+
+def colored_curves(page, frame):
+    for drawing in page.get_drawings():
+        fill = drawing.get("fill")
+        rect = drawing["rect"]
+        if fill is None or not frame.contains(rect) or not any(item[0] == "c" for item in drawing["items"]):
+            continue
+        rgb = tuple(round(channel * 255) for channel in fill)
+        yield rgb, rect
+
+# The F minor first card of the Pygmy reference plays F, A-flat and C.
+# These are the approved pitch-color swatches, independent of the app option.
+swatches = {"C": (125, 199, 244), "F": (242, 163, 110), "Ab": (221, 151, 210)}
+with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
+    assert len(classic) == len(colorful) and len(classic), "the page count changed"
+    card_count = 0
+    for off, on in zip(classic, colorful):
+        assert coords(off.rect) == coords(on.rect), "the paper size changed"
+        off_frames, on_frames = frames(off), frames(on)
+        assert [coords(frame) for frame in off_frames] == [coords(frame) for frame in on_frames], "the card frames moved"
+        assert glyphs(off) == glyphs(on), "card selection or glyph positions changed"
+        card_count += len(on_frames)
+    off, on = classic[0], colorful[0]
+    first = min(frames(on), key=lambda frame: (round(frame.y0, 2), frame.x0))
+    assert "F MINOR" in on.get_text(clip=first), "the expected first F minor card is missing"
+    off_curves = list(colored_curves(off, first))
+    assert not {rgb for rgb, rect in off_curves}.intersection(swatches.values()), "Classic emitted a pitch fill"
+    off_bounds = {coords(rect) for rgb, rect in off_curves}
+    tonefields = [(rgb, rect) for rgb, rect in colored_curves(on, first) if rgb in swatches.values()]
+    assert all(coords(rect) in off_bounds for rgb, rect in tonefields), "pitch paint moved a tonefield"
+    counts = {pitch: sum(rgb == swatch for rgb, rect in tonefields) for pitch, swatch in swatches.items()}
+    lens_c = any(rgb == swatches["C"] and rect.width > 1.2 * rect.height for rgb, rect in tonefields)
+    print(json.dumps({"paper": coords(on.rect), "cards": card_count, "counts": counts, "cyanLens": lens_c}))
+  `;
+
+  async function assertPitchPdfDownload(paper, option, expectedCount, neotone = false) {
+    await openSettingsPanel();
+    await b.send("Page.setDownloadBehavior", { behavior: "deny" }).catch(() => {});
+    const clickMenu = async (id, label) => {
+      await revealMenuControl(b, id, label);
+      await b.click("#" + id);
+    };
+    await clickMenu("print-paper", "PDF paper menu");
+    await clickMenu("print-paper-" + paper, "requested paper size");
+
+    const activate = async () => {
+      await clickMenu("print-download", "Download PDF");
+      await clickMenu("print-pdf-" + option, "requested PDF card set");
+      await b.waitFor('!document.getElementById("print-download").disabled', { label: "the download to complete" });
+    };
+    const classic = await capturePdfDownload(activate);
+    await openSettingsPanel();
+    await clickMenu("pitch-color-toggle", "color-code notes");
+    const colorful = await capturePdfDownload(activate);
+    await openSettingsPanel();
+    await clickMenu("pitch-color-toggle", "turn off color-code notes");
+    const classicAgain = await capturePdfDownload(activate);
+    assert.deepStrictEqual(classicAgain.bytes, classic.bytes, "a later Classic download returns the same bytes");
+    assert.deepStrictEqual(colorful.names, classic.names);
+    assert.equal(classic.names.length, 1);
+    assert.ok(classic.names[0].endsWith(paper === "a4" ? "_CHORD_ONLY_EASY_A4.pdf" : "_CHORD_ONLY_Letter.pdf"));
+
+    const result = JSON.parse(inspectDownloadedPdfs([classic.bytes, colorful.bytes], pitchPdfProbe));
+    assert.deepStrictEqual(result.paper, paper === "a4" ? [0, 0, 595.28, 841.89] : [0, 0, 612, 792]);
+    assert.equal(result.cards, expectedCount, "the selected card count is preserved");
+    assert.deepStrictEqual(result.counts, neotone ? { C: 3, F: 2, Ab: 3 } : { C: 3, F: 3, Ab: 3 },
+      "F minor assigns its three pitch swatches to every matching octave");
+    assert.equal(result.cyanLens, neotone,
+      "the C3 mutant is filled in the existing lens rather than drawn as another circle");
+  }
+
+  test("PDF-PITCH-DOWNLOAD: a built-in Standard Letter All PDF inherits the Menu toggle", async () => {
+    if (process.env.E2E_HARNESS_CHILD) return;
+    await freshLoad();
+    const meta = await decksMeta();
+    const index = meta.findIndex(({ id }) => id === "pygmy");
+    assert.ok(index >= 0, "the built-in Low Pygmy is present");
+    await selectDeck(index, meta);
+    const cards = await b.eval("return deck().chords.length;");
+    await assertPitchPdfDownload("letter", "all", cards);
+  });
+
+  test("PDF-PITCH-DOWNLOAD: a generated Neotone A4 Easy PDF colors its mutant lens", async () => {
+    if (process.env.E2E_HARNESS_CHILD) return;
+    await freshLoad();
+    const { seed } = require("./fixtures/profile_case_pygmy_v2.json");
+    await openSheet();
+    await b.click("#editor-type-neotone");
+    await typeScale(seed);
+    await clickGenerate();
+    await b.waitFor(`document.getElementById("scale-sheet").hasAttribute("hidden")`,
+      { label: "the generated Neotone scale to save" });
+    assert.ok(await b.eval("return !isBuiltIn(deck().id) && !!deck().geom.place;"),
+      "the selected scale uses the generated Neotone adapter");
+    await assertPitchPdfDownload("a4", "easy", 6, true);
   });
 
   test("six custom decks keep the chip row on one line with the active chip in view", async () => {
@@ -7888,7 +8004,7 @@ function run() {
         assert.deepStrictEqual(r.order, [true, true, true], `mode ${mode}: Flash cards before modeA, Chord progression between modeB and the tiers`);
         assert.strictEqual(r.secondRendered, true, `mode ${mode}: the second heading renders in both states`);
         assert.strictEqual(r.h3Count, 7, `mode ${mode}: six original h3 and Practice display`);
-        assert.deepStrictEqual(r.display, ["H3", "panel-heading", "Practice display", -1, "pitch-color-setting", true, true],
+        assert.deepStrictEqual(r.display, ["H3", "panel-heading", NOTE_COLOR_MENU_COPY.heading, -1, "pitch-color-setting", true, true],
           `mode ${mode}: Practice display is a distinct heading after the practice mode controls`);
         assert.ok(!r.h3Texts.includes("Practice"), `mode ${mode}: no heading is named Practice`);
         assert.ok(r.stops[0].every((t) => t === -1), `mode ${mode}: a heading is a Tab stop`);
@@ -11480,10 +11596,15 @@ function run() {
 
     test("PITCH-MENU: Practice display is opt-in and keeps the current card", async () => {
       const control = "#pitch-color-toggle";
+      const englishCopy = [NOTE_COLOR_MENU_COPY.heading, NOTE_COLOR_MENU_COPY.toggle, NOTE_COLOR_MENU_COPY.hint];
       const pressed = () => b.eval(`return document.querySelector("${control}").getAttribute("aria-pressed");`);
       const currentCard = () => b.eval(`return {selection: selection.id, mode, flipped, idx, chord: order[idx], hash: location.hash};`);
       const revealToggle = () => b.eval(`document.querySelector("${control}").scrollIntoView({block:"nearest"}); return true;`);
       const stateLabel = () => b.eval('return document.getElementById("pitch-color-state").textContent;');
+      const displayCopy = () => b.eval(`
+        return ["pitch-color-heading", "pitch-color-label", "pitch-color-scope"]
+          .map(id => document.getElementById(id).textContent.trim());
+      `);
       const pitchRoot = () => b.eval('return !!document.querySelector("#card [data-pitch-root-field][text-decoration=underline]");');
       const colorMarks = () => b.eval(`return document.querySelectorAll("#card [data-pitch-field]").length;`);
       try {
@@ -11494,8 +11615,10 @@ function run() {
         const before = await currentCard();
         await openSettingsPanel();
         assert.ok(await b.eval(`return !!document.querySelector("#settings-panel ${control}");`),
-          "the real Menu has a Practice display control");
+          "the real Menu has the color-code setting");
+        assert.deepStrictEqual(await displayCopy(), englishCopy);
         assert.equal(await pressed(), "false");
+        assert.equal(await stateLabel(), "Off");
         assert.equal(await colorMarks(), 0);
         await revealToggle();
         await b.click(control);
@@ -11524,6 +11647,12 @@ function run() {
           language.dispatchEvent(new Event("change"));
           return true;`);
         assert.equal(await stateLabel(), "An", "an open Menu repaints the current state in the selected language");
+        const localized = await b.eval(`
+          return ["heading", "pitch_colors", "scope"].map(key => I18N.de["practice_display." + key]);
+        `);
+        assert.deepStrictEqual(await displayCopy(), localized);
+        assert.ok(localized.every((copy, i) => copy !== englishCopy[i]),
+          "the selected locale supplies all three new strings");
         assert.equal((await stored()).futureKey, "keep-me");
         assert.equal((await stored()).pitchColors, true);
         await b.key("Escape", "Escape", 27);

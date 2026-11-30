@@ -4,13 +4,12 @@
 diff --git a/src/engine/pdfcards.js b/src/engine/pdfcards.js
 --- a/src/engine/pdfcards.js
 +++ b/src/engine/pdfcards.js
-@@ -595,7 +595,7 @@ HPE.pdfcards = (function () {
-     var dingLit = plan.ding.st !== "off";
-     if (plan.hasMut && dingLit) c.setFillColor(lensTint(colour(plan.ding.st)));
+@@ -626,7 +626,7 @@
+     if (dingPitch) c.setFillColor(dingPitch.fill);
+     else if (plan.hasMut && dingLit) c.setFillColor(lensTint(colour(plan.ding.st)));
      c.circle(cx, cy - R * (g.ding_dy || 0), dr, 1, 1);
--    if (dingLit && !plan.hasMut) {
-+    if (dingLit) {
+-    if (dingLit && !plan.hasMut && !dingPitch) {
++    if (dingLit && !dingPitch) {
        c.setStrokeColor(colour(plan.ding.st));
        c.setLineWidth(R * stk.main_band);
        c.circle(cx, cy - R * (g.ding_dy || 0),
-

@@ -34,13 +34,13 @@ diff --git a/index.html b/index.html
 +         target="_blank" rel="noopener">Watch on YouTube</a>
 +    </p>
 +    <div id="pitch-color-setting">
-+      <h3 class="panel-heading" id="pitch-color-heading">Practice display</h3>
++      <h3 class="panel-heading" id="pitch-color-heading">Screen and PDF cards</h3>
 +      <button class="mode" type="button" id="pitch-color-toggle" aria-pressed="false"
 +              aria-labelledby="pitch-color-label" aria-describedby="pitch-color-scope">
-+        <span id="pitch-color-label">Color notes by pitch</span>
++        <span id="pitch-color-label">Color-code notes</span>
 +        <span id="pitch-color-state" aria-hidden="true">Off</span>
 +      </button>
-+      <p id="pitch-color-scope">Pitch colors stay consistent across octaves and scales.</p>
++      <p id="pitch-color-scope">C3 and C4 share a color across scales.</p>
 +    </div>
 +  </div>
 +  <div class="panel-group" id="panel-scales-group">
@@ -137,13 +137,13 @@ diff --git a/index.html b/index.html
 -         target="_blank" rel="noopener">Watch on YouTube</a>
 -    </p>
 -    <div id="pitch-color-setting">
--      <h3 class="panel-heading" id="pitch-color-heading">Practice display</h3>
+-      <h3 class="panel-heading" id="pitch-color-heading">Screen and PDF cards</h3>
 -      <button class="mode" type="button" id="pitch-color-toggle" aria-pressed="false"
 -              aria-labelledby="pitch-color-label" aria-describedby="pitch-color-scope">
--        <span id="pitch-color-label">Color notes by pitch</span>
+-        <span id="pitch-color-label">Color-code notes</span>
 -        <span id="pitch-color-state" aria-hidden="true">Off</span>
 -      </button>
--      <p id="pitch-color-scope">Pitch colors stay consistent across octaves and scales.</p>
+-      <p id="pitch-color-scope">C3 and C4 share a color across scales.</p>
 -    </div>
 -  </div>
 -  <div class="panel-group" id="panel-scales-group">

@@ -4,12 +4,12 @@
 diff --git a/src/engine/pdfcards.js b/src/engine/pdfcards.js
 --- a/src/engine/pdfcards.js
 +++ b/src/engine/pdfcards.js
-@@ -671,7 +671,7 @@ HPE.pdfcards = (function () {
+@@ -748,7 +748,7 @@
          var nr, col, fnt;
          if (zone === "bottom") {
            nr = orb + rr + R * g.n_out;
--          col = ORANGE; fnt = "LabelSB";
-+          col = INK; fnt = "LabelSB";
+-          col = pitches ? BLACK : ORANGE; fnt = "LabelSB";
++          col = pitches ? BLACK : INK; fnt = "LabelSB";
          } else if (zone === "rim" && g.rim_num_out) {
            nr = orb + rr + R * g.n_in;
            col = INK; fnt = "Label";
