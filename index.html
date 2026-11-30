@@ -16285,7 +16285,7 @@ function editorAppendCancelHold(box) {
 }
 function editorStatusNotes(box, s, m, empty, previews) {
   if (editorGuidedTapSource(m) || s.held) {
-    const growing = previews.filter(preview => editorGuidedShowsProjection(preview.projection));
+    const growing = previews.filter(preview => !preview.deferred && editorGuidedShowsProjection(preview.projection));
     const key = !s.held && m.orderedGuides?.length ? "editor.say.picked"
       : growing.length === 2 ? "editor.guided.tap_both" : growing.length ? "editor.guided.tap_growth" : s.held ? "editor.held" : "editor.say.picked";
     const name = s.held ? editorHeldName() : editorNameAt(m, s.sel);
@@ -16780,7 +16780,8 @@ function editorFocusKeys(m, previews = editorGuidedRenderPreviews(m), guidedView
   const empty = editorIsEmpty(m);
   if (editorDingOf(m) !== undefined) keys.push("ding:0");
   for (const ring of EDITOR_RINGS) {
-    if (!m.options.profile && (empty || EDITOR_PINNABLE.includes(ring))) keys.push("zone:" + ring);
+    if (!m.options.profile && (empty || EDITOR_PINNABLE.includes(ring) ||
+        previews.some(preview => preview.ring === ring && preview.deferred))) keys.push("zone:" + ring);
     if (empty) {
       editorNames(m, ring).forEach((_, i) => { if (focusNote(ring, i)) keys.push(ring + ":" + i); });
       continue;
@@ -16860,7 +16861,7 @@ function editorWithOverlay(markup, m, solved, previews = editorGuidedRenderPrevi
     } else out += editorNeoMarks(m, fields, geom);
   }
   if (standard && !editorDrag?.live) {
-    const overlays = new Map(previews.map(preview => [preview.ring, editorGuidedShowsProjection(preview.projection)
+    const overlays = new Map(previews.filter(preview => !preview.deferred).map(preview => [preview.ring, editorGuidedShowsProjection(preview.projection)
       ? editorGuidedMarks(preview, m, tab) : editorGuidedOpenSeats(preview, tab)]));
     if (s?.kind === "new") {
       const zones = editorGuidedZones.filter(ring => !overlays.get(ring));
@@ -16900,7 +16901,8 @@ function editorWithOverlay(markup, m, solved, previews = editorGuidedRenderPrevi
       } else if (empty) under += area;
       else out += area;
     }
-    for (const ring of (empty ? EDITOR_RINGS : ["inner", "bottom"])) {
+    const rimArea = empty || previews.some(preview => preview.ring === "rim" && preview.deferred);
+    for (const ring of (rimArea ? EDITOR_RINGS : ["inner", "bottom"])) {
       out += `<circle class="ekey" cx="0" cy="0" r="${(editorOrbit(geom, ring) * 100).toFixed(2)}" role="button" aria-pressed="${s.zone === ring}" ${tab("zone:" + ring)} aria-label="${escapeHtml(editorAreaLabel(m, ring))}"/>`;
     }
   }
@@ -17197,6 +17199,7 @@ function editorGuidedFrame(guided, model) {
 function editorGuidedView(model, previews, source) {
   const rings = new Map();
   for (const preview of previews) {
+    if (preview.deferred) continue;
     const frame = preview.frame || editorGuidedFrame(preview, model);
     if (frame.grows) rings.set(frame.ring, frame);
   }
@@ -17218,7 +17221,7 @@ function editorPaintGuidedOriginals(svg, view) {
 
 function editorGuidedRenderPreviews(model) {
   return editorDrag?.live ? [] : editorGuidedTapPreviews(model).map(preview => ({
-    ...preview, frame: editorGuidedFrame(preview, model)
+    ...preview, frame: preview.deferred ? null : editorGuidedFrame(preview, model)
   }));
 }
 
@@ -17270,7 +17273,12 @@ function editorGuidedTapPreviews(m) {
     const guided = editorGuidedPlan(m, src, {
       kind: "spot", ring, guidedAngle: session.guidedIntent?.[ring]
     })?.guided;
-    return guided ? [guided] : [];
+    if (!guided) return [];
+    // Selecting a note leaves its neighbors available for a swap. Reflow
+    // their ring only after the player chooses a destination there.
+    const deferred = src.ref?.ring === ring && editorGuidedShowsProjection(guided.projection) &&
+      !Object.hasOwn(session.guidedIntent || {}, ring);
+    return [deferred ? { ...guided, deferred } : guided];
   });
   const projections = previews.filter(preview => preview.insert && editorGuidedShowsProjection(preview.projection));
   if (projections.length < 2) return previews;
@@ -17498,6 +17506,7 @@ function editorGuidedFocusAttrs(tab, ring, angle, intent) {
 }
 function editorGuidedFocusKeys(m, previews = editorGuidedTapPreviews(m)) {
   return previews.flatMap(preview => {
+    if (preview.deferred) return [];
     const { ring, projection, insert } = preview;
     const candidates = editorGuidedShowsProjection(projection)
       ? insert ? [projection.landing] : (preview.frame || editorGuidedFrame(preview, m)).marks.map(mark => mark.angle)
@@ -18448,7 +18457,8 @@ function editorPanKey(e) {
     e.preventDefault();
     if (editorGuidedKey(s, m, fk)) return;
     const hit = editorKeyHit(fk);
-    if (s.held && hit.kind === "spot" && editorGuidedZones.includes(hit.ring)) {
+    if (hit.kind === "spot" && editorGuidedZones.includes(hit.ring) &&
+        (s.held || s.sel?.ring === hit.ring)) {
       editorGuidedReveal(m, editorGuidedTapSource(m), hit);
       const pan = editorEl("editor-pan");
       const seat = pan.querySelector(`.guided-landing[data-guided-zone="${hit.ring}"][data-fk]`) ||

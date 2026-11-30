@@ -2612,7 +2612,13 @@ function run() {
     const clientOf = (x, y) => b.eval(`const svg = document.querySelector("#editor-pan svg"); const p = new DOMPoint(${x} * 100, -(${y}) * 100).matrixTransform(svg.getScreenCTM()); return { x: p.x, y: p.y };`);
     const noteAt = (ring, i) => b.eval(`const target = document.querySelector('#editor-pan .guided-reflow[data-guided-zone="${ring}"][data-replace="${i}"] circle') ||
       document.querySelector('#editor-pan .ehit[data-ring="${ring}"][data-i="${i}"]');
+      if (!target || getComputedStyle(target).visibility === "hidden") return null;
       const r = target.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 };`);
+    const requireNoteAt = async (ring, i) => {
+      const point = await noteAt(ring, i);
+      assert.ok(point, `${ring} note ${i + 1} is visible`);
+      return point;
+    };
     const tapPoint = async (pt, touch = false) => {
       if (touch) {
         await b.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: pt.x, y: pt.y, id: 1 }] });
@@ -2622,7 +2628,7 @@ function run() {
       }
     };
     const tapSpot = async (x, y, touch) => tapPoint(await clientOf(x, y), touch);
-    const tapNote = async (ring, i, touch) => tapPoint(await noteAt(ring, i), touch);
+    const tapNote = async (ring, i, touch) => tapPoint(await requireNoteAt(ring, i), touch);
     const offPan = async () => {
       const p = await clientOf(...polar(1.8, 90));
       return { x: p.x, y: Math.max(p.y, 3) };
@@ -2793,14 +2799,14 @@ function run() {
       await b.click("#drawerexp-handle");
       await b.waitFor(`drawerExperiment.state === "SHUT"`, { label: "the drawer to uncover the rim" });
     };
-    const tapExposedRim = async (index) => {
-      const point = await noteAt("rim", index);
+    const tapExposedRim = async (index, touch) => {
+      const point = await requireNoteAt("rim", index);
       assert.strictEqual(await b.eval(`return !!document.elementFromPoint(${point.x}, ${point.y})?.closest("#editor-pan");`),
         true, `rim note ${index + 1} is reachable`);
-      await tapPoint(point);
+      await tapPoint(point, touch);
     };
-    const chooseFirstRim = async () => {
-      await tapExposedRim(0);
+    const chooseFirstRim = async (touch) => {
+      await tapExposedRim(0, touch);
       assert.deepStrictEqual(await b.eval(`return editorSession.sel;`), { ring: "rim", i: 0 });
     };
 
@@ -2808,14 +2814,66 @@ function run() {
       await setupLegacy(SCALE);
       await exposePanRim();
       const before = await model();
-      await chooseFirstRim();
-      assert.strictEqual(await b.eval(`return !document.getElementById("editor-remove").disabled;`), true, "a selected note enables Remove");
-      await tapExposedRim(1);
-      assert.match(await status(), /^A3 and Bb3 traded places\./);
-      assert.deepStrictEqual((await model()).options.seats, { rim: [1, 0, 2, 3, 4, 5, 6, 7] });
-      assert.strictEqual(await b.eval(`return editorSession.history.past.length;`), 1);
-      await b.click("#editor-undo");
-      assert.deepStrictEqual(await model(), before);
+      for (const input of ["mouse", "touch", "keyboard"]) {
+        if (input === "keyboard") {
+          await b.eval(`document.querySelector('#editor-pan [data-fk="rim:0"]').focus(); return true;`);
+          await b.key("Enter", "Enter", 13);
+        } else await chooseFirstRim(input === "touch");
+        assert.strictEqual(await b.eval(`return !document.getElementById("editor-remove").disabled;`), true, "a selected note enables Remove");
+        if (input === "keyboard") {
+          await b.key("ArrowRight", "ArrowRight", 39);
+          assert.equal(await b.eval("return document.activeElement.dataset.fk;"), "rim:1");
+          await b.key("Enter", "Enter", 13);
+        } else await tapExposedRim(1, input === "touch");
+        assert.match(await status(), /^A3 and Bb3 traded places\./);
+        assert.deepStrictEqual((await model()).options.seats, { rim: [1, 0, 2, 3, 4, 5, 6, 7] });
+        assert.strictEqual(await b.eval(`return editorSession.history.past.length;`), 1);
+        await b.click("#editor-undo");
+        assert.deepStrictEqual(await model(), before);
+      }
+
+      const landing = '#editor-pan .guided-landing[data-growth][data-guided-zone="rim"]';
+      for (const input of ["touch", "keyboard"]) {
+        await chooseFirstRim(input === "touch");
+        assert.equal(await b.eval(`return !!document.querySelector(${JSON.stringify(landing)});`), false,
+          "selecting a placed note leaves its rim peers available to swap");
+        if (input === "touch") {
+          const gap = await b.eval(`
+            const svg = document.querySelector('#editor-pan svg');
+            const notes = [...svg.querySelectorAll('.ehit[data-ring="rim"]')].map(note =>
+              ["cx", "cy", "r"].map(attr => Number(note.getAttribute(attr))));
+            const orbit = Math.hypot(...notes[0].slice(0, 2));
+            for (let angle = -90; angle <= -10; angle += 5) {
+              const x = orbit * Math.cos(angle * Math.PI / 180), y = orbit * Math.sin(angle * Math.PI / 180);
+              if (!notes.every(([cx, cy, r]) => Math.hypot(x - cx, y - cy) > r + 3)) continue;
+              const p = new DOMPoint(x, y).matrixTransform(svg.getScreenCTM());
+              return { x: p.x, y: p.y };
+            }
+            return null;`);
+          assert.ok(gap, "the rendered rim leaves an empty touch destination");
+          await tapPoint(gap, true);
+        } else {
+          await b.eval(`document.querySelector('#editor-pan [data-fk="rim:0"]').focus(); return true;`);
+          await b.key("ArrowLeft", "ArrowLeft", 37);
+          assert.equal(await b.eval("return document.activeElement.dataset.fk;"), "zone:rim");
+          await b.key("Enter", "Enter", 13);
+        }
+        assert.equal(await b.eval("return editorSession.history.past.length;"), 0, "aiming only previews the move");
+        const preview = await b.eval(`
+          const target = document.querySelector(${JSON.stringify(landing)});
+          if (!target) return null;
+          const r = target.querySelector("circle").getBoundingClientRect();
+          return { angle: Number(target.dataset.angle), x: r.x + r.width / 2, y: r.y + r.height / 2 };`);
+        assert.ok(preview, "explicit aim projects the rim onto the chosen destination");
+        if (input === "keyboard") {
+          assert.equal(await b.eval(`return document.activeElement.matches(${JSON.stringify(landing)});`), true);
+          await b.key("Enter", "Enter", 13);
+        } else await tapPoint(preview, true);
+        assert.equal(await b.eval(`return editorAnglesOf(editorSolve(editorSession.history.present), "rim")[0];`), preview.angle);
+        assert.equal(await b.eval("return editorSession.history.past.length;"), 1);
+        await b.click("#editor-undo");
+        assert.deepStrictEqual(await model(), before);
+      }
     });
 
     test("after a rim swap, Tab reaches pinned Undo without stalling", async () => {
