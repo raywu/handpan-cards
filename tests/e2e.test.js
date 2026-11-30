@@ -11391,6 +11391,16 @@ function run() {
         assert.ok(await colorMarks(), "the enabled card renders pitch cues");
         assert.ok(await pitchRoot(), "the enabled card marks roots without relying on color");
         assert.equal(await stateLabel(), "On");
+        try {
+          await b.send("Emulation.setEmulatedMedia", { media: "print" });
+          await b.waitFor('!document.querySelector("#card [data-pitch-field]")',
+            { label: "browser print uses the Classic card" });
+        } finally {
+          await b.send("Emulation.setEmulatedMedia", { media: "" });
+        }
+        await b.waitFor('!!document.querySelector("#card [data-pitch-field]")',
+          { label: "on-screen pitch colors after print preview" });
+        assert.equal(await pressed(), "true");
         await b.eval(`const language = document.getElementById("lang-select");
           language.value = "de";
           language.dispatchEvent(new Event("change"));

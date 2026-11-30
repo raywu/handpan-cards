@@ -1499,7 +1499,7 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
 #pitch-color-scope { color:#5e5850; }
 #pitch-color-toggle {
   min-inline-size:44px; min-block-size:44px; justify-content:space-between;
-  gap:8px; text-align:start; text-transform:none;
+  gap:var(--sp-2); text-align:start; text-transform:none;
   font:700 12px/1.25 "Nunito Sans", sans-serif;
 }
 #pitch-color-label { min-inline-size:0; overflow-wrap:anywhere; }
@@ -12874,7 +12874,7 @@ function readPitchColors() {
   } catch (e) { return false; }
 }
 let pitchColorEnabled = readPitchColors();
-let pitchColorPrinting = false;
+const pitchPrint = window.matchMedia("print");
 const pitchColorToggle = document.querySelector("#pitch-color-toggle");
 function paintPitchColorState() {
   if (!pitchColorToggle) return;
@@ -12889,12 +12889,7 @@ if (pitchColorToggle) {
     paintPitchColorState();
     render();
   };
-  window.addEventListener("beforeprint", () => {
-    pitchColorPrinting = true;
-    if (pitchColorEnabled) render();
-  });
-  window.addEventListener("afterprint", () => {
-    pitchColorPrinting = false;
+  pitchPrint.addEventListener("change", () => {
     if (pitchColorEnabled) render();
   });
 }
@@ -13617,7 +13612,7 @@ function render() {
   // deck x card x mode x face combination, so a text drift here cannot pass
   // silently.
   const front = document.getElementById("front"), back = document.getElementById("back");
-  const pitchColors = pitchColorEnabled && !pitchColorPrinting;
+  const pitchColors = pitchColorEnabled && !pitchPrint.matches;
   if (inSeq) {
     // §8 E5: the front face is mode A's `answer` face, byte for byte - no
     // chord name, no hint. The name lives on the back; the style name/tip no
@@ -19509,7 +19504,7 @@ function panelStops() {
   const scales = [restoreBtn, document.getElementById("backup-open")];
   const res = [...settingsPanel.querySelectorAll('#settings-panel a.mode[id^="res-"], #about-open')];
   const lang = document.getElementById("lang-select");
-  const col = settingsPanel.querySelector(".panel-col");
+  const col = document.querySelector("#settings-panel .panel-col");
   const grid = typeof getComputedStyle === "function" && !!col && getComputedStyle(col).display === "flex";
   return [settingsTrigger, syncEl("sync-open"), document.getElementById("deck-add"),
           document.getElementById("modeA"), document.getElementById("modeB"),

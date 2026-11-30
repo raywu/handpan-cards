@@ -9383,12 +9383,13 @@ describe("I18N", () => {
     ];
     const removedLegacyKeys = legacySheetKeys.filter(key => !restoredFieldKeys.includes(key));
     const supportKeys = ["support.label", "support.aria"];
-    const postBaselineKeys = [...savedKeys, ...addedKeys, ...guidedDrawerKeys, ...supportKeys];
+    const pitchDisplayKeys = ["heading", "pitch_colors", "scope", "on", "off"].map(key => "practice_display." + key);
+    const postBaselineKeys = [...savedKeys, ...addedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys];
     assert.strictEqual(Object.keys(en).length,
       contract.keyCount + postBaselineKeys.length - retiredKeys.length - removedLegacyKeys.length,
       "frozen base plus approved additions and restorations, less retired keys");
     for (const key of restoredFieldKeys) assert.ok(Object.hasOwn(en, key), key + " is a restored field message");
-    for (const key of [...savedKeys, ...guidedDrawerKeys, ...supportKeys])
+    for (const key of [...savedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys])
       assert.strictEqual(typeof en[key], "string", key + " is a required scalar message");
     const baseKeys = Object.keys(en).filter(key => !postBaselineKeys.includes(key)).concat(retiredKeys,
       removedLegacyKeys.filter(key => !postBaselineKeys.includes(key)));
@@ -14422,8 +14423,8 @@ describe("sign-in page (TRI-28): entry, account page and sign_in event", () => {
   };
   const tracked = (app) => JSON.parse(JSON.stringify(app.get("globalThis.__tracked")));
 
-  test("the entry is a direct child of the settings panel, hidden in markup, with a dialog popup", () => {
-    assert.match(html, /<h2 id="settings-title"[^>]*>[^<]*<\/h2>\s*<button class="mode" type="button" id="sync-open" aria-haspopup="dialog" hidden>/);
+  test("the sign-in entry leads the settings panel, is hidden in markup, and opens a dialog", () => {
+    assert.match(html, /<h2 id="settings-title"[^>]*>[^<]*<\/h2>\s*<div class="settings-flow">\s*<button class="mode" type="button" id="sync-open" aria-haspopup="dialog" hidden>/);
   });
 
   test("signed out the entry says Sign in over Save your scales and is described by the subtext", async () => {
