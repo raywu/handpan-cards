@@ -2,6 +2,11 @@ name: coverage
 
 on:
   workflow_dispatch:
+    inputs:
+      scenario:
+        type: choice
+        options: [normal, omission]
+        required: true
 
 permissions:
   contents: read
@@ -9,16 +14,18 @@ permissions:
 jobs:
   report:
     if: github.ref == 'refs/heads/codex/ci-artifact-retry-diagnostic'
-    name: Producer ${{ matrix.variant }} / ${{ matrix.shard }}
+    name: Producer / ${{ matrix.shard }}
     runs-on: ubuntu-latest
     timeout-minutes: 4
     strategy:
       fail-fast: false
       matrix:
-        variant: [control, overwrite, omission]
         shard: [1, 2]
+    outputs:
+      id1: ${{ matrix.shard == 1 && steps.upload.outputs.artifact-id || '' }}
+      id2: ${{ matrix.shard == 2 && steps.upload.outputs.artifact-id || '' }}
     env:
-      VARIANT: ${{ matrix.variant }}
+      SCENARIO: ${{ inputs.scenario }}
       SHARD: ${{ matrix.shard }}
       ATTEMPT: ${{ github.run_attempt }}
       RUN_ID: ${{ github.run_id }}
@@ -26,49 +33,52 @@ jobs:
       - name: Emit synthetic report
         run: |
           set -euo pipefail
-          if [[ $VARIANT == omission && $SHARD == 1 && $ATTEMPT != 1 ]]; then
-            echo "Omit the required retry report"
-            exit 1
-          fi
-          if [[ $SHARD == 1 && $ATTEMPT == 1 && $VARIANT != omission ]]; then
-            passed=false
-          else
-            passed=true
-          fi
+          passed=true
+          if [[ $SHARD == 1 && $ATTEMPT == 1 && $SCENARIO == normal ]]; then passed=false; fi
           printf '{"run":%s,"version":%s,"shard":%s,"pass":%s}\n' \
             "$RUN_ID" "$ATTEMPT" "$SHARD" "$passed" > "js-results-$SHARD.json"
           cat "js-results-$SHARD.json"
           if [[ $SHARD == 1 && $ATTEMPT == 1 ]]; then exit 1; fi
       - uses: actions/upload-artifact@v4
-        if: always()
+        id: upload
+        if: always() && !(inputs.scenario == 'omission' && matrix.shard == 1 && github.run_attempt != '1')
         with:
-          name: ${{ matrix.variant }}-js-results-${{ matrix.shard }}
+          name: js-results-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
           path: js-results-${{ matrix.shard }}.json
-          overwrite: ${{ matrix.variant != 'control' }}
           if-no-files-found: error
+      - name: Require a report from this job attempt
+        if: always()
+        env:
+          UPLOAD_ID: ${{ steps.upload.outputs.artifact-id }}
+        run: |
+          printf 'Attempt %s shard %s uploaded ID %s\n' "$ATTEMPT" "$SHARD" "$UPLOAD_ID"
+          [[ $UPLOAD_ID =~ ^[1-9][0-9]*$ ]]
 
   aggregate:
     if: always() && github.ref == 'refs/heads/codex/ci-artifact-retry-diagnostic'
     needs: report
-    name: Aggregate ${{ matrix.variant }}
     runs-on: ubuntu-latest
     timeout-minutes: 4
-    strategy:
-      fail-fast: false
-      matrix:
-        variant: [control, overwrite, omission]
     env:
-      VARIANT: ${{ matrix.variant }}
+      SCENARIO: ${{ inputs.scenario }}
       ATTEMPT: ${{ github.run_attempt }}
       RUN_ID: ${{ github.run_id }}
+      PRODUCERS: ${{ needs.report.result }}
+      SHARD_1_ID: ${{ needs.report.outputs.id1 }}
+      SHARD_2_ID: ${{ needs.report.outputs.id2 }}
     steps:
+      - name: Require fresh producer results and exact artifact IDs
+        run: |
+          printf 'Attempt %s producers=%s shard IDs=%s,%s\n' "$ATTEMPT" "$PRODUCERS" "$SHARD_1_ID" "$SHARD_2_ID"
+          [[ $PRODUCERS == success &&
+            $SHARD_1_ID =~ ^[1-9][0-9]*$ && $SHARD_2_ID =~ ^[1-9][0-9]*$ &&
+            $SHARD_1_ID != "$SHARD_2_ID" ]]
       - uses: actions/download-artifact@v4
         with:
-          pattern: ${{ matrix.variant }}-js-results-[12]
+          artifact-ids: ${{ format('{0},{1}', needs.report.outputs.id1, needs.report.outputs.id2) }}
           merge-multiple: true
           path: reports
-      - name: Verify both report versions
-        if: always()
+      - name: Verify both exact report versions
         run: |
           python3 - <<'PY'
           import json
@@ -76,15 +86,12 @@ jobs:
           from pathlib import Path
           attempt = int(os.environ["ATTEMPT"])
           run = int(os.environ["RUN_ID"])
-          reports = {}
-          for shard in (1, 2):
-              path = Path("reports") / f"js-results-{shard}.json"
-              reports[shard] = json.loads(path.read_text()) if path.is_file() else None
-          print(json.dumps({"variant": os.environ["VARIANT"], "attempt": attempt, "reports": reports}))
+          root = Path("reports")
           expected = {
-              shard: {"run": run, "version": attempt if shard == 1 else 1, "shard": shard, "pass": True}
+              f"js-results-{shard}.json": {"run": run, "version": attempt if shard == 1 else 1, "shard": shard, "pass": True}
               for shard in (1, 2)
           }
-          assert reports == expected, "Missing, stale or failing shard report"
-          assert attempt != 1 or os.environ["VARIANT"] != "omission", "Force omission aggregate into the partial retry"
+          actual = {path.name: json.loads(path.read_text()) for path in root.iterdir()}
+          print(json.dumps({"scenario": os.environ["SCENARIO"], "attempt": attempt, "reports": actual}))
+          assert expected == actual, "Unexpected report inventory or provenance"
           PY
