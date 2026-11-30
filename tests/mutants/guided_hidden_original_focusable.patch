@@ -1,0 +1,16 @@
+# kills: EDITOR-RC-CYCLOPS-SNAP: a moved Cyclops note lands at the visible Guided seat
+# suite: node --test --test-name-pattern ^EDITOR-RC-CYCLOPS-SNAP..a.moved.Cyclops.note.lands.at.the.visible.Guided.seat$ tests/editor_e2e.test.js
+# fault: Walk hidden original note keys in keyboard focus order.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -16775,8 +16775,7 @@ const editorNudgeTarget = (current, dir) => current + dir * EDITOR_NUDGE;
+ const editorSeatDigits = (m, id) => parseInt(String(m.fields[id][5]).replace(/\D/g, ""), 10);
+ function editorFocusKeys(m, previews = editorGuidedRenderPreviews(m), guidedView = editorGuidedView(m, previews, editorGuidedTapSource(m))) {
+   const keys = editorGuidedTapSource(m) ? editorGuidedFocusKeys(m, previews) : [];
+-  const focusNote = (ring, i) => editorGuidedOriginalVisible(guidedView, ring, i) ||
+-    guidedView.rings.get(ring)?.marks.some(mark => mark.replacement === i);
++  const focusNote = () => true;
+   const empty = editorIsEmpty(m);
+   if (editorDingOf(m) !== undefined) keys.push("ding:0");
+   for (const ring of EDITOR_RINGS) {

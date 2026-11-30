@@ -1,6 +1,6 @@
 // Editor RC pan, drag and drop oracle. The Guided placement and drawer redesign is
 // approved in docs/plans/2026-11-26-editor-release-consolidation.md. The
-// expected values are frozen in tests/fixtures/editor_pan_v7.json (CONTRACT rule 2 carve-out) and are
+// expected values are frozen in tests/fixtures/editor_pan_v8.json (CONTRACT rule 2 carve-out) and are
 // regenerated only by an owner-approved render change, never to make a lane pass:
 //   node tools/regen_editor_pan_fixture.js /tmp/editor-pan-candidate.json
 // Models are built from option literals only (mirror flags, profile.map, angles), never through
@@ -15,7 +15,7 @@ const { boot } = require("./helpers/sandbox.js");
 const { launch, findBrowser, APP_READY_EXPR, assertNoUncaught } = require("./helpers/cdp.js");
 
 const REPO = path.resolve(__dirname, "..");
-const FIXTURE = path.join(REPO, "tests", "fixtures", "editor_pan_v7.json");
+const FIXTURE = path.join(REPO, "tests", "fixtures", "editor_pan_v8.json");
 const REGEN = process.env.EDITOR_FREEZE_REGEN === "1";
 const ON_CI = !!process.env.CI;
 
@@ -357,7 +357,7 @@ function runBrowser() {
 after(() => {
   if (!REGEN) return;
   const out = {
-    _what: "Recorded editor pan, drag and drop oracle after the approved Guided placement and drawer port.",
+    _what: "Recorded editor pan, drag and drop oracle with obsolete Guided targets suppressed and own-ring peers available for swaps before explicit aim.",
     _why: "CONTRACT rule 2 carve-out: these are recorded outputs of the editor as it stood on the base SHA below, not derived from the implementation under test. Regenerate only with an owner-approved render change, never to make a lane pass.",
     _regen: "node tools/regen_editor_pan_fixture.js /tmp/editor-pan-candidate.json",
     _base: process.env.EDITOR_FREEZE_SOURCE,

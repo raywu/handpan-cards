@@ -1,0 +1,14 @@
+# kills: EDITOR-RC-CYCLOPS-SNAP: a moved Cyclops note lands at the visible Guided seat
+# suite: node --test --test-name-pattern ^EDITOR-RC-CYCLOPS-SNAP..a.moved.Cyclops.note.lands.at.the.visible.Guided.seat$ tests/editor_e2e.test.js
+# fault: Allow a hidden original note to win the pan hit test.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -14826,7 +14826,6 @@ function editorHitAt(solved, pt, holding, model, guidedView) {
+     if (zone === "ding") spots.push({ ref: { kind: "ding" }, c: [0, -ding.y], r: ding.r });
+     else {
+       const i = ringIds(fields, zone).indexOf(id);
+-      if (!editorGuidedOriginalVisible(guidedView, zone, i)) continue;
+       const a = angle * Math.PI / 180;
+       spots.push({ ref: { kind: "note", ring: zone, i }, c: [geom[zone] * Math.cos(a), geom[zone] * Math.sin(a)], r: editorDrawnReach(geom, zone) });
+     }

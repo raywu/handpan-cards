@@ -4,12 +4,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -17745,7 +17745,7 @@ function editorDropTarget(e, src, drag = editorDrag) {
+@@ -18330,7 +18330,7 @@ function editorDropTarget(e, src, drag = editorDrag) {
      if (active && hit.ring === active) return { kind: "preview-gap", ring: active };
    }
    if (hit.kind === "spot" && editorGuidedZones.includes(hit.ring)) hit.guidedAngle = turnTo(Math.atan2(pt[1], pt[0]) * 180 / Math.PI);
 -  return hit.kind === "off" ? { kind: "outside" } : hit;
 +  return hit;
  }
- function editorDragEnd(e) {
-   const d = editorDrag;
+ function editorGuidedReleaseShown(drag, model, guided, target) {
+   if (!editorGuidedShowsProjection(guided?.projection)) return true;

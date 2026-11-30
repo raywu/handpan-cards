@@ -4,9 +4,9 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -14617,7 +14617,6 @@
+@@ -14817,7 +14817,6 @@ function editorTargetDing(geom, model) {
  }
- function editorHitAt(solved, pt, holding, model) {
+ function editorHitAt(solved, pt, holding, model, guidedView) {
    const { fields, geom } = solved;
 -  if (geom.place) return editorHitAtPlaced(solved, pt, model);
    const toward = (c) => Math.hypot(pt[0] - c[0], pt[1] - c[1]);
