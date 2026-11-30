@@ -4,9 +4,7 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -1565,6 +1565,106 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
-   <nav class="decks" id="decks"></nav>
-   <p id="saved-status" role="status" hidden></p>
+@@ -1567,2 +1567,102 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
    <button type="button" id="saved-temporary-use" class="mode" hidden>USE THIS TAB TEMPORARILY</button>
 +<div id="settings-scrim" hidden></div>
 +<div id="settings-panel" aria-labelledby="settings-title" aria-owns="menu-support-footer" hidden>
@@ -109,11 +107,7 @@ diff --git a/index.html b/index.html
 +</a></aside>
 +
  </header>
- 
- <main>
-@@ -1752,106 +1852,6 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
-      below-breakpoint, modal presentation. At >=1024x700 the trigger that
-      calls openPanel() is display:none, so the panel never gains them and
+@@ -1754,102 +1854,2 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
       the static sidebar is correctly plain, non-modal markup. -->
 -<div id="settings-scrim" hidden></div>
 -<div id="settings-panel" aria-labelledby="settings-title" aria-owns="menu-support-footer" hidden>
@@ -216,5 +210,3 @@ diff --git a/index.html b/index.html
 -</a></aside>
 -
  <!-- The scale engine, inlined verbatim from src/engine/*.js. The app is
-      single-file by contract, so these are copies rather than external script
-      references: index.html ships with the engine already in it and needs no

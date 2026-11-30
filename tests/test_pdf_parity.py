@@ -690,6 +690,11 @@ class PitchColorPDFTest(unittest.TestCase):
                              self.field_at(classic, empty, "s")["width"])
         self.assertGreater(self.field_at(colored, active, "s")["width"],
                            self.field_at(classic, active, "s")["width"])
+        gray = colored.get_pixmap(matrix=fitz.Matrix(4, 4), colorspace=fitz.csGRAY)
+        self.assertLess(gray.pixel(103 * 4, 204 * 4)[0], 220)  # active C3 lens
+        self.assertEqual(gray.pixel(103 * 4, 216 * 4)[0], 255)  # adjoining inactive main
+        self.assertLess(gray.pixel(78 * 4, 203 * 4)[0], 220)  # next active main
+        self.assertEqual(gray.pixel(83 * 4, 192 * 4)[0], 255)  # its inactive lens
 
     def test_pitch_pdf_neotone_without_mutants_colors_main_and_ding(self):
         classic, colored = self.render(PROFILE_CASES["profile_kurd9"], (0, 0, 595.28, 841.89))
@@ -697,6 +702,12 @@ class PitchColorPDFTest(unittest.TestCase):
         self.assert_rgb(pixmap, 108, 156, (233, 196, 84))  # D3 Ding
         self.assert_rgb(pixmap, 62, 166, (233, 196, 84))  # D4 rim, same pitch class
         self.assert_rgb(pixmap, 156, 160, (255, 255, 255))  # inactive rim
+        gray = colored.get_pixmap(matrix=fitz.Matrix(4, 4), colorspace=fitz.csGRAY)
+        ink = gray.pixel(round(107.84 * 4), round(167.93 * 4))[0]
+        active = gray.pixel(108 * 4, 156 * 4)[0]
+        inactive = gray.pixel(156 * 4, 160 * 4)[0]
+        self.assertLess(ink + 80, active)  # Ding underline distinct from the fill
+        self.assertLess(active + 25, inactive)
         bbox = (95.48, 151.59, 120.2, 176.30)
         self.assertEqual(self.field_at(classic, bbox, "fs")["rect"],
                          self.field_at(colored, bbox, "fs")["rect"])
