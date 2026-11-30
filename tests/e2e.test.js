@@ -2854,7 +2854,7 @@ function run() {
           const label = `${vw}x${vh}`;
           assert.ok(m.n >= 10, `${label}: expected the panel's buttons and links to be measured, got ${m.n}`);
           assert.deepStrictEqual(m.bad, [], `${label}: labels not centred in their controls`);
-          assert.ok(m.split.children && m.split.separated && m.split.label === "Color notes by pitch" &&
+          assert.ok(m.split.children && m.split.separated && m.split.label === "Color-code notes" &&
             m.split.state === "Off" && Math.abs(m.split.leftGap) <= 1 &&
             Math.abs(m.split.rightGap) <= 1 && Math.abs(m.split.centre) <= 1,
           `${label}: Practice display places the label at the start and the state chip at the end: ${JSON.stringify(m.split)}`);
