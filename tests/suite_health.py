@@ -69,7 +69,7 @@ FLOORS = {
     "tests/share.test.js": 154,
     "tests/link_corpus.test.js": 14,
     "tests/editor_model.test.js": 53,
-    "tests/editor_shell.test.js": 174,
+    "tests/editor_shell.test.js": 175,
     "tests/editor_e2e.test.js": 593,
     "tests/editor_freeze.test.js": 8,
     "tests/storage_corpus.test.js": 25,
