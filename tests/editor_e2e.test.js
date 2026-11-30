@@ -599,6 +599,75 @@ function run() {
       await b.waitFor(`editorSession.history.past.length === ${undoDepth}`,
         { label: "Undo restores the previous layout transaction" });
       assert.deepEqual(await angleSnapshot(), before);
+
+      const crossRing = "(D3) A3 B3 C4 C#4 D4 E4 F4 G4 | D#4 G#4 A#4";
+      const projectedInner = '#editor-pan .guided-landing[data-growth][data-guided-zone="inner"]';
+      const drawnInner = '#editor-pan [data-editor-drawn-zone="inner"]';
+      const originalArt = selector => b.eval(`
+        return [...document.querySelectorAll(${JSON.stringify(selector)})]
+          .map(note => [note.querySelector("text").textContent.trim(), getComputedStyle(note).visibility]);
+      `);
+      await fixture(crossRing, {
+        guided: { rim: { size: 8, seats: [0, 1, 2, 7, 3, 4, 5, 6], basis: "one" } }
+      }, 4, 667, 380);
+      await b.click("#drawerexp-handle");
+      const crossAngles = await angleSnapshot();
+      const beforeInner = await originalArt(drawnInner);
+      const rimArt = '#editor-pan [data-editor-drawn-zone="rim"]';
+      const beforeRim = await originalArt(rimArt);
+      async function showCrossRingPreview() {
+        await lift('#editor-pan .ehit[data-ring="rim"][data-i="3"]');
+        const approach = await gapIn("inner");
+        assert.ok(approach, "a visible Cyclops gap is reachable");
+        await touch("touchMove", approach);
+        await b.waitFor(`!!document.querySelector(${JSON.stringify(projectedInner)})`,
+          { label: "the placed rim note to show a growing Cyclops preview" });
+      }
+      await showCrossRingPreview();
+      const projection = await b.eval(`
+        const groups = document.querySelectorAll('#editor-pan .guided-seat[data-growth][data-guided-zone="inner"]');
+        return [...groups].map(note => [Number(note.dataset.angle),
+          note.querySelector("text")?.textContent.trim() || "C#4", getComputedStyle(note).visibility]);
+      `);
+      assert.equal(projection.length, 4);
+      assert.ok(projection.every(([, , visibility]) => visibility === "visible"));
+      assert.deepEqual(projection.map(([, name]) => name).sort(), ["A#4", "C#4", "D#4", "G#4"]);
+      assert.equal(beforeInner.length, 3);
+      assert.deepEqual(await originalArt(drawnInner), beforeInner.map(([name]) => [name, "hidden"]),
+        "a growing Cyclops move hides all three previous destination notes");
+      assert.deepEqual(await originalArt(rimArt), beforeRim, "the source ring stays drawn");
+      assert.equal(await b.eval(`
+        return [...document.querySelectorAll("#editor-pan svg > text")]
+          .some(label => label.textContent.trim() === "D3" && getComputedStyle(label).visibility === "visible");
+      `), true, "the Ding stays drawn");
+      assert.equal(await b.eval(`return getComputedStyle(
+        document.querySelector('#editor-pan .ehit.lift[data-ring="rim"]')).visibility;`), "visible");
+      assert.equal(await b.eval("return editorSession.history.past.length"), 0);
+      await touch("touchMove", { x: 20, y: 30 });
+      await b.waitFor(`!document.querySelector(${JSON.stringify(projectedInner)})`,
+        { label: "dragging away to clear the Cyclops projection" });
+      assert.deepEqual(await originalArt(drawnInner), beforeInner);
+      await touch("touchCancel");
+      await b.waitFor('!editorDrag && !editorEl("editor").matches(".dragging, .settling")');
+      assert.deepEqual(await angleSnapshot(), crossAngles);
+      assert.deepEqual(await originalArt(drawnInner), beforeInner);
+
+      await showCrossRingPreview();
+      await touch("touchMove", await center(projectedInner + " circle"));
+      await touch("touchEnd");
+      await b.waitFor("editorSession.history.past.length === 1", { label: "the projected move to commit" });
+      const anglesByNote = await b.eval(`
+        const fields = Object.values(editorSolve(editorSession.history.present).value.fields);
+        return Object.fromEntries(fields.filter(field => field[3] === "inner")
+          .map(([note, octave, , , angle]) => [note + octave, angle]));
+      `);
+      assert.deepEqual(anglesByNote, Object.fromEntries(projection.map(([angle, note]) => [note, angle])));
+      assert.deepEqual((await originalArt(rimArt)).map(([name]) => name),
+        beforeRim.map(([name]) => name).filter(name => name !== "C#4"));
+      assert.ok((await originalArt(drawnInner)).every(([, visibility]) => visibility === "visible"));
+      await clickReady("#editor-undo");
+      assert.deepEqual(await angleSnapshot(), crossAngles);
+      assert.deepEqual(await originalArt(drawnInner), beforeInner);
     });
 
     test("D5: a Cyclops tap saves and reloads the exact visible Guided seat", async () => {
