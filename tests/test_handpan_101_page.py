@@ -256,6 +256,7 @@ class TraditionalChineseHandpan101Test(unittest.TestCase):
             self.assertEqual(schema["headline"], article.meta("og:title", "property"))
             self.assertEqual(schema["description"], article.meta("description"))
         self.assertRegex(hant.meta("description"), r"[\u4e00-\u9fff]")
+        self.assertEqual(hant.meta("og:locale", "property"), "zh_TW")
         self.assertIn("/fonts/fonts.css", [a.get("href") for t, a in hant.tags if t == "link"])
         self.assertEqual(read("sitemap.xml").count("<loc>" + HANT_URL + "</loc>"), 1)
         self.assertEqual(read("llms.txt").count("(" + HANT_URL + ")"), 1)
