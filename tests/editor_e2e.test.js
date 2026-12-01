@@ -1300,10 +1300,11 @@ function run() {
       await clickReady("#editor-name");
       assert.equal(await b.eval("return document.activeElement.id;"), "editor-name",
         "click focuses Name in the 820×1180 stacked editor");
-      const draftName = "A longer name carried into the desktop dock";
+      const draftName = "Name carried into the dock";
+      await b.eval('editorEl("editor-name").select(); return true;');
       await b.send("Input.insertText", { text: draftName });
       const focusedName = await b.eval('return editorEl("editor-name").value;');
-      assert.ok(focusedName.includes(draftName), "Name receives typing before the viewport changes");
+      assert.equal(focusedName, draftName, "Name receives typing before the viewport changes");
       await resize(1280, 800, "wide");
       assert.equal(await b.eval("return document.activeElement.id;"), "editor-name",
         "Name keeps focus in the 1280×800 wide editor");
