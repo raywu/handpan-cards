@@ -228,6 +228,13 @@ def localized_app_href(href, script):
     return href
 
 
+def localized_handpan_101_href(script):
+    artifact = Path(SITE_DIR) / prefix(script) / "handpan-101" / "index.html"
+    if artifact.is_file():
+        return f"/{prefix(script)}handpan-101/"
+    return None
+
+
 def hub_item(slug, name, destination, chart_label=None, *, script="en", english_chart=False):
     locale = load_zh()[script] if script != "en" else None
     if chart_label is None:
@@ -915,7 +922,11 @@ def render_zh(row, data, rows_by_slug, copy, alt, script, avail):
     out.append('<header><p>%s</p>\n<p><a href="%sscales/">%s</a> &rsaquo; %s</p>\n'
                % (localized_lockup(script, z["home_aria"]), pre, esc(z["crumb_hub"]), esc(crumb)))
     out.append("<h1>%s</h1>\n" % esc(title))
-    lead = copy["lead_html"] + z["app_count"].format(n=data["count"]) + z["intro_101"]
+    intro_101 = z["intro_101"]
+    handpan_101 = localized_handpan_101_href(script)
+    if handpan_101 and "intro_101_localized" in z:
+        intro_101 = z["intro_101_localized"].format(href=handpan_101)
+    lead = copy["lead_html"] + z["app_count"].format(n=data["count"]) + intro_101
     out.append('<p style="margin-top:8px">%s</p>\n' % lead)
     if copy.get("alias_html"):
         out.append('<p class="muted" style="margin-top:6px">%s</p>\n' % copy["alias_html"])
@@ -1076,6 +1087,9 @@ def sync_app_locales(check):
             raise SystemExit(f"gen_scale_page: {script} published chart routes do not match copy ({details})")
         paths = ["/scales/", *(f"/scales/{slug}/" for slug in sorted(slugs))]
         routes[script] = {path: f"/{prefix(script)}{path[1:]}" for path in paths}
+        handpan_101 = localized_handpan_101_href(script)
+        if handpan_101:
+            routes[script]["/handpan-101/"] = handpan_101
 
     app = Path(SITE_DIR) / "index.html"
     inline = f"const LOCALIZED_CHART_ROUTES = {json.dumps(routes, separators=(',', ':'))};"

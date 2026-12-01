@@ -129,7 +129,9 @@ class SiteFilesTest(unittest.TestCase):
         for prefix in ("zh-hant/", "zh-hans/"):
             if os.path.isfile(os.path.join(ROOT, prefix + "scales", "index.html")):
                 hubs.add(SITE + prefix + "scales/")
-        self.assertEqual(locs, {SITE} | pages | hubs | {SITE + "handpan-101/"})
+        articles = {SITE + prefix + "handpan-101/" for prefix in ("", "zh-hant/", "zh-hans/")
+                    if os.path.isfile(os.path.join(ROOT, prefix + "handpan-101", "index.html"))}
+        self.assertEqual(locs, {SITE} | pages | hubs | articles)
 
     def test_no_lastmod_and_nojekyll_is_empty(self):
         self.assertEqual(list(sitemap_tree().iter(NS + "lastmod")), [])

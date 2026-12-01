@@ -9448,12 +9448,19 @@ describe("I18N", () => {
     const supportKeys = ["support.label", "support.aria"];
     const pitchDisplayKeys = ["heading", "pitch_colors", "scope", "on", "off"].map(key => "practice_display." + key);
     const fullscreenKeys = ["practice_fullscreen.enter", "practice_fullscreen.exit"];
-    const postBaselineKeys = [...savedKeys, ...addedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys];
+    const aboutResourceKeys = [
+      "dialog_heading", "intro", "how", "pick_scale", "flip_card",
+      "progression", "presets", "preset_cards", "add_scale", "generate_chords",
+      "neotone_intro", "neotone_chart", "neotone_punctuation", "popular", "chart_count",
+      "minor", "celtic", "pentatonic", "major", "middle_eastern_japanese",
+      "chart", "all_charts", "privacy_heading", "privacy", "contact",
+    ].map(key => "about." + key);
+    const postBaselineKeys = [...savedKeys, ...addedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys];
     assert.strictEqual(Object.keys(en).length,
       contract.keyCount + postBaselineKeys.length - retiredKeys.length - removedLegacyKeys.length,
       "frozen base plus approved additions and restorations, less retired keys");
     for (const key of restoredFieldKeys) assert.ok(Object.hasOwn(en, key), key + " is a restored field message");
-    for (const key of [...savedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys])
+    for (const key of [...savedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys])
       assert.strictEqual(typeof en[key], "string", key + " is a required scalar message");
     const baseKeys = Object.keys(en).filter(key => !postBaselineKeys.includes(key)).concat(retiredKeys,
       removedLegacyKeys.filter(key => !postBaselineKeys.includes(key)));

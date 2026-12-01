@@ -239,11 +239,13 @@ class ZhPageTest(unittest.TestCase):
                     for markup in expected:
                         self.assertEqual(rendered.count(markup), 1)
 
-    def test_zh_pages_link_zh_hub_and_english_101(self):
+    def test_zh_pages_link_the_published_101_for_their_language(self):
         for script, d in SCRIPTS.items():
             hrefs = Page(page(script=script)).hrefs()
             self.assertIn("/%s/scales/" % d, hrefs)
-            self.assertIn("/handpan-101/", hrefs)
+            guide = "/zh-hant/handpan-101/" if script == "zh-Hant" else "/handpan-101/"
+            self.assertIn(guide, hrefs)
+            self.assertNotIn("/zh-hans/handpan-101/", hrefs)
             self.assertNotIn("/scales/", hrefs)
 
     def test_sibling_links_follow_the_copy_that_exists(self):
@@ -333,6 +335,15 @@ class ZhCliTest(unittest.TestCase):
                          'const LOCALIZED_CHART_ROUTES = {"zh-Hant":{"/scales/":"/zh-hant/scales/",'
                          '"/scales/d-kurd-10/":"/zh-hant/scales/d-kurd-10/"}};\n')
         self.assertEqual(gen.main(["--sync-app-locales", "--check"]), 0)
+        existing_guide = Path(self.out("zh-hant", "scales", SLUG, "index.html"))
+        self.assertIn("/handpan-101/", Page(existing_guide.read_text(encoding="utf-8")).hrefs())
+        article = Path(self.out("zh-hant", "handpan-101", "index.html"))
+        article.parent.mkdir()
+        article.write_text('<html lang="zh-Hant"><h1>手碟入門</h1></html>', encoding="utf-8")
+        self.assertEqual(gen.main(["--lang", "zh-Hant", "--all"]), 0)
+        self.assertIn("/zh-hant/handpan-101/", Page(existing_guide.read_text(encoding="utf-8")).hrefs())
+        self.assertEqual(gen.main(["--sync-app-locales"]), 0)
+        self.assertIn('"/handpan-101/":"/zh-hant/handpan-101/"', app.read_text(encoding="utf-8"))
         guide = Path(self.out("zh-hant", "scales", SLUG, "index.html"))
         guide.unlink()
         with self.assertRaisesRegex(SystemExit, "d-kurd-10"):
@@ -454,6 +465,8 @@ class ZhCommittedBytesTest(unittest.TestCase):
         for path in (root / "zh-hant" / "scales").glob("*/index.html"):
             targets[f"/scales/{path.parent.name}/"] = f"/zh-hant/scales/{path.parent.name}/"
         self.assertEqual(len(targets), 17)
+        self.assertTrue((root / "zh-hant/handpan-101/index.html").is_file())
+        targets["/handpan-101/"] = "/zh-hant/handpan-101/"
         self.assertEqual(json.loads(inline), {"zh-Hant": targets})
         self.assertEqual(gen.main(["--sync-app-locales", "--check"]), 0)
 
