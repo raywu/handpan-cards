@@ -4,6 +4,8 @@ import re
 import sys
 import tempfile
 import unittest
+from pathlib import Path
+from urllib.parse import urlsplit
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -212,7 +214,7 @@ class ZhPageTest(unittest.TestCase):
         for script in SCRIPTS:
             with self.subTest(script=script):
                 localized = Page(page(slug, script))
-                self.assertEqual(localized.links[slug].count(target), 1)
+                self.assertEqual(localized.links[slug].count(f"/?lang={script}{target[1:]}"), 1)
                 self.assertIn("C Sabye 9", localized.norm())
 
     def test_amara_keeps_the_d_celtic_minor_citation(self):
@@ -270,7 +272,8 @@ class ZhPageTest(unittest.TestCase):
                                  [f"/{directory}/scales/{row['slug']}/" for row in rows])
                 practice = [attrs for tag, attrs in Page(complete).tags
                             if tag == "a" and attrs.get("class") == "practice-link"]
-                self.assertEqual([attrs["href"] for attrs in practice], english)
+                self.assertEqual([attrs["href"] for attrs in practice],
+                                 [f"/?lang={script}{href[1:]}" for href in english])
                 labels = gen.load_zh()[script]
                 expected_rows = rows + [serenity]
                 self.assertEqual([attrs["aria-label"] for attrs in practice],
@@ -318,6 +321,28 @@ class ZhCliTest(unittest.TestCase):
         with open(self.out("zh-hant", "scales", SLUG, "index.html"), "a", encoding="utf-8") as f:
             f.write(" ")
         self.assertEqual(gen.main(["--lang", "zh-Hant", "--all", "--check"]), 1)
+
+    def test_app_locale_sync_rejects_missing_and_orphan_generated_guides(self):
+        app = Path(self.out("index.html"))
+        app.write_text("const LOCALIZED_CHART_ROUTES = {};\n", encoding="utf-8")
+        self.assertEqual(gen.main(["--lang", "zh-Hant", "--all"]), 0)
+        self.assertEqual(gen.main(["--sync-app-locales", "--check"]), 1)
+        Path(self.out("scales", SLUG, "copy.zh-Hans.json")).write_text(json.dumps(SAMPLE["zh-Hans"]), encoding="utf-8")
+        self.assertEqual(gen.main(["--sync-app-locales"]), 0)
+        self.assertEqual(app.read_text(encoding="utf-8"),
+                         'const LOCALIZED_CHART_ROUTES = {"zh-Hant":{"/scales/":"/zh-hant/scales/",'
+                         '"/scales/d-kurd-10/":"/zh-hant/scales/d-kurd-10/"}};\n')
+        self.assertEqual(gen.main(["--sync-app-locales", "--check"]), 0)
+        guide = Path(self.out("zh-hant", "scales", SLUG, "index.html"))
+        guide.unlink()
+        with self.assertRaisesRegex(SystemExit, "d-kurd-10"):
+            gen.main(["--sync-app-locales"])
+        guide.write_text("example generated guide", encoding="utf-8")
+        orphan = Path(self.out("zh-hant", "scales", "obsolete", "index.html"))
+        orphan.parent.mkdir()
+        orphan.write_text("stale committed guide", encoding="utf-8")
+        with self.assertRaisesRegex(SystemExit, "obsolete"):
+            gen.main(["--sync-app-locales"])
 
     def test_a_named_slug_without_copy_is_refused(self):
         with self.assertRaises(SystemExit):
@@ -399,6 +424,38 @@ class ZhCommittedBytesTest(unittest.TestCase):
         for script in SCRIPTS:
             with self.subTest(script=script):
                 self.assertEqual(committed_drift(script), [])
+
+    def test_every_chinese_app_entry_adds_the_locale_and_preserves_the_english_fragment(self):
+        root = Path(ROOT)
+
+        def app_urls(path):
+            urls = []
+            for href in Page(path.read_text(encoding="utf-8")).hrefs():
+                parts = urlsplit(href)
+                if not parts.netloc and not parts.scheme and parts.path == "/":
+                    urls.append(href)
+            return urls
+
+        localized_pages = sorted((root / "zh-hant" / "scales").glob("**/index.html"))
+        self.assertEqual(len(localized_pages), 17)
+        for path in localized_pages:
+            english = root.joinpath(*path.relative_to(root).parts[1:])
+            with self.subTest(guide=path.parent.name):
+                targets = app_urls(english)
+                self.assertGreaterEqual(len(targets), 3)
+                self.assertEqual(app_urls(path), [f"/?lang=zh-Hant{href[1:]}" for href in targets])
+
+    def test_app_chart_inventory_matches_published_hant_pages(self):
+        root = Path(ROOT)
+        marker = r"^const LOCALIZED_CHART_ROUTES = (.*);$"
+        app = (root / "index.html").read_text(encoding="utf-8")
+        inline, = re.findall(marker, app, re.M)
+        targets = {"/scales/": "/zh-hant/scales/"}
+        for path in (root / "zh-hant" / "scales").glob("*/index.html"):
+            targets[f"/scales/{path.parent.name}/"] = f"/zh-hant/scales/{path.parent.name}/"
+        self.assertEqual(len(targets), 17)
+        self.assertEqual(json.loads(inline), {"zh-Hant": targets})
+        self.assertEqual(gen.main(["--sync-app-locales", "--check"]), 0)
 
     def test_the_drift_check_sees_a_missing_stale_and_current_page(self):
         with tempfile.TemporaryDirectory() as tmp:
