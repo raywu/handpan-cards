@@ -169,3 +169,12 @@ compact size cap, the minimum upward shift, the 44px target and focus clearance.
 Local evidence includes 804 app tests, 36 practice browser checks, 3 editor
 browser checks and 3 Full Screen mutation kills. Hosted exact-HEAD CI and
 served DEV verification are the next release gates.
+
+The first hosted run exposed a browser test that read the card before resize
+settled and retained the old width floors. The settled test reproduced the two
+intended compact reductions at 375 × 667 and 320 × 568, with all header and
+footer limits still met. Both affected card-width floors now match those
+measured dimensions. The other four width floors and all portrait and
+landscape chrome limits retain their previous values and tolerances.
+Independent review and all nine targeted checks passed. The new exact head
+goes through full hosted Validate.

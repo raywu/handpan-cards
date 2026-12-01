@@ -4251,8 +4251,10 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     // up 0.6% and 2.6%. Landscape does not move: the h1 stays hidden there.
     [390, 844, 343.19, 245.67],
     [390, 745, 342.69, 245.67],
-    [375, 667, 305.11, 245.67],
-    [320, 568, 239.91, 238.67],
+    // These two cards yield 27px in height to keep Full Screen above Next.
+    // The header and footer budgets remain the same.
+    [375, 667, 285.55, 245.67],
+    [320, 568, 220.36, 238.67],
     [844, 390, 167.50, 158.67],
     [926, 428, 195.02, 158.67],
   ];
@@ -4264,6 +4266,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         const bad = [];
         for (const [vw, vh, minCardW, maxChrome] of CHROME_BUDGET) {
           await b.setViewport(vw, vh, true);
+          await b.settle();
           const m = await b.eval(`
             const mn = document.querySelector("main").getBoundingClientRect();
             const sc = document.querySelector(".scene").getBoundingClientRect();
@@ -4281,13 +4284,11 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
               `(header ${m.header}, footer ${m.footer}) - main is ${m.main}px`);
           }
           if (m.card < minCardW - 1) {
-            bad.push(`${vw}x${vh}: the card is ${m.card}px wide, was ${minCardW}px ` +
-              `(-${(100 * (1 - m.card / minCardW)).toFixed(1)}%) - growing the chrome ` +
-              `takes this off the card 1:1`);
+            bad.push(`${vw}x${vh}: the card is ${m.card}px wide, expected at least ${minCardW}px`);
           }
         }
         assert.deepStrictEqual(bad, [],
-          "the practice screen's chrome has grown at the card's expense");
+          "the practice layout exceeds its chrome or card size budget");
       } finally {
         await b.setViewport(900, 900, false);
       }
