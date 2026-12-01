@@ -2733,8 +2733,14 @@ const RCF5_SCAN = (cfg) => `(() => {
       if (!f.ok && f.code === "NO_ROOM" && out.late.length < 5) out.late.push(path + " => " + f.reason);
       for (const b of pool) if (!st.bottom.includes(b)) for (const g of cfg.angles) { const ang = g === null ? undefined : g;
         const q = editorPlace(m, "bottom", b, ang); out.pushes++;
-        const t = editorStageEdit(m, (s) => editorStagePush(s, "bottom", b, ang));
-        if (!q.ok) { out.refused++; if (t.ok) { out.strictOnly++; if (out.ex.length < 4) out.ex.push(path + " +" + b + "@" + g); } }
+        if (!q.ok) {
+          out.refused++;
+          const trial = editorStageEdit(m, (s) => editorStagePush(s, "bottom", b, ang));
+          if (trial.ok) {
+            out.strictOnly++;
+            if (out.ex.length < 4) out.ex.push(path + " +" + b + "@" + g);
+          }
+        }
         else if (editorIsEmpty(q.value) && d < cfg.depth) walk(q.value, path + " " + b + "@" + g, d + 1); }
       if (d < cfg.depth) st.bottom.forEach((n, i) => { const q = editorRemove(m, "bottom", i); if (!q.ok) { if (out.removeRefused.length < 5) out.removeRefused.push(path + " rm " + n); } else if (editorIsEmpty(q.value)) walk(q.value, path + " rm " + n, d + 1); });
     };
