@@ -1,0 +1,13 @@
+# kills: test_every_chinese_app_entry_adds_the_locale_and_preserves_the_english_fragment
+# suite: python3 -m unittest -k test_every_chinese_app_entry_adds_the_locale_and_preserves_the_english_fragment tests.test_zh_scale_pages
+# The Traditional Chinese D Kurd 10 Practice link drops the entry locale.
+diff --git a/zh-hant/scales/d-kurd-10/index.html b/zh-hant/scales/d-kurd-10/index.html
+--- a/zh-hant/scales/d-kurd-10/index.html
++++ b/zh-hant/scales/d-kurd-10/index.html
+@@ -184,5 +184,5 @@
+ <div class="nav"><label for="p2">上一張</label><label for="p1">下一張</label></div></div>
+ </div></div>
+-<div class="ctas"><a class="open" href="/?lang=zh-Hant#deck=d-kurd-10">練習 D Kurd 10</a><a class="open ghost" href="/?lang=zh-Hant#add">新增你的音階</a></div>
++<div class="ctas"><a class="open" href="/#deck=d-kurd-10">練習 D Kurd 10</a><a class="open ghost" href="/?lang=zh-Hant#add">新增你的音階</a></div>
+ <p>九個音？請看 <a href="/?lang=zh-Hant#s=6/(D3)_A3_Bb3_C4_D4_E4_F4_G4_A4/D+Kurd+9/300038">D Kurd 9</a>。</p>
+ <p>也可以試試：</p>

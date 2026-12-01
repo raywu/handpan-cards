@@ -21,6 +21,7 @@ Chinese pages (zh-Hant, zh-Hans; labels in tools/scale_page_zh.json):
     python3 tools/gen_scale_page.py --lang zh-Hant <slug>...   write zh-hant/scales/<slug>/index.html (--check, --stdout)
     python3 tools/gen_scale_page.py --lang zh-Hant --all       every slug with scales/<slug>/copy.zh-Hant.json, plus the hub
     python3 tools/gen_scale_page.py --lang zh-Hant --hub       write zh-hant/scales/index.html
+    python3 tools/gen_scale_page.py --sync-app-locales          sync published chart routes into index.html (--check)
 An hreflang alternate is emitted only for a script whose copy file exists.
 """
 import colorsys
@@ -31,6 +32,7 @@ import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TABLE = os.path.join(ROOT, "tools", "scale_pages.json")
@@ -219,6 +221,13 @@ def link_item(row):
     return '<li><a href="/scales/%s/">%s handpan chords</a></li>' % (row["slug"], esc(row["name"]))
 
 
+def localized_app_href(href, script):
+    # Keep app route fragments byte-for-byte, including encoded share tokens.
+    if script != "en" and (href == "/" or href.startswith("/#")):
+        return f"/?lang={script}{href[1:]}"
+    return href
+
+
 def hub_item(slug, name, destination, chart_label=None, *, script="en", english_chart=False):
     locale = load_zh()[script] if script != "en" else None
     if chart_label is None:
@@ -231,7 +240,7 @@ def hub_item(slug, name, destination, chart_label=None, *, script="en", english_
     practice_label = locale["hub_practice"] if locale else "Practice"
     practice_name = locale["cta"].format(name=name) if locale else "Practice " + name
     practice = '<a class="practice-link" href="%s" aria-label="%s">%s</a>' % (
-        html.escape(destination), html.escape(practice_name), esc(practice_label))
+        html.escape(localized_app_href(destination, script)), html.escape(practice_name), esc(practice_label))
     return "<li>" + chart + practice + "</li>"
 
 
@@ -263,6 +272,11 @@ def hub_sections(rows, script):
 
 LOCKUP = '<a href="/" aria-label="Handpan Theory home" class="brand"><img src="/brand/horizontal-mono-light.svg" srcset="/brand/horizontal-mono-light@2x.png 2x, /brand/horizontal-mono-light@3x.png 3x" alt="" width="223" height="64"></a>'
 SCALE_LOCKUP = LOCKUP
+
+
+def localized_lockup(script, label):
+    href = localized_app_href("/", script)
+    return LOCKUP.replace('href="/"', f'href="{href}"', 1).replace("Handpan Theory home", html.escape(label))
 
 
 @functools.lru_cache(maxsize=None)
@@ -363,7 +377,7 @@ def hub_page_zh(rows, script, scripts):
     out = head(title, description, description, url, BG_LIGHT, script=script, alternates=hreflang("scales/", scripts))
     out.append("<style>\n" + zh_css(INDEX_CSS_HEAD, script) + "</style>\n")
     out.append("</head>\n<body>\n<main>\n")
-    out.append('<header><p>%s</p>\n<h1>%s</h1>\n' % (LOCKUP.replace("Handpan Theory home", z["home_aria"]), esc(title)))
+    out.append('<header><p>%s</p>\n<h1>%s</h1>\n' % (localized_lockup(script, z["home_aria"]), esc(title)))
     out.append('<p style="margin-top:8px">%s</p>\n<p class="muted" style="margin-top:6px">%s</p>\n</header>\n'
                % (esc(z["hub_intro"]), esc(z["not_steel"])))
     out.extend(hub_sections(rows, script))
@@ -634,11 +648,12 @@ def progression_html(row, data, z=None):
     return "".join(out)
 
 
-def alternate_practice_html(row, alt, z=None):
+def alternate_practice_html(row, alt, z=None, *, script="en"):
     if not row.get("alt_share") or not alt:
         return ""
     share = row["alt_share"]
-    link = '<a href="/#s=%s">%s</a>' % (html.escape(alt["share"]), esc(share["name"]))
+    href = localized_app_href("/#s=" + alt["share"], script)
+    link = '<a href="%s">%s</a>' % (html.escape(href), esc(share["name"]))
     prompt = z["alt_practice"].format(link=link) if z else "%s Open %s." % (share["lead"], link)
     return '<p class="muted">%s</p>\n' % prompt
 
@@ -898,7 +913,7 @@ def render_zh(row, data, rows_by_slug, copy, alt, script, avail):
                                                                              separators=(",", ":")))
     out.append("</head>\n<body>\n<main>\n")
     out.append('<header><p>%s</p>\n<p><a href="%sscales/">%s</a> &rsaquo; %s</p>\n'
-               % (SCALE_LOCKUP.replace("Handpan Theory home", z["home_aria"]), pre, esc(z["crumb_hub"]), esc(crumb)))
+               % (localized_lockup(script, z["home_aria"]), pre, esc(z["crumb_hub"]), esc(crumb)))
     out.append("<h1>%s</h1>\n" % esc(title))
     lead = copy["lead_html"] + z["app_count"].format(n=data["count"]) + z["intro_101"]
     out.append('<p style="margin-top:8px">%s</p>\n' % lead)
@@ -924,19 +939,21 @@ def render_zh(row, data, rows_by_slug, copy, alt, script, avail):
     out.append("<p>%s<b>%s</b>%s%s</p>\n" % (esc(z["progression"]), esc(", ".join(names)), prog_degs,
                                              copy["progression_tail_html"]))
     out.append(progression_html(row, data, z))
-    out.append('<div class="ctas"><a class="open" href="%s">%s</a><a class="open ghost" href="/#add">%s</a></div>\n'
-               % (row["cta"], esc(z["cta"].format(name=name)), esc(z["cta_add"])))
+    out.append('<div class="ctas"><a class="open" href="%s">%s</a><a class="open ghost" href="%s">%s</a></div>\n'
+               % (html.escape(localized_app_href(row["cta"], script)), esc(z["cta"].format(name=name)),
+                  localized_app_href("/#add", script), esc(z["cta_add"])))
     target = rows_by_slug.get(row["cross"]["to"]) if row.get("cross") else None
     if target:
         href = row["cross"]["href"]
         if href == "/scales/%s/" % target["slug"] and target["slug"] in avail[script]:
             href = pre + href[1:]
         out.append("<p>%s</p>\n" % (zh_cross_lead(row, target, z) + z["cross_open"].format(
-            link='<a href="%s">%s</a>' % (href, esc(target["name"])))))
+            link='<a href="%s">%s</a>' % (html.escape(localized_app_href(href, script)), esc(target["name"])))))
     if row.get("also_try"):
         out.append('<p>%s</p>\n<ul class="rel also">%s</ul>\n' % (esc(z["also_try"]), "".join(
-            '<li><a href="%s">%s</a></li>' % (a["href"], esc(a["name"])) for a in row["also_try"])))
-    out.append(alternate_practice_html(row, alt, z))
+            '<li><a href="%s">%s</a></li>' % (html.escape(localized_app_href(a["href"], script)), esc(a["name"]))
+            for a in row["also_try"])))
+    out.append(alternate_practice_html(row, alt, z, script=script))
     out.append("</section>\n")
     all_rows = list(rows_by_slug.values())
     out.append('<section class="related">\n<h2>%s</h2>\n<ul class="rel">\n%s\n</ul>\n'
@@ -1044,6 +1061,31 @@ def emit(path, text, check, stdout):
     return 0
 
 
+def sync_app_locales(check):
+    routes = {}
+    for script, slugs in discover(load_rows()).items():
+        directory = Path(SITE_DIR) / prefix(script)
+        # The publisher copies existing locale trees. Draft copy alone has no app route.
+        if not directory.is_dir():
+            continue
+        charts = directory / "scales"
+        expected = {"index.html", *(f"{slug}/index.html" for slug in slugs)}
+        actual = {path.relative_to(charts).as_posix() for path in charts.rglob("index.html") if path.is_file()}
+        if not slugs or expected != actual:
+            details = f"missing {sorted(expected - actual)}, orphaned {sorted(actual - expected)}"
+            raise SystemExit(f"gen_scale_page: {script} published chart routes do not match copy ({details})")
+        paths = ["/scales/", *(f"/scales/{slug}/" for slug in sorted(slugs))]
+        routes[script] = {path: f"/{prefix(script)}{path[1:]}" for path in paths}
+
+    app = Path(SITE_DIR) / "index.html"
+    inline = f"const LOCALIZED_CHART_ROUTES = {json.dumps(routes, separators=(',', ':'))};"
+    rendered, count = re.subn(r"^const LOCALIZED_CHART_ROUTES = \{[^\r\n]*\};$", lambda _: inline,
+                              app.read_text(encoding="utf-8"), flags=re.M)
+    if count != 1:
+        raise SystemExit("gen_scale_page: expected one LOCALIZED_CHART_ROUTES declaration in index.html")
+    return emit(app, rendered, check, False)
+
+
 def lang_of(argv):
     if "--lang" not in argv:
         return "en", argv
@@ -1055,6 +1097,10 @@ def lang_of(argv):
 
 
 def main(argv):
+    if "--sync-app-locales" in argv:
+        if any(arg not in ("--sync-app-locales", "--check") for arg in argv):
+            raise SystemExit("gen_scale_page: --sync-app-locales accepts only --check")
+        return sync_app_locales("--check" in argv)
     script, argv = lang_of(argv)
     check = "--check" in argv
     stdout = "--stdout" in argv
