@@ -199,9 +199,41 @@ class ZhPageTest(unittest.TestCase):
         self.assertGreater(len(zh(page(script="zh-Hant", avail=every))), 1)
 
     def test_zh_hub_lists_only_slugs_with_copy(self):
-        h = hub("zh-Hant")
-        links = [x for x in Page(h).hrefs() if x.startswith("/zh-hant/scales/") and x != "/zh-hant/scales/"]
-        self.assertEqual(links, ["/zh-hant/scales/%s/" % SLUG])
+        rows = world()["rows"]
+        all_slugs = {row["slug"] for row in rows}
+        serenity, _ = gen.serenity_practice()
+        english = [attrs["href"] for tag, attrs in Page(hub()).tags
+                   if tag == "a" and attrs.get("class") == "practice-link"]
+        for script, directory in SCRIPTS.items():
+            with self.subTest(script=script):
+                partial = hub(script)
+                self.assertEqual(
+                    [href for href in Page(partial).hrefs() if href.startswith(f"/{directory}/scales/")],
+                    [f"/{directory}/scales/{SLUG}/"],
+                )
+                complete = hub(script, {key: all_slugs for key in SCRIPTS})
+                chart_links = [attrs for tag, attrs in Page(complete).tags
+                               if tag == "a" and attrs["href"].startswith(f"/{directory}/scales/")]
+                self.assertEqual([attrs["href"] for attrs in chart_links],
+                                 [f"/{directory}/scales/{row['slug']}/" for row in rows])
+                practice = [attrs for tag, attrs in Page(complete).tags
+                            if tag == "a" and attrs.get("class") == "practice-link"]
+                self.assertEqual([attrs["href"] for attrs in practice], english)
+                labels = gen.load_zh()[script]
+                expected_rows = rows + [serenity]
+                self.assertEqual([attrs["aria-label"] for attrs in practice],
+                                 [labels["cta"].format(name=row["name"]) for row in expected_rows])
+                regular_hub = complete.split('<h2>Neotone</h2>', 1)[0]
+                items = re.findall(r"<li>(.*?)</li>", regular_hub, re.S)
+                for row, item in zip(rows, items, strict=True):
+                    guide = Page(page(row["slug"], script))
+                    guide_cta = next(attrs["href"] for tag, attrs in guide.tags
+                                     if tag == "a" and attrs.get("class") == "open")
+                    self.assertEqual(Page(item).hrefs(),
+                                     [f"/{directory}/scales/{row['slug']}/", guide_cta])
+                fallback = [attrs["href"] for tag, attrs in Page(complete).tags
+                            if tag == "a" and attrs.get("hreflang") == "en"]
+                self.assertEqual(fallback, [f"/scales/{gen.NEOTONE_SLUG}/", f"/scales/{gen.SERENITY_SLUG}/"])
 
     def test_neotone_rows_refuse_zh(self):
         w = world()
