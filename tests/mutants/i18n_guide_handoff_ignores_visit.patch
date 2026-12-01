@@ -1,0 +1,14 @@
+# kills: I18N: guide handoff resolves Automatic
+# suite: node --test --test-name-pattern=I18N:.guide.handoff.resolves.Automatic tests/app.test.js
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -11709,7 +11709,7 @@ function guideEntryLang(url) {
+ }
+ // Practice history preserves the search string while changing the scale hash.
+ const visitLang = guideEntryLang(new URL(location.href));
+-const autoLang = () => visitLang || detectLang(browserLanguages());
++const autoLang = () => detectLang(browserLanguages());
+ /** A valid saved choice takes precedence over this visit's Automatic language. */
+ function uiLang() {
+   return typeof store.lang === "string" && LANGS.includes(store.lang) ? store.lang : autoLang();
