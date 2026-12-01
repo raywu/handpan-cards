@@ -16,6 +16,7 @@ done
 for d in scales handpan-101 brand; do
   cp -R "$d" "$out/$d"
 done
+# Each localized tree includes its scales hub and generated detail pages.
 for d in zh-hant zh-hans fonts; do
   if [ -d "$d" ]; then
     cp -R "$d" "$out/$d"

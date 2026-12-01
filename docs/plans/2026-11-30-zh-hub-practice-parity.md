@@ -27,3 +27,16 @@ checks. In Chromium check 320px, 380px and wide layouts, touch targets
 and focus, and open all 17 Practice links to verify the chosen scales.
 Require independent exact review, full hosted CI and the merged served DEV
 checks before renewed owner QA of the updated main PR.
+
+## DEV deployment recovery
+
+Exact 1196351d passed all hosted checks and DEV merged to the projected tree
+at 17a8d565. The shared public preview kept the old hub bytes and GitHub
+recorded no Pages check or status for that push. The same DEV project
+previously built after a publish-script comment change when an unwatched
+function-only revision was skipped. Add one useful comment to that script
+documenting that the localized static trees include their hubs. Preserve
+the complete before/after publish inventories and bytes. Revalidate the
+new exact release head and merge its same-head DEV PR, which changes only
+the plan and watched comment relative to the already integrated candidate.
+Verify the actual served revision and keep production approval separate.
