@@ -23,6 +23,7 @@
     "not_steel": "手碟（handpan）不是空靈鼓或鋼舌鼓（steel tongue drum），兩者是不同的樂器。",
     "app_count": "App 內有 {n} 張此音階的和弦卡。",
     "intro_101": "剛接觸手碟？請先閱讀 <a href=\"/handpan-101/\">Handpan 101（英文）</a>。",
+    "intro_101_localized": "剛接觸手碟？請先閱讀 <a href=\"{href}\">手碟入門</a>。",
     "history_heading": "小小歷史",
     "popularized": "推廣者",
     "read_heading": "如何閱讀和弦卡",
