@@ -1,5 +1,5 @@
 # kills: ZH-HANDOFF: a Traditional Chinese guide and Practice stay connected
-# suite: node --test --test-name-pattern="ZH-HANDOFF:" tests/e2e.test.js
+# suite: node --test --test-name-pattern ^ZH-HANDOFF: tests/e2e.test.js
 # The localized menu and About links use English routes during a Chinese visit.
 diff --git a/index.html b/index.html
 --- a/index.html
