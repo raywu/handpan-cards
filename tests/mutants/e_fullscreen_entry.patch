@@ -3,12 +3,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -1573,7 +1573,7 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
+@@ -1579,7 +1579,7 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
    #fullscreen-enter {
      position: absolute;
      inset-inline-end: 6px;
 -    bottom: calc(100% + 4px);
 +    bottom: calc(100% - 4px);
-     width: 44px;
-     height: 44px;
+     width: var(--fullscreen-entry-size);
+     height: var(--fullscreen-entry-size);
      margin: 0;

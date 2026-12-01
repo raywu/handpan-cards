@@ -20078,13 +20078,13 @@ const fullscreenBar = document.getElementById("fullscreen-bar");
 let practiceFullscreen = false;
 let fullscreenLeaving = false;
 
-const fullscreenFooter = fullscreenEnter.closest("footer");
+const fullscreenFooter = document.getElementById("foot");
 const fullscreenCard = card.parentElement;
-const fullscreenMain = fullscreenCard.parentElement;
-const fullscreenNext = fullscreenEnter.nextElementSibling;
+const fullscreenMain = fullscreenCard?.parentElement;
+const fullscreenNext = document.getElementById("next");
 
 function fitFullscreenEntry() {
-  if (practiceFullscreen) return;
+  if (practiceFullscreen || !fullscreenMain) return;
   const nextBox = fullscreenNext.getBoundingClientRect();
   const size = fullscreenEnter.offsetWidth;
   if (!size) return;
@@ -20112,10 +20112,12 @@ function fitFullscreenEntry() {
   fullscreenFooter.toggleAttribute("data-fullscreen-beside", overlapsCard);
 }
 
-const fullscreenFitObserver = new ResizeObserver(fitFullscreenEntry);
-fullscreenFitObserver.observe(fullscreenMain);
-fullscreenFitObserver.observe(fullscreenFooter);
-window.addEventListener("resize", fitFullscreenEntry);
+if (fullscreenMain) {
+  const fullscreenFitObserver = new ResizeObserver(fitFullscreenEntry);
+  fullscreenFitObserver.observe(fullscreenMain);
+  fullscreenFitObserver.observe(fullscreenFooter);
+  window.addEventListener("resize", fitFullscreenEntry);
+}
 
 function practiceRouteAllowsFullscreen() {
   return !pageOpen && !panelOpen && !aboutOpen && !subpage &&
