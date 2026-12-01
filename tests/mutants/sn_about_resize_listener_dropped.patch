@@ -4,12 +4,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -17486,7 +17486,7 @@ function syncAboutHead() {
+@@ -19767,7 +19767,7 @@ function syncAboutHead() {
    const head = document.querySelector("#about .abouthead");
    document.documentElement.style.setProperty("--about-head-h", (head ? head.offsetHeight : 0) + "px");
  }
 -window.addEventListener("resize", () => { syncAboutHead(); syncPageHead(); });
 +window.addEventListener("resize", () => { syncPageHead(); });
  function aboutStops() {
-   return [aboutCloseBtn, document.getElementById("about-support"), ...document.querySelectorAll('#about a[href^="#deck="], #about a[href^="mailto:"]')].filter(isStop);
- }
+   return [aboutCloseBtn, document.getElementById("about-support"),
+     ...document.querySelectorAll("#about a[href]:not(#about-support)")].filter(isStop);

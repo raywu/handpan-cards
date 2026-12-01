@@ -4,12 +4,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -9611,7 +9611,7 @@ const browserLanguages = () => (navigator.languages && navigator.languages.lengt
-   : navigator.language ? [navigator.language] : []);
- /** The stored choice if it names a present table, else what the browser asks for. */
+@@ -11712,7 +11712,7 @@ const visitLang = guideEntryLang(new URL(location.href));
+ const autoLang = () => visitLang || detectLang(browserLanguages());
+ /** A valid saved choice takes precedence over this visit's Automatic language. */
  function uiLang() {
--  return typeof store.lang === "string" && LANGS.includes(store.lang) ? store.lang : detectLang(browserLanguages());
-+  return typeof store.lang === "string" ? store.lang : detectLang(browserLanguages());
+-  return typeof store.lang === "string" && LANGS.includes(store.lang) ? store.lang : autoLang();
++  return typeof store.lang === "string" ? store.lang : autoLang();
  }
  /** `null` is Auto: the stored field goes and nothing else is written. */
  function setLang(code) {
