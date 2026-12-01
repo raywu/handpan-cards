@@ -14616,6 +14616,82 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       }
     });
 
+    test("ZH-HANDOFF: a Traditional Chinese guide and Practice stay connected", async () => {
+      const hook = await b.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: 'Object.defineProperty(navigator, "languages", { get: () => ["en-US"] });',
+      });
+      const visit = async () => {
+        await loadPage("d-kurd-10", "zh-hant");
+        const practice = ".ctas a.open";
+        await center(practice);
+        await b.click(practice);
+        await b.waitFor(`location.pathname === "/" && location.hash === "#deck=d-kurd-10" && ${APP_READY_EXPR}`,
+          { label: "Practice opens D Kurd 10 from its Chinese guide" });
+      };
+      const explore = async (expected) => {
+        await openSettingsPanel();
+        await center("#res-explore");
+        const button = await b.eval(`
+          const el = document.querySelector("#res-explore"), r = el.getBoundingClientRect();
+          return { href: el.getAttribute("href"), height: r.height,
+            hit: el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) };`);
+        assert.strictEqual(button.href, expected, "Explore follows the resolved app locale");
+        assert.ok(button.height >= 44 && button.hit, "Explore keeps a reachable 44px target");
+        await b.click("#res-explore");
+        await b.waitFor(`location.pathname === "${expected}" && document.readyState === "complete"`);
+      };
+      try {
+        await freshLoad();
+        await b.setViewport(390, 844, true);
+        await visit();
+        assert.strictEqual(await b.eval("return document.documentElement.lang"), "zh-Hant",
+          "a first-time visitor inherits the Chinese guide language on an English browser");
+        assert.deepStrictEqual(await b.eval(`
+          const picker = document.getElementById("lang-select");
+          return { selected:picker.value, automatic:picker.options[0].textContent, stored:store.lang ?? null };
+        `), { selected: "auto", automatic: "自動（繁體中文）", stored: null });
+        await explore("/zh-hant/scales/");
+        await b.eval("history.back(); return true;");
+        await b.waitFor(`location.pathname === "/" && ${APP_READY_EXPR}`);
+        assert.strictEqual(await b.eval("return document.documentElement.lang"), "zh-Hant");
+        await b.eval("history.forward(); return true;");
+        await b.waitFor('location.pathname === "/zh-hant/scales/" && document.readyState === "complete"');
+        await visit();
+        await b.send("Page.reload", { ignoreCache: true });
+        await b.waitFor(`document.readyState === "complete" && ${APP_READY_EXPR}`);
+        assert.strictEqual(await b.eval("return document.documentElement.lang"), "zh-Hant");
+        await openSettingsPanel();
+        await center("#about-open");
+        await b.click("#about-open");
+        await b.waitFor('document.activeElement.id === "about-close"');
+        await b.key("Tab", "Tab", 9);
+        assert.strictEqual(await b.eval("return document.activeElement.id"), "about-support");
+        const chart = "/zh-hant/scales/d-kurd-10/";
+        let focusedChart = false;
+        for (let i = 0; i < 14; i++) {
+          await b.key("Tab", "Tab", 9);
+          focusedChart = await b.eval(`return document.activeElement.getAttribute("href") === "${chart}" &&
+            document.activeElement.matches(":focus-visible");`);
+          if (focusedChart) break;
+        }
+        assert.ok(focusedChart, "the About focus cycle includes the translated chart");
+        assert.strictEqual(await b.eval(`return document.querySelector('#about a[href="/scales/neotone/"]')?.pathname;`),
+          "/scales/neotone/", "an untranslated chart keeps its English destination");
+        await b.key("Enter", "Enter", 13);
+        await b.waitFor(`location.pathname === "${chart}" && document.readyState === "complete"`);
+
+        await freshLoad();
+        await b.eval('setLang("en"); return true;');
+        await visit();
+        assert.strictEqual(await b.eval("return document.documentElement.lang"), "en",
+          "an explicit saved English choice wins over the guide language");
+        await explore("/scales/");
+      } finally {
+        await b.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: hook.identifier });
+        await freshLoad();
+      }
+    });
+
     test("FT: the counter reads n / 3 and is named Chord n of 3, and the rail sits under the card with the current chord marked", async () => {
       await swipeSetup("d-kurd-9", 380, 780);
       assert.deepStrictEqual(await counter(), { t: "1 / 3", a: "Chord 1 of 3" });
