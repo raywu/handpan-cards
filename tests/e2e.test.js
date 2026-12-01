@@ -910,13 +910,16 @@ function run() {
           if (width === 380 && height === 780 && mode !== "S") assert.strictEqual(resting.position, "above", label);
           if (mode !== "S" && width === 320 && height === 568) {
             const languages = await b.eval("return LANGS.slice()");
-            for (const language of languages) {
-              await b.eval(`setLang(${JSON.stringify(language)}); return true;`);
-              await b.settle();
-              assert.deepStrictEqual(await b.eval(geometry),
-                { targets: true, position: "beside", clear: true }, `${label} in ${language}`);
+            try {
+              for (const language of languages) {
+                await b.eval(`setLang(${JSON.stringify(language)}); return true;`);
+                await b.settle();
+                assert.deepStrictEqual(await b.eval(geometry),
+                  { targets: true, position: "beside", clear: true }, `${label} in ${language}`);
+              }
+            } finally {
+              await b.eval("setLang(null); return true;");
             }
-            await b.eval('setLang("auto"); return true;');
           }
           if (mode === "S" && width === 320 && height === 568) {
             assert.strictEqual(await b.eval(`
