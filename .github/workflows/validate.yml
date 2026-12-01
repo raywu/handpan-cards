@@ -115,6 +115,9 @@ jobs:
       matrix:
         shard: [1, 2]
     runs-on: ubuntu-latest
+    outputs:
+      shard-1-report: ${{ matrix.shard == 1 && steps.report.outputs.artifact-id || '' }}
+      shard-2-report: ${{ matrix.shard == 2 && steps.report.outputs.artifact-id || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -135,18 +138,27 @@ jobs:
       - name: App units and browser e2e
         run: python3 tests/suite_health.py --emit-js artifacts/js-results-${{ matrix.shard }}.json --js-shard ${{ matrix.shard }}
       - uses: actions/upload-artifact@v4
+        id: report
         if: always()
         with:
-          name: js-results-${{ matrix.shard }}
+          name: js-results-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
           path: artifacts/js-results-${{ matrix.shard }}.json
+          if-no-files-found: error
+      - name: Require this shard attempt to publish its report
+        if: always()
+        env:
+          REPORT_ID: ${{ steps.report.outputs.artifact-id }}
+        run: |
+          if [[ ! $REPORT_ID =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::The JavaScript shard did not publish its report in this attempt."
+            exit 1
+          fi
 
   suite-health:
     name: suite health
     needs: [changes, python-tests, js-tests]
-    # Must still run (and give a real verdict from whatever got uploaded) even
-    # when python-tests or js-tests failed - GitHub Actions skips a job by
-    # default when a `needs` job didn't succeed, which would otherwise hide
-    # suite-health's own verdict exactly when a red run makes it most useful.
+    # Always deliver a verdict. Each JavaScript shard publishes its own
+    # report even when tests fail, for diagnosis in that shard's job.
     if: always() && needs.changes.outputs.code != 'false'
     runs-on: ubuntu-latest
     steps:
@@ -158,9 +170,22 @@ jobs:
         with:
           name: python-results
           path: artifacts
+      - name: Require successful JavaScript shards with distinct report IDs
+        env:
+          JS_RESULT: ${{ needs.js-tests.result }}
+          SHARD_1_REPORT: ${{ needs.js-tests.outputs.shard-1-report }}
+          SHARD_2_REPORT: ${{ needs.js-tests.outputs.shard-2-report }}
+        run: |
+          if [[ $JS_RESULT != success ||
+            ! $SHARD_1_REPORT =~ ^[1-9][0-9]*$ ||
+            ! $SHARD_2_REPORT =~ ^[1-9][0-9]*$ ||
+            $SHARD_1_REPORT == "$SHARD_2_REPORT" ]]; then
+            echo "::error::JavaScript shard reports are incomplete or failed. See the individual shard jobs."
+            exit 1
+          fi
       - uses: actions/download-artifact@v4
         with:
-          pattern: js-results-[12]
+          artifact-ids: ${{ format('{0},{1}', needs.js-tests.outputs.shard-1-report, needs.js-tests.outputs.shard-2-report) }}
           merge-multiple: true
           path: artifacts
       - name: Assemble exact JS inventory
