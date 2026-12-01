@@ -14657,7 +14657,9 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         await b.eval("history.forward(); return true;");
         await b.waitFor('location.pathname === "/zh-hant/scales/" && document.readyState === "complete"');
         await visit();
+        const reloaded = onceEvent("Page.loadEventFired", 15000);
         await b.send("Page.reload", { ignoreCache: true });
+        await reloaded;
         await b.waitFor(`document.readyState === "complete" && ${APP_READY_EXPR}`);
         assert.strictEqual(await b.eval("return document.documentElement.lang"), "zh-Hant");
         await openSettingsPanel();
