@@ -49,6 +49,9 @@
     "step": "第 {i} 張，共 {n} 張",
     "step_aria": "第 {i} 張，共 {n} 張：{name}",
     "steps_aria": "和弦步驟",
+    "flip_aria": "翻轉 {name} 和弦卡",
+    "diagram_aria": "{name} 和弦圖，音符為 {notes}",
+    "alt_practice": "你的手碟以 C 為基準音嗎？開啟{link}開始練習。",
     "prev": "上一張",
     "next": "下一張"
   },
@@ -102,6 +105,9 @@
     "step": "第 {i} 张，共 {n} 张",
     "step_aria": "第 {i} 张，共 {n} 张：{name}",
     "steps_aria": "和弦步骤",
+    "flip_aria": "翻转 {name} 和弦卡",
+    "diagram_aria": "{name} 和弦图，音符为 {notes}",
+    "alt_practice": "你的手碟以 C 为基准音吗？打开{link}开始练习。",
     "prev": "上一张",
     "next": "下一张"
   }

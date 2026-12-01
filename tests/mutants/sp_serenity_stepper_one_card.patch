@@ -4,12 +4,8 @@
 diff --git a/tools/gen_scale_page.py b/tools/gen_scale_page.py
 --- a/tools/gen_scale_page.py
 +++ b/tools/gen_scale_page.py
-@@ -552,7 +552,7 @@
-     updated = row.get("updated", UPDATED)
-     name = row["name"]
-     url = SITE + "scales/%s/" % row["slug"]
--    cards = data["cards"]
-+    cards = data["cards"][:1] if single else data["cards"]
-     names = chord_names(data)
-     triad = [c["degree"].lower() for c in cards] == ["i", "iv", "v"] or \
-         all(c["degree"] and not c["sup"] for c in cards) and data["auto_pick"] == [c["n"] for c in cards]
+@@ -620,2 +620,4 @@
+ def progression_html(row, data, z=None):
++    if row.get("single"):
++        data = dict(data, cards=data["cards"][:1])
+     cards = data["cards"]

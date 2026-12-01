@@ -13890,7 +13890,8 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
 
 
   describe("FT: scale page flip cards", () => {
-    const pageUrl = (slug) => URL.replace(/index\.html$/, "") + "scales/" + slug + "/index.html";
+    const pageUrl = (slug, locale = "") => URL.replace(/index\.html$/, "") +
+      (locale ? locale + "/" : "") + "scales/" + slug + "/index.html";
     const center = (sel) => b.eval(`
       document.querySelector(${JSON.stringify(sel)}).scrollIntoView({ block: "center" });
       const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect();
@@ -14080,8 +14081,8 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       });
     }
 
-    const loadPage = async (slug) => {
-      await b.send("Page.navigate", { url: pageUrl(slug) });
+    const loadPage = async (slug, locale) => {
+      await b.send("Page.navigate", { url: pageUrl(slug, locale) });
       await b.waitFor(`document.readyState === "complete" && document.querySelector(".prog .slot")`, { label: "stepper" });
     };
     const tapXY = async (kind, x, y) => {
@@ -14359,10 +14360,10 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       assert.strictEqual(await flipped(), true, "Space flips");
     });
 
-    const swipeSetup = async (slug, w, h) => {
+    const swipeSetup = async (slug, w, h, locale) => {
       await b.setViewport(w, h, true);
       await b.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
-      await loadPage(slug);
+      await loadPage(slug, locale);
       await b.eval(`document.querySelector(".prog .slot:nth-child(1) .cardhost").scrollIntoView({ block: "center" }); return true;`);
     };
     const hostCenter = () => b.eval(`
@@ -14483,6 +14484,137 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       await loadPage(slug);
       await b.eval(`document.querySelector(".prog .slot:nth-child(1) .cardhost").scrollIntoView({ block: "center" }); return true;`);
     };
+
+    test("ZH-GUIDE 1: the Traditional Chinese progression shows only the chord names and announces the active position in Chinese", async () => {
+      const names = ["Dm", "Gm", "Am"];
+      for (const [w, h] of [[380, 780], [320, 568]]) {
+        await b.setViewport(w, h, true);
+        await loadPage("d-kurd-10", "zh-hant");
+        await b.waitFor(`document.querySelectorAll(".prog .rail").length === 3`, { label: "three progression rails" });
+        const proof = await b.eval(`
+          const group = document.querySelector(".prog");
+          const steps = [...group.querySelectorAll("input[name=step]")];
+          const slots = [...group.querySelectorAll(".slot")];
+          const initial = steps.findIndex(step => step.checked);
+          const states = steps.map((step, i) => {
+            step.checked = true;
+            const visible = slots.filter(slot => getComputedStyle(slot).display !== "none");
+            const s = visible[0], rail = s.querySelector(".rail"), counter = s.querySelector(".step");
+            const active = [...rail.querySelectorAll("b")];
+            const shadow = s.querySelector(".cardhost").shadowRoot;
+            return {
+              visible: visible.length, rail: rail.textContent, clipped: rail.scrollWidth > rail.clientWidth + 1,
+              active: active.map(mark => mark.textContent), visualOnly: rail.getAttribute("aria-hidden"),
+              count: counter.textContent, announce: counter.getAttribute("aria-label"), role: counter.getAttribute("role"),
+              radio: step.getAttribute("aria-label"), name: shadow.querySelector(".fname").textContent,
+              flip: shadow.querySelector(".flip").getAttribute("aria-label"),
+              diagram: shadow.querySelector(".diagwrap").getAttribute("aria-label"),
+            };
+          });
+          return { initial, groupName: group.getAttribute("aria-label"), states };`);
+        assert.equal(proof.initial, 0, `${w}px: the first chord is active on load`);
+        assert.equal(proof.groupName, "和弦步驟");
+        for (const [i, state] of proof.states.entries()) {
+          const at = `${w}px: step ${i + 1}`;
+          assert.equal(state.rail, names.join(" → "), `${at}: the rail contains terse chord names only`);
+          assert.deepEqual(state.active, [names[i]], `${at}: one matching active mark`);
+          assert.equal(state.visible, 1, `${at}: one visible card`);
+          assert.equal(state.name, names[i], `${at}: card and rail agree`);
+          assert.equal(state.clipped, false, `${at}: no clipped chord labels`);
+          assert.equal(state.visualOnly, "true", `${at}: radios and status carry the accessible sequence`);
+          assert.equal(state.count, `${i + 1} / 3`, `${at}: the visible counter is compact`);
+          assert.equal(state.announce, `第 ${i + 1} 張，共 3 張`, `${at}: status is localized`);
+          assert.equal(state.role, "status");
+          assert.equal(state.radio, `第 ${i + 1} 張，共 3 張：${names[i]}`);
+          assert.match(state.flip, /[\u3400-\u9fff]/u, `${at}: localized flip control`);
+          assert.ok(state.flip.includes(names[i]), `${at}: flip label identifies its chord`);
+          assert.match(state.diagram, /[\u3400-\u9fff]/u, `${at}: localized diagram description`);
+          assert.ok(state.diagram.includes(names[i]), `${at}: diagram label identifies its chord`);
+        }
+      }
+    });
+
+    const tapGuideArrow = async (step, edge, target) => {
+      const selector = `.prog .slot:nth-child(${step}) .nav label:${edge}-child`;
+      const point = await center(selector);
+      await b.settle();
+      const hit = await b.eval(`
+        const radio = document.elementFromPoint(${point.x}, ${point.y});
+        const bounds = radio.getBoundingClientRect();
+        return { id: radio.id, width: bounds.width, height: bounds.height };`);
+      assert.equal(hit.id, `p${target}`, `${selector}: the displayed arrow hits its radio`);
+      assert.ok(hit.width >= 44 && hit.height >= 44, `${selector}: 44px minimum touch target`);
+      await tapXY("touch", point.x, point.y);
+      await b.waitFor(`document.getElementById("p${target}").checked`, { label: `next visible step ${target}` });
+    };
+
+    test("ZH-GUIDE 2: translated arrows, card keys and touch keep progression navigation and flip behavior", async () => {
+      const host = ".prog .slot:nth-child";
+      const revealCard = (step) => center(`${host}(${step}) .cardhost`);
+      try {
+        await swipeSetup("d-kurd-10", 380, 780, "zh-hant");
+        await tapGuideArrow(1, "first", 3);
+        await tapGuideArrow(3, "last", 1);
+
+        await b.eval(`document.querySelector(".prog .slot:nth-child(1) .cardhost").shadowRoot
+          .querySelector(".flip").focus();`);
+        await b.key("ArrowRight", "ArrowRight", 39);
+        assert.equal(await stepNow(), 2);
+        await b.key("ArrowLeft", "ArrowLeft", 37);
+        assert.equal(await stepNow(), 1);
+
+        await revealCard(1);
+        await swipe(-65, 0, 150);
+        assert.equal(await stepNow(), 2, "left swipe advances");
+        assert.equal(await flipped(), false, "swipe keeps the default face");
+        await revealCard(2);
+        await swipe(0, 180, 220);
+        assert.equal(await stepNow(), 2, "vertical gesture keeps the active chord");
+        assert.equal(await flipped(), false, "vertical gesture keeps the default face");
+        await revealCard(2);
+        await tapTouch();
+        assert.equal(await flipped(), true, "touch flips the visible card");
+        await b.waitFor(`getComputedStyle(document.querySelector(".prog .slot:nth-child(2) .cardhost").shadowRoot
+          .querySelector(".inner")).transform.startsWith("matrix3d(-1")`, { label: "the card turns to its name" });
+
+        await b.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+        await revealCard(2);
+        await swipe(-65, 0, 150);
+        assert.equal(await stepNow(), 3, "reduced-motion swipe advances");
+        assert.deepEqual(await anim(), []);
+        assert.equal(await flipped(), false, "advancing restores the default face");
+      } finally {
+        await b.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+        await b.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+      }
+    });
+
+    test("ZH-GUIDE 3: translated guide arrows and card flip work without the progression script", async () => {
+      await b.setViewport(380, 780, true);
+      await b.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+      try {
+        await b.send("Emulation.setScriptExecutionDisabled", { value: true });
+        try {
+          await loadPage("d-kurd-10", "zh-hant");
+        } finally {
+          await b.send("Emulation.setScriptExecutionDisabled", { value: false });
+        }
+        assert.equal(await b.eval(`return document.querySelectorAll(".prog.sw, .prog .rail").length;`), 0,
+          "the enhancement did not run");
+        assert.deepEqual(await visibleStep(), { n: 1, step: "第 1 張，共 3 張" });
+        await center(".prog .slot:nth-child(1) .cardhost");
+        await swipe(-65, 0, 150);
+        assert.equal(await stepNow(), 1, "swipe requires enhancement");
+        await center(".prog .slot:nth-child(1) .cardhost");
+        await tapTouch();
+        assert.equal(await flipped(), true, "touch flips without enhancement");
+        await tapGuideArrow(1, "last", 2);
+        assert.deepEqual(await visibleStep(), { n: 1, step: "第 2 張，共 3 張" });
+        await tapGuideArrow(2, "first", 1);
+      } finally {
+        await b.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+      }
+    });
 
     test("FT: the counter reads n / 3 and is named Chord n of 3, and the rail sits under the card with the current chord marked", async () => {
       await swipeSetup("d-kurd-9", 380, 780);
