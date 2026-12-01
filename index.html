@@ -1573,7 +1573,7 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
   body[data-practice-fullscreen] #foot.seq #next { grid-area: 3 / 3; }
 }
 
-/* Share the space above Next when there is already room beside the card. */
+/* Keep Full Screen above Next in all practice modes. */
 #fullscreen-next-controls { display: contents; }
 @media screen {
   #fullscreen-enter {
@@ -1587,13 +1587,6 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
     border-radius: 12px;
   }
   #foot { --fullscreen-entry-size: 44px; }
-  #foot[data-fullscreen-beside] #fullscreen-enter {
-    inset-inline-end: calc(100% + var(--ring));
-    bottom: 0;
-  }
-  #foot[data-fullscreen-beside] #shuffle:not(.reroll) {
-    max-width: max(44px, calc(100% - 2 * (var(--fullscreen-entry-size) + 2 * var(--ring))));
-  }
   #fullscreen-enter[hidden], body[data-practice-fullscreen] #fullscreen-enter { display: none; }
   body:not([data-practice-fullscreen]) #fullscreen-next-controls {
     position: relative;
@@ -1608,15 +1601,17 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
     box-sizing: border-box;
     padding-inline: 56px;
   }
+  body:not([data-practice-fullscreen]) #app > main > .scene {
+    position: relative;
+    inset-block-start: calc(-1 * var(--fullscreen-card-lift, 0px));
+    max-height: var(--fullscreen-card-limit, none);
+  }
 }
 @media screen and (max-height: 520px) {
   body:not([data-practice-fullscreen]) #foot.seq #fullscreen-next-controls {
     grid-row: 1 / 3;
   }
   body:not([data-practice-fullscreen]) #foot.seq #count { padding: 0; }
-  body:not([data-practice-fullscreen]) .scene {
-    max-height: var(--fullscreen-card-limit, none);
-  }
 }
 @media print{
   #fullscreen-enter, #fullscreen-bar { display: none; }
@@ -20081,36 +20076,33 @@ let fullscreenLeaving = false;
 const fullscreenFooter = document.getElementById("foot");
 const fullscreenCard = card.parentElement;
 const fullscreenMain = fullscreenCard?.parentElement;
-const fullscreenNext = document.getElementById("next");
 const canObserveFullscreenFit = Boolean(fullscreenMain) && typeof ResizeObserver === "function";
 
 function fitFullscreenEntry() {
   if (practiceFullscreen || !canObserveFullscreenFit) return;
-  const nextBox = fullscreenNext.getBoundingClientRect();
-  const size = fullscreenEnter.offsetWidth;
-  if (!size) return;
-  const clearance = 4; // Match the focus ring and the gap above Next.
-  const aboveLeft = nextBox.left + (nextBox.width - size) / 2;
-  const aboveBottom = nextBox.top - clearance;
-  const aboveTop = aboveBottom - size;
+  const entry = fullscreenEnter.getBoundingClientRect();
+  if (!entry.width) return;
+  const main = fullscreenMain.getBoundingClientRect();
+  const clearance = 4; // Match the focus ring.
+  const safeTop = entry.top - clearance;
+  const centerX = main.left + main.width / 2;
+  const leftSpace = entry.left - clearance - centerX;
+  const fitLeft = leftSpace * 2 * 87 / 63;
+  const fitAbove = safeTop - main.top;
 
-  // Reroll sits beside Next in the short progression footer. Keep the largest
-  // centered card that fits either to the left of or above the Full Screen icon.
-  if (fullscreenFooter.classList.contains("seq") && innerHeight <= 520) {
-    const area = fullscreenMain.getBoundingClientRect();
-    const horizontalFit = 2 * (aboveLeft - clearance - (area.left + area.width / 2)) * 87 / 63;
-    const verticalFit = 2 * (aboveTop - clearance - (area.top + area.height / 2));
-    fullscreenMain.style.setProperty("--fullscreen-card-limit", `${Math.max(0, horizontalFit, verticalFit)}px`);
-    fullscreenFooter.removeAttribute("data-fullscreen-beside");
-    return;
-  }
+  // The larger allowance preserves the most card area. The regular CSS
+  // still caps the card at its natural size and keeps it centered across.
+  fullscreenMain.style.setProperty("--fullscreen-card-limit", `${Math.max(0, fitLeft, fitAbove)}px`);
 
-  fullscreenMain.style.removeProperty("--fullscreen-card-limit");
-  const cardBox = fullscreenCard.getBoundingClientRect();
-  const overlapsCard = aboveLeft < cardBox.right + clearance &&
-    aboveLeft + size > cardBox.left - clearance &&
-    aboveTop < cardBox.bottom + clearance && aboveBottom > cardBox.top - clearance;
-  fullscreenFooter.toggleAttribute("data-fullscreen-beside", overlapsCard);
+  // Read the fitted dimensions through CSS so a live swipe cannot alter
+  // the calculation. Shift up only if the card extends into the button's column.
+  const cardSize = getComputedStyle(fullscreenCard);
+  const width = Number.parseFloat(cardSize.width);
+  const height = Number.parseFloat(cardSize.height);
+  const lift = width / 2 > leftSpace
+    ? Math.max(0, (main.height + height) / 2 - fitAbove)
+    : 0;
+  fullscreenMain.style.setProperty("--fullscreen-card-lift", `${lift}px`);
 }
 
 if (canObserveFullscreenFit) {
