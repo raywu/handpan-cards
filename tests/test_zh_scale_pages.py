@@ -7,7 +7,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from test_scale_pages import Page, ROOT, SITE, strings  # noqa: E402
+from test_scale_pages import Page, ROOT, SITE, cards, strings  # noqa: E402
 import gen_scale_page as gen  # noqa: E402
 
 SCRIPTS = {"zh-Hant": "zh-hant", "zh-Hans": "zh-hans"}
@@ -43,7 +43,7 @@ def page(slug=SLUG, script="en", avail=BOTH, copy=None):
     w = world()
     row = w["by"][slug]
     if script == "en":
-        c = dict(gen.SAMPLE_COPY, who_html=None) if not row["popularized"] else dict(gen.SAMPLE_COPY)
+        c = copy or (dict(gen.SAMPLE_COPY, who_html=None) if not row["popularized"] else dict(gen.SAMPLE_COPY))
     else:
         c = copy or dict(SAMPLE[script])
         if not row["popularized"]:
@@ -158,11 +158,25 @@ class ZhPageTest(unittest.TestCase):
                 self.assertEqual(graph["dateModified"], want)
                 self.assertIn('<time datetime="%s">%s</time>' % (want, want), h)
 
-    def test_chord_card_svgs_are_the_english_bytes(self):
-        en = svgs(page())
-        self.assertEqual(len(en), 3)
-        for script in SCRIPTS:
-            self.assertEqual(svgs(page(script=script)), en)
+    def test_chord_card_svgs_and_step_order_are_the_english_baseline(self):
+        scripts = gen.discover(world()["rows"])
+        self.assertEqual(len(scripts["zh-Hant"]), 16)
+        for slug in sorted(scripts["zh-Hant"]):
+            english = page(slug)
+            english_svgs = svgs(english)
+            names = [name for name, _, _ in cards(english)]
+            self.assertEqual(len(english_svgs), 3)
+            for script in SCRIPTS:
+                with self.subTest(slug=slug, script=script):
+                    translated = page(slug, script)
+                    self.assertEqual(svgs(translated), english_svgs)
+                    self.assertEqual([name for name, _, _ in cards(translated)], names)
+                    radios = [attrs for tag, attrs in Page(translated).tags
+                              if tag == "input" and attrs.get("name") == "step"]
+                    self.assertEqual([attrs["id"] for attrs in radios], ["p1", "p2", "p3"])
+                    self.assertEqual(["checked" in attrs for attrs in radios], [True, False, False])
+                    for attrs, name in zip(radios, names, strict=True):
+                        self.assertIn(name, attrs["aria-label"])
 
     def test_no_deck_in_visible_text_and_brand_untranslated(self):
         for script in SCRIPTS:
@@ -179,11 +193,49 @@ class ZhPageTest(unittest.TestCase):
             self.assertIn(z[script]["not_steel"], Page(page(script=script)).norm())
             self.assertIn(z[script]["not_steel"], Page(hub(script)).norm())
 
-    def test_same_two_scripts_as_english(self):
+    def test_same_scripts_and_swipe_interactions_as_english_within_size_budget(self):
+        english = Page(page()).scripts
+        pointer = 'L("pointerdown",'
         for script in SCRIPTS:
-            p = Page(page(script=script))
-            self.assertEqual([s[0] for s in p.scripts], [s[0] for s in Page(page()).scripts])
-            self.assertEqual(p.scripts[1][1], Page(page()).scripts[1][1])
+            with self.subTest(script=script):
+                scripts = Page(page(script=script)).scripts
+                self.assertEqual([kind for kind, _ in scripts], [kind for kind, _ in english])
+                widget_js = scripts[1][1]
+                self.assertTrue(widget_js.startswith(gen.SWIPE_MODULE + "\n"))
+                self.assertEqual(widget_js.split(pointer, 1)[1], english[1][1].split(pointer, 1)[1])
+                self.assertLessEqual(len(widget_js.encode()), 6200)
+
+    def test_sabye_alternate_practice_uses_the_english_share_target(self):
+        slug = "d-sabye-9"
+        english_links = Page(page(slug)).links[slug]
+        target, = [href for href in english_links if href.startswith("/#s=6/") and "C+SABYE+9" in href]
+        for script in SCRIPTS:
+            with self.subTest(script=script):
+                localized = Page(page(slug, script))
+                self.assertEqual(localized.links[slug].count(target), 1)
+                self.assertIn("C Sabye 9", localized.norm())
+
+    def test_amara_keeps_the_d_celtic_minor_citation(self):
+        slug = "d-amara-9"
+        target = "https://didgeproject.com/product/aura-handpan-various-scales-raw-steel/"
+        row = world()["by"][slug]
+        for script in ["en", "zh-Hant"]:
+            with self.subTest(script=script):
+                p = Page(page(slug, script, copy=gen.load_copy(row, script)))
+                self.assertEqual(p.hrefs().count(target), 1)
+                self.assertIn("D Celtic Minor", p.norm())
+
+    def test_card_notation_keeps_chord_suffixes_and_bottom_note_badges(self):
+        for slug, expected in {
+            "c-sharp-hijaz-9": ('<div class="fname">C#sus<sup>4</sup></div>',),
+            "f-low-pygmy-18": ('<div class="badge">2 BOTTOM NOTES</div>',),
+            "e-amara-20": ('<div class="badge">1 BOTTOM NOTE</div>',),
+        }.items():
+            for script in ("en", *SCRIPTS):
+                with self.subTest(slug=slug, script=script):
+                    rendered = page(slug, script)
+                    for markup in expected:
+                        self.assertEqual(rendered.count(markup), 1)
 
     def test_zh_pages_link_zh_hub_and_english_101(self):
         for script, d in SCRIPTS.items():

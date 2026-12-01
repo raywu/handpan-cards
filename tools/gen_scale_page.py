@@ -432,7 +432,7 @@ SWIPE_CONSTANTS = {
                   r"SWIPE_FLING_WINDOW_MS = (\d+), SWIPE_SLOP_PX = (\d+);", SWIPE_MODULE).groups())
 }
 
-SWIPE_DRIVER = """(function(){
+SWIPE_DRIVER_TEMPLATE = """(function(){
 var W=HPE.swipe,U=W.xf,abs=Math.abs,P=document.querySelector(".prog"),C=P.querySelector(".cards"),R=[...P.querySelectorAll("input[name=step]")],S=[...C.children],n=R.length,d,o,t,z,w,m=matchMedia("(prefers-reduced-motion:reduce)");
 if(n<2)return;
 var H=S.map(s=>s.querySelector(".cardhost")),F=H.map(h=>h.shadowRoot.querySelector(".flip")),Q=()=>R.findIndex(r=>r.checked),L=(e,f,a)=>C.addEventListener(e,f,a),
@@ -440,13 +440,13 @@ A=(e,a,b,ms,ez,fill)=>e.animate([{transform:a},{transform:b}],{duration:ms,easin
 T=e=>e.style.transform="",
 B=(k,x)=>{T(H[k]);m.matches||A(H[k],U(-x),"none",W.BACK_MS,W.EASE)},
 V=f=>{var c=f.nextElementSibling.children;c[0].ariaHidden=!f.checked;c[1].ariaHidden=f.checked},
-N=R.map(r=>r.getAttribute("aria-label").replace(/^.*?: /,"")),
+N=@CHORD_NAMES@,
 G=(k,u)=>(k+u+n)%n,
 J=k=>{var g=document.activeElement;R[k].checked=1;F.forEach(f=>{f.checked=false;V(f)});if(P.contains(g))(g.type=="radio"?R[k]:F[k]).focus({preventScroll:1})},
 Y=(k,u,x)=>{var j=G(k,u),f=A(H[k],U(x),U(-u*innerWidth),W.OUT_MS,W.OUT_EASE,"forwards");z=1;f.onfinish=()=>{J(j);f.cancel();z=0;A(H[j],"translate3d("+u*W.IN_PX+"px,0,0)","none",W.IN_MS,W.EASE)}};
 P.classList.add("sw");
 F.forEach(f=>{V(f);f.addEventListener("change",()=>V(f))});
-S.forEach((s,i)=>{var c=s.querySelector(".step");c.textContent=i+1+" / "+n;c.ariaLabel="Chord "+(i+1)+" of "+n;c.role="status";s.querySelector(".nav").insertAdjacentHTML("beforebegin",'<div class="rail" aria-hidden="true">'+N.map((x,j)=>j==i?"<b>"+x+"</b>":x).join(" → ")+"</div>")});
+S.forEach((s,i)=>{var c=s.querySelector(".step");@COUNTER@;c.role="status";s.querySelector(".nav").insertAdjacentHTML("beforebegin",'<div class="rail" aria-hidden="true">'+N.map((x,j)=>j==i?"<b>"+x+"</b>":x).join(" → ")+"</div>")});
 L("pointerdown",e=>{o=0;clearTimeout(t);d=!z&&e.isPrimary&&!e.button&&e.clientX>20&&e.clientX<innerWidth-20&&{x:e.clientX,y:e.clientY,h:[[e.timeStamp,e.clientX]],e:H[Q()]}});
 L("pointermove",e=>{if(!d)return;d.h.push([e.timeStamp,e.clientX]);var x=e.clientX-d.x;if(!d.m&&abs(x)>W.SLOP_PX&&abs(x)>=abs(e.clientY-d.y)){d.m=1;e.pointerType=="mouse"&&C.setPointerCapture(e.pointerId)}if(d.m)d.e.style.transform=U(x)});
 L("pointercancel",()=>{d&&T(d.e);d=0});
@@ -456,7 +456,22 @@ L("click",e=>{if(o){o=0;e.preventDefault()}},1);
 L("keydown",e=>{var s={ArrowRight:1,ArrowLeft:-1}[e.key];if(s&&!z&&e.target.classList.contains("cardhost")){e.preventDefault();J(G(Q(),s))}});
 })();"""
 
+def progression_driver(chord_names_js, counter_js):
+    return SWIPE_DRIVER_TEMPLATE.replace("@CHORD_NAMES@", chord_names_js).replace("@COUNTER@", counter_js)
+
+
+# Preserve the shipped English output. Translated labels are independent of
+# the chord text, and the checked step's position already exists in the markup.
+SWIPE_DRIVER = progression_driver(
+    'R.map(r=>r.getAttribute("aria-label").replace(/^.*?: /,""))',
+    'c.textContent=i+1+" / "+n;c.ariaLabel="Chord "+(i+1)+" of "+n',
+)
 SWIPE_JS = SWIPE_MODULE + "\n" + SWIPE_DRIVER
+ZH_SWIPE_JS = SWIPE_MODULE + "\n" + progression_driver(
+    'H.map(h=>h.shadowRoot.querySelector(".fname").textContent'
+    '.replace(/[&<>]/g,x=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[x])))',
+    'c.ariaLabel=c.textContent;c.textContent=i+1+" / "+n',
+)
 
 INDEX_CSS_HEAD = """:root{color-scheme:light;--bg:#f6f4ed;--fg:#242424;--muted:#5e5850;--act:#6756b5;--r:#242424}
 body{background:var(--bg);color:var(--fg);font-family:"Nunito Sans",system-ui,sans-serif;font-size:16px;line-height:1.5;margin:0;padding:20px 16px 48px}
@@ -575,9 +590,10 @@ def card_html(row, data, c, i, n, z=None):
     if c["bottom"]:
         badge = '<div class="badge">%d BOTTOM NOTE%s</div>' % (c["bottom"], "S" if c["bottom"] > 1 else "")
     name = c["main"] + c["sup"]
-    label = name + " chord card"
-    if row["kind"] != "frozen":
+    label = z["diagram_aria"].format(name=name, notes=c["notes"]) if z else name + " chord card"
+    if not z and row["kind"] != "frozen":
         label += ": " + c["notes"]
+    flip = z["flip_aria"].format(name=name) if z else "Flip card: " + name
     name_html = esc(c["main"]) + ("<sup>" + esc(c["sup"]) + "</sup>" if c["sup"] else "")
     fdeg = '<div class="fdeg">%s</div>' % esc(c["degree"]) if c["degree"] else ""
     step = z["step"].format(i=i, n=n) if z else "Chord %d of %d" % (i, n)
@@ -586,19 +602,45 @@ def card_html(row, data, c, i, n, z=None):
     return (
         '<div class="slot"><div class="step">%s</div>\n'
         '<div class="cardhost"><template shadowrootmode="open"><style>%s</style>'
-        '<label class="wrap"><input type="checkbox" class="flip" aria-label="Flip card: %s">'
+        '<label class="wrap"><input type="checkbox" class="flip" aria-label="%s">'
         '<div class="inner"><div class="face front">%s<div class="fname">%s</div></div>'
         '<div class="face back"><div class="card"><div class="hdr"><div class="l">%s<br><span class="num">#%d</span>%s</div>'
         '<div class="r">%s</div></div><div class="diagwrap" role="img" aria-label="%s">%s</div>'
         '<div class="lines">%s<div class="notesline">%s</div><div class="numline">%s</div></div></div></div>'
         '</div></label></template></div>\n'
         '<div class="nav">%s</div></div>\n'
-    ) % (step, css, esc(name), fdeg, name_html, esc(data["name"]), c["n"], deg, esc(c["subtitle"]), esc(label), c["svg"],
+    ) % (step, css, html.escape(flip), fdeg, name_html, esc(data["name"]), c["n"], deg, esc(c["subtitle"]), html.escape(label), c["svg"],
          badge, c["notes_html"], c["numbers_html"], nav)
 
 
 def chord_names(data):
     return [c["main"] + c["sup"] for c in data["cards"]]
+
+
+def progression_html(row, data, z=None):
+    cards = data["cards"]
+    count = len(cards)
+    group = z["steps_aria"] if z else "Chord steps"
+    step = z["step_aria"] if z else "Chord {i} of {n}: {name}"
+    out = ['<div class="prog" role="radiogroup" aria-label="%s">\n' % html.escape(group)]
+    for i, name in enumerate(chord_names(data), 1):
+        label = step.format(i=i, n=count, name=name)
+        out.append('<input type="radio" name="step" id="p%d"%s aria-label="%s">\n'
+                   % (i, " checked" if i == 1 else "", html.escape(label)))
+    out.append('<div class="cards">\n')
+    for i, card in enumerate(cards, 1):
+        out.append(card_html(row, data, card, i, count, z))
+    out.append("</div></div>\n")
+    return "".join(out)
+
+
+def alternate_practice_html(row, alt, z=None):
+    if not row.get("alt_share") or not alt:
+        return ""
+    share = row["alt_share"]
+    link = '<a href="/#s=%s">%s</a>' % (html.escape(alt["share"]), esc(share["name"]))
+    prompt = z["alt_practice"].format(link=link) if z else "%s Open %s." % (share["lead"], link)
+    return '<p class="muted">%s</p>\n' % prompt
 
 
 def load_copy(row, script="en"):
@@ -775,15 +817,7 @@ def render(row, data, rows_by_slug, copy, alt=None, script="en", avail=None):
     prog_degs = "" if not all(degs) else " (%s)" % ", ".join(degs)
     out.append("<p>Starter progression: <b>%s</b>%s%s</p>\n" % (esc(", ".join(names)), prog_degs,
                                                               copy["progression_tail_html"]))
-    n = len(cards)
-    out.append('<div class="prog" role="radiogroup" aria-label="Chord steps">\n')
-    for i, c in enumerate(cards, 1):
-        out.append('<input type="radio" name="step" id="p%d"%s aria-label="Chord %d of %d: %s">\n'
-                   % (i, " checked" if i == 1 else "", i, n, esc(c["main"] + c["sup"])))
-    out.append('<div class="cards">\n')
-    for i, c in enumerate(cards, 1):
-        out.append(card_html(row, data, c, i, n))
-    out.append("</div></div>\n")
+    out.append(progression_html(row, data))
     out.append('<div class="ctas"><a class="open" href="%s">PRACTICE %s</a>'
                '<a class="open ghost" href="/#add">ADD YOUR OWN SCALE</a></div>\n'
                % (cta, esc((data["name"] if neo else name).upper())))
@@ -820,10 +854,7 @@ def render(row, data, rows_by_slug, copy, alt=None, script="en", avail=None):
     if row.get("also_try"):
         out.append('<p>Also try:</p>\n<ul class="rel also">%s</ul>\n' % "".join(
             '<li><a href="%s">%s</a></li>' % (a["href"], esc(a["name"])) for a in row["also_try"]))
-    if row.get("alt_share") and alt:
-        a = row["alt_share"]
-        out.append('<p class="muted">%s Open <a href="/#s=%s">%s</a>.</p>\n' % (a["lead"], alt["share"],
-                                                                                esc(a["name"])))
+    out.append(alternate_practice_html(row, alt))
     out.append("</section>\n")
     all_rows = list(rows_by_slug.values())
     out.append('<section class="related">\n<h2>Related scales</h2>\n<ul class="rel">\n%s\n</ul>\n'
@@ -892,15 +923,7 @@ def render_zh(row, data, rows_by_slug, copy, alt, script, avail):
     prog_degs = "" if not all(degs) else " (%s)" % ", ".join(degs)
     out.append("<p>%s<b>%s</b>%s%s</p>\n" % (esc(z["progression"]), esc(", ".join(names)), prog_degs,
                                              copy["progression_tail_html"]))
-    n = len(cards)
-    out.append('<div class="prog" role="radiogroup" aria-label="%s">\n' % esc(z["steps_aria"]))
-    for i, c in enumerate(cards, 1):
-        out.append('<input type="radio" name="step" id="p%d"%s aria-label="%s">\n'
-                   % (i, " checked" if i == 1 else "", html.escape(z["step_aria"].format(i=i, n=n, name=c["main"] + c["sup"]))))
-    out.append('<div class="cards">\n')
-    for i, c in enumerate(cards, 1):
-        out.append(card_html(row, data, c, i, n, z))
-    out.append("</div></div>\n")
+    out.append(progression_html(row, data, z))
     out.append('<div class="ctas"><a class="open" href="%s">%s</a><a class="open ghost" href="/#add">%s</a></div>\n'
                % (row["cta"], esc(z["cta"].format(name=name)), esc(z["cta_add"])))
     target = rows_by_slug.get(row["cross"]["to"]) if row.get("cross") else None
@@ -913,6 +936,7 @@ def render_zh(row, data, rows_by_slug, copy, alt, script, avail):
     if row.get("also_try"):
         out.append('<p>%s</p>\n<ul class="rel also">%s</ul>\n' % (esc(z["also_try"]), "".join(
             '<li><a href="%s">%s</a></li>' % (a["href"], esc(a["name"])) for a in row["also_try"])))
+    out.append(alternate_practice_html(row, alt, z))
     out.append("</section>\n")
     all_rows = list(rows_by_slug.values())
     out.append('<section class="related">\n<h2>%s</h2>\n<ul class="rel">\n%s\n</ul>\n'
@@ -920,7 +944,7 @@ def render_zh(row, data, rows_by_slug, copy, alt, script, avail):
                % (esc(z["related_heading"]), "\n".join(zh_link_item(rows_by_slug[s], script, avail) for s in siblings(row, all_rows)),
                   pre, esc(z["all_link"].format(n=len(all_rows)))))
     out.append('<p class="muted">%s <time datetime="%s">%s</time></p>\n' % (esc(z["updated"]), updated, updated))
-    out.append('<p class="muted">%s</p>\n<script>' % esc(z["footer"]) + SWIPE_JS + "</script>\n</main>\n</body>\n</html>\n")
+    out.append('<p class="muted">%s</p>\n<script>' % esc(z["footer"]) + ZH_SWIPE_JS + "</script>\n</main>\n</body>\n</html>\n")
     return "".join(out)
 
 
