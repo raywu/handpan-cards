@@ -26,3 +26,23 @@
 - [f-magic-voyage-8](https://handpantheory.com/scales/f-magic-voyage-8/)
 - [neotone](https://handpantheory.com/scales/neotone/)
 - [f-sharp-serenity-neotone](https://handpantheory.com/scales/f-sharp-serenity-neotone/)
+
+## Traditional Chinese scale pages
+
+- [繁體中文手碟和弦表](https://handpantheory.com/zh-hant/scales/)
+- [D Kurd 10 手碟和弦表](https://handpantheory.com/zh-hant/scales/d-kurd-10/)
+- [D Kurd 9 手碟和弦表](https://handpantheory.com/zh-hant/scales/d-kurd-9/)
+- [D Integral 9 手碟和弦表](https://handpantheory.com/zh-hant/scales/d-integral-9/)
+- [C# Mystic 8 手碟和弦表](https://handpantheory.com/zh-hant/scales/c-sharp-mystic-8/)
+- [E Equinox 9 手碟和弦表](https://handpantheory.com/zh-hant/scales/e-equinox-9/)
+- [D Amara 9 手碟和弦表](https://handpantheory.com/zh-hant/scales/d-amara-9/)
+- [D Amara 10 手碟和弦表](https://handpantheory.com/zh-hant/scales/d-amara-10/)
+- [E Amara 20 手碟和弦表](https://handpantheory.com/zh-hant/scales/e-amara-20/)
+- [F Low Pygmy 9 手碟和弦表](https://handpantheory.com/zh-hant/scales/f-low-pygmy-9/)
+- [F3 Low Pygmy 18 手碟和弦表](https://handpantheory.com/zh-hant/scales/f-low-pygmy-18/)
+- [F Magic Voyage 8 手碟和弦表](https://handpantheory.com/zh-hant/scales/f-magic-voyage-8/)
+- [D Sabye 9 手碟和弦表](https://handpantheory.com/zh-hant/scales/d-sabye-9/)
+- [D Aegean 18 手碟和弦表](https://handpantheory.com/zh-hant/scales/d-aegean-18/)
+- [C# Hijaz / Orion 9 手碟和弦表](https://handpantheory.com/zh-hant/scales/c-sharp-hijaz-9/)
+- [E Romanian Hijaz 9 手碟和弦表](https://handpantheory.com/zh-hant/scales/e-romanian-hijaz-9/)
+- [F# Akebono 9 手碟和弦表](https://handpantheory.com/zh-hant/scales/f-sharp-akebono-9/)
