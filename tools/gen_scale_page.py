@@ -219,14 +219,46 @@ def link_item(row):
     return '<li><a href="/scales/%s/">%s handpan chords</a></li>' % (row["slug"], esc(row["name"]))
 
 
-def hub_item(slug, name, destination, chart_label=None):
-    label = chart_label if chart_label is not None else name + " handpan chords"
-    chart = '<a href="/scales/%s/">%s</a>' % (slug, esc(label))
+def hub_item(slug, name, destination, chart_label=None, *, script="en", english_chart=False):
+    locale = load_zh()[script] if script != "en" else None
+    if chart_label is None:
+        chart_label = locale["related_link"].format(name=name) if locale else name + " handpan chords"
+    chart_prefix = "" if english_chart else prefix(script)
+    language = ' hreflang="en"' if english_chart and locale else ""
+    chart = '<a href="/%sscales/%s/"%s>%s</a>' % (chart_prefix, slug, language, esc(chart_label))
     if not destination:
         return "<li>" + chart + "</li>"
-    practice = '<a class="practice-link" href="%s" aria-label="%s">Practice</a>' % (
-        html.escape(destination), html.escape("Practice " + name))
+    practice_label = locale["hub_practice"] if locale else "Practice"
+    practice_name = locale["cta"].format(name=name) if locale else "Practice " + name
+    practice = '<a class="practice-link" href="%s" aria-label="%s">%s</a>' % (
+        html.escape(destination), html.escape(practice_name), esc(practice_label))
     return "<li>" + chart + practice + "</li>"
+
+
+def hub_section(name, blurb, items):
+    return ('<section class="group">\n<h2>%s</h2><p class="muted">%s</p>\n<ul class="rel">\n' %
+            (esc(name), esc(blurb)) + "\n".join(items) + "\n</ul>\n</section>\n")
+
+
+def hub_sections(rows, script):
+    locale = load_zh()[script] if script != "en" else None
+    for name, blurb in GROUPS:
+        members = [r for r in rows if r["group"] == name]
+        if locale and not members:
+            continue
+        label, description = locale["groups"][name] if locale else (name, blurb)
+        yield hub_section(label, description, (
+            hub_item(r["slug"], r["name"], r["cta"], script=script) for r in members
+        ))
+    serenity, _ = serenity_practice()
+    summary = locale["hub_neotone_intro"] if locale else "Chord cards for any Neotone layout."
+    overview = locale["hub_neotone_chart"] if locale else None
+    chart = locale["hub_serenity_chart"] if locale else "F# Serenity handpan scale (Neotone Mutant)"
+    yield hub_section("Neotone", summary, (
+        hub_item(NEOTONE_SLUG, "Neotone", "", overview, script=script, english_chart=True),
+        hub_item(SERENITY_SLUG, SERENITY_NAME, serenity["cta"], chart,
+                 script=script, english_chart=True),
+    ))
 
 
 LOCKUP = '<a href="/" aria-label="Handpan Theory home" class="brand"><img src="/brand/horizontal-mono-light.svg" srcset="/brand/horizontal-mono-light@2x.png 2x, /brand/horizontal-mono-light@3x.png 3x" alt="" width="223" height="64"></a>'
@@ -307,18 +339,7 @@ def hub_page(rows=None, script="en", avail=None):
     out.append("</head>\n<body>\n<main>\n")
     out.append('<header><p>%s</p>\n<h1>%s</h1>\n' % (LOCKUP, title))
     out.append('<p style="margin-top:8px">%s</p>\n</header>\n' % HUB_INTRO)
-    for name, blurb in GROUPS:
-        out.append('<section class="group">\n<h2>%s</h2><p class="muted">%s</p>\n<ul class="rel">\n' % (esc(name), esc(blurb)))
-        out.append("\n".join(hub_item(r["slug"], r["name"], r["cta"])
-                             for r in rows if r["group"] == name))
-        out.append("\n</ul>\n</section>\n")
-    serenity, _ = serenity_practice()
-    out.append('<section class="group">\n<h2>Neotone</h2><p class="muted">Chord cards for any Neotone layout.</p>\n'
-               '<ul class="rel">\n')
-    out.append(hub_item(NEOTONE_SLUG, "Neotone", "") + "\n")
-    out.append(hub_item(SERENITY_SLUG, SERENITY_NAME, serenity["cta"],
-                        chart_label="F# Serenity handpan scale (Neotone Mutant)"))
-    out.append("\n</ul>\n</section>\n")
+    out.extend(hub_sections(rows, script))
     out.append('<p class="muted">Handpan Theory is free in your browser. Your scales stay on your device.</p>\n'
                "</main>\n</body>\n</html>\n")
     return "".join(out)
@@ -336,7 +357,6 @@ def zh_link_item(row, script, avail):
 
 def hub_page_zh(rows, script, scripts):
     z = load_zh()[script]
-    avail = {script: {r["slug"] for r in rows}}
     url = SITE + prefix(script) + "scales/"
     title = z["hub_title"]
     description = z["hub_description"].format(n=len(rows))
@@ -346,14 +366,7 @@ def hub_page_zh(rows, script, scripts):
     out.append('<header><p>%s</p>\n<h1>%s</h1>\n' % (LOCKUP.replace("Handpan Theory home", z["home_aria"]), esc(title)))
     out.append('<p style="margin-top:8px">%s</p>\n<p class="muted" style="margin-top:6px">%s</p>\n</header>\n'
                % (esc(z["hub_intro"]), esc(z["not_steel"])))
-    for name, _ in GROUPS:
-        members = [r for r in rows if r["group"] == name]
-        if not members:
-            continue
-        label, blurb = z["groups"][name]
-        out.append('<section class="group">\n<h2>%s</h2><p class="muted">%s</p>\n<ul class="rel">\n' % (esc(label), esc(blurb)))
-        out.append("\n".join(zh_link_item(r, script, avail) for r in members))
-        out.append("\n</ul>\n</section>\n")
+    out.extend(hub_sections(rows, script))
     out.append('<p class="muted">%s</p>\n</main>\n</body>\n</html>\n' % esc(z["footer"]))
     return "".join(out)
 

@@ -9,6 +9,10 @@
     "hub_title": "手碟音階和弦表",
     "hub_description": "{n} 個手碟音階的和弦表，依音色分組，附每個和弦要敲的音。",
     "hub_intro": "每個手碟音階能彈的和弦，連同要敲的音，都在這裡。請選你的音階。",
+    "hub_practice": "練習",
+    "hub_neotone_intro": "適用於各種 Neotone 配置的和弦卡。",
+    "hub_neotone_chart": "Neotone 手碟和弦表（英文）",
+    "hub_serenity_chart": "F# Serenity 手碟音階（Neotone Mutant，英文）",
     "groups": {
       "Minor": ["小調", "低沉、帶有陰影，最常見的手碟音色。"],
       "Celtic minor": ["凱爾特小調", "省略降六級，音色柔和開闊。"],
@@ -58,6 +62,10 @@
     "hub_title": "手碟音阶和弦表",
     "hub_description": "{n} 个手碟音阶的和弦表，按音色分组，附每个和弦要敲的音。",
     "hub_intro": "每个手碟音阶能弹的和弦，连同要敲的音，都在这里。请选你的音阶。",
+    "hub_practice": "练习",
+    "hub_neotone_intro": "适用于各种 Neotone 配置的和弦卡。",
+    "hub_neotone_chart": "Neotone 手碟和弦表（英文）",
+    "hub_serenity_chart": "F# Serenity 手碟音阶（Neotone Mutant，英文）",
     "groups": {
       "Minor": ["小调", "低沉、带有阴影，最常见的手碟音色。"],
       "Celtic minor": ["凯尔特小调", "没有暗沉六度音的小调，柔和开阔。"],
