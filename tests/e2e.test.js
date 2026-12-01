@@ -14694,6 +14694,118 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       }
     });
 
+    test("ZH-RESOURCES: About and Handpan 101 follow Traditional Chinese and restore the English fallbacks", async () => {
+      const articlePath = "/zh-hant/handpan-101/";
+      const choose = async (value, language) => {
+        await b.eval(`const picker = document.getElementById("lang-select");
+          picker.value = ${JSON.stringify(value)}; picker.dispatchEvent(new Event("change", { bubbles: true })); return true;`);
+        await b.waitFor(`document.documentElement.lang === ${JSON.stringify(language)}`);
+      };
+      const menuGuide = () => b.eval(`
+        const link = document.getElementById("res-handpan-101");
+        return { label: link.textContent.trim(), aria: link.getAttribute("aria-label"), href: link.getAttribute("href") };
+      `);
+      const clickVisible = async selector => {
+        await center(selector);
+        await b.click(selector);
+      };
+      const openAbout = async () => {
+        await clickVisible("#about-open");
+        await b.waitFor('document.activeElement.id === "about-close"');
+      };
+      const closeAbout = async () => {
+        await b.key("Enter", "Enter", 13);
+        await b.waitFor('document.getElementById("about").hidden && document.activeElement.id === "settings-trigger"');
+      };
+      const about = () => b.eval(`
+        const dialog = document.getElementById("about");
+        const close = document.getElementById("about-close");
+        const text = (selector) => dialog.querySelector(selector).textContent.trim();
+        const privacy = Array.from(dialog.querySelectorAll("h3")).at(-2);
+        return {
+          lang: dialog.closest("[lang]").lang,
+          heading: text("#about-title"), back: close.textContent.trim(), backAria: close.getAttribute("aria-label"),
+          sections: Array.from(dialog.querySelectorAll("h3"), e => e.textContent.trim()),
+          groups: Array.from(dialog.querySelectorAll("h4"), e => e.textContent.trim()),
+          cards: text('a[href="#deck=d-amara-10"]'), privacy: privacy.nextElementSibling.textContent,
+          support: text("#about-support-label"), neotone: text('a[href="/scales/neotone/"]'),
+          contact: text('a[href^="mailto:"]'), overflow: dialog.scrollWidth - dialog.clientWidth
+        };
+      `);
+      const visitArticle = async () => {
+        await clickVisible("#res-handpan-101");
+        await b.waitFor(`location.pathname === "${articlePath}" && document.readyState === "complete" && document.documentElement.lang === "zh-Hant"`);
+      };
+      const hook = await b.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: 'Object.defineProperty(navigator, "languages", { get: () => ["en-US"] });',
+      });
+      try {
+        await freshLoad();
+        await b.setViewport(380, 800, true);
+        await openSettingsPanel();
+        await choose("zh-Hant", "zh-Hant");
+        assert.deepStrictEqual(await menuGuide(), { label: "手碟入門", aria: "手碟入門", href: articlePath });
+        await openAbout();
+        const translated = await about();
+        assert.strictEqual(translated.lang, "zh-Hant", "the dialog is pronounced in Traditional Chinese");
+        assert.strictEqual(translated.heading, "關於 Handpan Theory");
+        assert.deepStrictEqual([translated.back, translated.backAria], ["← 返回", "返回練習畫面"]);
+        assert.deepStrictEqual(translated.sections, ["使用方式", "試試這些音階", "新增你自己的音階", "熱門音階", "隱私權", "聯絡我們"]);
+        assert.deepStrictEqual(translated.groups, ["小調", "凱爾特小調", "小調五聲音階", "大調與明亮音階", "中東與日本音階"]);
+        assert.strictEqual(translated.cards, "D Amara 10 (D Celtic)：29 張和弦卡");
+        assert.match(translated.privacy, /歐洲經濟區、英國及瑞士不使用 Cookie.*Supabase.*Resend.*刪除帳戶/u);
+        assert.strictEqual(translated.neotone, "Neotone 和弦卡（英文）");
+        assert.strictEqual(translated.support, "請我喝杯咖啡");
+        assert.strictEqual(translated.contact, "hi@handpantheory.com");
+        assert.ok(translated.overflow <= 1, "long localized content must not create horizontal scroll");
+        await clickVisible('#about a[href="#deck=d-amara-10"]');
+        await b.waitFor('location.hash === "#deck=d-amara-10" && document.getElementById("about").hidden');
+
+        for (const lang of ["en", "zh-Hans"]) {
+          await openSettingsPanel();
+          await choose(lang, lang);
+          assert.deepStrictEqual(await menuGuide(), { label: "HANDPAN 101", aria: "Handpan 101", href: "/handpan-101/" });
+          await openAbout();
+          const fallback = await about();
+          assert.strictEqual(fallback.lang, "en");
+          assert.strictEqual(fallback.heading, "About Handpan Theory");
+          assert.deepStrictEqual([fallback.back, fallback.backAria], ["← BACK", "Back to the practice screen"]);
+          assert.strictEqual(fallback.cards, "D Amara 10 (D Celtic): 29 chord cards");
+          assert.strictEqual(fallback.neotone, "Neotone chord cards");
+          await closeAbout();
+          assert.strictEqual(await b.eval("return location.hash"), "#deck=d-amara-10");
+        }
+
+        await openSettingsPanel();
+        await choose("zh-Hant", "zh-Hant");
+        await visitArticle();
+        assert.strictEqual(await b.eval('return document.querySelector("a.brand").getAttribute("href")'), "/?lang=zh-Hant");
+        await clickVisible('.ctas a[href="/?lang=zh-Hant"]');
+        await b.waitFor(`location.pathname === "/" && location.search === "?lang=zh-Hant" && ${APP_READY_EXPR}`);
+        await openSettingsPanel();
+        await choose("auto", "zh-Hant");
+        assert.strictEqual(await b.eval("return store.lang ?? null"), null);
+        await visitArticle();
+        const add = '.ctas a[href="/?lang=zh-Hant#add"]';
+        await clickVisible(add);
+        await b.waitFor('location.search === "?lang=zh-Hant" && location.hash === "#add" && document.getElementById("scale-sheet")?.hidden === false');
+        assert.deepStrictEqual(await b.eval("return [document.documentElement.lang, store.lang ?? null]"), ["zh-Hant", null]);
+
+        await freshLoad();
+        await b.setViewport(380, 800, true);
+        await openSettingsPanel();
+        await choose("en", "en");
+        await b.send("Page.navigate", { url: new globalThis.URL(articlePath, URL).href });
+        await b.waitFor(`location.pathname === "${articlePath}" && document.readyState === "complete"`);
+        await clickVisible("a.brand");
+        await b.waitFor(`location.pathname === "/" && location.search === "?lang=zh-Hant" && ${APP_READY_EXPR}`);
+        assert.deepStrictEqual(await b.eval("return [document.documentElement.lang, store.lang]"), ["en", "en"]);
+      } finally {
+        await b.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: hook.identifier });
+        await freshLoad();
+      }
+    });
+
     test("FT: the counter reads n / 3 and is named Chord n of 3, and the rail sits under the card with the current chord marked", async () => {
       await swipeSetup("d-kurd-9", 380, 780);
       assert.deepStrictEqual(await counter(), { t: "1 / 3", a: "Chord 1 of 3" });
