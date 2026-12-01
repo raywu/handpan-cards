@@ -1,4 +1,6 @@
 {
+  "practice_fullscreen.enter": "Full screen",
+  "practice_fullscreen.exit": "Exit full screen",
   "sheet.line_label": "SCALE: (DING) TOP NOTES | OPTIONAL INNER NOTES",
   "sheet.line_sub": "[NOTE] = A BOTTOM NOTE",
   "support.label": "Buy Me a Coffee",

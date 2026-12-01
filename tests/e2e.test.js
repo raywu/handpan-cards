@@ -765,6 +765,189 @@ function run() {
     }
   });
 
+  test("FULL-SCREEN: real Back and Forward preserve the live card and URL", async () => {
+    await freshLoad();
+    try {
+      await b.setViewport(1920, 1080, false);
+      const url = await b.eval("return location.href");
+      await b.click("#next");
+      await b.click("#card");
+      const before = await countText();
+      assert.strictEqual(await cardFlipped(), true);
+
+      const exitVisible = 'document.querySelector("#fullscreen-exit")?.getClientRects().length > 0';
+      await b.click("#fullscreen-enter");
+      await b.waitFor(exitVisible, { label: "Full Screen exit is visible" });
+      const size = await b.eval(`
+        const r = document.querySelector(".scene").getBoundingClientRect();
+        return { width: r.width, height: r.height };
+      `);
+      assert.ok(Math.abs(size.height - 720) <= 1, JSON.stringify(size));
+      assert.ok(Math.abs(size.width - 521) <= 1, JSON.stringify(size));
+      assert.strictEqual(await b.eval("return location.href"), url);
+      assert.strictEqual(await countText(), before);
+      assert.strictEqual(await cardFlipped(), true);
+
+      await b.eval("history.back(); return true");
+      await b.waitFor(`!(${exitVisible})`, { label: "Back exits Full Screen" });
+      assert.strictEqual(await b.eval("return document.activeElement.id"), "fullscreen-enter");
+      await b.eval("history.forward(); return true");
+      await b.waitFor(exitVisible, { label: "Forward reenters Full Screen" });
+      assert.strictEqual(await b.eval("return location.href"), url);
+      assert.strictEqual(await countText(), before);
+      assert.strictEqual(await cardFlipped(), true);
+
+      await b.click("#fullscreen-exit");
+      await b.waitFor(`!(${exitVisible})`, { label: "Exit returns to practice" });
+      assert.strictEqual(await b.eval("return document.activeElement.id"), "fullscreen-enter");
+    } finally {
+      await b.setViewport(900, 900, false);
+    }
+  });
+
+  test("FULL-SCREEN: reload retains the view and Escape restores focus after print", async () => {
+    await freshLoad();
+    const rendered = selector => `document.querySelector("${selector}")?.getClientRects().length > 0`;
+    const exitVisible = rendered("#fullscreen-exit");
+    const enterVisible = rendered("#fullscreen-enter");
+    const printLayout = () => b.eval(`
+      const r = document.querySelector(".scene").getBoundingClientRect();
+      return {
+        card: [r.width, r.height],
+        next: getComputedStyle(document.querySelector("#next").parentElement).display,
+        railPadding: getComputedStyle(document.querySelector("#count")).paddingInline,
+      };
+    `);
+    await b.setViewport(390, 844, true);
+    try {
+      await b.eval('setTier("advanced"); return true');
+      await b.send("Emulation.setEmulatedMedia", { media: "print" });
+      await b.waitFor(`!(${enterVisible})`, { label: "normal print hides Full Screen entry" });
+      const normalPrint = await printLayout();
+      await b.send("Emulation.setEmulatedMedia", { media: "" });
+      await b.click("#fullscreen-enter");
+      await b.waitFor(exitVisible, { label: "present before reload" });
+      await b.send("Page.reload");
+      await b.waitFor(exitVisible, { label: "restored after reload" });
+      await b.send("Emulation.setEmulatedMedia", { media: "print" });
+      await b.waitFor(`!(${exitVisible}) && !(${enterVisible})`, { label: "Full Screen controls omitted from print" });
+      assert.strictEqual(await b.eval(`return ${rendered("#card")}`), true, "print retains the card");
+      assert.deepStrictEqual(await printLayout(), normalPrint, "focused and ordinary practice print the same geometry");
+      await b.send("Emulation.setEmulatedMedia", { media: "" });
+      await b.waitFor(exitVisible, { label: "return to Full Screen after preview" });
+      await b.key("Escape", "Escape", 27);
+      await b.waitFor(enterVisible, { label: "Escape restores practice" });
+      assert.strictEqual(await b.eval("return document.activeElement.id"), "fullscreen-enter");
+    } finally {
+      await b.send("Emulation.setEmulatedMedia", { media: "" });
+      await b.setViewport(900, 900, false);
+    }
+  });
+
+  test("FULL-SCREEN: compact entry and focused navigation fit in practice and progression", async () => {
+    const viewports = [[320,480], [320,520], [320,521], [320,568], [380,780], [390,844], [667,280], [844,390],
+      [481,480], [482,481], [390,520], [390,521], [320,690], [320,691],
+      [430,820], [430,821], [430,900], [430,901], [768,1024], [1024,768]];
+    await freshLoad();
+    const hasExit = 'document.querySelector("#fullscreen-exit")?.getClientRects().length > 0';
+    const geometry = `
+      const box = id => document.querySelector(id).getBoundingClientRect();
+      const hit = id => {
+        const el = document.querySelector(id), r = el.getBoundingClientRect();
+        return r.width >= 44 && r.height >= 44 && r.x >= 0 && r.y >= 0 &&
+          r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1 &&
+          [5, r.width - 5].every(x => [5, r.height - 5].every(y =>
+            el.contains(document.elementFromPoint(r.x + x, r.y + y))));
+      };
+      const clear = (a, b, pad = 0) =>
+        a.right + pad <= b.left || b.right + pad <= a.left ||
+        a.bottom + pad <= b.top || b.bottom + pad <= a.top;
+      const card = box(".scene");
+      const focusView = document.querySelector("#fullscreen-exit").getClientRects().length > 0;
+      if (focusView) return {
+        targets: ["#fullscreen-exit", "#prev", "#shuffle", "#next"].every(hit),
+        clear: ["#fullscreen-exit", "#prev", "#next"].every(id => clear(card, box(id))),
+        width: card.width, height: card.height,
+        overflow: document.documentElement.scrollWidth - innerWidth,
+      };
+      const entry = box("#fullscreen-enter"), next = box("#next");
+      const rail = document.querySelector(".seq-rail");
+      const above = next.top - entry.bottom >= 3.9 &&
+        Math.abs(entry.left + entry.width / 2 - next.left - next.width / 2) <= 1;
+      const beside = next.left - entry.right >= 3.9 && Math.abs(entry.bottom - next.bottom) <= 1;
+      return {
+        targets: ["#fullscreen-enter", "#prev", "#shuffle", "#next"].every(hit),
+        position: above ? "above" : beside ? "beside" : "unexpected",
+        clear: clear(entry, card, 3.9) && clear(entry, box("#shuffle"), 3.9) &&
+          (!rail || clear(entry, rail.getBoundingClientRect())),
+      };
+    `;
+    try {
+      for (const mode of ["A", "B", "S"]) {
+        await b.eval(mode === "S" ? 'setTier("advanced"); return true' : `setMode("${mode}"); return true`);
+        for (const [width, height] of viewports) {
+          const label = `${mode} at ${width} × ${height}`;
+          await b.setViewport(width, height, true);
+          await b.settle();
+          const resting = await b.eval(geometry);
+          assert.ok(resting.targets && resting.clear && resting.position !== "unexpected",
+            `${label}: ${JSON.stringify(resting)}`);
+          if (width === 320 && height === 568) assert.strictEqual(resting.position, "beside", label);
+          if (mode === "S" && width === 320 && height <= 520) {
+            assert.strictEqual(resting.position, "above", label);
+            const narrow = await b.eval(`
+              const scene = document.querySelector(".scene").getBoundingClientRect();
+              const main = document.querySelector("#app > main").getBoundingClientRect();
+              const footerRow = document.getElementById("foot");
+              return {
+                proportional: Math.abs(scene.width / scene.height - 63 / 87) < 0.005,
+                centered: Math.abs(scene.top + scene.height / 2 - main.top - main.height / 2) < 1,
+                footerTracks: getComputedStyle(footerRow).gridTemplateColumns.split(" ").length,
+              };
+            `);
+            assert.deepStrictEqual(narrow, { proportional: true, centered: true, footerTracks: 4 }, label);
+          }
+          if (width === 380 && height === 780 && mode !== "S") assert.strictEqual(resting.position, "above", label);
+          if (mode !== "S" && width === 320 && height === 568) {
+            const languages = await b.eval("return LANGS.slice()");
+            try {
+              for (const language of languages) {
+                await b.eval(`setLang(${JSON.stringify(language)}); return true;`);
+                await b.settle();
+                assert.deepStrictEqual(await b.eval(geometry),
+                  { targets: true, position: "beside", clear: true }, `${label} in ${language}`);
+              }
+            } finally {
+              await b.eval("setLang(null); return true;");
+            }
+          }
+          if (mode === "S" && width === 320 && height === 568) {
+            assert.strictEqual(await b.eval(`
+              const rail = document.querySelector(".seq-rail"), saved = rail.scrollLeft;
+              const area = rail.getBoundingClientRect();
+              rail.scrollLeft = 0;
+              const first = rail.firstElementChild.getBoundingClientRect();
+              rail.scrollLeft = rail.scrollWidth;
+              const last = rail.lastElementChild.getBoundingClientRect();
+              rail.scrollLeft = saved;
+              return rail.scrollWidth > rail.clientWidth && first.left >= area.left - 1 && last.right <= area.right + 1;
+            `), true, "both ends of an overflowing Advanced rail are reachable");
+          }
+          await b.click("#fullscreen-enter");
+          await b.waitFor(hasExit, { label });
+          const focused = await b.eval(geometry);
+          assert.ok(focused.targets && focused.clear && !focused.overflow, `${label}: ${JSON.stringify(focused)}`);
+          assert.ok(focused.height <= 721 && focused.height > 100, label);
+          assert.ok(Math.abs(focused.width / focused.height - 63 / 87) < 0.005, label);
+          await b.click("#fullscreen-exit");
+          await b.waitFor(`!(${hasExit})`, { label });
+        }
+      }
+    } finally {
+      await b.setViewport(900, 900, false);
+    }
+  });
+
   /* ---------------------------------------------------------------- *
    * 3. the flip
    *
