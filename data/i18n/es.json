@@ -1,4 +1,6 @@
 {
+  "practice_fullscreen.enter": "Pantalla completa",
+  "practice_fullscreen.exit": "Salir de pantalla completa",
   "sheet.line_label": "ESCALA: (DING) NOTAS DEL CONTORNO | NOTAS INTERIORES OPCIONALES",
   "sheet.line_sub": "[NOTA] = UNA NOTA INFERIOR",
   "support.label": "Invítame a un café",

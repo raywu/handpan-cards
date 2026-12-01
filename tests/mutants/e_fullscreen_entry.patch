@@ -1,0 +1,14 @@
+# kills: FULL-SCREEN: compact entry and focused navigation fit in practice and progression
+# suite: node --test --test-name-pattern FULL-SCREEN:.compact.entry.and.focused.navigation.fit.in.practice.and.progression tests/e2e.test.js
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -1579,7 +1579,7 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
+   #fullscreen-enter {
+     position: absolute;
+     inset-inline-end: 6px;
+-    bottom: calc(100% + 4px);
++    bottom: calc(100% - 4px);
+     width: var(--fullscreen-entry-size);
+     height: var(--fullscreen-entry-size);
+     margin: 0;

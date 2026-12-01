@@ -1295,12 +1295,19 @@ function run() {
       await b.waitFor('editorEl("drawerexp-body").inert', { label: "the prior collapsed drawer state to return" });
       assert.deepEqual(await model(), placed, "resize leaves the draft intact");
       await clickReady("#drawerexp-handle");
-      await b.waitFor('!editorEl("drawerexp-body").inert', { label: "the stacked tray to open" });
+      await b.waitFor('drawerExperiment.state === "OPEN" && !editorEl("drawerexp-body").inert',
+        { label: "the stacked tray to finish opening" });
       await clickReady("#editor-name");
-      await b.send("Input.insertText", { text: "A longer name carried into the desktop dock" });
+      assert.equal(await b.eval("return document.activeElement.id;"), "editor-name",
+        "click focuses Name in the 820×1180 stacked editor");
+      const draftName = "Name carried into the dock";
+      await b.eval('editorEl("editor-name").select(); return true;');
+      await b.send("Input.insertText", { text: draftName });
       const focusedName = await b.eval('return editorEl("editor-name").value;');
+      assert.equal(focusedName, draftName, "Name receives typing before the viewport changes");
       await resize(1280, 800, "wide");
-      assert.equal(await b.eval("return document.activeElement.id;"), "editor-name");
+      assert.equal(await b.eval("return document.activeElement.id;"), "editor-name",
+        "Name keeps focus in the 1280×800 wide editor");
       assert.equal(await b.eval('return editorEl("editor-name").value;'), focusedName);
       await b.key("Enter", "Enter", 13);
       const pitchBefore = await text();

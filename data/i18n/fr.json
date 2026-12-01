@@ -1,4 +1,6 @@
 {
+  "practice_fullscreen.enter": "Plein écran",
+  "practice_fullscreen.exit": "Quitter le plein écran",
   "sheet.line_label": "GAMME : (DING) NOTES DU DESSUS | NOTES INTÉRIEURES FACULTATIVES",
   "sheet.line_sub": "[NOTE] = UNE NOTE DU DESSOUS",
   "support.label": "Offrez-moi un café",

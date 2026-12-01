@@ -16,9 +16,9 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -1522,7 +1522,7 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
- .lines[data-pitch-colors] .badge { color:#92510f; }
+@@ -1612,7 +1612,7 @@ body:not([data-practice-fullscreen]) #foot.seq #count {
  @media print{
+   #fullscreen-enter, #fullscreen-bar { display: none; }
    *{-webkit-print-color-adjust:exact; print-color-adjust:exact}
 -  html,body{height:100%; min-height:0; overflow:visible; background:#fff}
 +  html,body{height:auto; min-height:0; overflow:visible; background:#fff}
