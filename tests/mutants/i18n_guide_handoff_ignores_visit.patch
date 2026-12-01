@@ -1,4 +1,4 @@
-# kills: I18N: guide handoff resolves Automatic
+# kills: I18N: guide handoff resolves Automatic for the visit and honors an explicit choice
 # suite: node --test --test-name-pattern=I18N:.guide.handoff.resolves.Automatic tests/app.test.js
 diff --git a/index.html b/index.html
 --- a/index.html
