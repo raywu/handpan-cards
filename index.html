@@ -20082,9 +20082,10 @@ const fullscreenFooter = document.getElementById("foot");
 const fullscreenCard = card.parentElement;
 const fullscreenMain = fullscreenCard?.parentElement;
 const fullscreenNext = document.getElementById("next");
+const canObserveFullscreenFit = Boolean(fullscreenMain) && typeof ResizeObserver === "function";
 
 function fitFullscreenEntry() {
-  if (practiceFullscreen || !fullscreenMain) return;
+  if (practiceFullscreen || !canObserveFullscreenFit) return;
   const nextBox = fullscreenNext.getBoundingClientRect();
   const size = fullscreenEnter.offsetWidth;
   if (!size) return;
@@ -20112,7 +20113,7 @@ function fitFullscreenEntry() {
   fullscreenFooter.toggleAttribute("data-fullscreen-beside", overlapsCard);
 }
 
-if (fullscreenMain) {
+if (canObserveFullscreenFit) {
   const fullscreenFitObserver = new ResizeObserver(fitFullscreenEntry);
   fullscreenFitObserver.observe(fullscreenMain);
   fullscreenFitObserver.observe(fullscreenFooter);
