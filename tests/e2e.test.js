@@ -845,7 +845,7 @@ function run() {
   });
 
   test("FULL-SCREEN: compact entry and focused navigation fit in practice and progression", async () => {
-    const viewports = [[320,568], [380,780], [390,844], [667,280], [844,390],
+    const viewports = [[320,480], [320,520], [320,521], [320,568], [380,780], [390,844], [667,280], [844,390],
       [481,480], [482,481], [390,520], [390,521], [320,690], [320,691],
       [430,820], [430,821], [430,900], [430,901], [768,1024], [1024,768]];
     await freshLoad();
@@ -872,10 +872,14 @@ function run() {
       };
       const entry = box("#fullscreen-enter"), next = box("#next");
       const rail = document.querySelector(".seq-rail");
+      const above = next.top - entry.bottom >= 3.9 &&
+        Math.abs(entry.left + entry.width / 2 - next.left - next.width / 2) <= 1;
+      const beside = next.left - entry.right >= 3.9 && Math.abs(entry.bottom - next.bottom) <= 1;
       return {
-        targets: hit("#fullscreen-enter") && hit("#next"),
-        above: next.top - entry.bottom >= 3.9 && Math.abs(entry.left + entry.width / 2 - next.left - next.width / 2) <= 1,
-        clear: clear(entry, card, 3.9) && (!rail || clear(entry, rail.getBoundingClientRect())),
+        targets: ["#fullscreen-enter", "#prev", "#shuffle", "#next"].every(hit),
+        position: above ? "above" : beside ? "beside" : "unexpected",
+        clear: clear(entry, card, 3.9) && clear(entry, box("#shuffle"), 3.9) &&
+          (!rail || clear(entry, rail.getBoundingClientRect())),
       };
     `;
     try {
@@ -884,7 +888,36 @@ function run() {
         for (const [width, height] of viewports) {
           const label = `${mode} at ${width} × ${height}`;
           await b.setViewport(width, height, true);
-          assert.deepStrictEqual(await b.eval(geometry), { targets: true, above: true, clear: true }, label);
+          await b.settle();
+          const resting = await b.eval(geometry);
+          assert.ok(resting.targets && resting.clear && resting.position !== "unexpected",
+            `${label}: ${JSON.stringify(resting)}`);
+          if (width === 320 && height === 568) assert.strictEqual(resting.position, "beside", label);
+          if (mode === "S" && width === 320 && height <= 520) {
+            assert.strictEqual(resting.position, "above", label);
+            const narrow = await b.eval(`
+              const scene = document.querySelector(".scene").getBoundingClientRect();
+              const main = document.querySelector("#app > main").getBoundingClientRect();
+              const footerRow = document.getElementById("foot");
+              return {
+                proportional: Math.abs(scene.width / scene.height - 63 / 87) < 0.005,
+                centered: Math.abs(scene.top + scene.height / 2 - main.top - main.height / 2) < 1,
+                footerTracks: getComputedStyle(footerRow).gridTemplateColumns.split(" ").length,
+              };
+            `);
+            assert.deepStrictEqual(narrow, { proportional: true, centered: true, footerTracks: 4 }, label);
+          }
+          if (width === 380 && height === 780 && mode !== "S") assert.strictEqual(resting.position, "above", label);
+          if (mode !== "S" && width === 320 && height === 568) {
+            const languages = await b.eval("return LANGS.slice()");
+            for (const language of languages) {
+              await b.eval(`setLang(${JSON.stringify(language)}); return true;`);
+              await b.settle();
+              assert.deepStrictEqual(await b.eval(geometry),
+                { targets: true, position: "beside", clear: true }, `${label} in ${language}`);
+            }
+            await b.eval('setLang("auto"); return true;');
+          }
           if (mode === "S" && width === 320 && height === 568) {
             assert.strictEqual(await b.eval(`
               const rail = document.querySelector(".seq-rail"), saved = rail.scrollLeft;

@@ -1580,11 +1580,19 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
     position: absolute;
     inset-inline-end: 6px;
     bottom: calc(100% + 4px);
-    width: 44px;
-    height: 44px;
+    width: var(--fullscreen-entry-size);
+    height: var(--fullscreen-entry-size);
     margin: 0;
     padding: 0;
     border-radius: 12px;
+  }
+  #foot { --fullscreen-entry-size: 44px; }
+  #foot[data-fullscreen-beside] #fullscreen-enter {
+    inset-inline-end: calc(100% + var(--ring));
+    bottom: 0;
+  }
+  #foot[data-fullscreen-beside] #shuffle:not(.reroll) {
+    max-width: max(44px, calc(100% - 2 * (var(--fullscreen-entry-size) + 2 * var(--ring))));
   }
   #fullscreen-enter[hidden], body[data-practice-fullscreen] #fullscreen-enter { display: none; }
   body:not([data-practice-fullscreen]) #fullscreen-next-controls {
@@ -1606,17 +1614,10 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
     grid-row: 1 / 3;
   }
   body:not([data-practice-fullscreen]) #foot.seq #count { padding: 0; }
-}
-@media screen and (orientation: portrait) and (max-height: 900px) {
-  body:not([data-practice-fullscreen]) #foot {
-    --fullscreen-footer-extra-room: max(0px, calc(100dvh - clamp(690px, 690px + (100vw - 320px) * 1.25, 840px)));
-    margin-top: max(var(--sp-3), calc(41px - var(--fullscreen-footer-extra-room)));
-  }
-  body:not([data-practice-fullscreen]) #foot.seq {
-    margin-top: max(var(--sp-3), calc(24px - var(--fullscreen-footer-extra-room)));
+  body:not([data-practice-fullscreen]) .scene {
+    max-height: var(--fullscreen-card-limit, none);
   }
 }
-
 @media print{
   #fullscreen-enter, #fullscreen-bar { display: none; }
   *{-webkit-print-color-adjust:exact; print-color-adjust:exact}
@@ -20077,6 +20078,45 @@ const fullscreenBar = document.getElementById("fullscreen-bar");
 let practiceFullscreen = false;
 let fullscreenLeaving = false;
 
+const fullscreenFooter = fullscreenEnter.closest("footer");
+const fullscreenCard = card.parentElement;
+const fullscreenMain = fullscreenCard.parentElement;
+const fullscreenNext = fullscreenEnter.nextElementSibling;
+
+function fitFullscreenEntry() {
+  if (practiceFullscreen) return;
+  const nextBox = fullscreenNext.getBoundingClientRect();
+  const size = fullscreenEnter.offsetWidth;
+  if (!size) return;
+  const clearance = 4; // Match the focus ring and the gap above Next.
+  const aboveLeft = nextBox.left + (nextBox.width - size) / 2;
+  const aboveBottom = nextBox.top - clearance;
+  const aboveTop = aboveBottom - size;
+
+  // Reroll sits beside Next in the short progression footer. Keep the largest
+  // centered card that fits either to the left of or above the Full Screen icon.
+  if (fullscreenFooter.classList.contains("seq") && innerHeight <= 520) {
+    const area = fullscreenMain.getBoundingClientRect();
+    const horizontalFit = 2 * (aboveLeft - clearance - (area.left + area.width / 2)) * 87 / 63;
+    const verticalFit = 2 * (aboveTop - clearance - (area.top + area.height / 2));
+    fullscreenMain.style.setProperty("--fullscreen-card-limit", `${Math.max(0, horizontalFit, verticalFit)}px`);
+    fullscreenFooter.removeAttribute("data-fullscreen-beside");
+    return;
+  }
+
+  fullscreenMain.style.removeProperty("--fullscreen-card-limit");
+  const cardBox = fullscreenCard.getBoundingClientRect();
+  const overlapsCard = aboveLeft < cardBox.right + clearance &&
+    aboveLeft + size > cardBox.left - clearance &&
+    aboveTop < cardBox.bottom + clearance && aboveBottom > cardBox.top - clearance;
+  fullscreenFooter.toggleAttribute("data-fullscreen-beside", overlapsCard);
+}
+
+const fullscreenFitObserver = new ResizeObserver(fitFullscreenEntry);
+fullscreenFitObserver.observe(fullscreenMain);
+fullscreenFitObserver.observe(fullscreenFooter);
+window.addEventListener("resize", fitFullscreenEntry);
+
 function practiceRouteAllowsFullscreen() {
   return !pageOpen && !panelOpen && !aboutOpen && !subpage &&
     (!location.hash || location.hash.startsWith(DECK_ROUTE) || location.hash.startsWith(SHARE_PREFIX));
@@ -20089,6 +20129,7 @@ function syncPracticeFullscreen() {
   practiceFullscreen = focused;
   document.body.toggleAttribute("data-practice-fullscreen", focused);
   fullscreenBar.hidden = !focused;
+  if (!focused) fitFullscreenEntry();
   const control = focused ? fullscreenExit : fullscreenEnter;
   control.focus({ preventScroll: true });
 }
