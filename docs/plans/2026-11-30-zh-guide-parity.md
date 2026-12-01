@@ -180,3 +180,10 @@ matched the previous RC, including Neotone and Serenity. A full publication
 inventory comparison found identical DEV and production output with and
 without the comment-only Pages trigger. Next, run the focused regressions
 under mutation, then exact hosted validation and deployed DEV checks.
+
+The first hosted run found that the one-card Serenity mutation still changed a
+caller-local list after the shared helper began owning the rendered cards.
+The fixture now supplies one card to the helper for Serenity only. The
+original independent three-card assertion passed on the candidate and failed
+under the mutation. Independent follow-up review passed. Generated pages and
+runtime code have no changes in this follow-up.
