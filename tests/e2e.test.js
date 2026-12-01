@@ -14714,8 +14714,9 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         await b.waitFor('document.activeElement.id === "about-close"');
       };
       const closeAbout = async () => {
-        await b.key("Enter", "Enter", 13);
-        await b.waitFor('document.getElementById("about").hidden && document.activeElement.id === "settings-trigger"');
+        await b.click("#about-close");
+        await b.waitFor('document.getElementById("about").hidden && document.activeElement.id === "settings-trigger"',
+          { label: "About closed and focus restored to Menu" });
       };
       const about = () => b.eval(`
         const dialog = document.getElementById("about");

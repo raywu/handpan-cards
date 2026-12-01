@@ -1,0 +1,15 @@
+# kills: ZH-RESOURCES: About and Handpan 101 follow Traditional Chinese and restore the English fallbacks
+# suite: node --test --test-name-pattern ^ZH-RESOURCES: tests/e2e.test.js
+# The translated dialog is marked English and receives the wrong screen-reader language.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -11894,7 +11894,7 @@
+   const decks = document.getElementById("decks");
+   const about = document.getElementById("about");
+   if (lang === "en") decks.removeAttribute("lang"); else decks.setAttribute("lang", "en");
+-  if (lang === "en" || lang === "zh-Hant") about.removeAttribute("lang"); else about.setAttribute("lang", "en");
++  if (lang === "en") about.removeAttribute("lang"); else about.setAttribute("lang", "en");
+ }
+ function applyLang() {
+   const lang = uiLang();
