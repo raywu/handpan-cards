@@ -13,12 +13,12 @@ diff --git a/index.html b/index.html
      nav.appendChild(b);if(on)active=b;
    });
    restoreBtn.hidden=!(hiddenDecks().length || Object.keys(replacements()).length);
-@@ -19480,7 +19480,7 @@ window.addEventListener("popstate", (e) => {
+@@ -19448,7 +19448,7 @@
    if (!pageOpen) return;
-   if (editorBackstop()) return;
+   const routed = sheetRouted;
    sheetRouted = false;
--  hideSheet();
-+  hideSheet(); window.__svPostEdit = true;
- });
-
- // Removing a deck the user is LOOKING AT would otherwise leave the practice
+-  hideSheet(completeLesson);
++  hideSheet(completeLesson); window.__svPostEdit = true;
+   if (routed) { pendingPop = true; history.back(); }
+ }
+ // history.back() answers with a popstate later; the entry it restores is the

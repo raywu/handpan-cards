@@ -2855,9 +2855,11 @@ test("PM rule 7: HANDPAN 101 is the second Resources link, the /handpan-101/ pag
 function pmResources() {
   const panel = pmPanel();
   const heading = panel.indexOf('<h3 class="panel-heading">Resources</h3>');
-  const nextGroup = panel.indexOf('<div class="panel-group">', heading);
-  assert.ok(heading >= 0 && nextGroup > heading, "Resources is a distinct Menu group");
-  return panel.slice(heading, nextGroup);
+  assert.ok(heading >= 0, "Resources has a heading");
+  const resources = panel.slice(heading);
+  const nextGroup = resources.search(/<div class="panel-group"(?:\s|>)/);
+  assert.ok(nextGroup > 0, "Resources is a distinct Menu group");
+  return resources.slice(0, nextGroup);
 }
 
 test("RR: Resources rows are EXPLORE SCALES, HANDPAN 101, ABOUT, each alone and full width, and the group has no external link", () => {
