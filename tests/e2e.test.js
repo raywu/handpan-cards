@@ -15490,11 +15490,15 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     await coachStep("read");
   }
 
-  async function finishPracticeLesson(advance) {
+  async function startProgressionLesson() {
     await b.click("#card");
     await coachStep("readDone");
     await coachAction("play");
     await coachStep("play");
+  }
+
+  async function finishPracticeLesson(advance) {
+    await startProgressionLesson();
     const activeChords = () => b.eval(`return [...document.querySelectorAll("#count .seq-chord")]
       .flatMap((el, index) => el.tagName === "B" ? [index] : []);`);
     assert.deepStrictEqual(await activeChords(), [0], "the real first progression chord is the only one marked current");
@@ -15596,6 +15600,46 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     await b.swipe("#card", -120);
     await coachStep("playDone");
     assert.strictEqual(await currentChord(), 1, "the next lesson follows exactly one native progression advance");
+  });
+
+  test("FTUE: switching native scales during progression updates the tutorial guidance", async () => {
+    await freshLoad();
+    // The existing unsupported-deck fixture has no home chord. Save it
+    // normally so both deck choices are real, hittable practice chips.
+    await generate("(C3) G3 D4 G4 D5");
+    const fixture = (await nativeSavedEnvelope(b)).preferredSelection;
+    assert.strictEqual(fixture.kind, "saved");
+    const preset = { kind: "builtin", id: "kurd" };
+    const switchScale = async (choice) => {
+      const chip = `#decks .chip[data-selection-kind="${choice.kind}"][data-selection-id="${choice.id}"]`;
+      await b.eval(`document.querySelector(${JSON.stringify(chip)}).scrollIntoView({block: "nearest", inline: "nearest"}); return true;`);
+      await b.click(chip);
+      await b.waitFor(`document.querySelector(${JSON.stringify(chip)})?.getAttribute("aria-current") === "true"`,
+        { label: "the chosen scale to become active" });
+      await nativeCommittedPreference(b, choice);
+    };
+    const teaching = () => b.eval(`return {
+      next: document.querySelector("#next").classList.contains("ftue-target"),
+      rail: !!document.querySelector("#count .seq-rail"),
+      choices: Array.from(document.querySelectorAll("#ftue-actions button"), button => button.dataset.ftue),
+    };`);
+
+    await switchScale(preset);
+    await replayTutorial();
+    await startProgressionLesson();
+    assert.deepStrictEqual(await teaching(), { next: true, rail: true, choices: [] });
+
+    await switchScale(fixture);
+    await coachStep("play");
+    assert.deepStrictEqual(await teaching(), { next: false, rail: false, choices: ["scale", "example"] },
+      "an unavailable progression shows the native empty card and alternate tutorial actions");
+
+    await switchScale(preset);
+    await coachStep("play");
+    assert.deepStrictEqual(await teaching(), { next: true, rail: true, choices: [] },
+      "returning to a playable scale restores the Next cue");
+    await b.click("#next");
+    await coachStep("playDone");
   });
 
   test("FTUE: Add my scale uses native Back and discard without saving", async () => {
