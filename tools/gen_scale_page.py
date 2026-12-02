@@ -607,9 +607,12 @@ def card_html(row, data, c, i, n, z=None):
     if c["bottom"]:
         css += BADGE_CSS
     deg = '&nbsp;<span class="deg">%s</span>' % esc(c["degree"]) if c["degree"] else ""
+    # The selected language can mark the English-only card copy for pronunciation.
+    card_copy_lang = z.get("card_copy_lang") if z else None
+    card_copy_attr = ' lang="%s"' % html.escape(card_copy_lang) if card_copy_lang else ""
     badge = ""
     if c["bottom"]:
-        badge = '<div class="badge">%d BOTTOM NOTE%s</div>' % (c["bottom"], "S" if c["bottom"] > 1 else "")
+        badge = '<div class="badge"%s>%d BOTTOM NOTE%s</div>' % (card_copy_attr, c["bottom"], "S" if c["bottom"] > 1 else "")
     name = c["main"] + c["sup"]
     label = z["diagram_aria"].format(name=name, notes=c["notes"]) if z else name + " chord card"
     if not z and row["kind"] != "frozen":
@@ -626,11 +629,11 @@ def card_html(row, data, c, i, n, z=None):
         '<label class="wrap"><input type="checkbox" class="flip" aria-label="%s">'
         '<div class="inner"><div class="face front">%s<div class="fname">%s</div></div>'
         '<div class="face back"><div class="card"><div class="hdr"><div class="l">%s<br><span class="num">#%d</span>%s</div>'
-        '<div class="r">%s</div></div><div class="diagwrap" role="img" aria-label="%s">%s</div>'
+        '<div class="r"%s>%s</div></div><div class="diagwrap" role="img" aria-label="%s">%s</div>'
         '<div class="lines">%s<div class="notesline">%s</div><div class="numline">%s</div></div></div></div>'
         '</div></label></template></div>\n'
         '<div class="nav">%s</div></div>\n'
-    ) % (step, css, html.escape(flip), fdeg, name_html, esc(data["name"]), c["n"], deg, esc(c["subtitle"]), html.escape(label), c["svg"],
+    ) % (step, css, html.escape(flip), fdeg, name_html, esc(data["name"]), c["n"], deg, card_copy_attr, esc(c["subtitle"]), html.escape(label), c["svg"],
          badge, c["notes_html"], c["numbers_html"], nav)
 
 

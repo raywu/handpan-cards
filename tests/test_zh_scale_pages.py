@@ -221,7 +221,7 @@ class ZhPageTest(unittest.TestCase):
         slug = "d-amara-9"
         target = "https://didgeproject.com/product/aura-handpan-various-scales-raw-steel/"
         row = world()["by"][slug]
-        for script in ["en", "zh-Hant"]:
+        for script in ("en", *SCRIPTS):
             with self.subTest(script=script):
                 p = Page(page(slug, script, copy=gen.load_copy(row, script)))
                 self.assertEqual(p.hrefs().count(target), 1)
@@ -237,16 +237,33 @@ class ZhPageTest(unittest.TestCase):
                 with self.subTest(slug=slug, script=script):
                     rendered = page(slug, script)
                     for markup in expected:
+                        if script == "zh-Hans" and markup.startswith('<div class="badge"'):
+                            markup = markup.replace('class="badge"', 'class="badge" lang="en"')
                         self.assertEqual(rendered.count(markup), 1)
+                    if script == "zh-Hans":
+                        self.assertEqual(rendered.count('<div class="r" lang="en">'), 3)
 
     def test_zh_pages_link_the_published_101_for_their_language(self):
-        for script, d in SCRIPTS.items():
-            hrefs = Page(page(script=script)).hrefs()
-            self.assertIn("/%s/scales/" % d, hrefs)
-            guide = "/zh-hant/handpan-101/" if script == "zh-Hant" else "/handpan-101/"
-            self.assertIn(guide, hrefs)
-            self.assertNotIn("/zh-hans/handpan-101/", hrefs)
-            self.assertNotIn("/scales/", hrefs)
+        with tempfile.TemporaryDirectory() as tmp:
+            old = gen.SITE_DIR
+            gen.SITE_DIR = tmp
+            self.addCleanup(setattr, gen, "SITE_DIR", old)
+            for script, directory in SCRIPTS.items():
+                with self.subTest(script=script):
+                    fallback = Page(page(script=script))
+                    english, = [attrs for tag, attrs in fallback.tags
+                                if tag == "a" and attrs.get("href") == "/handpan-101/"]
+                    if script == "zh-Hans":
+                        self.assertEqual(english.get("hreflang"), "en")
+                        self.assertIn("手碟入门（英文）", fallback.norm())
+                    article = Path(tmp, directory, "handpan-101", "index.html")
+                    article.parent.mkdir(parents=True)
+                    article.write_text(f'<html lang="{script}"><h1>Handpan 101</h1></html>', encoding="utf-8")
+                    localized = Page(page(script=script))
+                    self.assertIn(f"/{directory}/handpan-101/", localized.hrefs())
+                    self.assertIn(f"/{directory}/scales/", localized.hrefs())
+                    self.assertNotIn("/handpan-101/", localized.hrefs())
+                    self.assertNotIn("/scales/", localized.hrefs())
 
     def test_sibling_links_follow_the_copy_that_exists(self):
         zh = lambda h: [x for x in Page(h).hrefs() if x.startswith("/zh-hant/scales/") and x != "/zh-hant/scales/"]
@@ -447,27 +464,31 @@ class ZhCommittedBytesTest(unittest.TestCase):
                     urls.append(href)
             return urls
 
-        localized_pages = sorted((root / "zh-hant" / "scales").glob("**/index.html"))
-        self.assertEqual(len(localized_pages), 17)
-        for path in localized_pages:
-            english = root.joinpath(*path.relative_to(root).parts[1:])
-            with self.subTest(guide=path.parent.name):
-                targets = app_urls(english)
-                self.assertGreaterEqual(len(targets), 3)
-                self.assertEqual(app_urls(path), [f"/?lang=zh-Hant{href[1:]}" for href in targets])
+        for script, directory in SCRIPTS.items():
+            localized_pages = sorted((root / directory / "scales").glob("**/index.html"))
+            self.assertEqual(len(localized_pages), 17)
+            for path in localized_pages:
+                english = root.joinpath(*path.relative_to(root).parts[1:])
+                with self.subTest(script=script, guide=path.parent.name):
+                    targets = app_urls(english)
+                    self.assertGreaterEqual(len(targets), 3)
+                    self.assertEqual(app_urls(path), [f"/?lang={script}{href[1:]}" for href in targets])
 
-    def test_app_chart_inventory_matches_published_hant_pages(self):
+    def test_app_chart_inventory_matches_published_chinese_pages(self):
         root = Path(ROOT)
         marker = r"^const LOCALIZED_CHART_ROUTES = (.*);$"
         app = (root / "index.html").read_text(encoding="utf-8")
         inline, = re.findall(marker, app, re.M)
-        targets = {"/scales/": "/zh-hant/scales/"}
-        for path in (root / "zh-hant" / "scales").glob("*/index.html"):
-            targets[f"/scales/{path.parent.name}/"] = f"/zh-hant/scales/{path.parent.name}/"
-        self.assertEqual(len(targets), 17)
-        self.assertTrue((root / "zh-hant/handpan-101/index.html").is_file())
-        targets["/handpan-101/"] = "/zh-hant/handpan-101/"
-        self.assertEqual(json.loads(inline), {"zh-Hant": targets})
+        expected = {}
+        for script, directory in SCRIPTS.items():
+            targets = {"/scales/": f"/{directory}/scales/"}
+            for path in (root / directory / "scales").glob("*/index.html"):
+                targets[f"/scales/{path.parent.name}/"] = f"/{directory}/scales/{path.parent.name}/"
+            self.assertEqual(len(targets), 17)
+            self.assertTrue((root / directory / "handpan-101/index.html").is_file())
+            targets["/handpan-101/"] = f"/{directory}/handpan-101/"
+            expected[script] = targets
+        self.assertEqual(json.loads(inline), expected)
         self.assertEqual(gen.main(["--sync-app-locales", "--check"]), 0)
 
     def test_the_drift_check_sees_a_missing_stale_and_current_page(self):

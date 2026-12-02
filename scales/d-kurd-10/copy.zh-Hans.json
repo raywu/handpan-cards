@@ -1,0 +1,12 @@
+{
+  "title": "D Kurd 10 手碟和弦表",
+  "description": "用 D Kurd 10 的和弦卡练习 D 小调的 i、iv、v。对照 D Kurd 9，了解多出的高音 C5。",
+  "updated": "2026-12-01",
+  "lead_html": "D3 是中心音，外圈有九个音。这个配置比 <a href=\"/zh-hans/scales/d-kurd-9/\">D Kurd 9</a> 多了 C5。先试 D 小调的 <b>i</b>、<b>iv</b>、<b>v</b>，按每张卡列出的音依次演奏。",
+  "alias_html": "也称 Kurdish Minor。",
+  "history_html": [
+    "这款手碟采用 D 自然小调（Aeolian）。名称借自阿拉伯和土耳其音乐的 Kurd 调式，但两者并不完全相同。Kurd 调式以半音开始，更接近弗里吉亚调式。从外圈第一个音 A 开始，A、Bb、C、D、E、F、G 就形成 A 弗里吉亚调式。<a href=\"https://www.sarazhandpans.com/handpan-scales/kurd/\">Saraz Handpans</a> 将这个音阶的推广和名称归功于 SPB 手碟制作者 Victor Levinson。后来，<a href=\"https://www.handpan.world/en/blogs/handpan-stimmungen/the-shortest-known-and-most-used-handpan-scale\">早期的热门视频</a>让更多人认识了它。"
+  ],
+  "who_html": "Victor Levinson 通过 SPB 手碟推广了这个音阶，早期的热门视频也让它更为普及。",
+  "progression_tail_html": "，均可在上壳演奏。也可参考<a href=\"https://www.youtube.com/shorts/YcmgdgZTpHc\" target=\"_blank\" rel=\"noopener\">七种和弦演奏方式</a>。"
+}

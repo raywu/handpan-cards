@@ -1,0 +1,13 @@
+{
+  "title": "C# Hijaz / Orion 9 手碟和弦表",
+  "description": "用三张和弦卡练习 C# Hijaz / Orion 9，查看 C#3 中心音配置和每个和弦的演奏音位。",
+  "updated": "2026-12-01",
+  "lead_html": "Hijaz 音色深沉。可以先练下方三个和弦，按每张卡列出的音依次演奏。",
+  "alias_html": "<a href=\"https://www.sarazhandpans.com/handpan-scales/c-sharp-hijaz/\">Saraz Handpans</a> 将 C# Hijaz 描述为以 C#3 为中心音、采用 F# 和声小调音列的配置。",
+  "history_html": [
+    "和声小调将自然小调的第七级升高半音，因此第五级可以构成大三和弦。以第五级为起点时，也可听作弗里吉亚属调式（Phrygian Dominant）。<a href=\"https://www.sarazhandpans.com/handpan-scales/c-sharp-hijaz/\">Saraz Handpans</a> 提到，中东、阿拉伯、弗拉门戈和古典音乐以及许多电影配乐都会用到这种音列。",
+    "<a href=\"https://www.sarazhandpans.com/handpan-scales/hijaz/\">Saraz Handpans</a> 将手碟上的 Hijaz 配置追溯到 PANArt 的第一代 Hang。"
+  ],
+  "who_html": "",
+  "progression_tail_html": "，均可在上壳演奏。"
+}
