@@ -6,13 +6,16 @@ on:
       compare_chrome:
         type: boolean
         default: false
+      full_archived:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   focused:
-    if: github.ref == 'refs/heads/codex/tri65-touch-undo-diagnostic' && !inputs.compare_chrome
+    if: github.ref == 'refs/heads/codex/tri65-touch-undo-diagnostic' && !inputs.compare_chrome && !inputs.full_archived
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -41,6 +44,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Use the archived build with the exact release candidate tests
+        if: inputs.full_archived
+        run: |
+          curl -fSs -o "$RUNNER_TEMP/chrome.zip" "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.36/linux64/chrome-linux64.zip"
+          unzip -q "$RUNNER_TEMP/chrome.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/chrome-linux64/chrome" --version
+          echo "CHROME_BIN=$RUNNER_TEMP/chrome-linux64/chrome" >> "$GITHUB_ENV"
+          git show b0aea7a067d81a9aa16b810fecf159e518d82534:tests/editor_e2e.test.js > tests/editor_e2e.test.js
       - name: Reproduce in the original browser shard
         run: |
           google-chrome --version
