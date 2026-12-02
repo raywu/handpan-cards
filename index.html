@@ -1627,6 +1627,65 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
   #share-copy, #share-url, #saved-status, #saved-temporary-use, #scale-swipe-cue, .move-banner, #strip-add{display:none}
   #strip-add + *{margin-left:auto}
 }
+/* Guided tutorial sits outside the native card and editor surfaces. */
+#app[data-ftue-header] > header {visibility:hidden}
+#ftue {
+  position:fixed; z-index:12; inset-block-start:max(6px, env(safe-area-inset-top)); left:50%; transform:translateX(-50%);
+  width:min(calc(100% - 24px), 25rem); padding:3px 10px 7px; flex:none;
+  border:1px solid #50463a; border-radius:12px; background:#24201c; color:#f6f1e7;
+  font:600 .875rem/1.27 "Nunito Sans",system-ui,sans-serif; user-select:text;
+}
+#ftue p {margin:0}
+#ftue .ftue-head, #ftue .ftue-identity, #ftue .ftue-status {display:flex; align-items:center}
+#ftue .ftue-head {justify-content:space-between; gap:8px; min-height:44px}
+#ftue .ftue-identity {gap:7px; min-width:0}
+#ftue .ftue-status {gap:2px}
+#ftue .ftue-mark {width:26px; height:23px; object-fit:contain; flex:0 0 auto}
+#ftue .ftue-wordmark {font-size:.9375rem; font-weight:800}
+#ftue .ftue-progress {color:#e0cda8; font-size:.75rem; font-weight:800; white-space:nowrap}
+#ftue .ftue-rows {display:flex; flex-wrap:wrap; gap:3px 8px; margin-top:2px}
+#ftue .ftue-rows:empty {display:none}
+#ftue button {
+  display:inline-flex; align-items:center; justify-content:center; min-height:44px; min-width:44px; max-width:100%;
+  padding:6px 10px; border:1px solid transparent; border-radius:8px; cursor:pointer; overflow-wrap:anywhere;
+  font:800 .875rem/1.1 "Nunito Sans",system-ui,sans-serif;
+}
+#ftue .ftue-primary {border-color:#61489b; background:#61489b; color:white}
+#ftue .ftue-secondary {border-color:#716354; background:#332b23; color:#faf4e9}
+#ftue .ftue-quiet {background:transparent; color:inherit; text-decoration:underline; text-underline-offset:.2em}
+#ftue button:focus-visible, #card.ftue-target:focus-visible, #next.ftue-target:focus-visible {outline:3px solid #a96f20; outline-offset:3px}
+#card.ftue-target .face, #next.ftue-target {outline:2px solid #e3c376; outline-offset:3px}
+#ftue .ftue-rows:has([data-ftue="restart"]) {display:grid; grid-template-columns:repeat(2,minmax(0,1fr))}
+#settings-panel #res-ftue-replay {min-height:44px; overflow-wrap:anywhere}
+@media (hover:hover) {#ftue button:hover {filter:brightness(1.15)}}
+@media (max-width:359px) {
+  #ftue {inset-block-start:env(safe-area-inset-top); padding-block:0; line-height:1.215}
+  #ftue .ftue-rows {margin-top:0}
+  #ftue[data-step="playDone"] .ftue-rows {display:grid; grid-template-columns:repeat(2,minmax(0,1fr))}
+  #ftue[data-step="playDone"] p {font-family:"Nunito Sans",Arial,sans-serif; letter-spacing:-.01em}
+}
+@media (min-width:600px) {
+  #ftue {inset-block-start:50%; left:max(12px, env(safe-area-inset-left)); transform:translateY(-42%); width:min(29vw,15rem)}
+}
+@media (min-width:600px) and (max-height:445px) {
+  #ftue {inset-block-start:max(60px, calc(env(safe-area-inset-top) + 56px)); width:min(32vw,13rem); padding-block:0; transform:none; line-height:1.215}
+  #ftue .ftue-head {gap:2px; min-height:40px}
+  #ftue .ftue-identity {gap:4px}
+  #ftue .ftue-wordmark {font-size:.8125rem}
+  #ftue .ftue-mark {width:19px; height:17px}
+  #ftue button {padding-inline:6px}
+  #ftue .ftue-rows {column-gap:4px; margin-top:0}
+  #ftue[data-step="playDone"] .ftue-rows {display:grid; grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (min-width:1024px) and (min-height:700px) {
+  #ftue {width:min(100%,25rem); padding:6px 12px 8px}
+  #ftue[data-placement="desktop-gap"] {
+    inset-block-start:var(--ftue-desktop-top); left:var(--ftue-desktop-center); transform:translateX(-50%);
+  }
+  #ftue[data-placement="desktop-flow"] {position:static; transform:none; margin-block:8px}
+  #ftue:is([data-step="done"], [data-step="resume"]) .ftue-head {min-height:26px}
+}
+@media print {#ftue, #ftue-announcement {display:none}}
 </style>
 </head>
 <body>
@@ -1661,6 +1720,22 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
 </header>
 
 <div id="fullscreen-bar" hidden><button class="mode" type="button" id="fullscreen-exit">Exit full screen</button></div>
+<section id="ftue" hidden>
+  <div class="ftue-head">
+    <div class="ftue-identity">
+      <img class="ftue-mark" src="brand/mark.svg" alt="" width="26" height="23">
+      <span class="ftue-wordmark" lang="en">Handpan Theory</span>
+      <h2 class="sr-only" id="ftue-heading" tabindex="-1"></h2>
+    </div>
+    <div class="ftue-status">
+      <span class="ftue-progress" id="ftue-progress"></span>
+      <button type="button" class="ftue-quiet" id="ftue-skip"></button>
+    </div>
+  </div>
+  <p id="ftue-copy"></p>
+  <div class="ftue-rows" id="ftue-actions"></div>
+</section>
+<div class="sr-only" id="ftue-announcement" role="status"></div>
 <main>
   <div class="scene">
     <!-- Both faces stay in the DOM (the flip is a CSS transform), so the one
@@ -1942,6 +2017,9 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
     <div class="modebar">
       <button class="mode" type="button" id="about-open" aria-haspopup="dialog">ABOUT</button>
     </div>
+  </div>
+  <div class="modebar" id="ftue-replay-row" hidden>
+    <button class="mode" id="res-ftue-replay" type="button"></button>
   </div>
   <div class="panel-group"><h3 class="panel-heading" id="panel-lang-heading">Language</h3><select id="lang-select" aria-labelledby="panel-lang-heading"></select></div>
   </div>
@@ -11914,6 +11992,7 @@ function applyLang() {
   buildChips();
   render();
   updateSavedStatus();
+  paintFtue();
 }
 // Both reads are TYPE-guarded, not just truthiness-guarded: "hpfc" is shared,
 // so a sibling feature (or a hand-edited value) can leave any JSON type here,
@@ -11949,8 +12028,7 @@ const deck = () => selectedDeck();
 const save = () => updateSettings(next => {
   // Saved selection/hidden state has one authority in the collection. Keep
   // legacy deck/hidden fields untouched for old clients and recovery.
-  next.mode = mode;
-  next.tier = tier;
+  if (!ftuePractice) { next.mode = mode; next.tier = tier; }
   next.printPaper = printPaper;
 });
 
@@ -13597,6 +13675,7 @@ function setPrintMenu(open, id = "print-menu") {
     if (on) placePrintMenu(menu);
     m.trigger().setAttribute("aria-expanded", on ? "true" : "false");
   }
+  ftueVisibility();
 }
 function togglePaperMenu() {
   setPrintMenu(document.getElementById("print-paper-menu").hidden, "print-paper-menu");
@@ -19176,9 +19255,16 @@ async function editorSave(fromDialog = false) {
       s.kind = "saved";
       return;
     }
-    closeScaleSheet();
+    const tutorialEditor = ftueEditorGeneration === generation;
+    closeScaleSheet(!tutorialEditor);
     selectDeck({ kind: "saved", id: result.instanceId }, false);
     document.querySelector("#decks .chip.on")?.focus();
+    if (tutorialEditor) {
+      ftueEditorGeneration = null;
+      const savedForLesson = selection.kind === "saved" && selection.id === result.instanceId;
+      if (savedForLesson) setMode("A", false);
+      ftueShow(savedForLesson ? "done" : "resume", true);
+    }
     track("scale_create", { note_count: Object.keys(d.fields).length, has_bottom: Object.values(d.fields).some((f) => f[3] === "bottom") ? 1 : 0, ...(addSource ? { add_source: addSource } : {}) });
     if (!retried) say((base ? t("sheet.updated", { name: d.name }) : t("sheet.generated", { n: d.chords.length })) + (warned.length ? " " + warned.join(" ") : ""), warned.length ? "warn" : "ok");
   } finally {
@@ -19239,6 +19325,7 @@ function showSheet(opener) {
   sheet.removeAttribute("hidden");
   pageOpen = true;
   setInert(true, background);
+  ftueVisibility();
   returnPop = false;
   sheetPreTagged = !reuseEntry;
   if (sheetPreTagged) history.replaceState({ ...history.state, preSheet: true }, "", location.href);
@@ -19287,7 +19374,8 @@ function openEditSheet(d, opener) {
   editorOpen(d);
 }
 /** Take the page down. The DOM half only - the route is the caller's. */
-function hideSheet() {
+function hideSheet(completeLesson = true) {
+  const tutorialEditor = ftueEditorGeneration === sheetGeneration;
   navigationGeneration++;
   returnPop = false;
   editorClose();
@@ -19322,15 +19410,21 @@ function hideSheet() {
   const pillOpener=pageOpener?.id==="strip-add"&&!desktopMQ.matches?stripAdd:null;
   (pillOpener || liveOpener || document.querySelector("#decks .chip.on") || addChip).focus();
   pageOpener = null;pageOpenerSelection=null;sheetAddSource=null;
+  if (tutorialEditor && completeLesson) {
+    ftueEditorGeneration = null;
+    ftueShow("resume", true);
+  } else if (!tutorialEditor) {
+    ftueVisibility();
+  }
 }
 // The app's own way out: BACK, Escape, or a save that finishes. It pops the
 // entry showSheet() pushed, so the address bar and the stack end where they
 // started and the next back press belongs to whatever came before the page.
-function closeScaleSheet() {
+function closeScaleSheet(completeLesson = true) {
   if (!pageOpen) return;
   const routed = sheetRouted;
   sheetRouted = false;
-  hideSheet();
+  hideSheet(completeLesson);
   if (routed) { pendingPop = true; history.back(); }
 }
 // history.back() answers with a popstate later; the entry it restores is the
@@ -19721,15 +19815,24 @@ const card = document.getElementById("card");
 // §8 E3: with order emptied (an unsupported deck in mode S), stepping or
 // flipping must throw nothing and change nothing - render() itself already
 // draws the message in that state (renderSeqEmpty above).
-function flip() { if (!order.length) return; flipped = !flipped; render(); track("card_flip", { mode }); }
+function flip() {
+  if (!order.length) return;
+  flipped = !flipped;
+  render();
+  track("card_flip", { mode });
+  if (!ftue.hidden && ftueStep === "read" && flipped) ftueShow("readDone");
+}
 function step(dir) {
   if (!order.length) return;
+  const previousIndex = idx;
   idx = (idx + dir + order.length) % order.length;
   // N40/OV2: suppress .card's reverse-flip transition across every reset.
   card.style.transition = "none";
   flipped = false; render();
   card.offsetHeight;
   card.style.transition = "";
+  if (!ftue.hidden && ftueStep === "play" && mode === "S" && dir > 0 && idx !== previousIndex)
+    ftueShow("playDone");
 }
 card.addEventListener("click", flip);
 // #card holds no controls (the e2e test that no control lives inside the card pins that).
@@ -19781,7 +19884,7 @@ function panelStops() {
           // Tab follows the visual order and ends at the pinned support link.
           // Eng review amendment 1: the Resources links join the Tab trap
           // after the print controls, in DOM order.
-          ...(grid ? [...prints, ...scales] : [...scales, ...prints]), ...res, lang, document.getElementById("menu-support")]
+          ...(grid ? [...prints, ...scales] : [...scales, ...prints]), ...res, ftueReplay, lang, document.getElementById("menu-support")]
     .filter(isStop);
 }
 function openPanel() {
@@ -19795,6 +19898,7 @@ function openPanel() {
   settingsPanel.setAttribute("role", "dialog");
   settingsPanel.setAttribute("aria-modal", "true");
   setInert(true, panelBackground);
+  ftueVisibility();
 }
 function closePanel() {
   if (!panelOpen) return;
@@ -19809,6 +19913,7 @@ function closePanel() {
   setInert(false, panelBackground);
   disarmReset();
   retireLinkUI();
+  ftueVisibility();
   settingsTrigger.focus();
 }
 /* ---------------- about overlay ---------------- */
@@ -19840,6 +19945,7 @@ function openAbout() {
   aboutOpen = true;
   setInert(true, aboutBackground());
   document.documentElement.classList.add("about-open");
+  ftueVisibility();
   history.pushState({ about: true }, "", ABOUT_ROUTE);
   aboutSection.scrollTop = 0;
   syncAboutHead();
@@ -19852,6 +19958,7 @@ function hideAbout() {
   aboutOpen = false;
   setInert(false, aboutBackground());
   document.documentElement.classList.remove("about-open");
+  ftueVisibility();
   (desktopMQ.matches ? aboutOpenBtn : settingsTrigger).focus();
 }
 // The app's own way out: BACK, Escape, or a link to the deck already shown.
@@ -19928,6 +20035,7 @@ function openSubpage(name) {
   subpage = name;
   setInert(true, subpageBackground());
   document.documentElement.classList.add(name + "-open");
+  ftueVisibility();
   history.pushState({ [name]: true }, "", page.route);
   page.section.scrollTop = 0;
   syncPageHead();
@@ -19941,6 +20049,7 @@ function hideSubpage() {
   subpage = null;
   setInert(false, subpageBackground());
   document.documentElement.classList.remove(name + "-open");
+  ftueVisibility();
   if (page.onHide) page.onHide();
   (desktopMQ.matches ? page.opener() : settingsTrigger).focus();
 }
@@ -20027,12 +20136,13 @@ function syncTierUI() {
 // transition, so from S the deal is made here first. `seq` is cleared so
 // `prev` is empty: a tier switch must never reject a sequence merely because
 // the previous tier dealt the same chords.
-function setTier(t) {
+function setTier(t, persist = true) {
+  if (persist) finishFtue();
   tier = t; seq = null;
-  track("progression_view", { tier: t });
+  if (persist) track("progression_view", { tier: t });
   if (mode === "S") setOrder();
-  setMode("S");
-  closePanel();
+  setMode("S", persist);
+  if (persist) closePanel();
 }
 document.getElementById("tier-basic").onclick = () => setTier("basic");
 document.getElementById("tier-intermediate").onclick = () => setTier("intermediate");
@@ -20058,6 +20168,7 @@ function syncShuffleLabel() {
   }
 }
 function setMode(m, persist = true) {
+  if (persist) finishFtue();
   const wasS = mode === "S";
   mode = m; flipped = false; if(persist)save();
   // .on is a colour; aria-pressed is the state. Both, always together.
@@ -20207,6 +20318,7 @@ function syncPracticeFullscreen() {
   practiceFullscreen = focused;
   document.body.toggleAttribute("data-practice-fullscreen", focused);
   fullscreenBar.hidden = !focused;
+  ftueVisibility();
   if (!focused) fitFullscreenEntry();
   const control = focused ? fullscreenExit : fullscreenEnter;
   control.focus({ preventScroll: true });
@@ -20745,6 +20857,7 @@ async function moveDigest(text) {
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return Array.from(new Uint8Array(digest).slice(0, 8), x => x.toString(16).padStart(2, "0")).join("");
 }
+const ftueEntryHash = location.hash;
 let movePayload = null;
 if (MOVE_ARMED && !MOVE_ON_OLD) {
   const arrived = /^#move=([A-Za-z0-9_-]*)&then=(.*)$/.exec(location.hash);
@@ -21431,6 +21544,193 @@ function syncBoot() {
   if (incomingAccount) { incomingAccount = false; routedSubpage("account"); }
 }
 
+/* ---------------- first-time walkthrough ---------------- */
+const ftue = document.getElementById("ftue");
+const ftueApp = document.getElementById("app");
+const ftueHeading = document.getElementById("ftue-heading");
+const ftueProgress = document.getElementById("ftue-progress");
+const ftueCopy = document.getElementById("ftue-copy");
+const ftueActions = document.getElementById("ftue-actions");
+const ftueSkip = document.getElementById("ftue-skip");
+const ftueReplay = document.getElementById("res-ftue-replay");
+const ftueAnnounce = document.getElementById("ftue-announcement");
+const ftueNext = document.getElementById("next");
+const ftueHeader = document.querySelector("header");
+const ftueMain = document.querySelector("main");
+const ftuePortrait = window.matchMedia("(max-width:599px)");
+const ftueLessons = {
+  read: ["readTitle", 1, "flip"],
+  readDone: ["readTitle", 1, "diagram", [["play", "try", "primary"]]],
+  play: ["playTitle", 2, "first"],
+  playDone: ["playTitle", 2, "rail", [["scale", "add", "primary"], ["example", "example", "secondary"]]],
+  resume: ["completeTitle", 3, "resume", [["close", "start", "primary"], ["restart", "restart", "secondary"]]],
+  done: ["completeTitle", 3, "saved", [["close", "start", "primary"], ["restart", "restart", "secondary"]]],
+};
+const FTUE_EXAMPLE = "(D3) A3 C4 D4 E4 F4 G4 A4";
+let ftueStep = "";
+let ftuePractice = null;
+let ftueEditorGeneration = null;
+let ftuePlacementFrame = 0;
+
+function fitFtue() {
+  ftuePlacementFrame = 0;
+  if (ftue.hidden || !desktopMQ.matches) return;
+  // Compute from the native no-strip layout. The flow fallback itself shifts the stage.
+  ftue.dataset.placement = "desktop-gap";
+  const clearance = 8;
+  const stage = ftueMain.getBoundingClientRect();
+  const sceneStyle = getComputedStyle(scene);
+  const sceneTop = stage.top + (stage.height - parseFloat(sceneStyle.height)) / 2 + (parseFloat(sceneStyle.top) || 0);
+  const firstTop = ftueHeader.getBoundingClientRect().bottom + clearance;
+  const lastTop = sceneTop - ftue.getBoundingClientRect().height - clearance;
+  if (lastTop < firstTop) {
+    ftue.dataset.placement = "desktop-flow";
+    return;
+  }
+  ftue.style.setProperty("--ftue-desktop-top", Math.max(firstTop, lastTop - clearance) + "px");
+  ftue.style.setProperty("--ftue-desktop-center", (stage.left + stage.width / 2) + "px");
+}
+
+function ftueVisibility() {
+  ftue.hidden = !ftueStep || pageOpen || panelOpen || aboutOpen || !!subpage || practiceFullscreen || printMenuOpen();
+  const visible = !ftue.hidden;
+  if (visible && desktopMQ.matches && !ftuePlacementFrame) ftuePlacementFrame = requestAnimationFrame(fitFtue);
+  if (!desktopMQ.matches) ftue.dataset.placement = ftuePortrait.matches ? "header" : "side";
+  ftueApp.toggleAttribute("data-ftue-header", visible && ftuePortrait.matches);
+  card.classList.toggle("ftue-target", visible && ftueStep === "read");
+  ftueNext.classList.toggle("ftue-target", visible && ftueStep === "play" && !!order.length);
+}
+
+function paintFtue(focus = false) {
+  ftueReplay.textContent = t("ftue.replay");
+  document.getElementById("ftue-replay-row").hidden = !!ftueStep;
+  ftue.setAttribute("aria-label", t("ftue.label"));
+  ftueAnnounce.textContent = "";
+  ftueVisibility();
+  if (!ftueStep) return;
+  const active = ftue.contains(document.activeElement) ? document.activeElement : null;
+  const [title, step, instruction, controls = []] = ftueLessons[ftueStep];
+  const noProgression = ftueStep === "play" && !order.length;
+  ftue.dataset.step = ftueStep;
+  ftueHeading.textContent = t("ftue." + title);
+  ftueProgress.textContent = t("ftue.progress", { n: step });
+  ftueCopy.textContent = t("ftue." + (noProgression ? "choose" : instruction));
+  ftueSkip.hidden = step === 3;
+  if (ftueSkip.hidden) ftueSkip.removeAttribute("data-ftue"); else ftueSkip.dataset.ftue = "close";
+  ftueSkip.textContent = t("ftue.skip");
+  ftueActions.innerHTML = (noProgression ? ftueLessons.playDone[3] : controls).map(([action, key, tone]) =>
+    `<button type="button" class="ftue-${tone}" data-ftue="${action}">${tHtml("ftue." + key)}</button>`
+  ).join("");
+  if (!ftue.hidden && (focus || active)) {
+    const sameAction = active?.dataset.ftue === "close" && active === ftueSkip && !ftueSkip.hidden ? ftueSkip :
+      [...ftueActions.children].find(button => button.dataset.ftue === active?.dataset.ftue);
+    (focus ? ftueHeading : sameAction || ftueHeading).focus({ preventScroll:true });
+  } else if (!ftue.hidden && (ftueStep === "readDone" || ftueStep === "playDone")) {
+    ftueAnnounce.textContent = ftueCopy.textContent + (ftueStep === "playDone" ? " " + t("ftue.choose") : "");
+  }
+}
+
+function ftueShow(step, focus = false) {
+  ftueStep = step;
+  paintFtue(focus);
+}
+
+function ftueRead(focus) {
+  const previous = ftuePractice;
+  if (!previous) ftuePractice = { mode, tier, selection:savedClone(selection), order, idx, flipped, seq, shuffled };
+  if (mode !== "A") setMode("A", false);
+  else if (flipped) { flipped = false; render(); }
+  ftueShow("read", focus);
+}
+
+function finishFtue(restoreFocus = false) {
+  if (!ftueStep) return;
+  const previous = ftuePractice;
+  ftuePractice = null;
+  ftueEditorGeneration = null;
+  ftueShow("");
+  if (previous) {
+    const currentTier = tier;
+    tier = previous.tier;
+    if (mode !== previous.mode) setMode(previous.mode, false);
+    else if (mode === "S" && tier !== currentTier) { seq = null; setOrder(); render(); }
+    if (savedEqual(previous.selection, selection) && previous.shuffled === shuffled) {
+      ({ order, idx, flipped, seq } = previous);
+      render();
+    }
+  }
+  if (restoreFocus) (desktopMQ.matches ? ftueReplay : settingsTrigger).focus({ preventScroll:true });
+}
+
+function ftuePlay() {
+  setTier("basic", false);
+  ftueShow("play", true);
+}
+
+function ftueOpenEditor(useExample) {
+  if (ftue.hidden || pageOpen) return;
+  openScaleSheet(desktopMQ.matches ? addChip : settingsTrigger, "menu");
+  ftueEditorGeneration = sheetGeneration;
+  if (useExample) {
+    editorStartEdit();
+    editorEl("editor-line").value = FTUE_EXAMPLE;
+    editorEl("editor-line").dispatchEvent(new Event("input", { bubbles:true }));
+    editorCommitLine();
+  }
+}
+
+ftue.addEventListener("click", event => {
+  const action = event.target.closest("button")?.dataset.ftue;
+  if (action === "play") ftuePlay();
+  else if (action === "scale" || action === "example") ftueOpenEditor(action === "example");
+  else if (action === "close") finishFtue(true);
+  else if (action === "restart") ftueRead(true);
+});
+ftueReplay.addEventListener("click", () => {
+  closePanel();
+  if (!pageOpen && !aboutOpen && !subpage && !practiceFullscreen) ftueRead(true);
+});
+ftue.addEventListener("keydown", event => {
+  if (event.key !== "Escape") return;
+  event.preventDefault();
+  event.stopPropagation();
+  finishFtue(true);
+});
+window.addEventListener("resize", ftueVisibility);
+if (typeof ResizeObserver === "function") {
+  const fit = new ResizeObserver(() => {
+    if (!ftue.hidden && desktopMQ.matches && !ftuePlacementFrame) ftuePlacementFrame = requestAnimationFrame(fitFtue);
+  });
+  for (const element of [ftue, ftueHeader, scene]) fit.observe(element);
+}
+
+function ftueFreshBeforeRouting() {
+  const migration = savedState?.migration;
+  const priorPractice = ["deck", "mode", "tier", "printPaper", "pitchColors"].some(key => savedOwn(store, key));
+  return savedMode === "durable" && !savedIssue && !savedRecovery && hadSavedCollectionAtBoot === false &&
+    !!savedState && !migration?.sourceKey && !migration?.backendSource && !priorPractice &&
+    !savedState.entries.length && !savedState.usedInstanceIds.length && !savedState.hidden.length &&
+    !Object.keys(savedState.slots).length;
+}
+
+function ftueStartIfEligible(boot) {
+  if (!boot?.fresh || savedMode !== "durable" || savedIssue || savedRecovery || ftueStep || printMenuOpen() ||
+      !practiceRouteAllowsFullscreen() || practiceFullscreen || history.state?.practiceFullscreen ||
+      boot.generation !== navigationGeneration || boot.route !== location.hash || !savedEqual(boot.selection, selection)) return;
+  const hash = ftueEntryHash;
+  const recognizedPractice = !hash ||
+    (hash.startsWith(DECK_ROUTE) && boot.routed === selection.id && selection.kind === "builtin") ||
+    (hash.startsWith(SHARE_PREFIX) && visitLang && boot.imported === selection.id && selection.kind === "saved");
+  if (!recognizedPractice) return;
+  let claimed = false;
+  const written = updateSettings(next => {
+    if (savedOwn(next, "walkthroughShown")) return;
+    next.walkthroughShown = true;
+    claimed = true;
+  });
+  if (written && claimed) ftueRead(false);
+}
+
 /* ---------------- go ---------------- */
 loadAnalytics();
 sheet.setAttribute("hidden", "");
@@ -21444,6 +21744,7 @@ try {
 } catch(e) {}
 let incomingAccount = false;
 function finishSavedBoot() {
+  const fresh = ftueBootGeneration === navigationGeneration && ftueFreshBeforeRouting();
   const storedAtBoot=hadSavedCollectionAtBoot ? savedState?.preferredSelection?.id || null : legacyBootSelection;
   bootStored=storedAtBoot===null?null:selection.id;
   const routed=routedDeckId();
@@ -21452,7 +21753,7 @@ function finishSavedBoot() {
   const incomingExport=location.hash===EXPORT_ROUTE;
   incomingAccount=location.hash===ACCOUNT_ROUTE;
   const wanted=routed || storedAtBoot;
-  const finish=()=>{
+  const finish=(imported)=>{
     setOrder();applyLang();paintLangSelect();setMode(mode,false);updateSavedStatus();syncRoute();
     if(routed && routed!==storedAtBoot)track("deck_route",{deck_id:routed});
     if(savedState && !incomingShare && wanted && wanted!==deck().id &&
@@ -21463,14 +21764,17 @@ function finishSavedBoot() {
     if(incomingAdd && savedMode!=="protected")openScaleSheet(desktopMQ.matches ? addChip : settingsTrigger, "link");
     else if(incomingExport)routedSubpage("export");
     else syncPracticeFullscreen();
+    return { fresh, routed, imported:imported?.ok && imported.published !== false ? imported.instanceId : null,
+      route:location.hash, selection:savedClone(selection), generation:navigationGeneration };
   };
   if(savedMode==="protected" && location.hash.indexOf(SHARE_PREFIX)===0){pendingRecoveryShare=location.hash.slice(SHARE_PREFIX.length);finish();return;}
   if(location.hash.indexOf(SHARE_PREFIX)===0){
     const result=openShare(location.hash.slice(SHARE_PREFIX.length));
-    if(result&&typeof result.then==="function")return result.then(finish);
-  }else if(routed)selectDeck({kind:"builtin",id:routed},true,false);
-  finish();
+    return result && typeof result.then === "function" ? result.then(finish) : finish(result);
+  } else if (routed) selectDeck({kind:"builtin",id:routed},true,false);
+  return finish();
 }
+const ftueBootGeneration = navigationGeneration;
 const initialization=initializeSavedCollection();
 const moveFlow=!MOVE_ARMED||movePayload===null ? null : Promise.resolve(initialization).then(async()=>{
   try {
@@ -21479,8 +21783,9 @@ const moveFlow=!MOVE_ARMED||movePayload===null ? null : Promise.resolve(initiali
   return {};
 });
 const savedReady=moveFlow ? moveFlow.then(flow=>Promise.resolve(finishSavedBoot()).then(()=>{moveReport(flow.result);renderMoveBanner();})) :
-  (initialization&&typeof initialization.then==="function" ? initialization.then(finishSavedBoot) : Promise.resolve(finishSavedBoot())).then(renderMoveBanner);
+  (initialization&&typeof initialization.then==="function" ? initialization.then(finishSavedBoot) : Promise.resolve(finishSavedBoot())).then(boot=>{renderMoveBanner();return boot;});
 savedReady.then(syncBoot);
+savedReady.then(ftueStartIfEligible);
 
 </script>
 </body>
