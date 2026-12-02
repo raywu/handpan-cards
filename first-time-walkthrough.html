@@ -21592,7 +21592,7 @@ savedReady.then(syncBoot);
     replayRow.append(replay);
     find("about-open").closest(".modebar").after(replayRow);
     window.matchMedia("(max-width:599px)").addEventListener("change", syncCoveredHeader);
-    window.ftueEditorTip = () => editInProgress || new URLSearchParams(location.search).get("step") === "editor"
+    window.ftueEditorTip = () => editInProgress || (screen !== "quiet" && new URLSearchParams(location.search).get("step") === "editor")
       ? "Type your notes or drag them onto the pan. Then tap Save scale."
       : "";
   }
@@ -21617,7 +21617,9 @@ savedReady.then(syncBoot);
     if (choice !== "guided") return;
     const header = app.querySelector("header");
     const covered = screen !== "quiet" && sheet.hidden && window.matchMedia("(max-width:599px)").matches;
-    header.inert = covered;
+    if (covered || header.hasAttribute("data-ftue-covered")) {
+      header.inert = covered || header.getAttribute("aria-hidden") === "true";
+    }
     header.toggleAttribute("data-ftue-covered", covered);
   }
   function paint(focus=false) {
