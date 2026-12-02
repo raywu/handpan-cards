@@ -4,12 +4,11 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -14368,7 +14368,7 @@ const card = document.getElementById("card");
- // §8 E3: with order emptied (an unsupported deck in mode S), stepping or
- // flipping must throw nothing and change nothing - render() itself already
- // draws the message in that state (renderSeqEmpty above).
--function flip() { if (!order.length) return; flipped = !flipped; render(); track("card_flip", { mode }); }
-+function flip() { if (!order.length) return; flipped = !flipped; render(); }
- function step(dir) {
+@@ -19825,7 +19825,6 @@
    if (!order.length) return;
-   idx = (idx + dir + order.length) % order.length;
+   flipped = !flipped;
+   render();
+-  track("card_flip", { mode });
+   if (!ftue.hidden && ftueStep === "read" && flipped) ftueShow("readDone");
+ }
+ function step(dir) {

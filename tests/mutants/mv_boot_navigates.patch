@@ -4,12 +4,11 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -18605,7 +18605,7 @@ const moveFlow=!MOVE_ARMED||movePayload===null ? null : Promise.resolve(initiali
+@@ -21793,6 +21793,6 @@
    return {};
  });
  const savedReady=moveFlow ? moveFlow.then(flow=>Promise.resolve(finishSavedBoot()).then(()=>{moveReport(flow.result);renderMoveBanner();})) :
--  (initialization&&typeof initialization.then==="function" ? initialization.then(finishSavedBoot) : Promise.resolve(finishSavedBoot())).then(renderMoveBanner);
-+  (initialization&&typeof initialization.then==="function" ? initialization.then(finishSavedBoot) : Promise.resolve(finishSavedBoot())).then(()=>{renderMoveBanner();if(MOVE_ON_OLD)moveGo();});
+-  (initialization&&typeof initialization.then==="function" ? initialization.then(finishSavedBoot) : Promise.resolve(finishSavedBoot())).then(boot=>{renderMoveBanner();return boot;});
++  (initialization&&typeof initialization.then==="function" ? initialization.then(finishSavedBoot) : Promise.resolve(finishSavedBoot())).then(boot=>{renderMoveBanner();if(MOVE_ON_OLD)moveGo();return boot;});
  savedReady.then(syncBoot);
- 
- </script>
+ savedReady.then(ftueStartIfEligible);

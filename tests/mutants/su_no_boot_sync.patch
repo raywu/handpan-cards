@@ -5,10 +5,10 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -21016,7 +21016,7 @@ function finishSavedBoot() {
+@@ -21764,7 +21764,7 @@ function finishSavedBoot() {
    incomingAccount=location.hash===ACCOUNT_ROUTE;
    const wanted=routed || storedAtBoot;
-   const finish=()=>{
+   const finish=(imported)=>{
 -    setOrder();applyLang();paintLangSelect();setMode(mode,false);updateSavedStatus();syncRoute();
 +    setOrder();applyLang();paintLangSelect();setMode(mode,false);updateSavedStatus();
      if(routed && routed!==storedAtBoot)track("deck_route",{deck_id:routed});

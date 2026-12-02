@@ -4,17 +4,17 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -15189,7 +15189,6 @@
-   sheet.removeAttribute("hidden");
+@@ -19332,7 +19332,6 @@
    pageOpen = true;
    setInert(true, background);
+   ftueVisibility();
 -  returnPop = false;
    sheetPreTagged = !reuseEntry;
    if (sheetPreTagged) history.replaceState({ ...history.state, preSheet: true }, "", location.href);
    if (reuseEntry) history.replaceState({ scalePage: true }, "", sheetRoute());
-@@ -15235,7 +15234,6 @@
- /** Take the page down. The DOM half only - the route is the caller's. */
- function hideSheet() {
+@@ -19383,7 +19382,6 @@
+ function hideSheet(completeLesson = true) {
+   const tutorialEditor = ftueEditorGeneration === sheetGeneration;
    navigationGeneration++;
 -  returnPop = false;
    editorClose();

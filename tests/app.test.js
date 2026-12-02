@@ -2852,9 +2852,18 @@ test("PM rule 7: HANDPAN 101 is the second Resources link, the /handpan-101/ pag
   assert.strictEqual(rows[1][1], "", "the row is a plain full-width modebar");
 });
 
-test("RR: Resources rows are EXPLORE SCALES, HANDPAN 101, ABOUT, each alone and full width, and the group has no external link", () => {
+function pmResources() {
   const panel = pmPanel();
-  const group = panel.slice(panel.indexOf('<h3 class="panel-heading">Resources</h3>'), panel.indexOf('id="panel-lang-heading"'));
+  const heading = panel.indexOf('<h3 class="panel-heading">Resources</h3>');
+  assert.ok(heading >= 0, "Resources has a heading");
+  const resources = panel.slice(heading);
+  const nextGroup = resources.search(/<div class="panel-group"(?:\s|>)/);
+  assert.ok(nextGroup > 0, "Resources is a distinct Menu group");
+  return resources.slice(0, nextGroup);
+}
+
+test("RR: Resources rows are EXPLORE SCALES, HANDPAN 101, ABOUT, each alone and full width, and the group has no external link", () => {
+  const group = pmResources();
   const rows = [...group.matchAll(/<div class="modebar([^"]*)">([\s\S]*?)<\/div>/g)];
   assert.strictEqual(rows.length, 3);
   assert.deepStrictEqual(rows.map((r) => [...r[2].matchAll(/\bid="([^"]+)"/g)].map((m) => m[1])),
@@ -2889,7 +2898,7 @@ test("RR: panel.explore is in every i18n table", () => {
 });
 
 test("RR: panelStops lists the Resources group in visual order in single column and both grid modes", () => {
-  const stubIds = [...pmPanel().matchAll(/<(?:a|button)\b[^>]*id="(res-[\w-]+|about-open)"/g)].map((m) => m[1]);
+  const stubIds = [...pmResources().matchAll(/<(?:a|button)\b[^>]*id="(res-[\w-]+|about-open)"/g)].map((m) => m[1]);
   assert.deepStrictEqual(stubIds, ["res-explore", "res-handpan-101", "about-open"], "DOM order is visual order");
   for (const display of ["block", "flex"]) {
     const app = boot();
@@ -2901,7 +2910,8 @@ test("RR: panelStops lists the Resources group in visual order in single column 
     const at = stubIds.map((id) => ids.indexOf(id));
     assert.ok(at.every((i) => i >= 0), display + ": every Resources stop is present");
     assert.deepStrictEqual([...at].sort((x, y) => x - y), at, display + ": Resources stops are in visual order");
-    assert.strictEqual(ids[ids.length - 2], "lang-select", "Language immediately precedes support");
+    assert.deepStrictEqual(Array.from(ids.slice(-3)), ["lang-select", "ftue-replay", "menu-support"],
+      "Language and Replay precede support");
   }
 });
 
@@ -8373,8 +8383,9 @@ describe("about overlay", () => {
     app.run(`settingsPanel.querySelectorAll = (sel) => /res-/.test(sel) ? ${JSON.stringify(stubIds)}.map((id) => ({ id, disabled: false, getClientRects: () => [{}] })) : []`);
     app.run("openPanel()");
     const ids = app.get("panelStops().map((e) => e.id)");
-    assert.strictEqual(ids[ids.length - 3], "about-open", "about-open is not the stop before Language");
-    assert.strictEqual(ids[ids.length - 4], "res-handpan-101", "HANDPAN 101 does not lead ABOUT");
+    const language = ids.indexOf("lang-select");
+    assert.strictEqual(ids[language - 1], "about-open", "ABOUT is the stop before Language");
+    assert.strictEqual(ids[language - 2], "res-handpan-101", "Handpan 101 leads ABOUT");
   });
 
   test("AO: opening About tracks about_open with no params", async () => {
@@ -9476,12 +9487,17 @@ describe("I18N", () => {
       "minor", "celtic", "pentatonic", "major", "middle_eastern_japanese",
       "chart", "all_charts", "privacy_heading", "privacy", "contact",
     ].map(key => "about." + key);
-    const postBaselineKeys = [...savedKeys, ...addedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys];
+    const ftueKeys = [
+      "label", "replay", "progress", "skip", "restart", "start", "readTitle", "playTitle",
+      "scaleTitle", "completeTitle", "flip", "diagram", "try", "first", "rail", "add",
+      "example", "resume", "saved", "choose",
+    ].map(key => "ftue." + key);
+    const postBaselineKeys = [...savedKeys, ...addedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys];
     assert.strictEqual(Object.keys(en).length,
       contract.keyCount + postBaselineKeys.length - retiredKeys.length - removedLegacyKeys.length,
       "frozen base plus approved additions and restorations, less retired keys");
     for (const key of restoredFieldKeys) assert.ok(Object.hasOwn(en, key), key + " is a restored field message");
-    for (const key of [...savedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys])
+    for (const key of [...savedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys])
       assert.strictEqual(typeof en[key], "string", key + " is a required scalar message");
     const baseKeys = Object.keys(en).filter(key => !postBaselineKeys.includes(key)).concat(retiredKeys,
       removedLegacyKeys.filter(key => !postBaselineKeys.includes(key)));
@@ -9595,12 +9611,15 @@ describe("I18N", () => {
   test("I18N: the Language group follows Resources, is named by its heading, and #lang-select comes before support", async () => {
     const panel = pmPanel();
     const resources = panel.indexOf('<h3 class="panel-heading">Resources</h3>');
-    const lang = panel.indexOf('<div class="panel-group"><h3 class="panel-heading" id="panel-lang-heading">Language</h3><select id="lang-select" aria-labelledby="panel-lang-heading"></select></div>');
+    const lang = panel.indexOf('<h3 class="panel-heading" id="panel-lang-heading">Language</h3>');
     assert.ok(resources > 0 && lang > panel.indexOf('id="about-open"'), "the Language group does not follow the Resources group");
-    assert.strictEqual(panel.slice(lang).includes("<h3"), true);
-    assert.strictEqual(panel.slice(lang + 10).includes('class="panel-group"'), false, "a group follows Language");
+    const group = panel.slice(lang);
+    const picker = group.match(/<select\b[^>]*id="lang-select"[^>]*aria-labelledby="panel-lang-heading"[^>]*>/);
+    assert.ok(picker, "the Language picker is named by its own group heading");
+    assert.ok(group.indexOf('id="ftue-replay"') > picker.index, "Replay follows the Language picker in DOM order");
+    assert.strictEqual(group.includes('class="panel-group"'), false, "a group follows Language");
     const ids = langPanelStops(boot());
-    assert.deepStrictEqual(Array.from(ids.slice(-3)), ["about-open", "lang-select", "menu-support"]);
+    assert.deepStrictEqual(Array.from(ids.slice(-4)), ["about-open", "lang-select", "ftue-replay", "menu-support"]);
   });
 
   test("I18N: the options are AUTOMATIC (<detected endonym>) then one endonym per present table, in the fixed order", async () => {

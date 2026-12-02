@@ -4,7 +4,7 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -12479,7 +12479,7 @@ function buildChips() {
+@@ -14061,7 +14061,7 @@ function buildChips() {
        accessible+=". "+t(saved?"saved.savedToken":"saved.presetToken",{token});
      }
      b.setAttribute("aria-label",accessible);
@@ -13,12 +13,12 @@ diff --git a/index.html b/index.html
      nav.appendChild(b);if(on)active=b;
    });
    restoreBtn.hidden=!(hiddenDecks().length || Object.keys(replacements()).length);
-@@ -14790,7 +14790,7 @@ function closeScaleSheet() {
+@@ -19448,7 +19448,7 @@
    if (!pageOpen) return;
    const routed = sheetRouted;
    sheetRouted = false;
--  hideSheet();
-+  hideSheet(); window.__svPostEdit = true;
+-  hideSheet(completeLesson);
++  hideSheet(completeLesson); window.__svPostEdit = true;
    if (routed) { pendingPop = true; history.back(); }
  }
  // history.back() answers with a popstate later; the entry it restores is the
