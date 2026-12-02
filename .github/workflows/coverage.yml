@@ -26,6 +26,7 @@ jobs:
         run: |
           google-chrome --version
           for attempt in 1 2 3 4; do
+            echo "Attempt $attempt"
             node --test --test-name-pattern 'OQB.click.elsewhere.after.drop.fires.*touch' tests/editor_e2e.test.js
           done
   shard:
@@ -67,6 +68,7 @@ jobs:
           unzip -q "$RUNNER_TEMP/chrome.zip" -d "$RUNNER_TEMP"
           mkdir -p artifacts
           for attempt in 1 2 3 4; do
+            echo "Attempt $attempt"
             for binary in /usr/bin/google-chrome /opt/google/chrome/chrome "$RUNNER_TEMP/chrome-linux64/chrome"; do
               export CHROME_BIN="$binary"
               label=$(printf '%s' "$binary" | tr '/' '_')
@@ -77,8 +79,7 @@ jobs:
               else
                 result=$?
               fi
-              printf 'exit=%s
-' "$result"
+              echo "exit=$result"
               grep -E '^# (tests|pass|fail|skipped)' "artifacts/$attempt-$label.tap"
             done
           done
