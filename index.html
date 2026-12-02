@@ -1637,13 +1637,13 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
 }
 #ftue p {margin:0}
 #ftue .ftue-head, #ftue .ftue-identity, #ftue .ftue-status {display:flex; align-items:center}
-#ftue .ftue-head {justify-content:space-between; gap:8px; min-height:44px}
-#ftue .ftue-identity {gap:7px; min-width:0}
-#ftue .ftue-status {gap:2px}
+#ftue .ftue-head {justify-content:space-between; gap:var(--sp-2); min-height:44px}
+#ftue .ftue-identity {gap:var(--sp-2); min-width:0}
+#ftue .ftue-status {gap:var(--sp-1)}
 #ftue .ftue-mark {width:26px; height:23px; object-fit:contain; flex:0 0 auto}
 #ftue .ftue-wordmark {font-size:.9375rem; font-weight:800}
 #ftue .ftue-progress {color:#e0cda8; font-size:.75rem; font-weight:800; white-space:nowrap}
-#ftue .ftue-rows {display:flex; flex-wrap:wrap; gap:3px 8px; margin-top:2px}
+#ftue .ftue-rows {display:flex; flex-wrap:wrap; gap:var(--sp-1) var(--sp-2); margin-top:2px}
 #ftue .ftue-rows:empty {display:none}
 #ftue button {
   display:inline-flex; align-items:center; justify-content:center; min-height:44px; min-width:44px; max-width:100%;
@@ -1661,7 +1661,7 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
 @media (max-width:359px) {
   #ftue {inset-block-start:env(safe-area-inset-top); padding-block:0; line-height:1.215}
   #ftue .ftue-rows {margin-top:0}
-  #ftue[data-step="playDone"] .ftue-rows {display:grid; grid-template-columns:repeat(2,minmax(0,1fr))}
+  #ftue:is([data-step="playDone"],[data-no-progression]) .ftue-rows {display:grid; grid-template-columns:repeat(2,minmax(0,1fr))}
   #ftue[data-step="playDone"] p {font-family:"Nunito Sans",Arial,sans-serif; letter-spacing:-.01em}
 }
 @media (min-width:600px) {
@@ -1669,13 +1669,13 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
 }
 @media (min-width:600px) and (max-height:445px) {
   #ftue {inset-block-start:max(60px, calc(env(safe-area-inset-top) + 56px)); width:min(32vw,13rem); padding-block:0; transform:none; line-height:1.215}
-  #ftue .ftue-head {gap:2px; min-height:40px}
-  #ftue .ftue-identity {gap:4px}
+  #ftue .ftue-head {gap:var(--sp-1); min-height:40px}
+  #ftue .ftue-identity {gap:var(--sp-1)}
   #ftue .ftue-wordmark {font-size:.8125rem}
   #ftue .ftue-mark {width:19px; height:17px}
   #ftue button {padding-inline:6px}
-  #ftue .ftue-rows {column-gap:4px; margin-top:0}
-  #ftue[data-step="playDone"] .ftue-rows {display:grid; grid-template-columns:repeat(2,minmax(0,1fr))}
+  #ftue .ftue-rows {column-gap:var(--sp-1); margin-top:0}
+  #ftue:is([data-step="playDone"],[data-no-progression]) .ftue-rows {display:grid; grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media (min-width:1024px) and (min-height:700px) {
   #ftue {width:min(100%,25rem); padding:6px 12px 8px}
@@ -2004,6 +2004,9 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
        onclick - a click must NOT call closePanel() (amendment 3).
        Joined into panelStops()/the Tab trap below, in DOM order. -->
   <div class="panel-col">
+  <div class="modebar" id="ftue-replay-row" hidden>
+    <button class="mode" id="res-ftue-replay" type="button"></button>
+  </div>
   <div class="panel-group">
     <h3 class="panel-heading">Resources</h3>
     <div class="modebar">
@@ -2017,9 +2020,6 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
     <div class="modebar">
       <button class="mode" type="button" id="about-open" aria-haspopup="dialog">ABOUT</button>
     </div>
-  </div>
-  <div class="modebar" id="ftue-replay-row" hidden>
-    <button class="mode" id="res-ftue-replay" type="button"></button>
   </div>
   <div class="panel-group"><h3 class="panel-heading" id="panel-lang-heading">Language</h3><select id="lang-select" aria-labelledby="panel-lang-heading"></select></div>
   </div>
@@ -11786,6 +11786,7 @@ function guideEntryLang(url) {
   return LANGS.includes(lang) && Object.prototype.hasOwnProperty.call(LOCALIZED_CHART_ROUTES, lang) ? lang : null;
 }
 // Practice history preserves the search string while changing the scale hash.
+const ftueEntryHash = location.hash;
 const visitLang = guideEntryLang(new URL(location.href));
 const autoLang = () => visitLang || detectLang(browserLanguages());
 /** A valid saved choice takes precedence over this visit's Automatic language. */
@@ -13923,7 +13924,11 @@ function faceHTML(d, ch, n, kind, pitchColors) {
 }
 function render() {
   const inSeq = mode === "S";
-  if (inSeq && (!seq || !seq.chords)) { renderSeqEmpty(); return; }
+  if (inSeq && (!seq || !seq.chords)) {
+    renderSeqEmpty();
+    refreshFtueProgression();
+    return;
+  }
   if (!order.length) return;
   const d = deck(), n = order[idx] + 1, ch = d.chords[order[idx]];
   document.documentElement.style.setProperty("--root", d.colors.root);
@@ -13989,6 +13994,7 @@ function render() {
   // away must still be hidden from assistive tech, printCtrls or not
   // (e_a11y_both_faces_exposed is re-targeted onto this pair, not retired).
   cardEl.setAttribute("aria-describedby", shown.id);
+  if (inSeq) refreshFtueProgression();
 }
 
 /* ---------------- deck / order ---------------- */
@@ -19872,7 +19878,8 @@ const desktopMQ = window.matchMedia("(min-width:1024px) and (min-height:700px)")
 function panelStops() {
   const prints = [...settingsPanel.querySelectorAll(".prints button")];
   const scales = [restoreBtn, document.getElementById("backup-open")];
-  const res = [...settingsPanel.querySelectorAll('#settings-panel a.mode[id^="res-"], #about-open')];
+  const res = [...settingsPanel.querySelectorAll('#settings-panel a.mode[id^="res-"], #about-open')]
+    .filter(control => control.id !== "res-ftue-replay");
   const lang = document.getElementById("lang-select");
   const col = document.querySelector("#settings-panel .panel-col");
   const grid = typeof getComputedStyle === "function" && !!col && getComputedStyle(col).display === "flex";
@@ -19884,7 +19891,7 @@ function panelStops() {
           // Tab follows the visual order and ends at the pinned support link.
           // Eng review amendment 1: the Resources links join the Tab trap
           // after the print controls, in DOM order.
-          ...(grid ? [...prints, ...scales] : [...scales, ...prints]), ...res, ftueReplay, lang, document.getElementById("menu-support")]
+          ...(grid ? [...prints, ...scales] : [...scales, ...prints]), ftueReplay, ...res, lang, document.getElementById("menu-support")]
     .filter(isStop);
 }
 function openPanel() {
@@ -19932,7 +19939,7 @@ function syncAboutHead() {
   const head = document.querySelector("#about .abouthead");
   document.documentElement.style.setProperty("--about-head-h", (head ? head.offsetHeight : 0) + "px");
 }
-window.addEventListener("resize", () => { syncAboutHead(); syncPageHead(); });
+window.addEventListener("resize", () => { syncAboutHead(); syncPageHead(); ftueVisibility(); });
 function aboutStops() {
   return [aboutCloseBtn, document.getElementById("about-support"),
     ...document.querySelectorAll("#about a[href]:not(#about-support)")].filter(isStop);
@@ -20857,7 +20864,6 @@ async function moveDigest(text) {
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return Array.from(new Uint8Array(digest).slice(0, 8), x => x.toString(16).padStart(2, "0")).join("");
 }
-const ftueEntryHash = location.hash;
 let movePayload = null;
 if (MOVE_ARMED && !MOVE_ON_OLD) {
   const arrived = /^#move=([A-Za-z0-9_-]*)&then=(.*)$/.exec(location.hash);
@@ -21611,8 +21617,9 @@ function paintFtue(focus = false) {
   const active = ftue.contains(document.activeElement) ? document.activeElement : null;
   const [title, step, instruction, controls = []] = ftueLessons[ftueStep];
   const noProgression = ftueStep === "play" && !order.length;
+  ftue.toggleAttribute("data-no-progression", noProgression);
   ftue.dataset.step = ftueStep;
-  ftueHeading.textContent = t("ftue." + title);
+  ftueHeading.textContent = t("ftue." + (noProgression ? "scaleTitle" : title));
   ftueProgress.textContent = t("ftue.progress", { n: step });
   ftueCopy.textContent = t("ftue." + (noProgression ? "choose" : instruction));
   ftueSkip.hidden = step === 3;
@@ -21630,14 +21637,17 @@ function paintFtue(focus = false) {
   }
 }
 
+function refreshFtueProgression() {
+  if (ftueStep === "play" && ftue.hasAttribute("data-no-progression") !== !order.length) paintFtue();
+}
+
 function ftueShow(step, focus = false) {
   ftueStep = step;
   paintFtue(focus);
 }
 
 function ftueRead(focus) {
-  const previous = ftuePractice;
-  if (!previous) ftuePractice = { mode, tier, selection:savedClone(selection), order, idx, flipped, seq, shuffled };
+  if (!ftuePractice) ftuePractice = { mode, tier, selectedDeck:deck(), order, idx, flipped, seq, shuffled };
   if (mode !== "A") setMode("A", false);
   else if (flipped) { flipped = false; render(); }
   ftueShow("read", focus);
@@ -21654,7 +21664,7 @@ function finishFtue(restoreFocus = false) {
     tier = previous.tier;
     if (mode !== previous.mode) setMode(previous.mode, false);
     else if (mode === "S" && tier !== currentTier) { seq = null; setOrder(); render(); }
-    if (savedEqual(previous.selection, selection) && previous.shuffled === shuffled) {
+    if (previous.selectedDeck === deck() && previous.shuffled === shuffled) {
       ({ order, idx, flipped, seq } = previous);
       render();
     }
@@ -21696,7 +21706,6 @@ ftue.addEventListener("keydown", event => {
   event.stopPropagation();
   finishFtue(true);
 });
-window.addEventListener("resize", ftueVisibility);
 if (typeof ResizeObserver === "function") {
   const fit = new ResizeObserver(() => {
     if (!ftue.hidden && desktopMQ.matches && !ftuePlacementFrame) ftuePlacementFrame = requestAnimationFrame(fitFtue);
