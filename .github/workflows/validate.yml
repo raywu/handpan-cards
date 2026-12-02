@@ -131,10 +131,26 @@ jobs:
       # The print regression test prints a real PDF over CDP and measures the
       # card frames with pymupdf; nothing else in this job needs python.
       - run: pip install -r requirements-ci.txt
-      # No npm install: the e2e harness drives the Chrome already present on the
-      # runner over CDP, so this repo stays dependency-free.
-      - name: Show browser in use
-        run: node -e "console.log(require('./tests/helpers/cdp.js').findBrowser())"
+      # Both JS shards use a known browser build for native CDP input.
+      - name: Install the validated Chrome for Testing build
+        env:
+          CHROME_FOR_TESTING_VERSION: "158.0.8127.36"
+          CHROME_FOR_TESTING_SHA256: "dba9cc838e1ce269c33ea68170881127bd15d078fc3ca5891c90802819a4d7c7"
+        run: |
+          set -euo pipefail
+          chrome_dir=$(mktemp -d "$RUNNER_TEMP/validation-chrome.XXXXXX")
+          archive="$chrome_dir/chrome.zip"
+          curl --fail --silent --show-error --retry 2 --max-time 90 -o "$archive"             "https://storage.googleapis.com/chrome-for-testing-public/$CHROME_FOR_TESTING_VERSION/linux64/chrome-linux64.zip"
+          echo "$CHROME_FOR_TESTING_SHA256  $archive" | sha256sum --check --strict
+          unzip -q "$archive" -d "$chrome_dir"
+          chrome="$chrome_dir/chrome-linux64/chrome"
+          test -x "$chrome"
+          version=$("$chrome" --version)
+          echo "$version"
+          test "$(awk '{print $NF}' <<< "$version")" = "$CHROME_FOR_TESTING_VERSION"
+          echo "CHROME_BIN=$chrome" >> "$GITHUB_ENV"
+      - name: Verify browser selection
+        run: node -e "const assert = require('node:assert/strict'); const browser = require('./tests/helpers/cdp.js').findBrowser(); assert.ok(process.env.CHROME_BIN); assert.equal(browser, process.env.CHROME_BIN); console.log(browser)"
       - name: App units and browser e2e
         run: python3 tests/suite_health.py --emit-js artifacts/js-results-${{ matrix.shard }}.json --js-shard ${{ matrix.shard }}
       - uses: actions/upload-artifact@v4
