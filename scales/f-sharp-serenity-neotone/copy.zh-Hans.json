@@ -1,0 +1,15 @@
+{
+  "title": "F# Serenity Neotone 手碟和弦与练习",
+  "description": "用和弦卡练习 Reo Matsumoto 设计的 F# Serenity 音阶，看看 19 音 Neotone Mutant 上哪些主音位和 Mutant 音位要一起弹。",
+  "updated": "2026-11-07",
+  "lead_html": "F# Serenity 是 Reo Matsumoto 为 Neotone Mutant 设计的音阶，有一个中心音（Ding）、九个上壳音和九个 Mutant 音。从下方三张和弦卡开始，先一起弹第一张亮起的音，再换下一张。",
+  "alias_html": "",
+  "history_heading": "关于这个音阶",
+  "history_html": [
+    "Reo Matsumoto 在视频 <a href=\"https://www.youtube.com/shorts/9nxKowdOFwE\">The Serenity Scale</a> 里演示了他设计的 F# Serenity 音阶。",
+    "Reo Matsumoto 是来自日本的手碟乐手和 Beatbox 表演者，也开设手碟工作坊。资料来源为 <a href=\"https://masterthehandpan.com/handpan-player/reo-matsumoto\">Master the Handpan</a> 和 <a href=\"https://instruments-du-monde.com/en/blogs/handpan/reo-matsumoto\">Instruments du Monde</a>。",
+    "他在 <a href=\"https://masterthehandpan.com/handpan-player/reo-matsumoto\">Master the Handpan</a> 分享，他相信万物有灵，也带着爱与精神弹手碟。<a href=\"https://instruments-du-monde.com/en/blogs/handpan/reo-matsumoto\">Instruments du Monde</a> 形容他的音乐跨越国界，融合不同风格。"
+  ],
+  "progression_tail_html": "，看看主音位和 Mutant 音位怎么一起弹。",
+  "disclaimer_html": "Neotone 是其制造商的商标。Handpan Theory 与 Neotone 无关联，也未获得其背书。"
+}
