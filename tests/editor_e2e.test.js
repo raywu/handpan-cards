@@ -99,6 +99,12 @@ function run() {
     await b.send("Page.navigate", { url: base });
     await b.waitFor(`${APP_READY_EXPR} && booted === true && document.querySelectorAll("#decks .chip:not(#deck-add)").length > 0`,
       { timeout: 15000, label: "the app to boot" });
+    // These journeys start in regular practice. The FTUE suite exercises the
+    // first-visit editor handoff independently using the actual lesson buttons.
+    await b.eval(`return Promise.resolve(typeof savedReady === "undefined" ? null : savedReady).then(() => {
+      if (document.querySelector("#ftue:not([hidden])")) document.getElementById("ftue-skip").click();
+      return true;
+    });`);
   }
   const openAdd = async (oct = 4) => {
     await b.eval(`openScaleSheet(addChip); return true;`);

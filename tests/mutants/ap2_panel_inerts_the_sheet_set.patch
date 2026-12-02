@@ -5,12 +5,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -14436,7 +14436,7 @@ function openPanel() {
+@@ -19904,7 +19904,7 @@ function openPanel() {
    settingsScrim.removeAttribute("hidden");
    settingsPanel.setAttribute("role", "dialog");
    settingsPanel.setAttribute("aria-modal", "true");
 -  setInert(true, panelBackground);
 +  setInert(true, background);
+   ftueVisibility();
  }
  function closePanel() {
-   if (!panelOpen) return;

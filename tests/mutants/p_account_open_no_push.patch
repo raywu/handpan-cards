@@ -4,10 +4,10 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -19650,7 +19650,6 @@ function openSubpage(name) {
-   subpage = name;
+@@ -20043,7 +20043,6 @@ function openSubpage(name) {
    setInert(true, subpageBackground());
    document.documentElement.classList.add(name + "-open");
+   ftueVisibility();
 -  history.pushState({ [name]: true }, "", page.route);
    page.section.scrollTop = 0;
    syncPageHead();

@@ -3,7 +3,7 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -19500,7 +19500,7 @@ let panelOpen = false;
+@@ -19894,7 +19894,7 @@ let panelOpen = false;
  const desktopMQ = window.matchMedia("(min-width:1024px) and (min-height:700px)");
  function panelStops() {
    const prints = [...settingsPanel.querySelectorAll(".prints button")];

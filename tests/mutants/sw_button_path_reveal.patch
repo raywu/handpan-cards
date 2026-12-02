@@ -13,14 +13,14 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -14373,10 +14373,7 @@ function step(dir) {
-   if (!order.length) return;
+@@ -19833,10 +19833,7 @@ function step(dir) {
+   const previousIndex = idx;
    idx = (idx + dir + order.length) % order.length;
    // N40/OV2: suppress .card's reverse-flip transition across every reset.
 -  card.style.transition = "none";
    flipped = false; render();
 -  card.offsetHeight;
 -  card.style.transition = "";
+   if (!ftue.hidden && ftueStep === "play" && mode === "S" && dir > 0 && idx !== previousIndex)
+     ftueShow("playDone");
  }
- card.addEventListener("click", flip);
- // #card holds no controls (the e2e test that no control lives inside the card pins that).

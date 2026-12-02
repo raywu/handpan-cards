@@ -347,14 +347,24 @@ function run() {
   // freshLoad() resetting unconditionally is the backstop.
   const DEFAULT_VIEWPORT = [900, 900, false];
 
-  async function freshLoad() {
+  async function resetPracticeProfile(preferences) {
     if (navDead) throw navDead;
     await b.setViewport(...DEFAULT_VIEWPORT);
-    await b.eval(`try { localStorage.clear(); } catch (e) {} return true;`).catch(() => {});
     const origin = new globalThis.URL(URL).origin;
-    assert.ok(/^http:\/\/127\.0\.0\.1:\d+$/.test(origin), "freshLoad only clears the owned loopback test origin");
+    assert.ok(/^http:\/\/127\.0\.0\.1:\d+$/.test(origin), "only clear the owned loopback test origin");
+    await b.eval(`try {
+      localStorage.clear();
+      const preferences = ${JSON.stringify(preferences)};
+      if (preferences) localStorage.setItem("hpfc", JSON.stringify(preferences));
+    } catch (e) {} return true;`).catch(() => {});
     await b.send("Storage.clearDataForOrigin", {origin, storageTypes:"indexeddb"});
-    await navigate();
+  }
+
+  async function freshLoad({ preferences = { walkthroughShown: true }, target } = {}) {
+    // Other journeys exercise regular practice with a returning visitor. The
+    // walkthrough witnesses below opt into untouched profiles explicitly.
+    await resetPracticeProfile(preferences);
+    await navigate(target);
     // "+ ADD" ships in the markup, so waiting on ".chip" alone can be satisfied
     // before the app has booted. Wait for a real deck chip.
     await b.waitFor(`document.querySelectorAll("#decks .chip:not(#deck-add)").length > 0`, {
@@ -478,7 +488,7 @@ function run() {
   };
   const PRACTICE_DISPLAY_MAX = 166;
   const PRACTICE_DISPLAY_FOLLOWS = new Set(["deck-restore", "backup-open",
-    "print-download", "print-paper", "res-explore", "res-handpan-101", "about-open", "lang-select"]);
+    "print-download", "print-paper", "res-explore", "res-handpan-101", "about-open", "lang-select", "ftue-replay"]);
   async function checkCompactPracticeFold(label, originallyAllowed) {
     const m = await b.eval(`
       const panel = document.getElementById("settings-panel");
@@ -2313,7 +2323,7 @@ function run() {
               `${label}: the Resources links are not all visible/measured`);
             assert.strictEqual(m.noteShown, mode === "S", `${label}: the credit note shows only in mode S`);
             await checkCompactPracticeFold(label, (id, scrolls) => scrolls &&
-              (id.startsWith("res-") || id === "about-open" || id === "lang-select"));
+              (id.startsWith("res-") || id === "about-open" || id === "lang-select" || id === "ftue-replay"));
             assert.ok(m.scrollW <= m.clientW + 1,
               `${label}: panel content (${m.scrollW}px) overflows its own box (${m.clientW}px) horizontally`);
             assert.deepStrictEqual(m.underTrigger, [], `${label}: controls under the X trigger`);
@@ -2359,7 +2369,7 @@ function run() {
               };`);
             assert.strictEqual(m.cols, 2, `${label}: two grid columns`);
             assert.ok(m.scrollW <= m.clientW + 1, `${label}: panel overflows horizontally`);
-            await checkCompactPracticeFold(label, id => id === "lang-select" || id === "about-open");
+            await checkCompactPracticeFold(label, id => id === "lang-select" || id === "ftue-replay" || id === "about-open");
             assert.ok(m.aboutAlone && m.aboutFull, `${label}: ABOUT alone in its full-width row`);
             assert.strictEqual(m.tabindex, 0, `${label}: no positive tabindex`);
             count = count || m.n;
@@ -7362,8 +7372,23 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           const about = document.getElementById("about-open");
           const row = about.parentElement;
           const pt = p.getBoundingClientRect().top - p.scrollTop;
-          const lineCount = (e) => { const r = document.createRange(); r.selectNodeContents(e);
-            return new Set([...r.getClientRects()].map(k => Math.round(k.top))).size; };
+          const labelRects = (e) => { const r = document.createRange(); r.selectNodeContents(e);
+            return [...r.getClientRects()]; };
+          const lineCount = (e) => new Set(labelRects(e).map(k => Math.round(k.top))).size;
+          const oneWord = (e) => {
+            const text = e.textContent.trim();
+            if (/\\s/.test(text)) return false;
+            if (e.id !== "ftue-replay") return true;
+            // Replay is a phrase in scripts that do not use inter-word spaces.
+            const words = new Intl.Segmenter(document.documentElement.lang, { granularity: "word" }).segment(text);
+            return [...words].filter(segment => segment.isWordLike).length <= 1;
+          };
+          const replay = document.getElementById("ftue-replay");
+          const replayBox = replay.getBoundingClientRect();
+          const replayLines = labelRects(replay);
+          const replayFits = replayBox.width >= 44 && replayBox.height >= 44 && replayLines.length > 0 &&
+            replayLines.every(line => line.left >= replayBox.left - 0.5 && line.right <= replayBox.right + 0.5 &&
+              line.top >= replayBox.top - 0.5 && line.bottom <= replayBox.bottom + 0.5);
           return {
             scrollH: p.scrollHeight, clientH: p.clientHeight, scrollW: p.scrollWidth, clientW: p.clientWidth,
             gh: [...p.children].map(g => Math.round(g.getBoundingClientRect().height)).join(","),
@@ -7374,7 +7399,8 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
             ncols: new Set([...p.querySelectorAll(".panel-group")].filter(g => g.getBoundingClientRect().width > 8).map(g => Math.round(g.getBoundingClientRect().left))).size, lefts: [...p.children].map(g => (g.id||g.className) + "@" + Math.round(g.getBoundingClientRect().left) + "/" + Math.round(g.getBoundingClientRect().width)).join(" "),
             gridCols: getComputedStyle(p).gridTemplateColumns.split(" ").length,
             pl: parseFloat(getComputedStyle(p).paddingLeft), pr: parseFloat(getComputedStyle(p).paddingRight),
-            wrapped: ctrls.filter(e => e.tagName !== "SELECT" && !/\\s/.test(e.textContent.trim()) && lineCount(e) > 1).map(e => e.id + ":" + e.textContent.trim()),
+            wrapped: ctrls.filter(e => e.tagName !== "SELECT" && lineCount(e) > 1 && oneWord(e)).map(e => e.id + ":" + e.textContent.trim()),
+            replay: { fits: replayFits, label: replay.textContent.trim(), width: replayBox.width, height: replayBox.height, lines: replayLines.length },
             offscreen: ctrls.filter(e => { const k = e.getBoundingClientRect();
               return k.left < 0 || k.top < 0 || k.right > innerWidth + 0.5 || k.bottom > innerHeight + 0.5; }).map(e => e.id || e.textContent.trim()),
             beyond: ctrls.filter(e => e.getBoundingClientRect().bottom - pt > p.scrollHeight + 0.5).map(e => e.id),
@@ -7385,6 +7411,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           assert.ok(m.aboutAlone && m.aboutFull, `${label}: ABOUT alone in its full-width row`);
           assert.deepStrictEqual(m.underTrigger, [], `${label}: controls under the X`);
           assert.deepStrictEqual(m.wrapped, [], `${label}: a one-word label wraps`);
+          assert.ok(m.replay.fits, `${label}: Replay text must fit its full touch target: ${JSON.stringify(m.replay)}`);
           assert.ok(m.scrollW <= m.clientW + 1, `${label}: overflows horizontally`);
           if (m.scrollH > m.clientH + 1) assert.deepStrictEqual(m.beyond, [], `${label}: a control lies beyond the scrollable height`);
           else assert.deepStrictEqual(m.offscreen, [], `${label}: controls off screen`);
@@ -7645,7 +7672,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         }
       });
 
-    test("LS2: in the grid modes Tab and panelStops() follow the visual order (Flash cards, Print, Scales, Resources with ABOUT last in it, Language, support link), and elsewhere keep the DOM order (REAL fonts)",
+    test("LS2: in the grid modes Tab and panelStops() follow the visual order (Flash cards, Print, Scales, Resources with ABOUT last in it, Language, Replay Tutorial, support link), and elsewhere keep the DOM order (REAL fonts)",
       { timeout: 120000 }, async () => {
         try {
           await rb.setViewport(844, 390, true);
@@ -7672,10 +7699,10 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           const head = ["settings-trigger", "deck-add", "modeA", "modeB", "tier-basic", "tier-intermediate", "tier-advanced", "seq-source-link", "pitch-color-toggle"];
           for (const [w, h] of [[844, 390], [800, 340]]) {
             const ids = await stopsAt(w, h);
-            assert.deepStrictEqual(shape(ids), [...head, "print-download", "print-paper", "deck-restore", "backup-open", "res", "about-open", "lang-select", "menu-support"], `${w}x${h}: ${JSON.stringify(ids)}`);
+            assert.deepStrictEqual(shape(ids), [...head, "print-download", "print-paper", "deck-restore", "backup-open", "res", "about-open", "lang-select", "ftue-replay", "menu-support"], `${w}x${h}: ${JSON.stringify(ids)}`);
           }
           const dom = await stopsAt(380, 780);
-          assert.deepStrictEqual(shape(dom), [...head, "deck-restore", "backup-open", "print-download", "print-paper", "res", "about-open", "lang-select", "menu-support"], `380x780: ${JSON.stringify(dom)}`);
+          assert.deepStrictEqual(shape(dom), [...head, "deck-restore", "backup-open", "print-download", "print-paper", "res", "about-open", "lang-select", "ftue-replay", "menu-support"], `380x780: ${JSON.stringify(dom)}`);
         } finally {
           await rb.setViewport(900, 900, false);
           await rb.goto(URL);
@@ -7992,7 +8019,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     // exclusive practice buttons. There is no #modeS and no disabled state.
     const FLASH_STOPS = ["settings-trigger", "deck-add", "modeA", "modeB", "tier-basic", "tier-intermediate",
       "tier-advanced", "pitch-color-toggle", "backup-open", "print-download", "print-paper", ...RES_IDS,
-      "about-open", "lang-select", "menu-support"];
+      "about-open", "lang-select", "ftue-replay", "menu-support"];
     const PROG_STOPS = [...FLASH_STOPS.slice(0, 7), "seq-source-link", ...FLASH_STOPS.slice(7)];
     const landscapeGridOrder = (stops) => {
       const withoutPrint = stops.filter(id => id !== "print-download" && id !== "print-paper");
@@ -11955,7 +11982,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
             "modeA", "modeB", "tier-basic", "tier-intermediate", "tier-advanced",
             ...(mode === "S" ? ["seq-source-link"] : []), "pitch-color-toggle",
             ...(printOnLeft ? [...print, ...scales] : [...scales, ...print]),
-            "res-explore", "res-handpan-101", "about-open", "lang-select", "menu-support"];
+            "res-explore", "res-handpan-101", "about-open", "lang-select", "ftue-replay", "menu-support"];
           const directions = [[false, [...order.slice(1), order[0]]], [true, [...order.slice(1).reverse(), order[0]]]];
           let scrolled = false;
           for (const [reverse, stops] of directions) {
@@ -12041,14 +12068,18 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           if (w < 1024) await openSettingsPanel();
           await checkSupport("#menu-support");
           await b.eval(`document.getElementById("lang-select").focus(); return true;`);
-          await b.key("Tab", "Tab", 9);
-          assert.strictEqual(await b.eval(`return document.activeElement.id;`), "menu-support");
-          for (const type of ["keyDown", "keyUp"]) {
-            await b.send("Input.dispatchKeyEvent", {
-              type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9, modifiers: 8,
-            });
+          for (const expected of ["ftue-replay", "menu-support"]) {
+            await b.key("Tab", "Tab", 9);
+            assert.strictEqual(await b.eval(`return document.activeElement.id;`), expected, `${w}x${h}: Tab to ${expected}`);
           }
-          assert.strictEqual(await b.eval(`return document.activeElement.id;`), "lang-select");
+          for (const expected of ["ftue-replay", "lang-select"]) {
+            for (const type of ["keyDown", "keyUp"]) {
+              await b.send("Input.dispatchKeyEvent", {
+                type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9, modifiers: 8,
+              });
+            }
+            assert.strictEqual(await b.eval(`return document.activeElement.id;`), expected, `${w}x${h}: Shift+Tab to ${expected}`);
+          }
           await checkSupport("#menu-support");
           const menuFit = await b.eval(`
             const p = document.getElementById("settings-panel");
@@ -15558,5 +15589,360 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     });
   });
 
-}
+  const coachStep = (step) => b.waitFor(
+    `document.querySelector('#ftue:not([hidden])')?.dataset.step === ${JSON.stringify(step)}`,
+    { label: `visible tutorial step ${step}` });
+  const coachIsVisible = `Boolean(document.querySelector("#ftue:not([hidden])")?.getClientRects().length)`;
+  const coachQuiet = () => b.waitFor(`!${coachIsVisible}`, { label: "the tutorial to leave practice controls clear" });
+  const coachAction = (action) => b.click(`#ftue [data-ftue="${action}"]`);
+  const editorOpen = () => b.waitFor(`!document.getElementById("scale-sheet").hidden && !!document.getElementById("editor-back")`,
+    { label: "the native visual editor to open" });
+  const editorClosed = () => b.waitFor(`document.getElementById("scale-sheet").hidden`,
+    { label: "the native visual editor to close" });
 
+  async function replayTutorial() {
+    await openSettingsPanel();
+    await revealMenuControl(b, "ftue-replay", "Replay Tutorial");
+    await b.click("#ftue-replay");
+    await coachStep("read");
+  }
+
+  async function startProgressionLesson() {
+    await b.click("#card");
+    await coachStep("readDone");
+    await coachAction("play");
+    await coachStep("play");
+  }
+
+  async function finishPracticeLesson(advance) {
+    await startProgressionLesson();
+    const activeChords = () => b.eval(`return [...document.querySelectorAll("#count .seq-chord")]
+      .flatMap((el, index) => el.tagName === "B" ? [index] : []);`);
+    assert.deepStrictEqual(await activeChords(), [0], "the real first progression chord is the only one marked current");
+    await advance();
+    await coachStep("playDone");
+    assert.deepStrictEqual(await activeChords(), [1], "only one real progression step advanced");
+  }
+
+  test("FTUE: fresh practice shows once, Skip persists, and Menu can replay", async () => {
+    await freshLoad({ preferences: null });
+    await coachStep("read");
+    assert.strictEqual((await stored()).walkthroughShown, true, "showing the tutorial claims durable first entry");
+    assert.strictEqual(await cardFlipped(), false, "the learner starts with the real card front");
+    const before = await nativeSavedEnvelope(b);
+    await coachAction("close");
+    await coachQuiet();
+    await navigate();
+    await b.eval(`return savedReady.then(() => true);`);
+    assert.strictEqual(await b.eval(`return ${coachIsVisible}`), false, "reload stays in regular practice");
+    await replayTutorial();
+    await coachAction("close");
+    await coachQuiet();
+    assert.deepStrictEqual(await nativeSavedEnvelope(b), before, "tutorial entry, exit and replay do not change the saved collection");
+  });
+
+  test("FTUE: compact landscape keeps the automatic language label readable beside Replay", async () => {
+    await freshLoad({ preferences: { walkthroughShown: true, lang: "de" } });
+    await b.setViewport(667, 375, true);
+    try {
+      await openSettingsPanel();
+      const result = await b.eval(`
+        const select = document.getElementById("lang-select");
+        const replay = document.getElementById("ftue-replay");
+        Object.defineProperty(navigator, "languages", { value: ["de"] });
+        select.value = "auto";
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+        const style = getComputedStyle(select);
+        const canvas = document.createElement("canvas").getContext("2d");
+        canvas.font = [style.fontStyle, style.fontWeight, style.fontSize, style.fontFamily].join(" ");
+        const label = select.options[0].text;
+        const tracking = parseFloat(style.letterSpacing) || 0;
+        return {
+          label,
+          needed: canvas.measureText(label).width + tracking * (label.length - 1),
+          available: select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+          targets: [select, replay].map(control => {
+            const { width, height } = control.getBoundingClientRect();
+            return Math.min(width, height);
+          }),
+        };
+      `);
+      assert.strictEqual(result.label, "AUTOMATISCH (DEUTSCH)");
+      assert.ok(result.needed <= result.available + 1, JSON.stringify(result));
+      assert.ok(result.targets.every(size => size >= 44), JSON.stringify(result));
+    } finally {
+      await b.setViewport(900, 900, false);
+    }
+  });
+
+  test("FTUE: two simultaneous fresh tabs claim one first tour in a shared profile", async () => {
+    await freshLoad();
+    await b.eval(`return savedReady.then(() => true);`);
+    await resetPracticeProfile(null);
+    const lock = "handpan-cards:saved-scales:v1";
+    const targets = [];
+    try {
+      await b.eval(`navigator.locks.request(${JSON.stringify(lock)}, () => new Promise(resolve => {
+        window.releaseFirstVisitBarrier = resolve;
+      })); return true;`);
+      await b.waitFor(`typeof window.releaseFirstVisitBarrier === "function"`, { label: "the shared saved-state barrier" });
+
+      async function openTab() {
+        const { targetId } = await b.send("Target.createTarget", { url: "about:blank" }, false);
+        targets.push(targetId);
+        const { sessionId } = await b.send("Target.attachToTarget", { targetId, flatten: true }, false);
+        assert.notStrictEqual(sessionId, b.sessionId, "the tab is a separate browser target");
+        const send = (method, params = {}) => {
+          const originalSession = b.sessionId;
+          try { b.sessionId = sessionId; return b.rawSend(method, params); }
+          finally { b.sessionId = originalSession; }
+        };
+        const evaluate = async (expression) => {
+          const reply = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
+          assert.ok(!reply.exceptionDetails, JSON.stringify(reply.exceptionDetails));
+          return reply.result.value;
+        };
+        await send("Page.enable");
+        await send("Runtime.enable");
+        await send("Network.enable");
+        await send("Network.setBlockedURLs", { urls: b.blockedUrls });
+        await send("Page.navigate", { url: URL });
+        return { sessionId, evaluate };
+      }
+
+      const first = await openTab();
+      const second = await openTab();
+      assert.notStrictEqual(first.sessionId, second.sessionId);
+      const appContextReady = `location.href === ${JSON.stringify(URL)} && typeof savedReady !== "undefined"`;
+      for (const tab of [first, second]) {
+        const deadline = Date.now() + 10000;
+        while (!await tab.evaluate(appContextReady)) {
+          assert.ok(Date.now() < deadline, "the peer document committed its practice app");
+          await sleep(30);
+        }
+      }
+      await b.waitFor(`navigator.locks.query().then(state => state.pending.filter(lock => lock.name === ${JSON.stringify(lock)}).length >= 2)`,
+        { label: "both independent cold boots queued for the same saved-state lock" });
+      await b.eval(`window.releaseFirstVisitBarrier(); return true;`);
+      const evidence = await Promise.all([first, second].map(tab => tab.evaluate(
+        `savedReady.then(() => ({ visible: ${coachIsVisible}, origin: location.origin, marker: JSON.parse(localStorage.getItem("hpfc") || "null")?.walkthroughShown }))`)));
+      assert.deepStrictEqual(evidence.map(tab => tab.origin), [new globalThis.URL(URL).origin, new globalThis.URL(URL).origin]);
+      assert.deepStrictEqual(evidence.map(tab => tab.visible).sort(), [false, true]);
+      assert.ok(evidence.some(tab => tab.marker === true), "one shared marker was actually written");
+    } finally {
+      await b.eval(`window.releaseFirstVisitBarrier?.(); return true;`);
+      for (const targetId of targets) await b.send("Target.closeTarget", { targetId }, false);
+      await freshLoad();
+    }
+  });
+
+  test("FTUE: native keyboard flip and touch swipe teach the active progression chord", async () => {
+    await freshLoad({ preferences: null });
+    await b.setViewport(380, 800, true);
+    await coachStep("read");
+    await b.eval(`document.getElementById("card").focus(); return true;`);
+    await b.key("Enter", "Enter", 13);
+    await coachStep("readDone");
+    assert.strictEqual(await cardFlipped(), true, "the teaching step follows a native keyboard reveal");
+    await coachAction("play");
+    await coachStep("play");
+    const currentChord = () => b.eval(`return [...document.querySelectorAll("#count .seq-chord")].findIndex(el => el.tagName === "B");`);
+    assert.strictEqual(await currentChord(), 0);
+    await b.swipe("#card", -120);
+    await coachStep("playDone");
+    assert.strictEqual(await currentChord(), 1, "the next lesson follows exactly one native progression advance");
+  });
+
+  test("FTUE: switching native scales during progression updates the tutorial guidance", async () => {
+    await freshLoad();
+    // The existing unsupported-deck fixture has no home chord. Save it
+    // normally so both deck choices are real, hittable practice chips.
+    await generate("(C3) G3 D4 G4 D5");
+    const fixture = (await nativeSavedEnvelope(b)).preferredSelection;
+    assert.strictEqual(fixture.kind, "saved");
+    const preset = { kind: "builtin", id: "kurd" };
+    const switchScale = async (choice) => {
+      const chip = `#decks .chip[data-selection-kind="${choice.kind}"][data-selection-id="${choice.id}"]`;
+      await b.eval(`document.querySelector(${JSON.stringify(chip)}).scrollIntoView({block: "nearest", inline: "nearest"}); return true;`);
+      await b.click(chip);
+      await b.waitFor(`document.querySelector(${JSON.stringify(chip)})?.getAttribute("aria-current") === "true"`,
+        { label: "the chosen scale to become active" });
+      await nativeCommittedPreference(b, choice);
+    };
+    const teaching = () => b.eval(`return {
+      next: document.querySelector("#next").classList.contains("ftue-target"),
+      rail: !!document.querySelector("#count .seq-rail"),
+      choices: Array.from(document.querySelectorAll("#ftue-actions button"), button => button.dataset.ftue),
+    };`);
+
+    await switchScale(preset);
+    await replayTutorial();
+    await startProgressionLesson();
+    assert.deepStrictEqual(await teaching(), { next: true, rail: true, choices: [] });
+
+    await switchScale(fixture);
+    await coachStep("play");
+    assert.deepStrictEqual(await teaching(), { next: false, rail: false, choices: ["scale", "example"] },
+      "an unavailable progression shows the native empty card and alternate tutorial actions");
+
+    await switchScale(preset);
+    await coachStep("play");
+    assert.deepStrictEqual(await teaching(), { next: true, rail: true, choices: [] },
+      "returning to a playable scale restores the Next cue");
+    await b.click("#next");
+    await coachStep("playDone");
+    assert.deepStrictEqual(await teaching(), { next: false, rail: true, choices: ["scale", "example"] },
+      "the completed step describes the playable scale's progression rail");
+
+    await switchScale(fixture);
+    await coachStep("play");
+    assert.deepStrictEqual(await teaching(), { next: false, rail: false, choices: ["scale", "example"] },
+      "switching after completion clears the stale rail guidance and offers alternate actions");
+    await switchScale(preset);
+    await coachStep("play");
+    assert.deepStrictEqual(await teaching(), { next: true, rail: true, choices: [] },
+      "the next playable progression starts with its own Next cue");
+    await b.click("#next");
+    await coachStep("playDone");
+  });
+
+  test("FTUE: Add my scale uses native Back and discard without saving", async () => {
+    await freshLoad();
+    const preferences = await stored();
+    const before = await nativeSavedEnvelope(b);
+    await replayTutorial();
+    await finishPracticeLesson(() => b.click("#next"));
+    await coachAction("scale");
+    await editorOpen();
+    await coachQuiet();
+    assert.strictEqual(await b.eval(`return document.getElementById("editor-save").disabled`), true,
+      "Add my scale opens an empty, unsaveable native draft");
+    await b.click("#editor-back");
+    await editorClosed();
+    await coachStep("resume");
+    await coachAction("close");
+    await coachQuiet();
+    assert.deepStrictEqual(await stored(), preferences, "teaching with progression makes no implicit preference write");
+    await replayTutorial();
+    await finishPracticeLesson(() => b.click("#next"));
+    await coachAction("scale");
+    await editorOpen();
+    await typeScale("(D3) A3 C4 D4 E4 F4 G4 A4");
+    await b.click("#editor-back");
+    await b.waitFor(`!document.getElementById("editor-dialog").hidden`, { label: "the native dirty draft prompt" });
+    await b.click("#editor-dlg-discard");
+    await editorClosed();
+    await coachStep("resume");
+    assert.deepStrictEqual(await nativeSavedEnvelope(b), before, "neither exiting nor discarding adds a saved scale");
+  });
+
+  test("FTUE: the example is only a draft until native Save, and Restart keeps the saved selection", async () => {
+    await freshLoad({ preferences: null });
+    await coachStep("read");
+    const before = await nativeSavedEnvelope(b);
+    await finishPracticeLesson(() => b.click("#next"));
+    await coachAction("example");
+    await editorOpen();
+    await coachQuiet();
+    assert.deepStrictEqual(await nativeSavedEnvelope(b), before, "opening the example has no effect on durable saved scales");
+    await b.waitFor(`document.getElementById("editor-save").disabled === false`, { label: "the native example draft to be saveable" });
+    await clickGenerate();
+    await editorClosed();
+    await coachStep("done");
+    const after = await nativeSavedEnvelope(b);
+    assert.strictEqual(after.entries.length, before.entries.length + 1, "native Save adds one scale");
+    assert.strictEqual(after.preferredSelection.kind, "saved");
+    assert.ok(after.entries.some(row => row.instanceId === after.preferredSelection.id), "the new saved scale is selected");
+    await coachAction("restart");
+    await coachStep("read");
+    assert.strictEqual(await cardFlipped(), false);
+    assert.strictEqual(await b.eval(`return document.getElementById("scale-sheet").hidden`), true);
+    assert.deepStrictEqual(await nativeSavedEnvelope(b), after, "Restart retains the saved scale and selection");
+  });
+
+  test("FTUE: Replay preserves an existing progression tier and deliberate mode changes", async () => {
+    await freshLoad();
+    await openSettingsPanel();
+    await b.click("#tier-intermediate");
+    const before = await stored();
+    assert.deepStrictEqual([before.mode, before.tier], ["S", "intermediate"]);
+    await replayTutorial();
+    await coachAction("close");
+    await coachQuiet();
+    assert.deepStrictEqual(await stored(), before);
+    assert.strictEqual(await b.eval(`return document.getElementById("tier-intermediate").getAttribute("aria-pressed")`), "true",
+      "Skip restores the mode and tier visibly");
+    await replayTutorial();
+    await openSettingsPanel();
+    await b.click("#modeB");
+    await coachQuiet();
+    assert.strictEqual((await stored()).mode, "B", "an explicit Flash Cards change wins over Replay restoration");
+    assert.strictEqual(await b.eval(`return document.getElementById("modeB").getAttribute("aria-pressed")`), "true");
+  });
+
+  test("FTUE: published guide Practice links hand off locale and scale while an explicit language wins", async () => {
+    const articlePath = "/zh-hant/scales/d-kurd-10/";
+    const practice = '.ctas a[href="/?lang=zh-Hant#deck=d-kurd-10"]';
+    const englishBrowser = await b.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: 'Object.defineProperty(navigator, "languages", { get: () => ["en-US"] });',
+    });
+    try {
+      for (const [preferences, expectedLang] of [[null, "zh-Hant"], [{ lang: "en" }, "en"]]) {
+        await resetPracticeProfile(preferences);
+        await b.send("Page.navigate", { url: new globalThis.URL(articlePath, URL).href });
+        await b.waitFor(`location.pathname === ${JSON.stringify(articlePath)} && !!document.querySelector(${JSON.stringify(practice)})`);
+        await b.eval(`document.querySelector(${JSON.stringify(practice)}).scrollIntoView({ block: "center" }); return true;`);
+        await b.click(practice);
+        await coachStep("read");
+        assert.deepStrictEqual(await b.eval(`return [document.documentElement.lang, location.hash]`), [expectedLang, "#deck=d-kurd-10"]);
+        const localText = await b.eval(`return document.querySelector("#ftue").textContent`);
+        assert.strictEqual(/\p{Script=Han}/u.test(localText), expectedLang === "zh-Hant", "the tutorial uses the same locale as practice");
+        assert.strictEqual((await stored()).lang ?? null, preferences?.lang ?? null, "guide locale is a visit hint only");
+      }
+    } finally {
+      await b.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: englishBrowser.identifier });
+      await freshLoad();
+    }
+  });
+
+  test("FTUE: a localized shared scale must publish and remain selected before first entry", async () => {
+    const articlePath = "/zh-hant/scales/d-kurd-10/";
+    const practice = 'p a[href^="/?lang=zh-Hant#s="]';
+    await resetPracticeProfile(null);
+    await b.send("Page.navigate", { url: new globalThis.URL(articlePath, URL).href });
+    await b.waitFor(`location.pathname === ${JSON.stringify(articlePath)} && !!document.querySelector(${JSON.stringify(practice)})`);
+    const share = await b.eval(`const link = document.querySelector(${JSON.stringify(practice)});
+      link.scrollIntoView({ block: "center" }); return link.hash;`);
+    await b.click(practice);
+    await coachStep("read");
+    const saved = await nativeSavedEnvelope(b);
+    assert.strictEqual(saved.entries.length, 1, "the linked scale is published once");
+    assert.deepStrictEqual(saved.preferredSelection, { kind: "saved", id: saved.entries[0].instanceId });
+    assert.match(await b.eval(`return location.hash`), /^#s=/);
+    assert.strictEqual(await b.eval(`return document.documentElement.lang`), "zh-Hant");
+
+    await freshLoad({ preferences: null, target: URL + share });
+    await b.eval(`return savedReady.then(() => true);`);
+    assert.strictEqual((await nativeSavedEnvelope(b)).entries.length, 1, "an unhinted share still publishes");
+    assert.strictEqual(await b.eval(`return ${coachIsVisible}`), false, "an unhinted share preserves the original entry behavior");
+    assert.strictEqual((await stored())?.walkthroughShown, undefined, "an unhinted share does not claim first entry");
+  });
+
+  test("FTUE: direct Add and previously used practice preferences never claim a new visitor", async () => {
+    // A different search forces a fresh document even if another journey left
+    // the same base URL with a hash. This exercises cold #add route handling.
+    await freshLoad({ preferences: null, target: URL + "?entry=direct#add" });
+    await editorOpen();
+    assert.strictEqual(await b.eval(`return ${coachIsVisible}`), false);
+    assert.strictEqual((await stored())?.walkthroughShown, undefined);
+    await b.click("#editor-back");
+    await editorClosed();
+    assert.strictEqual(await b.eval(`return ${coachIsVisible}`), false, "closing a directly opened editor does not start the tutorial");
+    await freshLoad({ preferences: { mode: "B" } });
+    await b.eval(`return savedReady.then(() => true);`);
+    assert.strictEqual(await b.eval(`return ${coachIsVisible}`), false, "an existing practice mode excludes auto-entry");
+    assert.strictEqual((await stored()).walkthroughShown, undefined, "a suppressed visit leaves the entry marker unclaimed");
+    await replayTutorial();
+  });
+
+}

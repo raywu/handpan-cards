@@ -4,11 +4,11 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -14478,7 +14478,6 @@ function openAbout() {
+@@ -19950,7 +19950,6 @@ function openAbout() {
    closePanel();
    aboutSection.removeAttribute("hidden");
    aboutOpen = true;
 -  setInert(true, aboutBackground());
    document.documentElement.classList.add("about-open");
+   ftueVisibility();
    history.pushState({ about: true }, "", ABOUT_ROUTE);
-   aboutSection.scrollTop = 0;
