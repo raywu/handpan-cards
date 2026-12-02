@@ -1,0 +1,12 @@
+{
+  "title": "C# Mystic 8 手碟和弦表",
+  "description": "C# Mystic 8 的手碟音階、和弦卡與入門和弦進行。看圖找到要敲奏的音位，再用 Handpan Theory 練習。",
+  "updated": "2026-11-30",
+  "lead_html": "這款手碟的配置沒有 <b>iv</b> 或 <b>v</b> 的和弦卡，可以先從 <b>i</b> 的三張卡練起。",
+  "alias_html": "",
+  "history_html": [
+    "C# Mystic 使用 C#、D#、E、G#、A、B 六種音，相當於 C# 自然小調少了 F#。<a href=\"https://maginstruments.com/?p=7893\">MAG Instruments</a> 列出的八音配置為 C# G# A C# D# E G# B。起始音低、尾音高，整體音色帶有深沉感。"
+  ],
+  "who_html": "",
+  "progression_tail_html": "，皆可在上殼演奏。"
+}

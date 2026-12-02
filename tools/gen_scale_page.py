@@ -16,18 +16,30 @@ Card diagrams are the app's own pan() (index.html, run in tools/sandbox.js), so 
 card sits on exactly the angles, radii and colours the app draws. Decks come from
 data/decks.json (built-in rows) or the engine (new rows), never from this file.
 Page copy is the row's "copy" object, else scales/<slug>/copy.json.
+
+Chinese pages (zh-Hant, zh-Hans; labels in tools/scale_page_zh.json):
+    python3 tools/gen_scale_page.py --lang zh-Hant <slug>...   write zh-hant/scales/<slug>/index.html (--check, --stdout)
+    python3 tools/gen_scale_page.py --lang zh-Hant --all       every slug with scales/<slug>/copy.zh-Hant.json, plus the hub
+    python3 tools/gen_scale_page.py --lang zh-Hant --hub       write zh-hant/scales/index.html
+    python3 tools/gen_scale_page.py --sync-app-locales          sync published chart routes into index.html (--check)
+An hreflang alternate is emitted only for a script whose copy file exists.
 """
 import colorsys
+import functools
 import html
 import json
 import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TABLE = os.path.join(ROOT, "tools", "scale_pages.json")
 FIXTURE = os.path.join(ROOT, "tests", "fixtures", "scale_pages_v1.json")
+ZH_TABLE = os.path.join(ROOT, "tools", "scale_page_zh.json")
+SITE_DIR = ROOT
+SCRIPTS = ("zh-Hant", "zh-Hans")
 NEOTONE_ROW = os.path.join(ROOT, "tools", "neotone_page.json")
 NEOTONE_FIXTURE = os.path.join(ROOT, "tests", "fixtures", "neotone_page_v1.json")
 NEOTONE_SLUG = "neotone"
@@ -209,26 +221,107 @@ def link_item(row):
     return '<li><a href="/scales/%s/">%s handpan chords</a></li>' % (row["slug"], esc(row["name"]))
 
 
-def hub_item(slug, name, destination, chart_label=None):
-    label = chart_label if chart_label is not None else name + " handpan chords"
-    chart = '<a href="/scales/%s/">%s</a>' % (slug, esc(label))
+def localized_app_href(href, script):
+    # Keep app route fragments byte-for-byte, including encoded share tokens.
+    if script != "en" and (href == "/" or href.startswith("/#")):
+        return f"/?lang={script}{href[1:]}"
+    return href
+
+
+def localized_handpan_101_href(script):
+    artifact = Path(SITE_DIR) / prefix(script) / "handpan-101" / "index.html"
+    if artifact.is_file():
+        return f"/{prefix(script)}handpan-101/"
+    return None
+
+
+def hub_item(slug, name, destination, chart_label=None, *, script="en", english_chart=False):
+    locale = load_zh()[script] if script != "en" else None
+    if chart_label is None:
+        chart_label = locale["related_link"].format(name=name) if locale else name + " handpan chords"
+    chart_prefix = "" if english_chart else prefix(script)
+    language = ' hreflang="en"' if english_chart and locale else ""
+    chart = '<a href="/%sscales/%s/"%s>%s</a>' % (chart_prefix, slug, language, esc(chart_label))
     if not destination:
         return "<li>" + chart + "</li>"
-    practice = '<a class="practice-link" href="%s" aria-label="%s">Practice</a>' % (
-        html.escape(destination), html.escape("Practice " + name))
+    practice_label = locale["hub_practice"] if locale else "Practice"
+    practice_name = locale["cta"].format(name=name) if locale else "Practice " + name
+    practice = '<a class="practice-link" href="%s" aria-label="%s">%s</a>' % (
+        html.escape(localized_app_href(destination, script)), html.escape(practice_name), esc(practice_label))
     return "<li>" + chart + practice + "</li>"
+
+
+def hub_section(name, blurb, items):
+    return ('<section class="group">\n<h2>%s</h2><p class="muted">%s</p>\n<ul class="rel">\n' %
+            (esc(name), esc(blurb)) + "\n".join(items) + "\n</ul>\n</section>\n")
+
+
+def hub_sections(rows, script):
+    locale = load_zh()[script] if script != "en" else None
+    for name, blurb in GROUPS:
+        members = [r for r in rows if r["group"] == name]
+        if locale and not members:
+            continue
+        label, description = locale["groups"][name] if locale else (name, blurb)
+        yield hub_section(label, description, (
+            hub_item(r["slug"], r["name"], r["cta"], script=script) for r in members
+        ))
+    serenity, _ = serenity_practice()
+    summary = locale["hub_neotone_intro"] if locale else "Chord cards for any Neotone layout."
+    overview = locale["hub_neotone_chart"] if locale else None
+    chart = locale["hub_serenity_chart"] if locale else "F# Serenity handpan scale (Neotone Mutant)"
+    yield hub_section("Neotone", summary, (
+        hub_item(NEOTONE_SLUG, "Neotone", "", overview, script=script, english_chart=True),
+        hub_item(SERENITY_SLUG, SERENITY_NAME, serenity["cta"], chart,
+                 script=script, english_chart=True),
+    ))
 
 
 LOCKUP = '<a href="/" aria-label="Handpan Theory home" class="brand"><img src="/brand/horizontal-mono-light.svg" srcset="/brand/horizontal-mono-light@2x.png 2x, /brand/horizontal-mono-light@3x.png 3x" alt="" width="223" height="64"></a>'
 SCALE_LOCKUP = LOCKUP
 
 
-def head(title, description, og_description, url, theme, brand=True):
-    out = ['<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
-           '<meta name="viewport" content="width=device-width, initial-scale=1">\n']
+def localized_lockup(script, label):
+    href = localized_app_href("/", script)
+    return LOCKUP.replace('href="/"', f'href="{href}"', 1).replace("Handpan Theory home", html.escape(label))
+
+
+@functools.lru_cache(maxsize=None)
+def load_zh():
+    with open(ZH_TABLE, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def copy_path(slug, script="en"):
+    return os.path.join(SITE_DIR, "scales", slug, "copy.json" if script == "en" else "copy.%s.json" % script)
+
+
+def discover(rows):
+    return {sc: {r["slug"] for r in rows if os.path.exists(copy_path(r["slug"], sc))} for sc in SCRIPTS}
+
+
+def prefix(script):
+    return "" if script == "en" else load_zh()[script]["dir"] + "/"
+
+
+def hreflang(rel, scripts):
+    if not scripts:
+        return ""
+    pairs = [("en", SITE + rel)] + [(sc, SITE + prefix(sc) + rel) for sc in scripts] + [("x-default", SITE + rel)]
+    return "".join('<link rel="alternate" hreflang="%s" href="%s">\n' % pair for pair in pairs)
+
+
+def head(title, description, og_description, url, theme, brand=True, script="en", alternates=""):
+    zh = script != "en"
+    out = ['<!doctype html>\n<html lang="%s">\n<head>\n<meta charset="utf-8">\n'
+           '<meta name="viewport" content="width=device-width, initial-scale=1">\n' % script]
+    if zh:
+        out.append('<meta http-equiv="content-language" content="%s">\n<meta name="applicable-device" content="pc,mobile">\n'
+                   % script)
     out.append("<title>%s</title>\n" % esc(title))
     out.append('<meta name="description" content="%s">\n' % html.escape(description))
     out.append('<link rel="canonical" href="%s">\n' % url)
+    out.append(alternates)
     out.append('<meta property="og:type" content="website">\n<meta property="og:url" content="%s">\n' % url)
     out.append('<meta property="og:title" content="%s">\n' % html.escape(title))
     out.append('<meta property="og:description" content="%s">\n' % html.escape(og_description))
@@ -236,6 +329,9 @@ def head(title, description, og_description, url, theme, brand=True):
         out.append('<meta property="og:image" content="%sog.png">\n' % SITE)
         out.append('<meta property="og:site_name" content="Handpan Theory">\n')
     out.append('<meta name="theme-color" content="%s">\n' % theme)
+    if zh:
+        out.append('<link rel="stylesheet" href="/fonts/fonts.css">\n')
+        return out
     out.append('<link rel="preconnect" href="https://fonts.googleapis.com">\n'
                '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n'
                '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Marcellus&family='
@@ -243,29 +339,28 @@ def head(title, description, og_description, url, theme, brand=True):
     return out
 
 
-def hub_page(rows=None):
+def zh_css(css, script):
+    stack = load_zh()[script]["stack"]
+    return (css.replace('"Nunito Sans",system-ui,sans-serif', '"Nunito Sans",%s,system-ui,sans-serif' % stack)
+               .replace("Marcellus,serif", "Marcellus,%s,serif" % stack))
+
+
+def hub_page(rows=None, script="en", avail=None):
     rows = rows or load_rows()
+    avail = avail if avail is not None else discover(rows)
+    scripts = [sc for sc in SCRIPTS if avail[sc]]
+    if script != "en":
+        return hub_page_zh([r for r in rows if r["slug"] in avail[script]], script, scripts)
     url = SITE + "scales/"
     title = "Handpan scale chord charts"
     description = ("Handpan chord charts for %d scales, grouped by sound, with the notes to play for each chord."
                    % len(rows))
-    out = head(title, description, description, url, BG_LIGHT)
+    out = head(title, description, description, url, BG_LIGHT, alternates=hreflang("scales/", scripts))
     out.append("<style>\n" + INDEX_CSS_HEAD + "</style>\n")
     out.append("</head>\n<body>\n<main>\n")
     out.append('<header><p>%s</p>\n<h1>%s</h1>\n' % (LOCKUP, title))
     out.append('<p style="margin-top:8px">%s</p>\n</header>\n' % HUB_INTRO)
-    for name, blurb in GROUPS:
-        out.append('<section class="group">\n<h2>%s</h2><p class="muted">%s</p>\n<ul class="rel">\n' % (esc(name), esc(blurb)))
-        out.append("\n".join(hub_item(r["slug"], r["name"], r["cta"])
-                             for r in rows if r["group"] == name))
-        out.append("\n</ul>\n</section>\n")
-    serenity, _ = serenity_practice()
-    out.append('<section class="group">\n<h2>Neotone</h2><p class="muted">Chord cards for any Neotone layout.</p>\n'
-               '<ul class="rel">\n')
-    out.append(hub_item(NEOTONE_SLUG, "Neotone", "") + "\n")
-    out.append(hub_item(SERENITY_SLUG, SERENITY_NAME, serenity["cta"],
-                        chart_label="F# Serenity handpan scale (Neotone Mutant)"))
-    out.append("\n</ul>\n</section>\n")
+    out.extend(hub_sections(rows, script))
     out.append('<p class="muted">Handpan Theory is free in your browser. Your scales stay on your device.</p>\n'
                "</main>\n</body>\n</html>\n")
     return "".join(out)
@@ -275,14 +370,45 @@ def esc(s):
     return html.escape(s, quote=False)
 
 
-def notes_line(fields, bottom_label="Bottom shell"):
+def zh_link_item(row, script, avail):
+    z = load_zh()[script]
+    href = "/" + prefix(script) + "scales/%s/" % row["slug"] if row["slug"] in avail[script] else "/scales/%s/" % row["slug"]
+    return '<li><a href="%s">%s</a></li>' % (href, esc(z["related_link"].format(name=row["name"])))
+
+
+def hub_page_zh(rows, script, scripts):
+    z = load_zh()[script]
+    url = SITE + prefix(script) + "scales/"
+    title = z["hub_title"]
+    description = z["hub_description"].format(n=len(rows))
+    out = head(title, description, description, url, BG_LIGHT, script=script, alternates=hreflang("scales/", scripts))
+    out.append("<style>\n" + zh_css(INDEX_CSS_HEAD, script) + "</style>\n")
+    out.append("</head>\n<body>\n<main>\n")
+    out.append('<header><p>%s</p>\n<h1>%s</h1>\n' % (localized_lockup(script, z["home_aria"]), esc(title)))
+    out.append('<p style="margin-top:8px">%s</p>\n<p class="muted" style="margin-top:6px">%s</p>\n</header>\n'
+               % (esc(z["hub_intro"]), esc(z["not_steel"])))
+    out.extend(hub_sections(rows, script))
+    out.append('<p class="muted">%s</p>\n</main>\n</body>\n</html>\n' % esc(z["footer"]))
+    return "".join(out)
+
+
+SIMPLIFIED_ONLY = "阶进级灵钢乐调声这个对门书发应们时间图单线种与为"
+TRADITIONAL_ONLY = "階進級靈鋼樂調聲這個對門書發應們時間圖單線種與為"
+
+
+def script_impurities(text, script):
+    other = SIMPLIFIED_ONLY if script == "zh-Hant" else TRADITIONAL_ONLY
+    return sorted({c for c in text if c in other})
+
+
+def notes_line(fields, bottom_label="Bottom shell", ding_label="ding", punct=(", ", ". ", ": ")):
     entries = list(fields.values())
     ding = [f for f in entries if f[3] == "ding"][0]
     top = sorted((f for f in entries if f[3] not in ("ding", "bottom")), key=lambda f: f[2])
     bottom = sorted((f for f in entries if f[3] == "bottom"), key=lambda f: f[2])
-    line = "%s%s ding, %s" % (ding[0], ding[1], " ".join("%s%s" % (f[0], f[1]) for f in top))
+    line = "%s%s %s%s%s" % (ding[0], ding[1], ding_label, punct[0], " ".join("%s%s" % (f[0], f[1]) for f in top))
     if bottom:
-        line += ". " + bottom_label + ": " + " ".join("%s%s" % (f[0], f[1]) for f in bottom)
+        line += punct[1] + bottom_label + punct[2] + " ".join("%s%s" % (f[0], f[1]) for f in bottom)
     return line
 
 
@@ -327,7 +453,7 @@ SWIPE_CONSTANTS = {
                   r"SWIPE_FLING_WINDOW_MS = (\d+), SWIPE_SLOP_PX = (\d+);", SWIPE_MODULE).groups())
 }
 
-SWIPE_DRIVER = """(function(){
+SWIPE_DRIVER_TEMPLATE = """(function(){
 var W=HPE.swipe,U=W.xf,abs=Math.abs,P=document.querySelector(".prog"),C=P.querySelector(".cards"),R=[...P.querySelectorAll("input[name=step]")],S=[...C.children],n=R.length,d,o,t,z,w,m=matchMedia("(prefers-reduced-motion:reduce)");
 if(n<2)return;
 var H=S.map(s=>s.querySelector(".cardhost")),F=H.map(h=>h.shadowRoot.querySelector(".flip")),Q=()=>R.findIndex(r=>r.checked),L=(e,f,a)=>C.addEventListener(e,f,a),
@@ -335,13 +461,13 @@ A=(e,a,b,ms,ez,fill)=>e.animate([{transform:a},{transform:b}],{duration:ms,easin
 T=e=>e.style.transform="",
 B=(k,x)=>{T(H[k]);m.matches||A(H[k],U(-x),"none",W.BACK_MS,W.EASE)},
 V=f=>{var c=f.nextElementSibling.children;c[0].ariaHidden=!f.checked;c[1].ariaHidden=f.checked},
-N=R.map(r=>r.getAttribute("aria-label").replace(/^.*?: /,"")),
+N=@CHORD_NAMES@,
 G=(k,u)=>(k+u+n)%n,
 J=k=>{var g=document.activeElement;R[k].checked=1;F.forEach(f=>{f.checked=false;V(f)});if(P.contains(g))(g.type=="radio"?R[k]:F[k]).focus({preventScroll:1})},
 Y=(k,u,x)=>{var j=G(k,u),f=A(H[k],U(x),U(-u*innerWidth),W.OUT_MS,W.OUT_EASE,"forwards");z=1;f.onfinish=()=>{J(j);f.cancel();z=0;A(H[j],"translate3d("+u*W.IN_PX+"px,0,0)","none",W.IN_MS,W.EASE)}};
 P.classList.add("sw");
 F.forEach(f=>{V(f);f.addEventListener("change",()=>V(f))});
-S.forEach((s,i)=>{var c=s.querySelector(".step");c.textContent=i+1+" / "+n;c.ariaLabel="Chord "+(i+1)+" of "+n;c.role="status";s.querySelector(".nav").insertAdjacentHTML("beforebegin",'<div class="rail" aria-hidden="true">'+N.map((x,j)=>j==i?"<b>"+x+"</b>":x).join(" → ")+"</div>")});
+S.forEach((s,i)=>{var c=s.querySelector(".step");@COUNTER@;c.role="status";s.querySelector(".nav").insertAdjacentHTML("beforebegin",'<div class="rail" aria-hidden="true">'+N.map((x,j)=>j==i?"<b>"+x+"</b>":x).join(" → ")+"</div>")});
 L("pointerdown",e=>{o=0;clearTimeout(t);d=!z&&e.isPrimary&&!e.button&&e.clientX>20&&e.clientX<innerWidth-20&&{x:e.clientX,y:e.clientY,h:[[e.timeStamp,e.clientX]],e:H[Q()]}});
 L("pointermove",e=>{if(!d)return;d.h.push([e.timeStamp,e.clientX]);var x=e.clientX-d.x;if(!d.m&&abs(x)>W.SLOP_PX&&abs(x)>=abs(e.clientY-d.y)){d.m=1;e.pointerType=="mouse"&&C.setPointerCapture(e.pointerId)}if(d.m)d.e.style.transform=U(x)});
 L("pointercancel",()=>{d&&T(d.e);d=0});
@@ -351,7 +477,22 @@ L("click",e=>{if(o){o=0;e.preventDefault()}},1);
 L("keydown",e=>{var s={ArrowRight:1,ArrowLeft:-1}[e.key];if(s&&!z&&e.target.classList.contains("cardhost")){e.preventDefault();J(G(Q(),s))}});
 })();"""
 
+def progression_driver(chord_names_js, counter_js):
+    return SWIPE_DRIVER_TEMPLATE.replace("@CHORD_NAMES@", chord_names_js).replace("@COUNTER@", counter_js)
+
+
+# Preserve the shipped English output. Translated labels are independent of
+# the chord text, and the checked step's position already exists in the markup.
+SWIPE_DRIVER = progression_driver(
+    'R.map(r=>r.getAttribute("aria-label").replace(/^.*?: /,""))',
+    'c.textContent=i+1+" / "+n;c.ariaLabel="Chord "+(i+1)+" of "+n',
+)
 SWIPE_JS = SWIPE_MODULE + "\n" + SWIPE_DRIVER
+ZH_SWIPE_JS = SWIPE_MODULE + "\n" + progression_driver(
+    'H.map(h=>h.shadowRoot.querySelector(".fname").textContent'
+    '.replace(/[&<>]/g,x=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[x])))',
+    'c.ariaLabel=c.textContent;c.textContent=i+1+" / "+n',
+)
 
 INDEX_CSS_HEAD = """:root{color-scheme:light;--bg:#f6f4ed;--fg:#242424;--muted:#5e5850;--act:#6756b5;--r:#242424}
 body{background:var(--bg);color:var(--fg);font-family:"Nunito Sans",system-ui,sans-serif;font-size:16px;line-height:1.5;margin:0;padding:20px 16px 48px}
@@ -458,7 +599,7 @@ th[scope=row]{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0
 NEO_TEXT_CSS = '\ntext{font-family:"Nunito Sans",sans-serif;text-anchor:middle}'
 
 
-def card_html(row, data, c, i, n):
+def card_html(row, data, c, i, n, z=None):
     css = CARD_CSS % {"root": data["colors"]["root"], "tone": data["colors"]["tone"]}
     if "profile" in row:
         css += NEO_TEXT_CSS
@@ -470,23 +611,26 @@ def card_html(row, data, c, i, n):
     if c["bottom"]:
         badge = '<div class="badge">%d BOTTOM NOTE%s</div>' % (c["bottom"], "S" if c["bottom"] > 1 else "")
     name = c["main"] + c["sup"]
-    label = name + " chord card"
-    if row["kind"] != "frozen":
+    label = z["diagram_aria"].format(name=name, notes=c["notes"]) if z else name + " chord card"
+    if not z and row["kind"] != "frozen":
         label += ": " + c["notes"]
+    flip = z["flip_aria"].format(name=name) if z else "Flip card: " + name
     name_html = esc(c["main"]) + ("<sup>" + esc(c["sup"]) + "</sup>" if c["sup"] else "")
     fdeg = '<div class="fdeg">%s</div>' % esc(c["degree"]) if c["degree"] else ""
-    nav = '<label for="p%d">PREV</label><label for="p%d">NEXT</label>' % (i - 1 or n, i % n + 1)
+    step = z["step"].format(i=i, n=n) if z else "Chord %d of %d" % (i, n)
+    nav = '<label for="p%d">%s</label><label for="p%d">%s</label>' % (
+        i - 1 or n, z["prev"] if z else "PREV", i % n + 1, z["next"] if z else "NEXT")
     return (
-        '<div class="slot"><div class="step">Chord %d of %d</div>\n'
+        '<div class="slot"><div class="step">%s</div>\n'
         '<div class="cardhost"><template shadowrootmode="open"><style>%s</style>'
-        '<label class="wrap"><input type="checkbox" class="flip" aria-label="Flip card: %s">'
+        '<label class="wrap"><input type="checkbox" class="flip" aria-label="%s">'
         '<div class="inner"><div class="face front">%s<div class="fname">%s</div></div>'
         '<div class="face back"><div class="card"><div class="hdr"><div class="l">%s<br><span class="num">#%d</span>%s</div>'
         '<div class="r">%s</div></div><div class="diagwrap" role="img" aria-label="%s">%s</div>'
         '<div class="lines">%s<div class="notesline">%s</div><div class="numline">%s</div></div></div></div>'
         '</div></label></template></div>\n'
         '<div class="nav">%s</div></div>\n'
-    ) % (i, n, css, esc(name), fdeg, name_html, esc(data["name"]), c["n"], deg, esc(c["subtitle"]), esc(label), c["svg"],
+    ) % (step, css, html.escape(flip), fdeg, name_html, esc(data["name"]), c["n"], deg, esc(c["subtitle"]), html.escape(label), c["svg"],
          badge, c["notes_html"], c["numbers_html"], nav)
 
 
@@ -494,12 +638,39 @@ def chord_names(data):
     return [c["main"] + c["sup"] for c in data["cards"]]
 
 
-def load_copy(row):
-    if "copy" in row:
+def progression_html(row, data, z=None):
+    cards = data["cards"]
+    count = len(cards)
+    group = z["steps_aria"] if z else "Chord steps"
+    step = z["step_aria"] if z else "Chord {i} of {n}: {name}"
+    out = ['<div class="prog" role="radiogroup" aria-label="%s">\n' % html.escape(group)]
+    for i, name in enumerate(chord_names(data), 1):
+        label = step.format(i=i, n=count, name=name)
+        out.append('<input type="radio" name="step" id="p%d"%s aria-label="%s">\n'
+                   % (i, " checked" if i == 1 else "", html.escape(label)))
+    out.append('<div class="cards">\n')
+    for i, card in enumerate(cards, 1):
+        out.append(card_html(row, data, card, i, count, z))
+    out.append("</div></div>\n")
+    return "".join(out)
+
+
+def alternate_practice_html(row, alt, z=None, *, script="en"):
+    if not row.get("alt_share") or not alt:
+        return ""
+    share = row["alt_share"]
+    href = localized_app_href("/#s=" + alt["share"], script)
+    link = '<a href="%s">%s</a>' % (html.escape(href), esc(share["name"]))
+    prompt = z["alt_practice"].format(link=link) if z else "%s Open %s." % (share["lead"], link)
+    return '<p class="muted">%s</p>\n' % prompt
+
+
+def load_copy(row, script="en"):
+    if "copy" in row and script == "en":
         return row["copy"]
-    path = os.path.join(ROOT, "scales", row["slug"], "copy.json")
+    path = copy_path(row["slug"], script)
     if not os.path.exists(path):
-        raise SystemExit("gen_scale_page: %s has no copy: add scales/%s/copy.json" % (row["slug"], row["slug"]))
+        raise SystemExit("gen_scale_page: %s has no copy: add %s" % (row["slug"], os.path.relpath(path, SITE_DIR)))
     with open(path, encoding="utf-8") as f:
         return json.load(f)
 
@@ -566,7 +737,9 @@ def defaults_html(row, shares):
     return "".join(out)
 
 
-def render(row, data, rows_by_slug, copy, alt=None):
+def render(row, data, rows_by_slug, copy, alt=None, script="en", avail=None):
+    if script != "en":
+        return render_zh(row, data, rows_by_slug, copy, alt, script, avail)
     frozen = row["kind"] == "frozen"
     neo = "profile" in row
     single = row.get("single", False)
@@ -597,7 +770,11 @@ def render(row, data, rows_by_slug, copy, alt=None):
     og_description = copy["og_description"] if frozen else description
     light, dark = row["accent_light"], row["accent_dark"]
     cta = row["cta"]
-    out = head(title, description, og_description, url, light, brand=not frozen)
+    alternates = ""
+    if not (frozen or neo or single):
+        avail = avail if avail is not None else discover(list(rows_by_slug.values()))
+        alternates = hreflang("scales/%s/" % row["slug"], [sc for sc in SCRIPTS if row["slug"] in avail[sc]])
+    out = head(title, description, og_description, url, light, brand=not frozen, alternates=alternates)
     out.append("<style>\n" + CSS_HEAD.replace("@LIGHT@", light).replace("@DARK@", dark) + CSS_EXTRA
                + (NEO_TABLE_CSS if neo else "") + "</style>\n")
     if not frozen:
@@ -662,15 +839,7 @@ def render(row, data, rows_by_slug, copy, alt=None):
     prog_degs = "" if not all(degs) else " (%s)" % ", ".join(degs)
     out.append("<p>Starter progression: <b>%s</b>%s%s</p>\n" % (esc(", ".join(names)), prog_degs,
                                                               copy["progression_tail_html"]))
-    n = len(cards)
-    out.append('<div class="prog" role="radiogroup" aria-label="Chord steps">\n')
-    for i, c in enumerate(cards, 1):
-        out.append('<input type="radio" name="step" id="p%d"%s aria-label="Chord %d of %d: %s">\n'
-                   % (i, " checked" if i == 1 else "", i, n, esc(c["main"] + c["sup"])))
-    out.append('<div class="cards">\n')
-    for i, c in enumerate(cards, 1):
-        out.append(card_html(row, data, c, i, n))
-    out.append("</div></div>\n")
+    out.append(progression_html(row, data))
     out.append('<div class="ctas"><a class="open" href="%s">PRACTICE %s</a>'
                '<a class="open ghost" href="/#add">ADD YOUR OWN SCALE</a></div>\n'
                % (cta, esc((data["name"] if neo else name).upper())))
@@ -707,10 +876,7 @@ def render(row, data, rows_by_slug, copy, alt=None):
     if row.get("also_try"):
         out.append('<p>Also try:</p>\n<ul class="rel also">%s</ul>\n' % "".join(
             '<li><a href="%s">%s</a></li>' % (a["href"], esc(a["name"])) for a in row["also_try"]))
-    if row.get("alt_share") and alt:
-        a = row["alt_share"]
-        out.append('<p class="muted">%s Open <a href="/#s=%s">%s</a>.</p>\n' % (a["lead"], alt["share"],
-                                                                                esc(a["name"])))
+    out.append(alternate_practice_html(row, alt))
     out.append("</section>\n")
     all_rows = list(rows_by_slug.values())
     out.append('<section class="related">\n<h2>Related scales</h2>\n<ul class="rel">\n%s\n</ul>\n'
@@ -723,14 +889,110 @@ def render(row, data, rows_by_slug, copy, alt=None):
     return "".join(out)
 
 
-def pages_for(slugs, rows=None, copy=None):
+def render_zh(row, data, rows_by_slug, copy, alt, script, avail):
+    if row["kind"] == "frozen" or "profile" in row or row.get("single"):
+        raise SystemExit("gen_scale_page: %s has no %s page (Neotone and frozen pages are English only)" % (row["slug"], script))
+    z = load_zh()[script]
+    avail = avail if avail is not None else discover(list(rows_by_slug.values()))
+    scripts = [sc for sc in SCRIPTS if row["slug"] in avail[sc]]
+    updated = copy["updated"]
+    name = row["name"]
+    pre = "/" + prefix(script)
+    url = SITE + prefix(script) + "scales/%s/" % row["slug"]
+    cards = data["cards"]
+    names = chord_names(data)
+    degs = [c["degree"] for c in cards]
+    title = copy["title"]
+    light, dark = row["accent_light"], row["accent_dark"]
+    out = head(title, copy["description"], copy["description"], url, light, script=script,
+               alternates=hreflang("scales/%s/" % row["slug"], scripts))
+    css = CSS_HEAD.replace("@LIGHT@", light).replace("@DARK@", dark) + CSS_EXTRA
+    out.append("<style>\n" + zh_css(css, script) + "</style>\n")
+    crumb = z["crumb_page"].format(name=name)
+    crumbs = [{"@type": "ListItem", "position": 1, "name": z["home"], "item": SITE},
+              {"@type": "ListItem", "position": 2, "name": crumb, "item": url}]
+    items = [{"@type": "ListItem", "position": i + 1, "name": n} for i, n in enumerate(names)]
+    graph = {"@context": "https://schema.org", "@type": "WebPage", "name": title, "url": url, "dateModified": updated,
+             "publisher": {"@type": "Organization", "name": "Handpan Theory"},
+             "breadcrumb": {"@type": "BreadcrumbList", "itemListElement": crumbs},
+             "mainEntity": {"@type": "ItemList", "itemListElement": items}}
+    out.append('<script type="application/ld+json">%s</script>\n' % json.dumps(graph, ensure_ascii=False,
+                                                                             separators=(",", ":")))
+    out.append("</head>\n<body>\n<main>\n")
+    out.append('<header><p>%s</p>\n<p><a href="%sscales/">%s</a> &rsaquo; %s</p>\n'
+               % (localized_lockup(script, z["home_aria"]), pre, esc(z["crumb_hub"]), esc(crumb)))
+    out.append("<h1>%s</h1>\n" % esc(title))
+    intro_101 = z["intro_101"]
+    handpan_101 = localized_handpan_101_href(script)
+    if handpan_101 and "intro_101_localized" in z:
+        intro_101 = z["intro_101_localized"].format(href=handpan_101)
+    lead = copy["lead_html"] + z["app_count"].format(n=data["count"]) + intro_101
+    out.append('<p style="margin-top:8px">%s</p>\n' % lead)
+    if copy.get("alias_html"):
+        out.append('<p class="muted" style="margin-top:6px">%s</p>\n' % copy["alias_html"])
+    out.append('<p class="muted" style="margin-top:6px">%s</p>\n' % esc(z["not_steel"]))
+    out.append("</header>\n")
+    out.append('<section class="history">\n<h2>%s</h2>\n' % esc(z["history_heading"]))
+    for para in copy["history_html"]:
+        out.append("<p>%s</p>\n" % para)
+    if row["popularized"]:
+        out.append('<dl class="who"><dt>%s</dt><dd>%s</dd></dl>\n' % (esc(z["popularized"]), copy["who_html"]))
+    out.append("</section>\n")
+    out.append('<section class="plain">\n<h2>%s</h2>\n<ol><li>%s</li>\n<li>%s</li>'
+               % (esc(z["read_heading"]), esc(z["read_root"]), esc(z["read_notes"])))
+    if any(f[3] == "bottom" for f in data["fields"].values()):
+        out.append("\n<li>%s</li>" % esc(z["read_bottom"]))
+    out.append("</ol>\n</section>\n")
+    out.append('<section class="scale" id="%s">\n' % row["slug"])
+    out.append('<h2>%s</h2><p class="muted">%s</p>\n'
+               % (esc(name), esc(notes_line(data["fields"], z["bottom_shell"], z["ding"], z["notes_punct"]))))
+    prog_degs = "" if not all(degs) else " (%s)" % ", ".join(degs)
+    out.append("<p>%s<b>%s</b>%s%s</p>\n" % (esc(z["progression"]), esc(", ".join(names)), prog_degs,
+                                             copy["progression_tail_html"]))
+    out.append(progression_html(row, data, z))
+    out.append('<div class="ctas"><a class="open" href="%s">%s</a><a class="open ghost" href="%s">%s</a></div>\n'
+               % (html.escape(localized_app_href(row["cta"], script)), esc(z["cta"].format(name=name)),
+                  localized_app_href("/#add", script), esc(z["cta_add"])))
+    target = rows_by_slug.get(row["cross"]["to"]) if row.get("cross") else None
+    if target:
+        href = row["cross"]["href"]
+        if href == "/scales/%s/" % target["slug"] and target["slug"] in avail[script]:
+            href = pre + href[1:]
+        out.append("<p>%s</p>\n" % (zh_cross_lead(row, target, z) + z["cross_open"].format(
+            link='<a href="%s">%s</a>' % (html.escape(localized_app_href(href, script)), esc(target["name"])))))
+    if row.get("also_try"):
+        out.append('<p>%s</p>\n<ul class="rel also">%s</ul>\n' % (esc(z["also_try"]), "".join(
+            '<li><a href="%s">%s</a></li>' % (html.escape(localized_app_href(a["href"], script)), esc(a["name"]))
+            for a in row["also_try"])))
+    out.append(alternate_practice_html(row, alt, z, script=script))
+    out.append("</section>\n")
+    all_rows = list(rows_by_slug.values())
+    out.append('<section class="related">\n<h2>%s</h2>\n<ul class="rel">\n%s\n</ul>\n'
+               '<p><a href="%sscales/">%s</a></p>\n</section>\n'
+               % (esc(z["related_heading"]), "\n".join(zh_link_item(rows_by_slug[s], script, avail) for s in siblings(row, all_rows)),
+                  pre, esc(z["all_link"].format(n=len(all_rows)))))
+    out.append('<p class="muted">%s <time datetime="%s">%s</time></p>\n' % (esc(z["updated"]), updated, updated))
+    out.append('<p class="muted">%s</p>\n<script>' % esc(z["footer"]) + ZH_SWIPE_JS + "</script>\n</main>\n</body>\n</html>\n")
+    return "".join(out)
+
+
+def zh_cross_lead(row, target, z):
+    if target["root"] != row["root"]:
+        return z["cross_other_root"].format(root=target["root"])
+    if target["family"] == row["family"]:
+        return z["cross_same_family"].format(n=z["numbers"][str(target["notes"])])
+    return z["cross_other"].format(root=row["root"])
+
+
+def pages_for(slugs, rows=None, copy=None, script="en", avail=None):
     if copy is not None and len(slugs) > 1:
         raise ValueError("pages_for: one copy cannot serve %d slugs" % len(slugs))
     rows = rows or load_rows()
+    avail = avail if avail is not None else discover(rows)
     by = {r["slug"]: r for r in rows}
     data = engine([by[s] for s in slugs])
-    return {s: render(by[s], data["rows"][s], by, copy if copy is not None else load_copy(by[s]),
-                      data["alt"].get(s)) for s in slugs}
+    return {s: render(by[s], data["rows"][s], by, copy if copy is not None else load_copy(by[s], script),
+                      data["alt"].get(s), script, avail) for s in slugs}
 
 
 def page_for(slug, rows=None, copy=None):
@@ -810,10 +1072,70 @@ def emit(path, text, check, stdout):
     return 0
 
 
+def sync_app_locales(check):
+    routes = {}
+    for script, slugs in discover(load_rows()).items():
+        directory = Path(SITE_DIR) / prefix(script)
+        # The publisher copies existing locale trees. Draft copy alone has no app route.
+        if not directory.is_dir():
+            continue
+        charts = directory / "scales"
+        expected = {"index.html", *(f"{slug}/index.html" for slug in slugs)}
+        actual = {path.relative_to(charts).as_posix() for path in charts.rglob("index.html") if path.is_file()}
+        if not slugs or expected != actual:
+            details = f"missing {sorted(expected - actual)}, orphaned {sorted(actual - expected)}"
+            raise SystemExit(f"gen_scale_page: {script} published chart routes do not match copy ({details})")
+        paths = ["/scales/", *(f"/scales/{slug}/" for slug in sorted(slugs))]
+        routes[script] = {path: f"/{prefix(script)}{path[1:]}" for path in paths}
+        handpan_101 = localized_handpan_101_href(script)
+        if handpan_101:
+            routes[script]["/handpan-101/"] = handpan_101
+
+    app = Path(SITE_DIR) / "index.html"
+    inline = f"const LOCALIZED_CHART_ROUTES = {json.dumps(routes, separators=(',', ':'))};"
+    rendered, count = re.subn(r"^const LOCALIZED_CHART_ROUTES = \{[^\r\n]*\};$", lambda _: inline,
+                              app.read_text(encoding="utf-8"), flags=re.M)
+    if count != 1:
+        raise SystemExit("gen_scale_page: expected one LOCALIZED_CHART_ROUTES declaration in index.html")
+    return emit(app, rendered, check, False)
+
+
+def lang_of(argv):
+    if "--lang" not in argv:
+        return "en", argv
+    i = argv.index("--lang")
+    script = argv[i + 1] if i + 1 < len(argv) else ""
+    if script not in SCRIPTS:
+        raise SystemExit("gen_scale_page: --lang takes one of %s" % ", ".join(SCRIPTS))
+    return script, argv[:i] + argv[i + 2:]
+
+
 def main(argv):
+    if "--sync-app-locales" in argv:
+        if any(arg not in ("--sync-app-locales", "--check") for arg in argv):
+            raise SystemExit("gen_scale_page: --sync-app-locales accepts only --check")
+        return sync_app_locales("--check" in argv)
+    script, argv = lang_of(argv)
     check = "--check" in argv
     stdout = "--stdout" in argv
     args = [a for a in argv if not a.startswith("--")]
+    if script != "en" or "--all" in argv:
+        rows = load_rows()
+        avail = discover(rows)
+        every = [r["slug"] for r in rows if script == "en" or r["slug"] in avail[script]]
+        slugs = args or (every if "--all" in argv else [])
+        if not (slugs or "--hub" in argv):
+            raise SystemExit(__doc__)
+        if script != "en" and "--hub" in argv and not avail[script]:
+            raise SystemExit("gen_scale_page: no copy.%s.json on disk, so there is no %s hub to write" % (script, script))
+        out = os.path.join(SITE_DIR, prefix(script) + "scales")
+        results = []
+        if slugs:
+            pages = pages_for(slugs, rows, script=script, avail=avail)
+            results += [emit(os.path.join(out, s, "index.html"), pages[s], check, stdout) for s in slugs]
+        if "--hub" in argv or ("--all" in argv and every):
+            results.append(emit(os.path.join(out, "index.html"), hub_page(rows, script, avail), check, stdout))
+        return max(results)
     if "--serenity" in argv:
         return emit(os.path.join(ROOT, "scales", SERENITY_SLUG, "index.html"), serenity_page(), check, stdout)
     if "--neotone" in argv:

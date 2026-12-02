@@ -1,0 +1,15 @@
+# kills: ZH-HANDOFF: a Traditional Chinese guide and Practice stay connected
+# suite: node --test --test-name-pattern ^ZH-HANDOFF: tests/e2e.test.js
+# The localized menu and About links use English routes during a Chinese visit.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -11824,7 +11824,7 @@
+ const handpan101English = "/handpan-101/";
+ let handpan101Localized = false;
+ function applyResourceLanguage(lang) {
+-  const routes = LOCALIZED_CHART_ROUTES[lang];
++  const routes = LOCALIZED_CHART_ROUTES.en;
+   for (const [link, englishHref] of chartLinks) {
+     const href = routes?.[englishHref] || englishHref;
+     if (href !== link.getAttribute("href")) link.setAttribute("href", href);

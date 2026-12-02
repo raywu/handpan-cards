@@ -1,0 +1,13 @@
+# kills: I18N: guide handoff keeps the visit locale off header share destinations
+# suite: node --test --test-name-pattern=I18N:.guide.handoff.keeps.the.visit.locale.off.header.share.destinations tests/app.test.js
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -20538,7 +20538,6 @@ let sharePending = false;
+ function shareHref(href) {
+   const url = new URL(href);
+   if (!guideEntryLang(url)) return href;
+-  url.searchParams.delete("lang");
+   return url.href;
+ }
+ function shareApplies(url) {

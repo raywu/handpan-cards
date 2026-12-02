@@ -378,7 +378,7 @@ class GeneratorTest(unittest.TestCase):
         slugs = [s for s in ROWS if exists(s)][:2]
         loaded = []
         real = gen.load_copy
-        gen.load_copy = lambda row: loaded.append(row["slug"]) or real(row)
+        gen.load_copy = lambda row, script="en": loaded.append(row["slug"]) or real(row, script)
         try:
             pages = gen.pages_for(slugs)
         finally:
@@ -386,6 +386,14 @@ class GeneratorTest(unittest.TestCase):
         self.assertEqual(loaded, slugs)
         for slug in slugs:
             self.assertEqual(pages[slug], read("scales/%s/index.html" % slug))
+
+    def test_english_pages_carry_hreflang_only_for_scripts_with_a_copy_file(self):
+        for slug in ROWS:
+            have = [sc for sc in gen.SCRIPTS if os.path.exists(os.path.join(ROOT, "scales", slug, "copy.%s.json" % sc))]
+            p = Page(read("scales/%s/index.html" % slug))
+            got = sorted(a["hreflang"] for t, a in p.tags if t == "link" and a.get("rel") == "alternate")
+            with self.subTest(page=slug):
+                self.assertEqual(got, sorted(["en", "x-default"] + have) if have else [])
 
     def test_pages_for_refuses_one_copy_shared_across_several_slugs(self):
         slugs = [s for s in ROWS if exists(s)][:2]
@@ -804,10 +812,17 @@ class SwipeScriptTest(unittest.TestCase):
 
     def test_js_off_markup_is_unchanged(self):
         s = "<script>" + gen.SWIPE_JS + "</script>\n"
+        available = gen.discover(gen.load_rows())
         for slug in self.fixture_slugs():
             with self.subTest(slug=slug):
                 page = read("scales/%s/index.html" % slug)
                 self.assertEqual(page.count(s), 1)
+                # Language links are tested separately. Keep all other head and body bytes in this oracle.
+                scripts = [script for script in gen.SCRIPTS if slug in available[script]]
+                alternates = gen.hreflang("scales/%s/" % slug, scripts)
+                if alternates:
+                    head, close, body = page.partition("</head>")
+                    page = head.replace(alternates, "", 1) + close + body
                 self.assertEqual(self.without_card_css(page.replace(s, "", 1)),
                                  self.without_card_css(read("%s/%s.html" % (self.FIXTURE_DIR, slug))))
 

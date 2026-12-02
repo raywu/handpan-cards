@@ -1,0 +1,13 @@
+# kills: test_sabye_alternate_practice_uses_the_english_share_target
+# suite: python3 -m unittest -k test_sabye_alternate_practice_uses_the_english_share_target tests.test_zh_scale_pages
+# The shared guide renderer drops the alternate C Sabye Practice destination only for Chinese.
+diff --git a/tools/gen_scale_page.py b/tools/gen_scale_page.py
+--- a/tools/gen_scale_page.py
++++ b/tools/gen_scale_page.py
+@@ -650,5 +650,5 @@
+ 
+ def alternate_practice_html(row, alt, z=None, *, script="en"):
+-    if not row.get("alt_share") or not alt:
++    if z or not row.get("alt_share") or not alt:
+         return ""
+     share = row["alt_share"]

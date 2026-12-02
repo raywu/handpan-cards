@@ -1,0 +1,15 @@
+# kills: ZH-GUIDE 1: the Traditional Chinese progression shows only the chord names and announces the active position in Chinese
+# suite: node --test --test-name-pattern ^ZH-GUIDE.1: tests/e2e.test.js
+# The delivered Traditional Chinese widget displays spoken announcements in the visual rail.
+diff --git a/zh-hant/scales/d-kurd-10/index.html b/zh-hant/scales/d-kurd-10/index.html
+--- a/zh-hant/scales/d-kurd-10/index.html
++++ b/zh-hant/scales/d-kurd-10/index.html
+@@ -263,7 +263,7 @@ A=(e,a,b,ms,ez,fill)=>e.animate([{transform:a},{transform:b}],{duration:ms,easin
+ T=e=>e.style.transform="",
+ B=(k,x)=>{T(H[k]);m.matches||A(H[k],U(-x),"none",W.BACK_MS,W.EASE)},
+ V=f=>{var c=f.nextElementSibling.children;c[0].ariaHidden=!f.checked;c[1].ariaHidden=f.checked},
+-N=H.map(h=>h.shadowRoot.querySelector(".fname").textContent.replace(/[&<>]/g,x=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[x]))),
++N=R.map(r=>r.getAttribute("aria-label").replace(/^.*?: /,"")),
+ G=(k,u)=>(k+u+n)%n,
+ J=k=>{var g=document.activeElement;R[k].checked=1;F.forEach(f=>{f.checked=false;V(f)});if(P.contains(g))(g.type=="radio"?R[k]:F[k]).focus({preventScroll:1})},
+ Y=(k,u,x)=>{var j=G(k,u),f=A(H[k],U(x),U(-u*innerWidth),W.OUT_MS,W.OUT_EASE,"forwards");z=1;f.onfinish=()=>{J(j);f.cancel();z=0;A(H[j],"translate3d("+u*W.IN_PX+"px,0,0)","none",W.IN_MS,W.EASE)}};

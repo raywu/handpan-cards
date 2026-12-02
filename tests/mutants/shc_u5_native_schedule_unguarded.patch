@@ -4,11 +4,11 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -15441,7 +15441,6 @@ function copyLink() {
+@@ -20596,7 +20596,6 @@ function copyLink() {
      if (!current()) return;
      const clipboard = navigator.clipboard;
      if (!clipboard || !clipboard.writeText) { reveal(); return; }
 -    if (!current()) return;
-     Promise.resolve().then(() => clipboard.writeText(href))
+     Promise.resolve().then(() => clipboard.writeText(outgoing))
        .then(() => done(t("share.copied"), "clipboard"), reveal);
    };

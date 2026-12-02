@@ -9242,6 +9242,68 @@ describe("I18N", () => {
     assert.strictEqual(fresh.get("uiLang()"), "fr");
   });
 
+  // This fixture models one published guide without depending on the generated
+  // release inventory. The locale generator separately checks the real pages.
+  const guideHtml = () => INDEX_HTML().replace(/^const LOCALIZED_CHART_ROUTES = .*;$/m,
+    'const LOCALIZED_CHART_ROUTES = {"zh-Hant":{"/scales/":"/zh-hant/scales/","/scales/d-kurd-10/":"/zh-hant/scales/d-kurd-10/"}};');
+  const guideVisit = (search, extra = {}) => boot({ html: guideHtml(), languages: ["en-US"],
+    href: "https://example.test/" + search + "#deck=d-kurd-10", ...extra });
+
+  test("I18N: guide handoff resolves Automatic for the visit and honors an explicit choice", () => {
+    const app = guideVisit("?lang=zh-Hant");
+    const picker = app.els["lang-select"];
+    assert.strictEqual(app.get("document.documentElement.lang"), "zh-Hant");
+    assert.strictEqual(picker.value, "auto");
+    assert.strictEqual(picker.children[0].textContent, "自動（繁體中文）");
+    assert.strictEqual(JSON.parse(app.store.hpfc || "{}").lang, undefined);
+    assert.strictEqual(app.location.hash, "#deck=d-kurd-10");
+
+    const chosen = guideVisit("?lang=zh-Hant", { storage: { hpfc: JSON.stringify({ lang: "en" }) } });
+    assert.strictEqual(chosen.get("document.documentElement.lang"), "en");
+    assert.strictEqual(chosen.els["lang-select"].value, "en");
+    chosen.els["lang-select"].value = "auto";
+    chosen.els["lang-select"].dispatchEvent({ type: "change" });
+    assert.strictEqual(chosen.get("document.documentElement.lang"), "zh-Hant");
+    assert.strictEqual(chosen.els["lang-select"].children[0].textContent, "自動（繁體中文）");
+    assert.strictEqual(JSON.parse(chosen.store.hpfc || "{}").lang, undefined);
+    assert.strictEqual(chosen.location.search, "?lang=zh-Hant");
+
+    for (const search of ["", "?lang=zh-hant", "?lang=zh-Hans", "?lang=en", "?lang=%ZZ",
+      "?lang=zh-Hant&lang=zh-Hant", "?lang=zh-Hant&lang=en"]) {
+      const fallback = guideVisit(search, { languages: ["ja"] });
+      assert.strictEqual(fallback.get("document.documentElement.lang"), "ja", search);
+      assert.strictEqual(JSON.parse(fallback.store.hpfc || "{}").lang, undefined);
+    }
+  });
+
+  test("I18N: guide handoff keeps the visit locale off header share destinations", async () => {
+    const expected = "https://example.test/?campaign=guide#deck=d-kurd-10";
+    for (const method of ["native", "clipboard", "select"]) {
+      const app = guideVisit("?lang=zh-Hant&campaign=guide");
+      const captured = [];
+      if (method === "native") {
+        coarse(app);
+        app.sandbox.navigator.canShare = ({ url }) => { captured.push(url); return true; };
+        app.sandbox.navigator.share = async ({ url }) => { captured.push(url); };
+      } else if (method === "clipboard") {
+        app.sandbox.navigator.clipboard = { writeText: async (url) => { captured.push(url); } };
+      } else {
+        delete app.sandbox.navigator.clipboard;
+        app.els["share-url"].select = () => {};
+      }
+      app.els["share-copy"].click();
+      await settle();
+      if (method === "select") {
+        assert.strictEqual(app.els["share-url"].value, expected);
+        assert.strictEqual(app.els["share-url"].hasAttribute("hidden"), false);
+      } else {
+        assert.deepStrictEqual(captured, method === "native" ? [expected, expected] : [expected]);
+      }
+      assert.strictEqual(app.location.search, "?lang=zh-Hant&campaign=guide");
+      assert.strictEqual(app.location.hash, "#deck=d-kurd-10");
+    }
+  });
+
   test("I18N: an unknown stored lang reads as Auto and is not rewritten", async () => {
     for (const lang of ["xx", 123, null, ["de"], "pt"]) {
       const raw = JSON.stringify({ deck: "kurd", lang });
@@ -9386,12 +9448,19 @@ describe("I18N", () => {
     const supportKeys = ["support.label", "support.aria"];
     const pitchDisplayKeys = ["heading", "pitch_colors", "scope", "on", "off"].map(key => "practice_display." + key);
     const fullscreenKeys = ["practice_fullscreen.enter", "practice_fullscreen.exit"];
-    const postBaselineKeys = [...savedKeys, ...addedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys];
+    const aboutResourceKeys = [
+      "dialog_heading", "intro", "how", "pick_scale", "flip_card",
+      "progression", "presets", "preset_cards", "add_scale", "generate_chords",
+      "neotone_intro", "neotone_chart", "neotone_punctuation", "popular", "chart_count",
+      "minor", "celtic", "pentatonic", "major", "middle_eastern_japanese",
+      "chart", "all_charts", "privacy_heading", "privacy", "contact",
+    ].map(key => "about." + key);
+    const postBaselineKeys = [...savedKeys, ...addedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys];
     assert.strictEqual(Object.keys(en).length,
       contract.keyCount + postBaselineKeys.length - retiredKeys.length - removedLegacyKeys.length,
       "frozen base plus approved additions and restorations, less retired keys");
     for (const key of restoredFieldKeys) assert.ok(Object.hasOwn(en, key), key + " is a restored field message");
-    for (const key of [...savedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys])
+    for (const key of [...savedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys])
       assert.strictEqual(typeof en[key], "string", key + " is a required scalar message");
     const baseKeys = Object.keys(en).filter(key => !postBaselineKeys.includes(key)).concat(retiredKeys,
       removedLegacyKeys.filter(key => !postBaselineKeys.includes(key)));
