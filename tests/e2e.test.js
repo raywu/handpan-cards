@@ -1917,16 +1917,27 @@ function run() {
       const originalDisplay = section.style.display;
       try {
         section.style.display = "none";
-        return { live, withoutDisplay: extraHeight(), footprint, unreachable, resources };
+        const withoutDisplay = extraHeight();
+        const replay = document.getElementById("ftue-replay");
+        const replayFootprint = replay.getBoundingClientRect().height + (parseFloat(getComputedStyle(replay.parentElement).rowGap) || 0);
+        const wasHidden = replay.hidden;
+        try {
+          replay.hidden = true;
+          return { live, withoutDisplay, withoutBoth: extraHeight(), replayFootprint, footprint, unreachable, resources };
+        } finally {
+          replay.hidden = wasHidden;
+        }
       } finally {
         section.style.display = originalDisplay;
         panel.scrollTop = scrollTop;
       }
     `);
     if (exactFitWithoutDisplay) {
-      assert.ok(m.withoutDisplay <= 1,
-        `${label}: the original sidebar overflows by ${m.withoutDisplay}px with Practice display suppressed`);
+      assert.ok(m.withoutBoth <= 1,
+        `${label}: the original sidebar overflows by ${m.withoutBoth}px with Practice display and Replay suppressed`);
     }
+    assert.ok(m.withoutDisplay - m.withoutBoth <= m.replayFootprint + 1,
+      `${label}: Replay adds more scroll than its own row`);
     const extraScroll = m.live - m.withoutDisplay;
     assert.ok(m.footprint > 0 && extraScroll <= Math.min(m.footprint, 110) + 1,
       `${label}: Practice display adds ${extraScroll}px scroll (section footprint ${m.footprint}px, approved budget 110px)`);
@@ -7616,7 +7627,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
               const col = document.querySelector("#settings-panel .panel-col");
               return { note: !document.getElementById("panel-seq-note").hidden, restore: !document.getElementById("deck-restore").hidden, rects,
                 rowGapL: parseFloat(getComputedStyle(p).rowGap) || 0, rowGapR: parseFloat(getComputedStyle(col).rowGap) || 0,
-                about: document.getElementById("about-open").getBoundingClientRect().bottom, resBottom: byHeading("Resources").getBoundingClientRect().bottom,
+                replay: document.getElementById("ftue-replay").getBoundingClientRect().bottom, resBottom: byHeading("Resources").getBoundingClientRect().bottom,
                 scrolls: p.scrollHeight > p.clientHeight + 1, sh: p.scrollHeight, ch: p.clientHeight };
             `);
             assert.ok(m.note && m.restore, `${label}: note and RESET both showing`);
@@ -7630,7 +7641,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
                 assert.ok(Math.abs(col[i].top - col[i - 1].bottom - col[i - 1].mb - rg) <= 1, `${label}: ${col[i].t} is ${col[i].top - col[i - 1].bottom}px under ${col[i - 1].t}, margin ${col[i - 1].mb} row-gap ${rg}`);
               }
             }
-            assert.ok(Math.abs(m.about - m.resBottom) <= 12, `${label}: ABOUT is the last Resources row`);
+            assert.ok(Math.abs(m.replay - m.resBottom) <= 12, `${label}: Replay is the last Resources row`);
             await rb.key("Escape", "Escape", 27);
             await rb.waitFor(`document.getElementById("settings-panel").hidden === true`, { label: `close at ${label}` });
           }
@@ -7672,7 +7683,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         }
       });
 
-    test("LS2: in the grid modes Tab and panelStops() follow the visual order (Flash cards, Print, Scales, Resources with ABOUT last in it, Language, Replay Tutorial, support link), and elsewhere keep the DOM order (REAL fonts)",
+    test("LS2: in the grid modes Tab and panelStops() follow the visual order (Flash cards, Print, Scales, Resources through Replay Tutorial, Language, support link), and elsewhere keep the DOM order (REAL fonts)",
       { timeout: 120000 }, async () => {
         try {
           await rb.setViewport(844, 390, true);
@@ -7699,10 +7710,10 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           const head = ["settings-trigger", "deck-add", "modeA", "modeB", "tier-basic", "tier-intermediate", "tier-advanced", "seq-source-link", "pitch-color-toggle"];
           for (const [w, h] of [[844, 390], [800, 340]]) {
             const ids = await stopsAt(w, h);
-            assert.deepStrictEqual(shape(ids), [...head, "print-download", "print-paper", "deck-restore", "backup-open", "res", "about-open", "lang-select", "ftue-replay", "menu-support"], `${w}x${h}: ${JSON.stringify(ids)}`);
+            assert.deepStrictEqual(shape(ids), [...head, "print-download", "print-paper", "deck-restore", "backup-open", "res", "about-open", "ftue-replay", "lang-select", "menu-support"], `${w}x${h}: ${JSON.stringify(ids)}`);
           }
           const dom = await stopsAt(380, 780);
-          assert.deepStrictEqual(shape(dom), [...head, "deck-restore", "backup-open", "print-download", "print-paper", "res", "about-open", "lang-select", "ftue-replay", "menu-support"], `380x780: ${JSON.stringify(dom)}`);
+          assert.deepStrictEqual(shape(dom), [...head, "deck-restore", "backup-open", "print-download", "print-paper", "res", "about-open", "ftue-replay", "lang-select", "menu-support"], `380x780: ${JSON.stringify(dom)}`);
         } finally {
           await rb.setViewport(900, 900, false);
           await rb.goto(URL);
@@ -8019,7 +8030,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     // exclusive practice buttons. There is no #modeS and no disabled state.
     const FLASH_STOPS = ["settings-trigger", "deck-add", "modeA", "modeB", "tier-basic", "tier-intermediate",
       "tier-advanced", "pitch-color-toggle", "backup-open", "print-download", "print-paper", ...RES_IDS,
-      "about-open", "lang-select", "ftue-replay", "menu-support"];
+      "about-open", "ftue-replay", "lang-select", "menu-support"];
     const PROG_STOPS = [...FLASH_STOPS.slice(0, 7), "seq-source-link", ...FLASH_STOPS.slice(7)];
     const landscapeGridOrder = (stops) => {
       const withoutPrint = stops.filter(id => id !== "print-download" && id !== "print-paper");
@@ -11982,7 +11993,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
             "modeA", "modeB", "tier-basic", "tier-intermediate", "tier-advanced",
             ...(mode === "S" ? ["seq-source-link"] : []), "pitch-color-toggle",
             ...(printOnLeft ? [...print, ...scales] : [...scales, ...print]),
-            "res-explore", "res-handpan-101", "about-open", "lang-select", "ftue-replay", "menu-support"];
+            "res-explore", "res-handpan-101", "about-open", "ftue-replay", "lang-select", "menu-support"];
           const directions = [[false, [...order.slice(1), order[0]]], [true, [...order.slice(1).reverse(), order[0]]]];
           let scrolled = false;
           for (const [reverse, stops] of directions) {
@@ -12061,18 +12072,18 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
 
     test("BMC: the Menu support link stays tappable while the settings scroll", async () => {
       try {
-        for (const [w, h] of [[320, 568], [380, 680], [667, 280], [844, 390], [1280, 800]]) {
+        for (const [w, h] of [[320, 568], [380, 680], [667, 280], [844, 390], [1024, 700], [1280, 800]]) {
           await freshLoad();
           await b.setViewport(w, h, w < 1024);
           await b.settle();
           if (w < 1024) await openSettingsPanel();
           await checkSupport("#menu-support");
-          await b.eval(`document.getElementById("lang-select").focus(); return true;`);
-          for (const expected of ["ftue-replay", "menu-support"]) {
+          await b.eval(`document.getElementById("about-open").focus(); return true;`);
+          for (const expected of ["ftue-replay", "lang-select", "menu-support"]) {
             await b.key("Tab", "Tab", 9);
             assert.strictEqual(await b.eval(`return document.activeElement.id;`), expected, `${w}x${h}: Tab to ${expected}`);
           }
-          for (const expected of ["ftue-replay", "lang-select"]) {
+          for (const expected of ["lang-select", "ftue-replay", "about-open"]) {
             for (const type of ["keyDown", "keyUp"]) {
               await b.send("Input.dispatchKeyEvent", {
                 type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9, modifiers: 8,
@@ -12081,6 +12092,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
             assert.strictEqual(await b.eval(`return document.activeElement.id;`), expected, `${w}x${h}: Shift+Tab to ${expected}`);
           }
           await checkSupport("#menu-support");
+          await b.eval(`document.getElementById("lang-select").focus(); return true;`);
           const menuFit = await b.eval(`
             const p = document.getElementById("settings-panel");
             const r = document.getElementById("lang-select").getBoundingClientRect();
@@ -15641,7 +15653,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     assert.deepStrictEqual(await nativeSavedEnvelope(b), before, "tutorial entry, exit and replay do not change the saved collection");
   });
 
-  test("FTUE: compact landscape keeps the automatic language label readable beside Replay", async () => {
+  test("FTUE: compact landscape gives Language and Replay separate full-width rows", async () => {
     await freshLoad({ preferences: { walkthroughShown: true, lang: "de" } });
     await b.setViewport(667, 375, true);
     try {
@@ -15659,6 +15671,10 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         const tracking = parseFloat(style.letterSpacing) || 0;
         return {
           label,
+          separateRows: replay.closest(".panel-group") !== select.closest(".panel-group") &&
+            Math.abs(replay.getBoundingClientRect().width - replay.parentElement.getBoundingClientRect().width) <= 1 &&
+            Math.abs(select.getBoundingClientRect().width - select.parentElement.getBoundingClientRect().width) <= 1 &&
+            !!(replay.compareDocumentPosition(select) & Node.DOCUMENT_POSITION_FOLLOWING),
           needed: canvas.measureText(label).width + tracking * (label.length - 1),
           available: select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
           targets: [select, replay].map(control => {
@@ -15668,6 +15684,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         };
       `);
       assert.strictEqual(result.label, "AUTOMATISCH (DEUTSCH)");
+      assert.ok(result.separateRows, JSON.stringify(result));
       assert.ok(result.needed <= result.available + 1, JSON.stringify(result));
       assert.ok(result.targets.every(size => size >= 44), JSON.stringify(result));
     } finally {

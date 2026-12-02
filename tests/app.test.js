@@ -2910,8 +2910,8 @@ test("RR: panelStops lists the Resources group in visual order in single column 
     const at = stubIds.map((id) => ids.indexOf(id));
     assert.ok(at.every((i) => i >= 0), display + ": every Resources stop is present");
     assert.deepStrictEqual([...at].sort((x, y) => x - y), at, display + ": Resources stops are in visual order");
-    assert.deepStrictEqual(Array.from(ids.slice(-3)), ["lang-select", "ftue-replay", "menu-support"],
-      "Language and Replay precede support");
+    assert.deepStrictEqual(Array.from(ids.slice(-3)), ["ftue-replay", "lang-select", "menu-support"],
+      "Replay and Language precede support");
   }
 });
 
@@ -3946,6 +3946,20 @@ describe("panel fit judge", () => {
     assert.equal(compare(base, unreachable).rule3.fail.length, 1, "reachability is required");
     const alreadyAdded = { ...base, pitchDisplay };
     assert.deepEqual(failures(alreadyAdded, candidate), [1, 1, 1], "the rollout allowance expires");
+  });
+
+  test("panel fit allows only a reachable Replay row and its measured Language displacement", () => {
+    const base = withControl(withControl(cell({ needed: 495 }), "ftue-replay", ctl(490)), "lang-select", ctl(490));
+    const replayRow = { footprint: 50, reachable: true, neededWithout: 495, languageBottomWithout: 490 };
+    const candidate = withControl({ ...base, needed: 545, replayRow, footerHit: true }, "lang-select", ctl(540));
+    const compare = (b, c) => judge(b, c, { refRendered: [...ref, "ftue-replay", "lang-select"] });
+    assert.equal(compare(base, candidate).rule1.fail.length, 0);
+    assert.equal(compare(base, candidate).rule2.fail.length, 0);
+    assert.equal(compare(base, { ...candidate, footerHit: false }).rule1.fail.length, 1);
+    assert.equal(compare(base, { ...candidate, replayRow: { ...replayRow, reachable: false } }).rule1.fail.length, 1);
+    assert.equal(compare({ ...base, replayRow }, candidate).rule1.fail.length, 1);
+    assert.equal(compare(base, { ...candidate, needed: 550 }).rule1.fail.length, 1);
+    assert.equal(compare(base, withControl(candidate, "deck-add", ctl(540))).rule2.fail.length, 1);
   });
 
   test("panel fit rule 2: a control unrendered on the candidate fails, whether or not the base fits", async () => {
@@ -8370,9 +8384,8 @@ describe("about overlay", () => {
     assert.match(inner, /<h3>Privacy<\/h3>\s*<p>[^<]*<\/p>\s*<h3>Contact<\/h3>\s*<p><a href="mailto:hi@handpantheory\.com">hi@handpantheory\.com<\/a><\/p>\s*$/);
   });
 
-  test("AO: ABOUT is a full-width button alone in the last Resources row, and the last Resources stop before Language", async () => {
-    const panel = pmPanel();
-    const group = panel.slice(panel.indexOf('<h3 class="panel-heading">Resources</h3>'));
+  test("AO: ABOUT is full width in Resources and leads Replay Tutorial", async () => {
+    const group = pmResources();
     const rows = [...group.matchAll(/<div class="modebar([^"]*)">([\s\S]*?)<\/div>/g)];
     const last = rows[rows.length - 1];
     assert.strictEqual(last[1], "", "the ABOUT row is a plain modebar, full width");
@@ -8384,8 +8397,7 @@ describe("about overlay", () => {
     app.run("openPanel()");
     const ids = app.get("panelStops().map((e) => e.id)");
     const language = ids.indexOf("lang-select");
-    assert.strictEqual(ids[language - 1], "about-open", "ABOUT is the stop before Language");
-    assert.strictEqual(ids[language - 2], "res-handpan-101", "Handpan 101 leads ABOUT");
+    assert.deepStrictEqual(Array.from(ids.slice(language - 3, language)), ["res-handpan-101", "about-open", "ftue-replay"]);
   });
 
   test("AO: opening About tracks about_open with no params", async () => {
@@ -9616,10 +9628,11 @@ describe("I18N", () => {
     const group = panel.slice(lang);
     const picker = group.match(/<select\b[^>]*id="lang-select"[^>]*aria-labelledby="panel-lang-heading"[^>]*>/);
     assert.ok(picker, "the Language picker is named by its own group heading");
-    assert.ok(group.indexOf('id="ftue-replay"') > picker.index, "Replay follows the Language picker in DOM order");
+    assert.ok(pmResources().includes('id="ftue-replay"'), "Replay belongs to Resources");
+    assert.ok(!group.includes('id="ftue-replay"'), "Language contains its own picker");
     assert.strictEqual(group.includes('class="panel-group"'), false, "a group follows Language");
     const ids = langPanelStops(boot());
-    assert.deepStrictEqual(Array.from(ids.slice(-4)), ["about-open", "lang-select", "ftue-replay", "menu-support"]);
+    assert.deepStrictEqual(Array.from(ids.slice(-4)), ["about-open", "ftue-replay", "lang-select", "menu-support"]);
   });
 
   test("I18N: the options are AUTOMATIC (<detected endonym>) then one endonym per present table, in the fixed order", async () => {
