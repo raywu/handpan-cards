@@ -43,7 +43,7 @@ if [ "${CF_PAGES_BRANCH:-}" = "claude/rc-upgrade" ] && [ -f buy-me-a-coffee-rc.h
   cp buy-me-a-coffee-rc.html "$out/buy-me-a-coffee-rc.html"
 fi
 
-# Publish the localized first-run walkthrough only on the design preview branch.
+# Publish the localized walkthrough with the revised Traditional Chinese copy on the design preview branch.
 if [ "${CF_PAGES_BRANCH:-}" = "claude/rc-upgrade" ] && [ -f first-time-walkthrough.html ]; then
   cp first-time-walkthrough.html "$out/first-time-walkthrough.html"
 fi
