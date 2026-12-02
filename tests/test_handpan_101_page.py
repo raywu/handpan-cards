@@ -10,18 +10,33 @@ PATH = "handpan-101/index.html"
 URL = SITE + "handpan-101/"
 HANT_PATH = "zh-hant/handpan-101/index.html"
 HANT_URL = SITE + "zh-hant/handpan-101/"
+HANS_PATH = "zh-hans/handpan-101/index.html"
+HANS_URL = SITE + "zh-hans/handpan-101/"
 TITLE = "Handpan 101: A Beginner's Guide to Parts, Scales and First Practice"
 ALLOWED_HOSTS = {"fonts.googleapis.com", "fonts.gstatic.com", "handpantheory.com", "www.youtube.com",
                  "en.wikipedia.org", "www.sarazhandpans.com", "schema.org", "handpaner.com",
                  "www.dingandtones.com", "svenkirchhofer.de", "handpanhelpers.klangzeug.de"}
 NAME_DENYLIST = ["Amy", "Naylor", "Levinson", "Rohner", "Schärer", "Scharer", "Felix", "Sabina"]
-SERVED = ["index.html", PATH, HANT_PATH, "sitemap.xml"] + sorted(
+SERVED = ["index.html", PATH, HANT_PATH, HANS_PATH, "sitemap.xml"] + sorted(
     os.path.relpath(f, ROOT) for f in glob.glob(os.path.join(ROOT, "scales", "*", "index.html"))
     + glob.glob(os.path.join(ROOT, "data", "i18n", "*.json")))
 
 
 def page():
     return Page(read(PATH))
+
+
+def article_sections(html):
+    return [Page(section) for section in re.findall(r"<section>(.*?)</section>", html, re.S)]
+
+
+def section_structure(sections):
+    return [[tag for tag, _ in section.tags] for section in sections]
+
+
+def external_links(html):
+    return [(a["href"], a.get("target"), a.get("rel")) for tag, a in Page(html).tags
+            if tag == "a" and a.get("href", "").startswith("https://")]
 
 
 class Handpan101PageTest(unittest.TestCase):
@@ -196,22 +211,11 @@ class TraditionalChineseHandpan101Test(unittest.TestCase):
     def test_hant_101_preserves_sections_and_external_link_behavior(self):
         en, hant = read(PATH), read(HANT_PATH)
 
-        def sections(html):
-            return [Page(section) for section in re.findall(r"<section>(.*?)</section>", html, re.S)]
-
-        def blocks(section):
-            return [tag for tag, _ in section.tags]
-
-        english_sections, hant_sections = sections(en), sections(hant)
+        english_sections, hant_sections = article_sections(en), article_sections(hant)
         self.assertEqual(len(english_sections), 13)
-        self.assertEqual([blocks(section) for section in hant_sections],
-                         [blocks(section) for section in english_sections])
+        self.assertEqual(section_structure(hant_sections), section_structure(english_sections))
         for section in hant_sections:
             self.assertRegex(section.norm(), r"[\u4e00-\u9fff]")
-
-        def external_links(html):
-            return [(a["href"], a.get("target"), a.get("rel")) for tag, a in Page(html).tags
-                    if tag == "a" and a.get("href", "").startswith("https://")]
 
         self.assertEqual(external_links(hant), external_links(en))
         for fact in ("20 至 22", "17 英吋", "A = 440 Hz", "432 Hz", "D / A Bb C D E F G A",
@@ -233,18 +237,20 @@ class TraditionalChineseHandpan101Test(unittest.TestCase):
                           if t == "a" and a.get("class") in {"brand", "open", "open ghost"}],
                          ["/?lang=zh-Hant", "/?lang=zh-Hant", "/?lang=zh-Hant#add"])
         local_paths = [href for href in en.hrefs() if href.startswith("/scales/")]
-        expected_paths = ["/zh-hant" + href for href in local_paths if href != "/scales/neotone/"]
+        expected_paths = ["/zh-hant" + href for href in local_paths]
         self.assertEqual([href for href in hant.hrefs() if href.startswith("/zh-hant/scales/")],
                          expected_paths)
-        self.assertIn(("/scales/neotone/", "en"),
+        self.assertIn(("/zh-hant/scales/neotone/", None),
                       [(a.get("href"), a.get("hreflang")) for t, a in hant.tags if t == "a"])
-        self.assertIn("英文版 Neotone 手碟和弦表", hant.norm())
+        self.assertIn("Neotone 手碟和弦表", hant.norm())
 
     def test_hant_101_canonical_alternates_and_discovery_are_consistent(self):
-        alternates = {"en": URL, "zh-Hant": HANT_URL, "x-default": URL}
+        alternates = {"en": URL, "zh-Hant": HANT_URL, "zh-Hans": HANS_URL, "x-default": URL}
         english = page()
         hant = Page(read(HANT_PATH))
-        for article, locale, canonical in ((english, "en", URL), (hant, "zh-Hant", HANT_URL)):
+        hans = Page(read(HANS_PATH))
+        for article, locale, canonical in ((english, "en", URL), (hant, "zh-Hant", HANT_URL),
+                                           (hans, "zh-Hans", HANS_URL)):
             self.assertEqual([a.get("lang") for t, a in article.tags if t == "html"], [locale])
             self.assertEqual(article.canonical(), canonical)
             self.assertEqual(article.meta("og:url", "property"), canonical)
@@ -260,6 +266,53 @@ class TraditionalChineseHandpan101Test(unittest.TestCase):
         self.assertIn("/fonts/fonts.css", [a.get("href") for t, a in hant.tags if t == "link"])
         self.assertEqual(read("sitemap.xml").count("<loc>" + HANT_URL + "</loc>"), 1)
         self.assertEqual(read("llms.txt").count("(" + HANT_URL + ")"), 1)
+
+
+class SimplifiedChineseHandpan101Test(unittest.TestCase):
+    def test_hans_101_preserves_sections_and_external_links(self):
+        en, hans = read(PATH), read(HANS_PATH)
+
+        hans_sections = article_sections(hans)
+        self.assertEqual(section_structure(hans_sections), section_structure(article_sections(en)))
+        for section in hans_sections:
+            self.assertRegex(section.norm(), r"[\u4e00-\u9fff]")
+        self.assertEqual(external_links(hans), external_links(en))
+        for fact in ("20 至 22", "17 英寸", "PANArt 于 2000 年", "于 2007 年", "A = 440 Hz",
+                     "432 Hz", "D / A Bb C D E F G A", "D / A C D E F G A C",
+                     "60、80、100", "R L R R、L R L L", "3:2", "2026-10-28"):
+            self.assertIn(fact, hans)
+        for name in ("Handpan, Wikipedia", "Hang (instrument), Wikipedia", "Kurd scale, Saraz Handpans"):
+            self.assertIn(name + "</a>（英文）", hans)
+
+    def test_hans_101_reciprocal_no_js_switches_and_app_handoff(self):
+        locales = {
+            "en": (PATH, "/handpan-101/", "English"),
+            "zh-Hant": (HANT_PATH, "/zh-hant/handpan-101/", "繁體中文"),
+            "zh-Hans": (HANS_PATH, "/zh-hans/handpan-101/", "简体中文"),
+        }
+        for locale, (source, _, _) in locales.items():
+            html = read(source)
+            header = re.search(r"<header>(.*?)</header>", html, re.S).group(1)
+            switches = re.findall(r'<a href="([^"]+)" hreflang="([^"]+)" lang="([^"]+)">([^<]+)</a>',
+                                  header)
+            self.assertCountEqual(switches, [
+                (target, lang, lang, label) for lang, (_, target, label) in locales.items() if lang != locale
+            ])
+
+        hans = Page(read(HANS_PATH))
+        self.assertEqual([t for t, _ in hans.scripts], ["application/ld+json"])
+        self.assertEqual([a.get("href") for t, a in hans.tags
+                          if t == "a" and a.get("class") in {"brand", "open", "open ghost"}],
+                         ["/?lang=zh-Hans", "/?lang=zh-Hans", "/?lang=zh-Hans#add"])
+        local_paths = [href for href in page().hrefs() if href.startswith("/scales/")]
+        self.assertEqual([href for href in hans.hrefs() if href.startswith("/zh-hans/scales/")],
+                         ["/zh-hans" + href for href in local_paths])
+        self.assertIn(("/zh-hans/scales/neotone/", None),
+                      [(a.get("href"), a.get("hreflang")) for t, a in hans.tags if t == "a"])
+        self.assertIn("Neotone 手碟和弦图表", hans.norm())
+        self.assertRegex(hans.meta("description"), r"[\u4e00-\u9fff]")
+        self.assertEqual(hans.meta("og:locale", "property"), "zh_CN")
+        self.assertIn("/fonts/fonts.css", [a.get("href") for t, a in hans.tags if t == "link"])
 
 
 if __name__ == "__main__":

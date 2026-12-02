@@ -1,12 +1,12 @@
 {
   "title": "E Equinox 9 手碟和弦表",
-  "description": "E Equinox 9 的手碟音階、和弦卡與入門和弦進行。看圖找到要敲奏的音位，再用 Handpan Theory 練習。",
+  "description": "E Equinox 9 的手碟音階、和弦卡與入門和弦進行。看圖找到要彈的音，再用 Handpan Theory 練習。",
   "updated": "2026-11-30",
-  "lead_html": "E Equinox 可視為少了一個音的 E 自然小調。依序敲奏下方每張卡標亮的音，聽聽三個和弦的差異。",
+  "lead_html": "把 E 自然小調拿掉一個音，就是這款 E Equinox。跟著下方的卡片彈，聽聽三個和弦有什麼不同。",
   "alias_html": "",
   "history_html": [
     "這個版本少了第四級 A，保留 E、F#、G、B、C、D 六種音。<a href=\"https://www.kirstein.de/Ratgeber-Handpan-Stimmungen-Moll/\">Kirstein</a> 列出的九個音位是 E3 G3 B3 C4 D4 E4 F#4 G4 B4，並指出 Sela 有九音版本，Schlagwerk 也有八音的 E Equinox。"
   ],
   "who_html": "",
-  "progression_tail_html": "，皆可在上殼演奏。"
+  "progression_tail_html": "，只用上殼的音就能彈。"
 }

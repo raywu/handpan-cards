@@ -8,7 +8,7 @@ diff --git a/index.html b/index.html
    const decks = document.getElementById("decks");
    const about = document.getElementById("about");
    if (lang === "en") decks.removeAttribute("lang"); else decks.setAttribute("lang", "en");
--  if (lang === "en" || lang === "zh-Hant") about.removeAttribute("lang"); else about.setAttribute("lang", "en");
+-  if (lang === "en" || hasLocalizedAbout(lang)) about.removeAttribute("lang"); else about.setAttribute("lang", "en");
 +  if (lang === "en") about.removeAttribute("lang"); else about.setAttribute("lang", "en");
  }
  function applyLang() {

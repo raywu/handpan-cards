@@ -9276,6 +9276,27 @@ describe("I18N", () => {
     }
   });
 
+  test("I18N: About follows Automatic Simplified Chinese, explicit Traditional Chinese, and English", () => {
+    const html = INDEX_HTML().replace(/^const LOCALIZED_CHART_ROUTES = .*;$/m,
+      'const LOCALIZED_CHART_ROUTES = {"zh-Hans":{"/scales/":"/zh-hans/scales/"}};');
+    const app = boot({ html, languages: ["en"], href: "https://example.test/?lang=zh-Hans#deck=d-kurd-10",
+      storage: { hpfc: JSON.stringify({ lang: "zh-Hant" }) } });
+    const back = app.els["about-close"];
+
+    assert.strictEqual(app.get("document.documentElement.lang"), "zh-Hant");
+    assert.strictEqual(back.getAttribute("aria-label"), "返回練習畫面");
+
+    app.run("setLang(null)");
+    assert.strictEqual(app.get("document.documentElement.lang"), "zh-Hans");
+    assert.strictEqual(back.getAttribute("aria-label"), "返回练习界面");
+    assert.strictEqual(app.els.about.getAttribute("lang"), null);
+    assert.strictEqual(JSON.parse(app.store.hpfc).lang, undefined);
+    assert.strictEqual(app.location.hash, "#deck=d-kurd-10");
+
+    app.run('setLang("en")');
+    assert.strictEqual(back.getAttribute("aria-label"), "Back to the practice screen");
+  });
+
   test("I18N: guide handoff keeps the visit locale off header share destinations", async () => {
     const expected = "https://example.test/?campaign=guide#deck=d-kurd-10";
     for (const method of ["native", "clipboard", "select"]) {
