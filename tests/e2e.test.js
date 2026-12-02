@@ -15524,6 +15524,40 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     assert.deepStrictEqual(await nativeSavedEnvelope(b), before, "tutorial entry, exit and replay do not change the saved collection");
   });
 
+  test("FTUE: compact landscape keeps the automatic language label readable beside Replay", async () => {
+    await freshLoad({ preferences: { walkthroughShown: true, lang: "de" } });
+    await b.setViewport(667, 375, true);
+    try {
+      await openSettingsPanel();
+      const result = await b.eval(`
+        const select = document.getElementById("lang-select");
+        const replay = document.getElementById("ftue-replay");
+        Object.defineProperty(navigator, "languages", { value: ["de"] });
+        select.value = "auto";
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+        const style = getComputedStyle(select);
+        const canvas = document.createElement("canvas").getContext("2d");
+        canvas.font = [style.fontStyle, style.fontWeight, style.fontSize, style.fontFamily].join(" ");
+        const label = select.options[0].text;
+        const tracking = parseFloat(style.letterSpacing) || 0;
+        return {
+          label,
+          needed: canvas.measureText(label).width + tracking * (label.length - 1),
+          available: select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+          targets: [select, replay].map(control => {
+            const { width, height } = control.getBoundingClientRect();
+            return Math.min(width, height);
+          }),
+        };
+      `);
+      assert.strictEqual(result.label, "AUTOMATISCH (DEUTSCH)");
+      assert.ok(result.needed <= result.available + 1, JSON.stringify(result));
+      assert.ok(result.targets.every(size => size >= 44), JSON.stringify(result));
+    } finally {
+      await b.setViewport(900, 900, false);
+    }
+  });
+
   test("FTUE: two simultaneous fresh tabs claim one first tour in a shared profile", async () => {
     await freshLoad();
     await b.eval(`return savedReady.then(() => true);`);
