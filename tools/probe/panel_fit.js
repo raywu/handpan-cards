@@ -150,8 +150,14 @@ function judgeCell({ base: b, cand: c, refRendered, od8FailBaseOverflow = OD8_FA
   const pitchA = pitchDisplayAllowance(b, c);
   const pitchGrowth = pitchA ? Math.max(0, Math.min(c.needed - pitchA.neededWithout, pitchA.footprint)) : 0;
 
+  // Only the move from beside Language to a reachable row after About
+  // earns extra height. Other controls retain their existing limits.
+  const replay = !b.replayRow && b.controls["ftue-replay"]?.rendered &&
+    c.replayRow?.reachable && c.footerHit && c.replayRow.footprint <= 64 ? c.replayRow : null;
+  const replayGrowth = replay ? Math.max(0, Math.min(c.needed - replay.neededWithout, replay.footprint)) : 0;
+
   // 1 fit
-  if (c.needed > Math.max(b.needed + allowance + footerGridAllowance + resA + aboutA + langA + backupA + pitchGrowth, avail) + FIT_TOL) {
+  if (c.needed > Math.max(b.needed + allowance + footerGridAllowance + resA + aboutA + langA + backupA + pitchGrowth + replayGrowth, avail) + FIT_TOL) {
     out.rule1.fail.push(offender(id, `${c.needed.toFixed(1)} / ${b.needed.toFixed(1)} / ${avail.toFixed(1)}`));
   }
 
@@ -170,7 +176,10 @@ function judgeCell({ base: b, cand: c, refRendered, od8FailBaseOverflow = OD8_FA
           : 0;
         const existing = ALLOWANCE_EXEMPT.includes(key) ? 0 : allowance + backupA
           + (["deck-add", "deck-restore", "backup-open"].includes(key) ? footerGridAllowance : 0);
-        if (cc.bottom - displacement <= Math.max(bc.bottom + existing, avail) + CTRL_TOL) continue;
+        const replayDisplacement = replay && key === "lang-select"
+          ? Math.max(0, Math.min(cc.bottom - replay.languageBottomWithout, replay.footprint))
+          : 0;
+        if (cc.bottom - displacement - replayDisplacement <= Math.max(bc.bottom + existing, avail) + CTRL_TOL) continue;
         const o = offender(id, `${key} bottom ${cc.bottom.toFixed(1)} vs base ${bc.bottom.toFixed(1)} / avail ${avail.toFixed(1)}`);
         if (baseFits || od8FailBaseOverflow) out.rule2.fail.push(o);
         else out.rule2.reported.push(o);
@@ -531,10 +540,35 @@ const MEASURE_SRC = `
         panel.scrollTop = 0;
       }
     }
+    const replay = document.getElementById("ftue-replay");
+    const language = document.getElementById("lang-select");
+    let replayRow = null;
+    if (replay?.previousElementSibling?.querySelector("#about-open") && language && rendered(replay)) {
+      const initial = replay.getBoundingClientRect();
+      const footprint = initial.height + (parseFloat(getComputedStyle(replay.parentElement).rowGap) || 0);
+      const reachable = [replay, language].every(el => {
+        el.scrollIntoView({ block: "nearest", behavior: "instant" });
+        const r = el.getBoundingClientRect();
+        const scrollport = panel.getBoundingClientRect();
+        return r.height >= 44 && r.width >= 44 && r.top >= scrollport.top && r.bottom <= scrollport.bottom + 0.5 &&
+          el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      });
+      panel.scrollTop = 0;
+      try {
+        replay.hidden = true;
+        replayRow = {
+          footprint, reachable, neededWithout: naturalHeight(),
+          languageBottomWithout: language.getBoundingClientRect().bottom - top,
+        };
+      } finally {
+        replay.hidden = false;
+        panel.scrollTop = 0;
+      }
+    }
     const stops = panelStops().map((el) => ({ key: keyOf(el), disabled: !!el.disabled, rendered: el.getClientRects().length > 0 }));
     const de = document.documentElement;
     return {
-      needed, avail: panel.clientHeight, footerPresent: !!support, footerHeight, footerHit, footerGrid, scrollHeight: panel.scrollHeight, modal, controls, stops, pitchDisplay,
+      needed, avail: panel.clientHeight, footerPresent: !!support, footerHeight, footerHit, footerGrid, scrollHeight: panel.scrollHeight, modal, controls, stops, pitchDisplay, replayRow,
       gutter: panel.offsetWidth - panel.clientWidth - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth),
       overflowX: { panel: panel.scrollWidth - panel.clientWidth, doc: de.scrollWidth - de.clientWidth },
     };
