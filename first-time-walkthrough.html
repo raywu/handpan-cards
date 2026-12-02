@@ -21697,7 +21697,7 @@ savedReady.then(syncBoot);
     const name = brand === "name" ? '<span class="ftue-wordmark">Handpan Theory</span>' : '<span class="sr-only">Handpan Theory</span>';
     return `<div class="ftue-identity">${image}${name}${title}</div>`;
   };
-  const title = (text, n, body, controls) => `<div class="ftue-head">${heading(text)}${choice === "guided" ? `<div><span class="ftue-progress">${n} of 3</span>${control("close",screen === "done" ? "Close" : "Skip")}</div>` : ""}</div><p>${body}</p><div class="ftue-rows">${controls}</div>`;
+  const title = (text, n, body, controls) => `<div class="ftue-head">${heading(text)}${choice === "guided" ? `<div><span class="ftue-progress">${n} of 3</span>${screen === "done" || screen === "resume" ? "" : control("close","Skip")}</div>` : ""}</div><p>${body}</p><div class="ftue-rows">${controls}</div>`;
   const lesson = (action, label) => control(action, finished.has(action) ? label + " · Done" : label, "secondary");
   const templates = {
     quiet: () => control("replay", choice === "guided" ? "Replay quick tour" : "Learn the basics"),
@@ -21707,8 +21707,12 @@ savedReady.then(syncBoot);
     play: () => title("Practice a progression",2,"Play the lit notes. Tap Next for the next chord.",(choice === "guided" ? "" : control("advance","Next chord","primary")) + exit()),
     playDone: () => title("Practice a progression",2,"The row under the card shows the chord progression. Current chord is underlined.",control(choice === "guided" ? "scale" : "topics",choice === "guided" ? "Add my scale" : "All lessons","primary") + (choice === "guided" ? control("example","Use example","secondary") : "") + exit()),
     scale: () => title("Add your own scale",3,"Enter your pan’s notes. Save the scale to get its cards.",control("editor","Open editor","primary") + control("example","Use example","secondary") + exit()),
-    resume: () => title("Add your own scale",3,"You can reopen the editor when you’re ready.",control("scale",choice === "guided" ? "Add my scale" : "Back to this step","primary") + (choice === "guided" ? control("example","Use example","secondary") : "") + control(choice === "guided" ? "close" : "topics",choice === "guided" ? "Keep practicing" : "All lessons","primary")),
-    done: () => title("Practice your scale",3,"Your scale is selected. Flip a card to start.",control(choice === "guided" ? "close" : "topics",choice === "guided" ? "Keep practicing" : "All lessons","primary"))
+    resume: () => choice === "guided"
+      ? title("Tour complete",3,"Tour complete. Your current scale is still selected.",control("close","Start practicing","primary"))
+      : title("Add your own scale",3,"You can reopen the editor when you’re ready.",control("scale","Back to this step","primary") + control("topics","All lessons","secondary")),
+    done: () => choice === "guided"
+      ? title("Tour complete",3,"Tour complete. Your new scale is ready.",control("close","Start practicing","primary"))
+      : title("Practice your scale",3,"Your scale is selected. Flip a card to start.",control("topics","All lessons","primary"))
   };
 
   function overlaps(a, b) {
