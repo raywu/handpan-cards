@@ -7372,8 +7372,23 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           const about = document.getElementById("about-open");
           const row = about.parentElement;
           const pt = p.getBoundingClientRect().top - p.scrollTop;
-          const lineCount = (e) => { const r = document.createRange(); r.selectNodeContents(e);
-            return new Set([...r.getClientRects()].map(k => Math.round(k.top))).size; };
+          const labelRects = (e) => { const r = document.createRange(); r.selectNodeContents(e);
+            return [...r.getClientRects()]; };
+          const lineCount = (e) => new Set(labelRects(e).map(k => Math.round(k.top))).size;
+          const oneWord = (e) => {
+            const text = e.textContent.trim();
+            if (/\\s/.test(text)) return false;
+            if (e.id !== "ftue-replay") return true;
+            // Replay is a phrase in scripts that do not use inter-word spaces.
+            const words = new Intl.Segmenter(document.documentElement.lang, { granularity: "word" }).segment(text);
+            return [...words].filter(segment => segment.isWordLike).length <= 1;
+          };
+          const replay = document.getElementById("ftue-replay");
+          const replayBox = replay.getBoundingClientRect();
+          const replayLines = labelRects(replay);
+          const replayFits = replayBox.width >= 44 && replayBox.height >= 44 && replayLines.length > 0 &&
+            replayLines.every(line => line.left >= replayBox.left - 0.5 && line.right <= replayBox.right + 0.5 &&
+              line.top >= replayBox.top - 0.5 && line.bottom <= replayBox.bottom + 0.5);
           return {
             scrollH: p.scrollHeight, clientH: p.clientHeight, scrollW: p.scrollWidth, clientW: p.clientWidth,
             gh: [...p.children].map(g => Math.round(g.getBoundingClientRect().height)).join(","),
@@ -7384,7 +7399,8 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
             ncols: new Set([...p.querySelectorAll(".panel-group")].filter(g => g.getBoundingClientRect().width > 8).map(g => Math.round(g.getBoundingClientRect().left))).size, lefts: [...p.children].map(g => (g.id||g.className) + "@" + Math.round(g.getBoundingClientRect().left) + "/" + Math.round(g.getBoundingClientRect().width)).join(" "),
             gridCols: getComputedStyle(p).gridTemplateColumns.split(" ").length,
             pl: parseFloat(getComputedStyle(p).paddingLeft), pr: parseFloat(getComputedStyle(p).paddingRight),
-            wrapped: ctrls.filter(e => e.tagName !== "SELECT" && !/\\s/.test(e.textContent.trim()) && lineCount(e) > 1).map(e => e.id + ":" + e.textContent.trim()),
+            wrapped: ctrls.filter(e => e.tagName !== "SELECT" && lineCount(e) > 1 && oneWord(e)).map(e => e.id + ":" + e.textContent.trim()),
+            replay: { fits: replayFits, label: replay.textContent.trim(), width: replayBox.width, height: replayBox.height, lines: replayLines.length },
             offscreen: ctrls.filter(e => { const k = e.getBoundingClientRect();
               return k.left < 0 || k.top < 0 || k.right > innerWidth + 0.5 || k.bottom > innerHeight + 0.5; }).map(e => e.id || e.textContent.trim()),
             beyond: ctrls.filter(e => e.getBoundingClientRect().bottom - pt > p.scrollHeight + 0.5).map(e => e.id),
@@ -7395,6 +7411,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           assert.ok(m.aboutAlone && m.aboutFull, `${label}: ABOUT alone in its full-width row`);
           assert.deepStrictEqual(m.underTrigger, [], `${label}: controls under the X`);
           assert.deepStrictEqual(m.wrapped, [], `${label}: a one-word label wraps`);
+          assert.ok(m.replay.fits, `${label}: Replay text must fit its full touch target: ${JSON.stringify(m.replay)}`);
           assert.ok(m.scrollW <= m.clientW + 1, `${label}: overflows horizontally`);
           if (m.scrollH > m.clientH + 1) assert.deepStrictEqual(m.beyond, [], `${label}: a control lies beyond the scrollable height`);
           else assert.deepStrictEqual(m.offscreen, [], `${label}: controls off screen`);
@@ -12051,14 +12068,18 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           if (w < 1024) await openSettingsPanel();
           await checkSupport("#menu-support");
           await b.eval(`document.getElementById("lang-select").focus(); return true;`);
-          await b.key("Tab", "Tab", 9);
-          assert.strictEqual(await b.eval(`return document.activeElement.id;`), "menu-support");
-          for (const type of ["keyDown", "keyUp"]) {
-            await b.send("Input.dispatchKeyEvent", {
-              type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9, modifiers: 8,
-            });
+          for (const expected of ["ftue-replay", "menu-support"]) {
+            await b.key("Tab", "Tab", 9);
+            assert.strictEqual(await b.eval(`return document.activeElement.id;`), expected, `${w}x${h}: Tab to ${expected}`);
           }
-          assert.strictEqual(await b.eval(`return document.activeElement.id;`), "lang-select");
+          for (const expected of ["ftue-replay", "lang-select"]) {
+            for (const type of ["keyDown", "keyUp"]) {
+              await b.send("Input.dispatchKeyEvent", {
+                type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9, modifiers: 8,
+              });
+            }
+            assert.strictEqual(await b.eval(`return document.activeElement.id;`), expected, `${w}x${h}: Shift+Tab to ${expected}`);
+          }
           await checkSupport("#menu-support");
           const menuFit = await b.eval(`
             const p = document.getElementById("settings-panel");
