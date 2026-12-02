@@ -10,6 +10,12 @@ Use this contract for changes to localized app screens or public pages, includin
 - Exercise affected navigation, including Back, progression controls, and primary and secondary Practice destinations. Compare the meaning of each action and the exact scale or deck carried by its fragment. Check app language on Automatic and with a saved preference when the journey enters the app.
 - Have a fluent reviewer assess natural language, equivalent meaning and instructions, names, labels, diagram and source fidelity, and accessibility text. When a destination is available only in another language, identify that in the label and annotate the relevant text with its actual language. Record the reviewer, revision, coverage, and any unresolved copy.
 
+## Use a conversational voice and precise music terms
+
+- Write for the locale’s readers in the register they use in conversation. Prefer short, concrete directions that name the next action. Use the locale’s established terms for the concepts the player needs to learn, including scale, chord, progression, and root. Keep a small glossary in the review when terms recur across surfaces.
+- Verify instructions against the actual screen and task. Distinguish musical actions from screen actions, and notes from their positions on the instrument. In Chinese, for example, use 彈 or 弹 in everyday directions about playing a chord, and keep 和弦進行 or 和弦进行 for a chord progression. Use the terminology a fluent reviewer would expect for a specific playing technique.
+- Read the whole journey in context, including accessibility labels, walkthrough prompts, captions, and search snippets. Search wording can reflect local vocabulary and intent while preserving the source’s facts. Record representative before-and-after examples, intended audience and register, the reviewed terminology, and any unresolved wording in the parity receipt.
+
 ## Protect search and discovery
 
 For indexable public pages, verify the document language, localized metadata and structured data, a self-canonical URL, reciprocal alternates for published counterparts only, and expected sitemap and static links. Preserve English canonicals, paths, and navigation. Verify that DEV stays noindex. A live HTTP or rendered check establishes technical availability. Track observed indexing, search performance, and answer-engine results separately after release.
@@ -30,7 +36,7 @@ One prior regression shows why action inventory matters. At the parent of `11963
 - Candidate SHA, locale, routes and entry paths
 - Matching content, action and destination inventory, with no-JS behavior where applicable
 - Browser results and counts, viewports, fonts, keyboard/touch and accessibility evidence
-- Copy reviewer, revision, reviewed scope and any open wording
+- Fluent copy reviewer, revision, reviewed scope, audience/register, key music terms, representative before-and-after wording, and open items
 - Canonical, alternate, HTTP and discovery checks for public pages
 - Adaptations or deferrals, evidence, fallback, approval and follow-up owner
 - Independent reviews, exact hosted Validate and verified served DEV revision
