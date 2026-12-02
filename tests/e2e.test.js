@@ -488,7 +488,7 @@ function run() {
   };
   const PRACTICE_DISPLAY_MAX = 166;
   const PRACTICE_DISPLAY_FOLLOWS = new Set(["deck-restore", "backup-open",
-    "print-download", "print-paper", "res-explore", "res-handpan-101", "about-open", "lang-select"]);
+    "print-download", "print-paper", "res-explore", "res-handpan-101", "about-open", "lang-select", "ftue-replay"]);
   async function checkCompactPracticeFold(label, originallyAllowed) {
     const m = await b.eval(`
       const panel = document.getElementById("settings-panel");
@@ -2323,7 +2323,7 @@ function run() {
               `${label}: the Resources links are not all visible/measured`);
             assert.strictEqual(m.noteShown, mode === "S", `${label}: the credit note shows only in mode S`);
             await checkCompactPracticeFold(label, (id, scrolls) => scrolls &&
-              (id.startsWith("res-") || id === "about-open" || id === "lang-select"));
+              (id.startsWith("res-") || id === "about-open" || id === "lang-select" || id === "ftue-replay"));
             assert.ok(m.scrollW <= m.clientW + 1,
               `${label}: panel content (${m.scrollW}px) overflows its own box (${m.clientW}px) horizontally`);
             assert.deepStrictEqual(m.underTrigger, [], `${label}: controls under the X trigger`);
@@ -2369,7 +2369,7 @@ function run() {
               };`);
             assert.strictEqual(m.cols, 2, `${label}: two grid columns`);
             assert.ok(m.scrollW <= m.clientW + 1, `${label}: panel overflows horizontally`);
-            await checkCompactPracticeFold(label, id => id === "lang-select" || id === "about-open");
+            await checkCompactPracticeFold(label, id => id === "lang-select" || id === "ftue-replay" || id === "about-open");
             assert.ok(m.aboutAlone && m.aboutFull, `${label}: ABOUT alone in its full-width row`);
             assert.strictEqual(m.tabindex, 0, `${label}: no positive tabindex`);
             count = count || m.n;
@@ -7655,7 +7655,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         }
       });
 
-    test("LS2: in the grid modes Tab and panelStops() follow the visual order (Flash cards, Print, Scales, Resources with ABOUT last in it, Language, support link), and elsewhere keep the DOM order (REAL fonts)",
+    test("LS2: in the grid modes Tab and panelStops() follow the visual order (Flash cards, Print, Scales, Resources with ABOUT last in it, Language, Replay Tutorial, support link), and elsewhere keep the DOM order (REAL fonts)",
       { timeout: 120000 }, async () => {
         try {
           await rb.setViewport(844, 390, true);
@@ -7682,10 +7682,10 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           const head = ["settings-trigger", "deck-add", "modeA", "modeB", "tier-basic", "tier-intermediate", "tier-advanced", "seq-source-link", "pitch-color-toggle"];
           for (const [w, h] of [[844, 390], [800, 340]]) {
             const ids = await stopsAt(w, h);
-            assert.deepStrictEqual(shape(ids), [...head, "print-download", "print-paper", "deck-restore", "backup-open", "res", "about-open", "lang-select", "menu-support"], `${w}x${h}: ${JSON.stringify(ids)}`);
+            assert.deepStrictEqual(shape(ids), [...head, "print-download", "print-paper", "deck-restore", "backup-open", "res", "about-open", "lang-select", "ftue-replay", "menu-support"], `${w}x${h}: ${JSON.stringify(ids)}`);
           }
           const dom = await stopsAt(380, 780);
-          assert.deepStrictEqual(shape(dom), [...head, "deck-restore", "backup-open", "print-download", "print-paper", "res", "about-open", "lang-select", "menu-support"], `380x780: ${JSON.stringify(dom)}`);
+          assert.deepStrictEqual(shape(dom), [...head, "deck-restore", "backup-open", "print-download", "print-paper", "res", "about-open", "lang-select", "ftue-replay", "menu-support"], `380x780: ${JSON.stringify(dom)}`);
         } finally {
           await rb.setViewport(900, 900, false);
           await rb.goto(URL);
@@ -8002,7 +8002,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     // exclusive practice buttons. There is no #modeS and no disabled state.
     const FLASH_STOPS = ["settings-trigger", "deck-add", "modeA", "modeB", "tier-basic", "tier-intermediate",
       "tier-advanced", "pitch-color-toggle", "backup-open", "print-download", "print-paper", ...RES_IDS,
-      "about-open", "lang-select", "menu-support"];
+      "about-open", "lang-select", "ftue-replay", "menu-support"];
     const PROG_STOPS = [...FLASH_STOPS.slice(0, 7), "seq-source-link", ...FLASH_STOPS.slice(7)];
     const landscapeGridOrder = (stops) => {
       const withoutPrint = stops.filter(id => id !== "print-download" && id !== "print-paper");
@@ -11965,7 +11965,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
             "modeA", "modeB", "tier-basic", "tier-intermediate", "tier-advanced",
             ...(mode === "S" ? ["seq-source-link"] : []), "pitch-color-toggle",
             ...(printOnLeft ? [...print, ...scales] : [...scales, ...print]),
-            "res-explore", "res-handpan-101", "about-open", "lang-select", "menu-support"];
+            "res-explore", "res-handpan-101", "about-open", "lang-select", "ftue-replay", "menu-support"];
           const directions = [[false, [...order.slice(1), order[0]]], [true, [...order.slice(1).reverse(), order[0]]]];
           let scrolled = false;
           for (const [reverse, stops] of directions) {
@@ -15485,8 +15485,8 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
 
   async function replayTutorial() {
     await openSettingsPanel();
-    await revealMenuControl(b, "res-ftue-replay", "Replay Tutorial");
-    await b.click("#res-ftue-replay");
+    await revealMenuControl(b, "ftue-replay", "Replay Tutorial");
+    await b.click("#ftue-replay");
     await coachStep("read");
   }
 
