@@ -12078,10 +12078,18 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           await b.settle();
           if (w < 1024) await openSettingsPanel();
           await checkSupport("#menu-support");
+          const assertFocusedAndReachable = async (id, key) => {
+            const state = await b.eval(`
+              const el = document.activeElement;
+              const r = el.getBoundingClientRect();
+              return { id: el.id, hit: el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) };
+            `);
+            assert.deepStrictEqual(state, { id, hit: true }, `${w}x${h}: ${key} brings ${id} into view`);
+          };
           await b.eval(`document.getElementById("about-open").focus(); return true;`);
           for (const expected of ["ftue-replay", "lang-select", "menu-support"]) {
             await b.key("Tab", "Tab", 9);
-            assert.strictEqual(await b.eval(`return document.activeElement.id;`), expected, `${w}x${h}: Tab to ${expected}`);
+            await assertFocusedAndReachable(expected, "Tab");
           }
           for (const expected of ["lang-select", "ftue-replay", "about-open"]) {
             for (const type of ["keyDown", "keyUp"]) {
@@ -12089,7 +12097,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
                 type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9, modifiers: 8,
               });
             }
-            assert.strictEqual(await b.eval(`return document.activeElement.id;`), expected, `${w}x${h}: Shift+Tab to ${expected}`);
+            await assertFocusedAndReachable(expected, "Shift+Tab");
           }
           await checkSupport("#menu-support");
           await b.eval(`document.getElementById("lang-select").focus(); return true;`);
