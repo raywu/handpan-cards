@@ -15512,11 +15512,65 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     await coachAction("close");
     await coachQuiet();
     await navigate();
+    await b.eval(`return savedReady.then(() => true);`);
     assert.strictEqual(await b.eval(`return ${coachIsVisible}`), false, "reload stays in regular practice");
     await replayTutorial();
     await coachAction("close");
     await coachQuiet();
     assert.deepStrictEqual(await nativeSavedEnvelope(b), before, "tutorial entry, exit and replay do not change the saved collection");
+  });
+
+  test("FTUE: two simultaneous fresh tabs claim one first tour in a shared profile", async () => {
+    await freshLoad();
+    await b.eval(`return savedReady.then(() => true);`);
+    await resetPracticeProfile(null);
+    const lock = "handpan-cards:saved-scales:v1";
+    const targets = [];
+    try {
+      await b.eval(`navigator.locks.request(${JSON.stringify(lock)}, () => new Promise(resolve => {
+        window.releaseFirstVisitBarrier = resolve;
+      })); return true;`);
+      await b.waitFor(`typeof window.releaseFirstVisitBarrier === "function"`, { label: "the shared saved-state barrier" });
+
+      async function openTab() {
+        const { targetId } = await b.send("Target.createTarget", { url: "about:blank" }, false);
+        targets.push(targetId);
+        const { sessionId } = await b.send("Target.attachToTarget", { targetId, flatten: true }, false);
+        assert.notStrictEqual(sessionId, b.sessionId, "the tab is a separate browser target");
+        const send = (method, params = {}) => {
+          const originalSession = b.sessionId;
+          try { b.sessionId = sessionId; return b.rawSend(method, params); }
+          finally { b.sessionId = originalSession; }
+        };
+        const evaluate = async (expression) => {
+          const reply = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
+          assert.ok(!reply.exceptionDetails, JSON.stringify(reply.exceptionDetails));
+          return reply.result.value;
+        };
+        await send("Page.enable");
+        await send("Runtime.enable");
+        await send("Network.enable");
+        await send("Network.setBlockedURLs", { urls: b.blockedUrls });
+        await send("Page.navigate", { url: URL });
+        return { sessionId, evaluate };
+      }
+
+      const first = await openTab();
+      const second = await openTab();
+      assert.notStrictEqual(first.sessionId, second.sessionId);
+      await b.waitFor(`navigator.locks.query().then(state => state.pending.filter(lock => lock.name === ${JSON.stringify(lock)}).length >= 2)`,
+        { label: "both independent cold boots queued for the same saved-state lock" });
+      await b.eval(`window.releaseFirstVisitBarrier(); return true;`);
+      const evidence = await Promise.all([first, second].map(tab => tab.evaluate(
+        `savedReady.then(() => ({ visible: ${coachIsVisible}, origin: location.origin, marker: JSON.parse(localStorage.getItem("hpfc") || "null")?.walkthroughShown }))`)));
+      assert.deepStrictEqual(evidence.map(tab => tab.origin), [new globalThis.URL(URL).origin, new globalThis.URL(URL).origin]);
+      assert.deepStrictEqual(evidence.map(tab => tab.visible).sort(), [false, true]);
+      assert.ok(evidence.some(tab => tab.marker === true), "one shared marker was actually written");
+    } finally {
+      await b.eval(`window.releaseFirstVisitBarrier?.(); return true;`);
+      for (const targetId of targets) await b.send("Target.closeTarget", { targetId }, false);
+      await freshLoad();
+    }
   });
 
   test("FTUE: native keyboard flip and touch swipe teach the active progression chord", async () => {
@@ -15635,6 +15689,29 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     }
   });
 
+  test("FTUE: a localized shared scale must publish and remain selected before first entry", async () => {
+    const articlePath = "/zh-hant/scales/d-kurd-10/";
+    const practice = 'p a[href^="/?lang=zh-Hant#s="]';
+    await resetPracticeProfile(null);
+    await b.send("Page.navigate", { url: new globalThis.URL(articlePath, URL).href });
+    await b.waitFor(`location.pathname === ${JSON.stringify(articlePath)} && !!document.querySelector(${JSON.stringify(practice)})`);
+    const share = await b.eval(`const link = document.querySelector(${JSON.stringify(practice)});
+      link.scrollIntoView({ block: "center" }); return link.hash;`);
+    await b.click(practice);
+    await coachStep("read");
+    const saved = await nativeSavedEnvelope(b);
+    assert.strictEqual(saved.entries.length, 1, "the linked scale is published once");
+    assert.deepStrictEqual(saved.preferredSelection, { kind: "saved", id: saved.entries[0].instanceId });
+    assert.match(await b.eval(`return location.hash`), /^#s=/);
+    assert.strictEqual(await b.eval(`return document.documentElement.lang`), "zh-Hant");
+
+    await freshLoad({ preferences: null, target: URL + share });
+    await b.eval(`return savedReady.then(() => true);`);
+    assert.strictEqual((await nativeSavedEnvelope(b)).entries.length, 1, "an unhinted share still publishes");
+    assert.strictEqual(await b.eval(`return ${coachIsVisible}`), false, "an unhinted share preserves the original entry behavior");
+    assert.strictEqual((await stored())?.walkthroughShown, undefined, "an unhinted share does not claim first entry");
+  });
+
   test("FTUE: direct Add and previously used practice preferences never claim a new visitor", async () => {
     await freshLoad({ preferences: null, target: URL + "#add" });
     await editorOpen();
@@ -15644,6 +15721,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     await editorClosed();
     assert.strictEqual(await b.eval(`return ${coachIsVisible}`), false, "closing a directly opened editor does not start the tutorial");
     await freshLoad({ preferences: { mode: "B" } });
+    await b.eval(`return savedReady.then(() => true);`);
     assert.strictEqual(await b.eval(`return ${coachIsVisible}`), false, "an existing practice mode excludes auto-entry");
     assert.strictEqual((await stored()).walkthroughShown, undefined, "a suppressed visit leaves the entry marker unclaimed");
     await replayTutorial();
