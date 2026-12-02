@@ -16898,8 +16898,7 @@ function editorRenderBody() {
   } else if (s.held || s.say || s.notice) editorStatusNotes(status, s, m, empty, previews);
   else if (empty) {
     if (!editorDraftPitchIssues(m).length) {
-      const nativeGuide = editorEmptyGuide(s, m);
-      const guide = nativeGuide && (window.ftueEditorTip?.() || nativeGuide);
+      const guide = editorEmptyGuide(s, m);
       status.textContent = guide || editorEmptyPrompt(m);
       status.setAttribute("data-idle", "");
       if (guide) status.setAttribute("data-empty-guide", "");
@@ -21691,9 +21690,6 @@ savedReady.then(syncBoot);
     replayRow.append(replay);
     find("about-open").closest(".modebar").after(replayRow);
     window.addEventListener("resize", placeCoach);
-    window.ftueEditorTip = () => editInProgress || (screen !== "quiet" && new URLSearchParams(location.search).get("step") === "editor")
-      ? (brand === "name" ? "Type a scale or drag notes onto the pan. Then choose Save scale." : "Type your notes or drag them onto the pan. Then tap Save scale.")
-      : "";
   }
 
   const control = (action, label, tone="quiet") => `<button type="button" data-ftue="${action}" class="ftue-${tone}">${label}</button>`;
