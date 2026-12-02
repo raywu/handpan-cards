@@ -21638,7 +21638,8 @@ function paintFtue(focus = false) {
 }
 
 function refreshFtueProgression() {
-  if (ftueStep === "play" && ftue.hasAttribute("data-no-progression") !== !order.length) paintFtue();
+  if (ftueStep === "playDone" && !order.length) ftueShow("play");
+  else if (ftueStep === "play" && ftue.hasAttribute("data-no-progression") !== !order.length) paintFtue();
 }
 
 function ftueShow(step, focus = false) {
