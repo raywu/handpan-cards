@@ -54,7 +54,7 @@ FLOORS = {
     "tests/test_site_files.py": 31,
     "tests/test_ci_scope.py": 36,
     "tests/test_web_fonts.py": 10,
-    "tests/test_zh_scale_pages.py": 36,
+    "tests/test_zh_scale_pages.py": 37,
     # node
     "tests/app.test.js": 804,
     "tests/e2e.test.js": 435,
