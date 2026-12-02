@@ -1786,6 +1786,19 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
     display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
   }
 }
+@media screen and (min-width:1024px) and (min-height:700px) {
+  #ftue[data-guided][data-placement^="desktop"] {width:25rem; padding-inline:12px}
+  #ftue[data-guided][data-placement="desktop-gap"] {
+    top:var(--ftue-desktop-top); left:var(--ftue-desktop-center); transform:translateX(-50%);
+  }
+  #ftue[data-guided][data-placement="desktop-flow"] {position:static; transform:none; margin-block:8px}
+  #ftue[data-guided][data-placement^="desktop"]:is([data-step="done"],[data-step="resume"]):not([hidden]) {
+    display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; column-gap:10px;
+  }
+  #ftue[data-guided][data-placement^="desktop"]:is([data-step="done"],[data-step="resume"]) .ftue-head {
+    grid-column:1/-1; min-height:26px;
+  }
+}
 </style>
 </head>
 <body>
@@ -21665,6 +21678,9 @@ savedReady.then(syncBoot);
   const card = find("card");
   const next = find("next");
   const sheet = find("scale-sheet");
+  const header = app.querySelector("header");
+  const main = app.querySelector("main");
+  const foot = find("foot");
   const query = walkthroughEntry.searchParams;
   const choice = query.get("style") === "topics" ? "topics" : "guided";
   const treatment = query.get("treatment") === "dock" ? "dock" : "strip";
@@ -22025,7 +22041,7 @@ savedReady.then(syncBoot);
   if (choice === "guided") coach.dataset.treatment = treatment;
   if (brand) coach.dataset.brand = brand;
   coach.hidden = true;
-  app.insertBefore(coach, app.querySelector("main"));
+  app.insertBefore(coach, main);
   const announcement = document.createElement("div");
   announcement.className = "sr-only";
   announcement.setAttribute("role", "status");
@@ -22047,6 +22063,12 @@ savedReady.then(syncBoot);
     replayRow.append(replay);
     find("about-open").closest(".modebar").after(replayRow);
     window.addEventListener("resize", placeCoach);
+    if (typeof ResizeObserver === "function") {
+      const desktopFit = new ResizeObserver(() => {
+        if (desktopMQ.matches && coach.offsetHeight) placeDesktopCoach();
+      });
+      for (const element of [coach, header, foot, card.parentElement]) desktopFit.observe(element);
+    }
   }
 
   const control = (action, label, tone="quiet") => `<button type="button" data-ftue="${action}" class="ftue-${tone}">${escapeHtml(label)}</button>`;
@@ -22089,11 +22111,33 @@ savedReady.then(syncBoot);
     return b.width && b.height && a.left < b.right + 3 && a.right > b.left - 3 &&
       a.top < b.bottom + 3 && a.bottom > b.top - 3;
   }
+  function placeDesktopCoach() {
+    // Measure against the original no-strip layout on every pass. Measuring
+    // the flow fallback would feed the space it consumes back into the choice.
+    coach.dataset.placement = "desktop-gap";
+    const clearance = 8;
+    const stage = main.getBoundingClientRect();
+    // Native swipe translates and tilts the scene; use its layout box.
+    const sceneStyle = getComputedStyle(card.parentElement);
+    const sceneLift = Number.parseFloat(sceneStyle.top) || 0;
+    const sceneTop = stage.top + (stage.height - Number.parseFloat(sceneStyle.height)) / 2 + sceneLift;
+    const firstTop = header.getBoundingClientRect().bottom + clearance;
+    const lastTop = sceneTop - coach.getBoundingClientRect().height - clearance;
+    if (lastTop < firstTop) {
+      coach.dataset.placement = "desktop-flow";
+      return;
+    }
+    coach.style.setProperty("--ftue-desktop-top", `${Math.max(firstTop, lastTop - clearance)}px`);
+    coach.style.setProperty("--ftue-desktop-center", `${stage.left + stage.width / 2}px`);
+  }
   function placeCoach() {
     if (choice !== "guided") return;
-    const foot = find("foot");
     foot.querySelectorAll("[data-ftue-covered]").forEach(el => el.removeAttribute("data-ftue-covered"));
-    coach.dataset.placement = mobileCoach.matches ? "header" : "side";
+    if (desktopMQ.matches && coach.offsetHeight) {
+      placeDesktopCoach();
+    } else {
+      coach.dataset.placement = mobileCoach.matches ? "header" : "side";
+    }
     if (treatment === "dock" && mobileCoach.matches && !coach.hidden && !document.body.hasAttribute("data-practice-fullscreen")) {
       coach.dataset.placement = "footer";
       const rect = coach.getBoundingClientRect();
@@ -22110,7 +22154,6 @@ savedReady.then(syncBoot);
   }
   function syncCoveredHeader() {
     if (choice !== "guided") return;
-    const header = app.querySelector("header");
     const covered = !coach.hidden && sheet.hidden && coach.dataset.placement === "header" && !document.body.hasAttribute("data-practice-fullscreen");
     if (covered || header.hasAttribute("data-ftue-covered")) {
       header.inert = covered || header.getAttribute("aria-hidden") === "true";
