@@ -43,7 +43,7 @@ if [ "${CF_PAGES_BRANCH:-}" = "claude/rc-upgrade" ] && [ -f buy-me-a-coffee-rc.h
   cp buy-me-a-coffee-rc.html "$out/buy-me-a-coffee-rc.html"
 fi
 
-# First-time tour comparison lives only in design previews.
+# First-time guided overlay and editor review live only in design previews.
 if [ "${CF_PAGES_BRANCH:-}" = "claude/rc-upgrade" ] && [ -f first-time-walkthrough.html ]; then
   cp first-time-walkthrough.html "$out/first-time-walkthrough.html"
 fi
