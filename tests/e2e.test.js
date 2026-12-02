@@ -347,14 +347,24 @@ function run() {
   // freshLoad() resetting unconditionally is the backstop.
   const DEFAULT_VIEWPORT = [900, 900, false];
 
-  async function freshLoad() {
+  async function resetPracticeProfile(preferences) {
     if (navDead) throw navDead;
     await b.setViewport(...DEFAULT_VIEWPORT);
-    await b.eval(`try { localStorage.clear(); } catch (e) {} return true;`).catch(() => {});
     const origin = new globalThis.URL(URL).origin;
-    assert.ok(/^http:\/\/127\.0\.0\.1:\d+$/.test(origin), "freshLoad only clears the owned loopback test origin");
+    assert.ok(/^http:\/\/127\.0\.0\.1:\d+$/.test(origin), "only clear the owned loopback test origin");
+    await b.eval(`try {
+      localStorage.clear();
+      const preferences = ${JSON.stringify(preferences)};
+      if (preferences) localStorage.setItem("hpfc", JSON.stringify(preferences));
+    } catch (e) {} return true;`).catch(() => {});
     await b.send("Storage.clearDataForOrigin", {origin, storageTypes:"indexeddb"});
-    await navigate();
+  }
+
+  async function freshLoad({ preferences = { walkthroughShown: true }, target } = {}) {
+    // Other journeys exercise regular practice with a returning visitor. The
+    // walkthrough witnesses below opt into untouched profiles explicitly.
+    await resetPracticeProfile(preferences);
+    await navigate(target);
     // "+ ADD" ships in the markup, so waiting on ".chip" alone can be satisfied
     // before the app has booted. Wait for a real deck chip.
     await b.waitFor(`document.querySelectorAll("#decks .chip:not(#deck-add)").length > 0`, {
@@ -15462,5 +15472,181 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     });
   });
 
-}
+  const coachStep = (step) => b.waitFor(
+    `document.querySelector('#ftue:not([hidden])')?.dataset.step === ${JSON.stringify(step)}`,
+    { label: `visible tutorial step ${step}` });
+  const coachIsVisible = `Boolean(document.querySelector("#ftue:not([hidden])")?.getClientRects().length)`;
+  const coachQuiet = () => b.waitFor(`!${coachIsVisible}`, { label: "the tutorial to leave practice controls clear" });
+  const coachAction = (action) => b.click(`#ftue [data-ftue="${action}"]`);
+  const editorOpen = () => b.waitFor(`!document.getElementById("scale-sheet").hidden && !!document.getElementById("editor-back")`,
+    { label: "the native visual editor to open" });
+  const editorClosed = () => b.waitFor(`document.getElementById("scale-sheet").hidden`,
+    { label: "the native visual editor to close" });
 
+  async function replayTutorial() {
+    await openSettingsPanel();
+    await revealMenuControl(b, "res-ftue-replay", "Replay Tutorial");
+    await b.click("#res-ftue-replay");
+    await coachStep("read");
+  }
+
+  async function finishPracticeLesson(advance) {
+    await b.click("#card");
+    await coachStep("readDone");
+    await coachAction("play");
+    await coachStep("play");
+    assert.deepStrictEqual(await b.eval(`return [...document.querySelectorAll("#count .seq-chord")].map(el => el.tagName)`),
+      ["B", "SPAN", "SPAN"], "the real first progression chord is the only one marked current");
+    await advance();
+    await coachStep("playDone");
+    assert.deepStrictEqual(await b.eval(`return [...document.querySelectorAll("#count .seq-chord")].map(el => el.tagName)`),
+      ["SPAN", "B", "SPAN"], "only one real progression step advanced");
+  }
+
+  test("FTUE: fresh practice shows once, Skip persists, and Menu can replay", async () => {
+    await freshLoad({ preferences: null });
+    await coachStep("read");
+    assert.strictEqual((await stored()).walkthroughShown, true, "showing the tutorial claims durable first entry");
+    assert.strictEqual(await cardFlipped(), false, "the learner starts with the real card front");
+    const before = await nativeSavedEnvelope(b);
+    await coachAction("close");
+    await coachQuiet();
+    await navigate();
+    assert.strictEqual(await b.eval(`return ${coachIsVisible}`), false, "reload stays in regular practice");
+    await replayTutorial();
+    await coachAction("close");
+    await coachQuiet();
+    assert.deepStrictEqual(await nativeSavedEnvelope(b), before, "tutorial entry, exit and replay do not change the saved collection");
+  });
+
+  test("FTUE: native keyboard flip and touch swipe teach the active progression chord", async () => {
+    await freshLoad({ preferences: null });
+    await b.setViewport(380, 800, true);
+    await coachStep("read");
+    await b.eval(`document.getElementById("card").focus(); return true;`);
+    await b.key("Enter", "Enter", 13);
+    await coachStep("readDone");
+    assert.strictEqual(await cardFlipped(), true, "the teaching step follows a native keyboard reveal");
+    await coachAction("play");
+    await coachStep("play");
+    const currentChord = () => b.eval(`return [...document.querySelectorAll("#count .seq-chord")].findIndex(el => el.tagName === "B");`);
+    assert.strictEqual(await currentChord(), 0);
+    await b.swipe("#card", -120);
+    await coachStep("playDone");
+    assert.strictEqual(await currentChord(), 1, "the next lesson follows exactly one native progression advance");
+  });
+
+  test("FTUE: Add my scale uses native Back and discard without saving", async () => {
+    await freshLoad();
+    const preferences = await stored();
+    const before = await nativeSavedEnvelope(b);
+    await replayTutorial();
+    await finishPracticeLesson(() => b.click("#next"));
+    await coachAction("scale");
+    await editorOpen();
+    await coachQuiet();
+    assert.strictEqual(await b.eval(`return document.getElementById("editor-save").disabled`), true,
+      "Add my scale opens an empty, unsaveable native draft");
+    await b.click("#editor-back");
+    await editorClosed();
+    await coachStep("resume");
+    await coachAction("close");
+    await coachQuiet();
+    assert.deepStrictEqual(await stored(), preferences, "teaching with progression makes no implicit preference write");
+    await replayTutorial();
+    await finishPracticeLesson(() => b.click("#next"));
+    await coachAction("scale");
+    await editorOpen();
+    await typeScale("(D3) A3 C4 D4 E4 F4 G4 A4");
+    await b.click("#editor-back");
+    await b.waitFor(`!document.getElementById("editor-dialog").hidden`, { label: "the native dirty draft prompt" });
+    await b.click("#editor-dlg-discard");
+    await editorClosed();
+    await coachStep("resume");
+    assert.deepStrictEqual(await nativeSavedEnvelope(b), before, "neither exiting nor discarding adds a saved scale");
+  });
+
+  test("FTUE: the example is only a draft until native Save, and Restart keeps the saved selection", async () => {
+    await freshLoad({ preferences: null });
+    await coachStep("read");
+    const before = await nativeSavedEnvelope(b);
+    await finishPracticeLesson(() => b.click("#next"));
+    await coachAction("example");
+    await editorOpen();
+    await coachQuiet();
+    assert.deepStrictEqual(await nativeSavedEnvelope(b), before, "opening the example has no effect on durable saved scales");
+    await b.waitFor(`document.getElementById("editor-save").disabled === false`, { label: "the native example draft to be saveable" });
+    await clickGenerate();
+    await editorClosed();
+    await coachStep("done");
+    const after = await nativeSavedEnvelope(b);
+    assert.strictEqual(after.entries.length, before.entries.length + 1, "native Save adds one scale");
+    assert.strictEqual(after.preferredSelection.kind, "saved");
+    assert.ok(after.entries.some(row => row.instanceId === after.preferredSelection.id), "the new saved scale is selected");
+    await coachAction("restart");
+    await coachStep("read");
+    assert.strictEqual(await cardFlipped(), false);
+    assert.strictEqual(await b.eval(`return document.getElementById("scale-sheet").hidden`), true);
+    assert.deepStrictEqual(await nativeSavedEnvelope(b), after, "Restart retains the saved scale and selection");
+  });
+
+  test("FTUE: Replay preserves an existing progression tier and deliberate mode changes", async () => {
+    await freshLoad();
+    await openSettingsPanel();
+    await b.click("#tier-intermediate");
+    const before = await stored();
+    assert.deepStrictEqual([before.mode, before.tier], ["S", "intermediate"]);
+    await replayTutorial();
+    await coachAction("close");
+    await coachQuiet();
+    assert.deepStrictEqual(await stored(), before);
+    assert.strictEqual(await b.eval(`return document.getElementById("tier-intermediate").getAttribute("aria-pressed")`), "true",
+      "Skip restores the mode and tier visibly");
+    await replayTutorial();
+    await openSettingsPanel();
+    await b.click("#modeB");
+    await coachQuiet();
+    assert.strictEqual((await stored()).mode, "B", "an explicit Flash Cards change wins over Replay restoration");
+    assert.strictEqual(await b.eval(`return document.getElementById("modeB").getAttribute("aria-pressed")`), "true");
+  });
+
+  test("FTUE: published guide Practice links hand off locale and scale while an explicit language wins", async () => {
+    const articlePath = "/zh-hant/scales/d-kurd-10/";
+    const practice = '.ctas a[href="/?lang=zh-Hant#deck=d-kurd-10"]';
+    const englishBrowser = await b.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: 'Object.defineProperty(navigator, "languages", { get: () => ["en-US"] });',
+    });
+    try {
+      for (const [preferences, expectedLang] of [[null, "zh-Hant"], [{ lang: "en" }, "en"]]) {
+        await resetPracticeProfile(preferences);
+        await b.send("Page.navigate", { url: new globalThis.URL(articlePath, URL).href });
+        await b.waitFor(`location.pathname === ${JSON.stringify(articlePath)} && !!document.querySelector(${JSON.stringify(practice)})`);
+        await b.eval(`document.querySelector(${JSON.stringify(practice)}).scrollIntoView({ block: "center" }); return true;`);
+        await b.click(practice);
+        await coachStep("read");
+        assert.deepStrictEqual(await b.eval(`return [document.documentElement.lang, location.hash]`), [expectedLang, "#deck=d-kurd-10"]);
+        const localText = await b.eval(`return document.querySelector("#ftue").textContent`);
+        assert.strictEqual(/\p{Script=Han}/u.test(localText), expectedLang === "zh-Hant", "the tutorial uses the same locale as practice");
+        assert.strictEqual((await stored()).lang ?? null, preferences?.lang ?? null, "guide locale is a visit hint only");
+      }
+    } finally {
+      await b.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: englishBrowser.identifier });
+      await freshLoad();
+    }
+  });
+
+  test("FTUE: direct Add and previously used practice preferences never claim a new visitor", async () => {
+    await freshLoad({ preferences: null, target: URL + "#add" });
+    await editorOpen();
+    assert.strictEqual(await b.eval(`return ${coachIsVisible}`), false);
+    assert.strictEqual((await stored())?.walkthroughShown, undefined);
+    await b.click("#editor-back");
+    await editorClosed();
+    assert.strictEqual(await b.eval(`return ${coachIsVisible}`), false, "closing a directly opened editor does not start the tutorial");
+    await freshLoad({ preferences: { mode: "B" } });
+    assert.strictEqual(await b.eval(`return ${coachIsVisible}`), false, "an existing practice mode excludes auto-entry");
+    assert.strictEqual((await stored()).walkthroughShown, undefined, "a suppressed visit leaves the entry marker unclaimed");
+    await replayTutorial();
+  });
+
+}
