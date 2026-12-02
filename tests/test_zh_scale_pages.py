@@ -309,6 +309,38 @@ class ZhPageTest(unittest.TestCase):
                             if tag == "a" and attrs.get("hreflang") == "en"]
                 self.assertEqual(fallback, [f"/scales/{gen.NEOTONE_SLUG}/", f"/scales/{gen.SERENITY_SLUG}/"])
 
+    def test_published_neotone_guides_match_english_practice_and_structure(self):
+        for slug in ("neotone", "f-sharp-serenity-neotone"):
+            english_path = Path(ROOT) / "scales" / slug / "index.html"
+            english_html = english_path.read_text()
+            english = Page(english_html)
+            path = f"scales/{slug}/"
+            cluster = {"en": SITE + path, "x-default": SITE + path,
+                       **{script: SITE + directory + "/" + path for script, directory in SCRIPTS.items()}}
+            self.assertEqual(alternates(english_html), cluster)
+            for script, directory in SCRIPTS.items():
+                with self.subTest(slug=slug, script=script):
+                    html = (Path(ROOT) / directory / path / "index.html").read_text()
+                    localized = Page(html)
+                    self.assertEqual(localized.canonical(), cluster[script])
+                    self.assertEqual(alternates(html), cluster)
+                    self.assertIn(f'<html lang="{script}">', html)
+                    self.assertEqual(localized.links.keys(), english.links.keys())
+                    self.assertEqual([name for name, _, _ in cards(html)],
+                                     [name for name, _, _ in cards(english_html)])
+                    self.assertEqual(sum(tag == "tr" for tag, _ in localized.tags),
+                                     sum(tag == "tr" for tag, _ in english.tags))
+                    def app_links(source):
+                        return [href for href in source.hrefs() if href.startswith(("/#", "/?lang="))
+                                and urlsplit(href).fragment]
+                    self.assertEqual([urlsplit(href).fragment for href in app_links(localized)],
+                                     [urlsplit(href).fragment for href in app_links(english)])
+                    self.assertTrue(app_links(localized))
+                    self.assertTrue(all(urlsplit(href).query == f"lang={script}" for href in app_links(localized)))
+                    hub_html = (Path(ROOT) / directory / "scales" / "index.html").read_text()
+                    self.assertIn(f"/{directory}/{path}", Page(hub_html).hrefs())
+                    self.assertNotIn(f"/{path}", Page(hub_html).hrefs())
+
     def test_neotone_rows_refuse_zh(self):
         w = world()
         row = dict(w["by"][SLUG], kind="frozen")

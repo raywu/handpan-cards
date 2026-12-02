@@ -237,12 +237,12 @@ class TraditionalChineseHandpan101Test(unittest.TestCase):
                           if t == "a" and a.get("class") in {"brand", "open", "open ghost"}],
                          ["/?lang=zh-Hant", "/?lang=zh-Hant", "/?lang=zh-Hant#add"])
         local_paths = [href for href in en.hrefs() if href.startswith("/scales/")]
-        expected_paths = ["/zh-hant" + href for href in local_paths if href != "/scales/neotone/"]
+        expected_paths = ["/zh-hant" + href for href in local_paths]
         self.assertEqual([href for href in hant.hrefs() if href.startswith("/zh-hant/scales/")],
                          expected_paths)
-        self.assertIn(("/scales/neotone/", "en"),
+        self.assertIn(("/zh-hant/scales/neotone/", None),
                       [(a.get("href"), a.get("hreflang")) for t, a in hant.tags if t == "a"])
-        self.assertIn("英文版 Neotone 手碟和弦表", hant.norm())
+        self.assertIn("Neotone 手碟和弦表", hant.norm())
 
     def test_hant_101_canonical_alternates_and_discovery_are_consistent(self):
         alternates = {"en": URL, "zh-Hant": HANT_URL, "zh-Hans": HANS_URL, "x-default": URL}
@@ -306,10 +306,10 @@ class SimplifiedChineseHandpan101Test(unittest.TestCase):
                          ["/?lang=zh-Hans", "/?lang=zh-Hans", "/?lang=zh-Hans#add"])
         local_paths = [href for href in page().hrefs() if href.startswith("/scales/")]
         self.assertEqual([href for href in hans.hrefs() if href.startswith("/zh-hans/scales/")],
-                         ["/zh-hans" + href for href in local_paths if href != "/scales/neotone/"])
-        self.assertIn(("/scales/neotone/", "en"),
+                         ["/zh-hans" + href for href in local_paths])
+        self.assertIn(("/zh-hans/scales/neotone/", None),
                       [(a.get("href"), a.get("hreflang")) for t, a in hans.tags if t == "a"])
-        self.assertIn("英文版 Neotone 手碟和弦表", hans.norm())
+        self.assertIn("Neotone 手碟和弦图表", hans.norm())
         self.assertRegex(hans.meta("description"), r"[\u4e00-\u9fff]")
         self.assertEqual(hans.meta("og:locale", "property"), "zh_CN")
         self.assertIn("/fonts/fonts.css", [a.get("href") for t, a in hans.tags if t == "link"])

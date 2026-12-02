@@ -14677,8 +14677,8 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           if (focusedChart) break;
         }
         assert.ok(focusedChart, "the About focus cycle includes the translated chart");
-        assert.strictEqual(await b.eval(`return document.querySelector('#about a[href="/scales/neotone/"]')?.pathname;`),
-          "/scales/neotone/", "an untranslated chart keeps its English destination");
+        assert.strictEqual(await b.eval(`return document.querySelector('#about a[href="/zh-hant/scales/neotone/"]:not([hreflang])')?.pathname;`),
+          "/zh-hant/scales/neotone/", "the translated Neotone chart follows the app language");
         await b.key("Enter", "Enter", 13);
         await b.waitFor(`location.pathname === "${chart}" && document.readyState === "complete"`);
 
@@ -14729,7 +14729,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           sections: Array.from(dialog.querySelectorAll("h3"), e => e.textContent.trim()),
           groups: Array.from(dialog.querySelectorAll("h4"), e => e.textContent.trim()),
           cards: text('a[href="#deck=d-amara-10"]'), privacy: privacy.nextElementSibling.textContent,
-          support: text("#about-support-label"), neotone: text('a[href="/scales/neotone/"]'),
+          support: text("#about-support-label"), neotone: text('a[href$="/scales/neotone/"]'),
           contact: text('a[href^="mailto:"]'), overflow: dialog.scrollWidth - dialog.clientWidth
         };
       `);
@@ -14755,7 +14755,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         assert.deepStrictEqual(translated.groups, ["小調", "凱爾特小調", "小調五聲音階", "大調與明亮音階", "中東與日本音階"]);
         assert.strictEqual(translated.cards, "D Amara 10 (D Celtic)：29 張和弦卡");
         assert.match(translated.privacy, /歐洲經濟區、英國及瑞士不使用 Cookie.*Supabase.*Resend.*刪除帳戶/u);
-        assert.strictEqual(translated.neotone, "Neotone 和弦卡（英文）");
+        assert.strictEqual(translated.neotone, "Neotone 手碟和弦表");
         assert.strictEqual(translated.support, "請我喝杯咖啡");
         assert.strictEqual(translated.contact, "hi@handpantheory.com");
         assert.ok(translated.overflow <= 1, "long localized content must not create horizontal scroll");
@@ -14848,16 +14848,16 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         const about = await b.eval(`
           const dialog = document.getElementById("about");
           const close = document.getElementById("about-close");
-          const neotone = dialog.querySelector('a[href="/scales/neotone/"]');
+          const neotone = dialog.querySelector('a[href$="/scales/neotone/"]');
           const chart = dialog.querySelector('a[href$="/d-kurd-10/"]');
           return { lang: dialog.closest("[lang]").lang, title: dialog.querySelector("h2").textContent,
             back: close.getAttribute("aria-label"), preset: dialog.querySelector('a[href="#deck=d-amara-10"]').textContent,
             chart: [chart.getAttribute("href"), chart.textContent],
-            neotone: [neotone.textContent, neotone.getAttribute("hreflang")] };
+            neotone: [neotone.pathname, neotone.textContent, neotone.getAttribute("hreflang")] };
         `);
         assert.deepStrictEqual(about, { lang: "zh-Hans", title: "关于 Handpan Theory", back: "返回练习界面",
           preset: "D Amara 10 (D Celtic)：29 张和弦卡", chart: ["/zh-hans/scales/d-kurd-10/", "D Kurd 10 手碟和弦图表"],
-          neotone: ["Neotone 和弦卡（英文）", "en"] });
+          neotone: ["/zh-hans/scales/neotone/", "Neotone 手碟和弦图表", null] });
         assert.ok(await b.eval('const dialog = document.getElementById("about"); return dialog.scrollWidth - dialog.clientWidth <= 1;'),
           "About has no horizontal overflow");
         await closeAbout();

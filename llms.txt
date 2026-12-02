@@ -47,6 +47,8 @@
 - [C# Hijaz / Orion 9 手碟和弦表](https://handpantheory.com/zh-hant/scales/c-sharp-hijaz-9/)
 - [E Romanian Hijaz 9 手碟和弦表](https://handpantheory.com/zh-hant/scales/e-romanian-hijaz-9/)
 - [F# Akebono 9 手碟和弦表](https://handpantheory.com/zh-hant/scales/f-sharp-akebono-9/)
+- [Neotone 手碟和弦表](https://handpantheory.com/zh-hant/scales/neotone/)
+- [F# Serenity 手碟和弦表](https://handpantheory.com/zh-hant/scales/f-sharp-serenity-neotone/)
 
 ## Simplified Chinese scale pages
 
@@ -68,3 +70,5 @@
 - [C# Hijaz / Orion 9 手碟和弦表](https://handpantheory.com/zh-hans/scales/c-sharp-hijaz-9/)
 - [E Romanian Hijaz 9 手碟和弦表](https://handpantheory.com/zh-hans/scales/e-romanian-hijaz-9/)
 - [F# Akebono 9 手碟和弦表](https://handpantheory.com/zh-hans/scales/f-sharp-akebono-9/)
+- [Neotone 手碟和弦表](https://handpantheory.com/zh-hans/scales/neotone/)
+- [F# Serenity 手碟和弦表](https://handpantheory.com/zh-hans/scales/f-sharp-serenity-neotone/)

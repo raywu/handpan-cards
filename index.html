@@ -11900,10 +11900,11 @@ function applyAboutLanguage(lang) {
     const label = translated ? (href === "/scales/" ? t("about.all_charts") : t("about.chart", { name })) : english;
     applyResourceLabel(link, label, localized && !translated);
   }
-  if (localized) aboutNeotoneLink?.setAttribute("hreflang", "en");
+  const translatedNeotone = localized && LOCALIZED_CHART_ROUTES[lang]?.["/scales/neotone/"];
+  if (translatedNeotone && aboutNeotoneLink) aboutNeotoneLink.textContent = t("about.chart", { name: "Neotone" });
+  if (localized && !translatedNeotone) aboutNeotoneLink?.setAttribute("hreflang", "en");
   else aboutNeotoneLink?.removeAttribute("hreflang");
-  // Keep both text nodes around the English fallback link. The anchor remains
-  // intact in the tab order and keeps its original destination.
+  // Keep the introductory text and punctuation around the existing link.
   for (const [node, key, suffix] of aboutNeotoneCopy) {
     if (node?.nodeType === 3) node.nodeValue = lookup(key) + suffix;
   }

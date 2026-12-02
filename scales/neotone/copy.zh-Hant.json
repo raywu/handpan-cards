@@ -1,0 +1,20 @@
+{
+  "title": "Neotone 手碟和弦與練習 | Handpan Theory",
+  "description": "認識 Neotone 數位手碟的 10 音與 19 音 Mutant 配置。看懂和弦卡上的主音位和 Mutant 音位，並用自己的音階練習。",
+  "updated": "2026-11-05",
+  "lead_html": "Neotone 是一種數位手碟。10 音款有一個中心音（Ding），外圈有九個音位。19 音 Mutant 款在每個外圈音位內各多一個 Mutant 音位。",
+  "alias_html": "",
+  "history_heading": "Neotone 的音位怎麼排？",
+  "history_html": [
+    "Neotone 有九個主音位。19 音 Mutant 款的每個主音位內各有一個 Mutant 音位。輸入音階時，上殼外圈音會放在主音位，底音會放在對應的 Mutant 音位。這個配置沒有上殼內圈音。",
+    "和弦卡上的大圓是主音位，圓內的小透鏡形是 Mutant 音位。看圖上哪些音亮起來，就知道這個和弦要一起彈哪些主音位和 Mutant 音位。"
+  ],
+  "progression_tail_html": "，看看主音位和 Mutant 音位怎麼一起彈。",
+  "steps_html": [
+    "打開練習工具，點選 <a href=\"/#add\"><b>＋ 新增音階</b></a>。",
+    "在編輯器上方選擇 <b>Neotone</b>。",
+    "點一下音階欄，輸入或貼上你的音階。用圓括號括住中心音（Ding），接著輸入上殼外圈音。每個 Mutant 音各用一對方括號括起來。",
+    "點選 <b>儲存音階</b>，就能用自己的手碟音階練習和弦卡。"
+  ],
+  "disclaimer_html": "Neotone 是其製造商的商標。Handpan Theory 與 Neotone 無關聯，也未獲其背書。"
+}
