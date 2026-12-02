@@ -15495,12 +15495,12 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     await coachStep("readDone");
     await coachAction("play");
     await coachStep("play");
-    assert.deepStrictEqual(await b.eval(`return [...document.querySelectorAll("#count .seq-chord")].map(el => el.tagName)`),
-      ["B", "SPAN", "SPAN"], "the real first progression chord is the only one marked current");
+    const activeChords = () => b.eval(`return [...document.querySelectorAll("#count .seq-chord")]
+      .flatMap((el, index) => el.tagName === "B" ? [index] : []);`);
+    assert.deepStrictEqual(await activeChords(), [0], "the real first progression chord is the only one marked current");
     await advance();
     await coachStep("playDone");
-    assert.deepStrictEqual(await b.eval(`return [...document.querySelectorAll("#count .seq-chord")].map(el => el.tagName)`),
-      ["SPAN", "B", "SPAN"], "only one real progression step advanced");
+    assert.deepStrictEqual(await activeChords(), [1], "only one real progression step advanced");
   }
 
   test("FTUE: fresh practice shows once, Skip persists, and Menu can replay", async () => {
@@ -15558,6 +15558,14 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       const first = await openTab();
       const second = await openTab();
       assert.notStrictEqual(first.sessionId, second.sessionId);
+      const appContextReady = `location.href === ${JSON.stringify(URL)} && typeof savedReady !== "undefined"`;
+      for (const tab of [first, second]) {
+        const deadline = Date.now() + 10000;
+        while (!await tab.evaluate(appContextReady)) {
+          assert.ok(Date.now() < deadline, "the peer document committed its practice app");
+          await sleep(30);
+        }
+      }
       await b.waitFor(`navigator.locks.query().then(state => state.pending.filter(lock => lock.name === ${JSON.stringify(lock)}).length >= 2)`,
         { label: "both independent cold boots queued for the same saved-state lock" });
       await b.eval(`window.releaseFirstVisitBarrier(); return true;`);
@@ -15713,7 +15721,9 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
   });
 
   test("FTUE: direct Add and previously used practice preferences never claim a new visitor", async () => {
-    await freshLoad({ preferences: null, target: URL + "#add" });
+    // A different search forces a fresh document even if another journey left
+    // the same base URL with a hash. This exercises cold #add route handling.
+    await freshLoad({ preferences: null, target: URL + "?entry=direct#add" });
     await editorOpen();
     assert.strictEqual(await b.eval(`return ${coachIsVisible}`), false);
     assert.strictEqual((await stored())?.walkthroughShown, undefined);
