@@ -4,10 +4,10 @@
 diff --git a/tools/gen_scale_page.py b/tools/gen_scale_page.py
 --- a/tools/gen_scale_page.py
 +++ b/tools/gen_scale_page.py
-@@ -752,7 +752,7 @@ def default_tbody(d, link, script="en"):
-         label = z["cta"].format(name=d["name"]) if z else "Practice " + d["name"]
-         cta = '<a class="open" href="%s">%s</a>' % (html.escape(href), esc(label))
-     credit = d.get("hotkey") or (z["neo_reo_credit"] if z else d["credit"])
+@@ -759,7 +759,7 @@ def default_tbody(d, link, script="en"):
+     credit = d.get("hotkey") or d["credit"]
+     if z and credit == "by Reo Matsumoto":
+         credit = z["neo_reo_credit"]
 -    out.append('<tbody>\n<tr><th scope="rowgroup">%s<span class="hk">%s</span></th>%s<td rowspan="3">%s</td></tr>\n'
 +    out.append('<tbody>\n<tr><th scope="rowgroup">%s<span class="hk">%s</span></th>%s<td>%s</td></tr>\n'
                 % (esc(d["name"]), esc(credit), heads, cta))
