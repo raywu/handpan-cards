@@ -1693,6 +1693,34 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
   #ftue[data-guided] .ftue-rows:not(:empty) {grid-column:2;margin-top:0}
 }
 #app > header[data-ftue-covered] {visibility:hidden}
+#ftue[data-treatment="strip"] {background:#24201c; color:#f6f1e7; border-color:#50463a}
+#ftue[data-treatment="strip"] h2 {color:inherit;font-family:"Nunito Sans",system-ui,sans-serif;font-weight:800;font-size:17px}
+#ftue[data-treatment="strip"] .ftue-progress {color:#e0cda8}
+#ftue[data-treatment="strip"] .ftue-secondary {background:#332b23;color:#faf4e9;border-color:#716354}
+#foot [data-ftue-covered] {visibility:hidden}
+@media(max-width:599px) {
+  #ftue[data-guided][data-placement="footer"]:not([hidden]) {
+    top:auto; bottom:max(7px, env(safe-area-inset-bottom)); width:min(calc(100% - 126px), 24rem);
+    display:block; padding:4px 8px 7px;
+  }
+  #ftue[data-guided][data-placement="footer"] h2 {font-size:17px}
+  #ftue[data-guided] .ftue-rows:has([data-ftue="example"]),
+  #ftue[data-guided]:has(.ftue-rows [data-ftue="example"]) p {grid-column:1/-1}
+}
+@media(max-width:599px) {
+  #ftue[data-guided][data-placement="footer"]:not([hidden]) {width:min(calc(100% - 146px),24rem)}
+  #ftue[data-guided][data-step="playDone"][data-placement="header"] .ftue-head {
+    grid-area:1/2; align-self:start;
+  }
+  #ftue[data-guided][data-step="playDone"][data-placement="header"] h2 {
+    position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%);
+  }
+  #ftue[data-guided][data-step="playDone"][data-placement="header"] p {grid-area:1/1}
+  #ftue[data-guided][data-step="playDone"][data-placement="header"] .ftue-rows {grid-area:2/1/auto/-1}
+}
+@media(max-height:445px) and (min-width:600px) {
+  #ftue[data-guided]:not([hidden]) {top:max(66px, calc(env(safe-area-inset-top) + 58px)); transform:none}
+}
 </style>
 </head>
 <body>
@@ -21559,6 +21587,8 @@ savedReady.then(syncBoot);
   const sheet = find("scale-sheet");
   const query = new URL(location.href).searchParams;
   const choice = query.get("style") === "topics" ? "topics" : "guided";
+  const treatment = query.get("treatment") === "dock" ? "dock" : "strip";
+  const mobileCoach = window.matchMedia("(max-width:599px)");
   const example = "(D3) A3 C4 D4 E4 F4 G4 A4";
   let screen = choice === "guided" ? "read" : "quiet";
   let initialCount = "";
@@ -21568,6 +21598,7 @@ savedReady.then(syncBoot);
   const coach = document.createElement("section");
   coach.id = "ftue";
   coach.toggleAttribute("data-guided", choice === "guided");
+  if (choice === "guided") coach.dataset.treatment = treatment;
   coach.setAttribute("aria-label", "Quick walkthrough");
   app.insertBefore(coach, app.querySelector("main"));
   const announcement = document.createElement("div");
@@ -21591,7 +21622,7 @@ savedReady.then(syncBoot);
     });
     replayRow.append(replay);
     find("about-open").closest(".modebar").after(replayRow);
-    window.matchMedia("(max-width:599px)").addEventListener("change", syncCoveredHeader);
+    window.addEventListener("resize", placeCoach);
     window.ftueEditorTip = () => editInProgress || (screen !== "quiet" && new URLSearchParams(location.search).get("step") === "editor")
       ? "Type your notes or drag them onto the pan. Then tap Save scale."
       : "";
@@ -21607,16 +21638,39 @@ savedReady.then(syncBoot);
     read: () => title("Read a chord card",1,"Flip the card to reveal the notes to strike together.",(choice === "guided" ? "" : control("flip","Flip card","primary")) + exit()),
     readDone: () => title("Read a chord card",1,"Match the highlighted circles to notes on your pan.",control(choice === "guided" ? "play" : "topics",choice === "guided" ? "Try a progression" : "All lessons","primary") + exit()),
     play: () => title("Practice a progression",2,"Play the lit notes. Tap Next for the next chord.",(choice === "guided" ? "" : control("advance","Next chord","primary")) + exit()),
-    playDone: () => title("Practice a progression",2,"The row under the card shows the chord progression. Current chord is underlined.",control(choice === "guided" ? "scale" : "topics",choice === "guided" ? "Add my scale" : "All lessons","primary") + exit()),
+    playDone: () => title("Practice a progression",2,"The row under the card shows the chord progression. Current chord is underlined.",control(choice === "guided" ? "scale" : "topics",choice === "guided" ? "Add my scale" : "All lessons","primary") + (choice === "guided" ? control("example","Use example","secondary") : "") + exit()),
     scale: () => title("Add your own scale",3,"Enter your pan’s notes. Save the scale to get its cards.",control("editor","Open editor","primary") + control("example","Use example","secondary") + exit()),
-    resume: () => title("Add your own scale",3,"You can reopen the editor when you’re ready.",control("scale",choice === "guided" ? "Add my scale" : "Back to this step","secondary") + control(choice === "guided" ? "close" : "topics",choice === "guided" ? "Keep practicing" : "All lessons","primary")),
+    resume: () => title("Add your own scale",3,"You can reopen the editor when you’re ready.",control("scale",choice === "guided" ? "Add my scale" : "Back to this step","primary") + (choice === "guided" ? control("example","Use example","secondary") : "") + control(choice === "guided" ? "close" : "topics",choice === "guided" ? "Keep practicing" : "All lessons","primary")),
     done: () => title("Practice your scale",3,"Your new scale is selected. Flip a card to start.",control(choice === "guided" ? "close" : "topics",choice === "guided" ? "Keep practicing" : "All lessons","primary"))
   };
 
+  function overlaps(a, b) {
+    return b.width && b.height && a.left < b.right + 3 && a.right > b.left - 3 &&
+      a.top < b.bottom + 3 && a.bottom > b.top - 3;
+  }
+  function placeCoach() {
+    if (choice !== "guided") return;
+    const foot = find("foot");
+    foot.querySelectorAll("[data-ftue-covered]").forEach(el => el.removeAttribute("data-ftue-covered"));
+    coach.dataset.placement = mobileCoach.matches ? "header" : "side";
+    if (treatment === "dock" && mobileCoach.matches && !coach.hidden && !document.body.hasAttribute("data-practice-fullscreen")) {
+      coach.dataset.placement = "footer";
+      const rect = coach.getBoundingClientRect();
+      const protectedUI = app.querySelectorAll(".scene, #prev, #next, #fullscreen-enter, #count .seq-unit");
+      if ([...protectedUI].some(el => overlaps(rect, el.getBoundingClientRect()))) {
+        coach.dataset.placement = "header";
+      } else {
+        for (const el of foot.querySelectorAll("#count:not(.seq), #shuffle, #seq-style")) {
+          if (overlaps(rect, el.getBoundingClientRect())) el.setAttribute("data-ftue-covered", "");
+        }
+      }
+    }
+    syncCoveredHeader();
+  }
   function syncCoveredHeader() {
     if (choice !== "guided") return;
     const header = app.querySelector("header");
-    const covered = screen !== "quiet" && sheet.hidden && window.matchMedia("(max-width:599px)").matches;
+    const covered = !coach.hidden && sheet.hidden && coach.dataset.placement === "header" && !document.body.hasAttribute("data-practice-fullscreen");
     if (covered || header.hasAttribute("data-ftue-covered")) {
       header.inert = covered || header.getAttribute("aria-hidden") === "true";
     }
@@ -21625,12 +21679,13 @@ savedReady.then(syncBoot);
   function paint(focus=false) {
     const restoreFocus = coach.contains(document.activeElement);
     coach.toggleAttribute("data-quiet", screen === "quiet");
+    coach.dataset.step = screen;
     coach.hidden = !sheet.hidden || (choice === "guided" && screen === "quiet");
     if (replayRow) replayRow.hidden = screen !== "quiet";
-    syncCoveredHeader();
     coach.innerHTML = templates[screen]();
     card.classList.toggle("ftue-target", screen === "read");
     next.classList.toggle("ftue-target", screen === "play");
+    placeCoach();
     if ((focus || restoreFocus) && !coach.hidden) {
       (coach.querySelector("h2") || coach.querySelector("button")).focus({preventScroll:true});
       announcement.textContent = "";
@@ -21638,7 +21693,8 @@ savedReady.then(syncBoot);
       const menu = find("settings-trigger");
       (menu.getClientRects().length ? menu : find("res-ftue-replay")).focus({preventScroll:true});
     } else if (screen === "readDone" || screen === "playDone") {
-      announcement.textContent = coach.querySelector("p").textContent;
+      announcement.textContent = coach.querySelector("p").textContent +
+        (screen === "playDone" && choice === "guided" ? " Choose Add my scale or Use example." : "");
     }
   }
   function show(state, focus=true) {screen=state; paint(focus);}
@@ -21695,7 +21751,7 @@ savedReady.then(syncBoot);
     }
   }).observe(find("count"),{subtree:true,childList:true,characterData:true});
   new MutationObserver(() => {
-    if (!sheet.hidden) { coach.hidden = true; syncCoveredHeader(); return; }
+    if (!sheet.hidden) { coach.hidden = true; placeCoach(); return; }
     if (!editInProgress) { paint(); return; }
     editInProgress = false;
     // Let the real editor select the saved scale before deciding whether it was saved.
@@ -21727,6 +21783,7 @@ savedReady.then(syncBoot);
       }
     }
   }
+  new MutationObserver(placeCoach).observe(document.body,{attributes:true,attributeFilter:["data-practice-fullscreen"]});
   start();
 })();
 </script>
