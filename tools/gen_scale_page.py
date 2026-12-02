@@ -518,6 +518,9 @@ SWIPE_DRIVER = progression_driver(
     'c.textContent=i+1+" / "+n;c.ariaLabel="Chord "+(i+1)+" of "+n',
 )
 SWIPE_JS = SWIPE_MODULE + "\n" + SWIPE_DRIVER
+# Reserve room for reciprocal hreflang in the two Neotone pages while keeping
+# the original page-size caps. The shared script starts with a block comment.
+NEOTONE_SWIPE_JS = "\n".join(line.lstrip() for line in SWIPE_JS.split("*/", 1)[1].strip().splitlines())
 ZH_SWIPE_JS = SWIPE_MODULE + "\n" + progression_driver(
     'H.map(h=>h.shadowRoot.querySelector(".fname").textContent'
     '.replace(/[&<>]/g,x=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[x])))',
@@ -751,7 +754,9 @@ def default_tbody(d, link, script="en"):
         href = localized_app_href("/#s=" + link[d["name"]], script)
         label = z["cta"].format(name=d["name"]) if z else "Practice " + d["name"]
         cta = '<a class="open" href="%s">%s</a>' % (html.escape(href), esc(label))
-    credit = d.get("hotkey") or (z["neo_reo_credit"] if z else d["credit"])
+    credit = d.get("hotkey") or d["credit"]
+    if z and credit == "by Reo Matsumoto":
+        credit = z["neo_reo_credit"]
     out.append('<tbody>\n<tr><th scope="rowgroup">%s<span class="hk">%s</span></th>%s<td rowspan="3">%s</td></tr>\n'
                % (esc(d["name"]), esc(credit), heads, cta))
     out.append('<tr><th scope="row">%s</th>%s</tr>\n' % (esc(z["neo_top"] if z else "Top Notes"), cells([ding] + top)))
@@ -911,7 +916,7 @@ def render(row, data, rows_by_slug, copy, alt=None, script="en", avail=None):
         out.append('<p class="muted">Last updated <time datetime="%s">%s</time></p>\n' % (updated, updated))
         out.append('<p class="muted">%s</p>\n' % copy["disclaimer_html"])
         out.append('<p class="muted">Handpan Theory is free in your browser. Your scales stay on your device.</p>\n'
-                   "<script>" + SWIPE_JS + "</script>\n</main>\n</body>\n</html>\n")
+                   "<script>" + NEOTONE_SWIPE_JS + "</script>\n</main>\n</body>\n</html>\n")
         return "".join(out)
     target = rows_by_slug.get(row["cross"]["to"]) if row.get("cross") else None
     if target:
