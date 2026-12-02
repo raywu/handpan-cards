@@ -28,6 +28,8 @@ isolated profiles, not the owner's signed-in browser.
 
 ## 1. Choose checks during planning
 
+Every localization-affecting PR must include a [localization parity receipt](localization-parity.md).
+
 Read the task's approved requirements and the candidate's existing test titles
 before selecting commands. Record exact selectors and expected selected counts
 before execution. Do not invent a generic test count: suites change by branch.
