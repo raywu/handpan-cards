@@ -12068,14 +12068,18 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           if (w < 1024) await openSettingsPanel();
           await checkSupport("#menu-support");
           await b.eval(`document.getElementById("lang-select").focus(); return true;`);
-          await b.key("Tab", "Tab", 9);
-          assert.strictEqual(await b.eval(`return document.activeElement.id;`), "menu-support");
-          for (const type of ["keyDown", "keyUp"]) {
-            await b.send("Input.dispatchKeyEvent", {
-              type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9, modifiers: 8,
-            });
+          for (const expected of ["ftue-replay", "menu-support"]) {
+            await b.key("Tab", "Tab", 9);
+            assert.strictEqual(await b.eval(`return document.activeElement.id;`), expected, `${w}x${h}: Tab to ${expected}`);
           }
-          assert.strictEqual(await b.eval(`return document.activeElement.id;`), "lang-select");
+          for (const expected of ["ftue-replay", "lang-select"]) {
+            for (const type of ["keyDown", "keyUp"]) {
+              await b.send("Input.dispatchKeyEvent", {
+                type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9, modifiers: 8,
+              });
+            }
+            assert.strictEqual(await b.eval(`return document.activeElement.id;`), expected, `${w}x${h}: Shift+Tab to ${expected}`);
+          }
           await checkSupport("#menu-support");
           const menuFit = await b.eval(`
             const p = document.getElementById("settings-panel");
