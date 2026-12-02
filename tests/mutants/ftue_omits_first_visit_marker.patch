@@ -1,0 +1,11 @@
+# kills: FTUE: fresh practice shows once, Skip persists, and Menu can replay
+# suite: node --test --test-name-pattern ^FTUE:.fresh.practice.shows.once,.Skip.persists,.and.Menu.can.replay$ tests/e2e.test.js
+# Open the tutorial without recording that this visitor was shown it.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -21737,3 +21737,3 @@
+     if (savedOwn(next, "walkthroughShown")) return;
+-    next.walkthroughShown = true;
++    delete next.walkthroughShown;
+     claimed = true;
