@@ -1792,11 +1792,8 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
     top:var(--ftue-desktop-top); left:var(--ftue-desktop-center); transform:translateX(-50%);
   }
   #ftue[data-guided][data-placement="desktop-flow"] {position:static; transform:none; margin-block:8px}
-  #ftue[data-guided][data-placement^="desktop"]:is([data-step="done"],[data-step="resume"]):not([hidden]) {
-    display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; column-gap:10px;
-  }
   #ftue[data-guided][data-placement^="desktop"]:is([data-step="done"],[data-step="resume"]) .ftue-head {
-    grid-column:1/-1; min-height:26px;
+    min-height:26px;
   }
 }
 </style>
