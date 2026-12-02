@@ -9,12 +9,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -11341,7 +11341,7 @@ function faceHTML(d, ch, n, kind) {
+@@ -13924,7 +13924,7 @@
  }
  function render() {
    const inSeq = mode === "S";
--  if (inSeq && (!seq || !seq.chords)) { renderSeqEmpty(); return; }
-+  if (inSeq && !seq) { renderSeqEmpty(); return; }
-   if (!order.length) return;
-   const d = deck(), n = order[idx] + 1, ch = d.chords[order[idx]];
-   document.documentElement.style.setProperty("--root", d.colors.root);
+-  if (inSeq && (!seq || !seq.chords)) {
++  if (inSeq && !seq) {
+     renderSeqEmpty();
+     refreshFtueProgression();
+     return;

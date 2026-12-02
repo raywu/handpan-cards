@@ -4,7 +4,7 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -19501,7 +19501,7 @@ const desktopMQ = window.matchMedia("(min-width:1024px) and (min-height:700px)")
+@@ -19895,7 +19895,7 @@
  function panelStops() {
    const prints = [...settingsPanel.querySelectorAll(".prints button")];
    const scales = [restoreBtn, document.getElementById("backup-open")];
@@ -13,12 +13,12 @@ diff --git a/index.html b/index.html
    const lang = document.getElementById("lang-select");
    const col = document.querySelector("#settings-panel .panel-col");
    const grid = typeof getComputedStyle === "function" && !!col && getComputedStyle(col).display === "flex";
-@@ -19513,7 +19513,7 @@ function panelStops() {
+@@ -19907,7 +19907,7 @@
            // Tab follows the visual order and ends at the pinned support link.
            // Eng review amendment 1: the Resources links join the Tab trap
            // after the print controls, in DOM order.
--          ...(grid ? [...prints, ...scales] : [...scales, ...prints]), ...res, lang, document.getElementById("menu-support")]
-+          ...(grid ? [...prints, ...scales] : [...scales, ...prints]), ...res, lang, document.getElementById("about-open"), document.getElementById("menu-support")]
+-          ...(grid ? [...prints, ...scales] : [...scales, ...prints]), ...res, lang, ftueReplay, document.getElementById("menu-support")]
++          ...(grid ? [...prints, ...scales] : [...scales, ...prints]), ...res, lang, ftueReplay, document.getElementById("about-open"), document.getElementById("menu-support")]
      .filter(isStop);
  }
  function openPanel() {

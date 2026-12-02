@@ -3,11 +3,11 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -21252,7 +21252,6 @@ function finishSavedBoot() {
+@@ -21773,7 +21773,6 @@ function finishSavedBoot() {
      booted=true;bootStored=null;
      if(incomingAdd && savedMode!=="protected")openScaleSheet(desktopMQ.matches ? addChip : settingsTrigger, "link");
      else if(incomingExport)routedSubpage("export");
 -    else syncPracticeFullscreen();
+     return { fresh, routed, imported:imported?.ok && imported.published !== false ? imported.instanceId : null,
+       route:location.hash, selection:savedClone(selection), generation:navigationGeneration };
    };
-   if(savedMode==="protected" && location.hash.indexOf(SHARE_PREFIX)===0){pendingRecoveryShare=location.hash.slice(SHARE_PREFIX.length);finish();return;}
-   if(location.hash.indexOf(SHARE_PREFIX)===0){

@@ -4,209 +4,437 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -1567,2 +1567,102 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
+@@ -1718,216 +1718,4 @@
+   <p id="saved-status" role="status" hidden></p>
    <button type="button" id="saved-temporary-use" class="mode" hidden>USE THIS TAB TEMPORARILY</button>
-+<div id="settings-scrim" hidden></div>
-+<div id="settings-panel" aria-labelledby="settings-title" aria-owns="menu-support-footer" hidden>
-+  <h2 id="settings-title" class="sr-only">Settings</h2>
-+  <div class="settings-flow">
-+  <button class="mode" type="button" id="sync-open" aria-haspopup="dialog" hidden><span id="sync-entry-main">Sign in</span><span id="sync-entry-sub" aria-hidden="true">Save your scales</span><span id="sync-entry-err" aria-hidden="true" hidden>Not saved to account</span></button>
-+  <div class="panel-group" id="panel-add-row">
-+    <button class="mode" type="button" id="deck-add" aria-haspopup="dialog">+ ADD A SCALE</button>
-+  </div>
-+  <div class="panel-group" id="panel-practice-group">
-+    <h3 class="panel-heading">Flash cards</h3>
-+    <div class="modebar">
-+      <button class="mode on" id="modeA" aria-pressed="true">NAME &rarr; NOTES</button>
-+      <button class="mode" id="modeB" aria-pressed="false">NOTES &rarr; NAME</button>
-+    </div>
-+    <h3 class="panel-heading" id="panel-prog-heading">Chord progression</h3>
-+    <div class="tierbar" role="group" aria-labelledby="panel-prog-heading">
-+      <button class="mode" id="tier-basic" type="button" aria-pressed="false">EASY</button>
-+      <button class="mode" id="tier-intermediate" type="button" aria-pressed="false">MEDIUM</button>
-+      <button class="mode" id="tier-advanced" type="button" aria-pressed="false">HARD</button>
-+    </div>
-+    <!-- Shown only in mode S (setMode() toggles .hidden). O6/Part C: our own
-+         wording plus one outbound link to Moritz.handpan's video. -->
-+    <p class="panel-note" id="panel-seq-note" hidden>
-+      7 different ways to play chords:
-+      <a id="seq-source-link" href="https://www.youtube.com/shorts/YcmgdgZTpHc"
-+         target="_blank" rel="noopener">Watch on YouTube</a>
-+    </p>
-+    <div id="pitch-color-setting">
-+      <h3 class="panel-heading" id="pitch-color-heading">Screen and PDF cards</h3>
-+      <button class="mode" type="button" id="pitch-color-toggle" aria-pressed="false"
-+              aria-labelledby="pitch-color-label" aria-describedby="pitch-color-scope">
-+        <span id="pitch-color-label">Color-code notes</span>
-+        <span id="pitch-color-state" aria-hidden="true">Off</span>
-+      </button>
-+      <p id="pitch-color-scope">C3 and C4 share a color across scales.</p>
-+    </div>
-+  </div>
-+  <div class="panel-group" id="panel-scales-group">
-+    <h3 class="panel-heading">Scales</h3>
-+    <button class="mode" type="button" id="deck-restore" hidden>RESET SEEDED SCALES</button>
-+    <div class="modebar">
-+      <button class="mode" type="button" id="backup-open" aria-haspopup="dialog">Export scale links</button>
-+    </div>
-+  </div>
-+  </div>
-+  <div class="settings-flow">
-+  <div class="panel-group" id="panel-print-group">
-+    <h3 class="panel-heading">Print this scale</h3>
-+    <div class="prints">
-+      <button type="button" id="print-download" aria-haspopup="menu" aria-expanded="false" aria-controls="print-menu" onclick="togglePrintMenu();">DOWNLOAD PDF</button>
-+      <div id="print-menu" role="menu" aria-label="PDF download options" hidden>
-+        <button type="button" role="menuitem" id="print-pdf-easy" onclick="downloadDeckPDF('shop', this, 'easy'); closePanel();">EASY</button>
-+        <button type="button" role="menuitem" id="print-pdf-easy_medium" onclick="downloadDeckPDF('shop', this, 'easy_medium'); closePanel();">EASY + MEDIUM</button>
-+        <button type="button" role="menuitem" id="print-pdf-all" onclick="downloadDeckPDF('shop', this, 'all'); closePanel();">ALL</button>
-+      </div>
-+      <!-- The paper choice keeps the panel open (design direction, "After an
-+           action"): the next tap is a print button, not a new task. It is a
-+           menu like DOWNLOAD PDF (owner 2026-11-08), not a native select, so
-+           both popups look alike on iOS. -->
-+      <div id="print-paper-wrap">
-+        <button type="button" id="print-paper" aria-haspopup="menu" aria-expanded="false" aria-controls="print-paper-menu" onclick="togglePaperMenu();">LETTER</button>
-+        <div id="print-paper-menu" role="menu" aria-label="Paper size" hidden>
-+          <button type="button" role="menuitemradio" aria-checked="true" id="print-paper-letter" onclick="choosePaper('letter');">LETTER</button>
-+          <button type="button" role="menuitemradio" aria-checked="false" id="print-paper-a4" onclick="choosePaper('a4');">A4</button>
-+        </div>
-+      </div>
-+    </div>
-+  </div>
-+  <!-- Resources (docs/plans/2026-10-29-menu-explore-scales-subplan.md): three
-+       full-width rows, EXPLORE SCALES and HANDPAN 101 as same-tab links, then
-+       the ABOUT button (an in-app view: no href, no res- id). The outside
-+       sites and videos live on the Handpan 101 page. The links carry no
-+       onclick - a click must NOT call closePanel() (amendment 3).
-+       Joined into panelStops()/the Tab trap below, in DOM order. -->
-+  <div class="panel-col">
-+  <div class="panel-group">
-+    <h3 class="panel-heading">Resources</h3>
-+    <div class="modebar">
-+      <a class="mode" id="res-explore" href="/scales/">EXPLORE SCALES</a>
-+    </div>
-+    <div class="modebar">
-+      <a class="mode" id="res-handpan-101"
-+         href="/handpan-101/"
-+         aria-label="Handpan 101">HANDPAN 101</a>
-+    </div>
-+    <div class="modebar">
-+      <button class="mode" type="button" id="about-open" aria-haspopup="dialog">ABOUT</button>
-+    </div>
-+  </div>
-+  <div class="panel-group"><h3 class="panel-heading" id="panel-lang-heading">Language</h3><select id="lang-select" aria-labelledby="panel-lang-heading"></select></div>
-+  </div>
-+  </div>
-+</div>
-+
-+<aside class="support-footer" id="menu-support-footer"><a class="support-link" id="menu-support" href="https://buymeacoffee.com/handpan.theory" target="_blank" rel="noopener noreferrer" aria-label="Buy Me a Coffee (opens in a new tab)">
-+  <svg class="cup" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8h13v4.5a5 5 0 0 1-5 5h-3a5 5 0 0 1-5-5zM16.5 8h2.4a2.5 2.5 0 0 1 0 5h-2.4M3 21h16M7.5 3v2m5-2v2"/></svg>
-+  <span id="menu-support-label">Buy Me a Coffee</span>
-+  <svg class="outbound" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12 12 4M5.5 4H12v6.5"/></svg>
-+</a></aside>
-+
- </header>
-@@ -1754,102 +1854,2 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
-      the static sidebar is correctly plain, non-modal markup. -->
--<div id="settings-scrim" hidden></div>
--<div id="settings-panel" aria-labelledby="settings-title" aria-owns="menu-support-footer" hidden>
--  <h2 id="settings-title" class="sr-only">Settings</h2>
--  <div class="settings-flow">
--  <button class="mode" type="button" id="sync-open" aria-haspopup="dialog" hidden><span id="sync-entry-main">Sign in</span><span id="sync-entry-sub" aria-hidden="true">Save your scales</span><span id="sync-entry-err" aria-hidden="true" hidden>Not saved to account</span></button>
--  <div class="panel-group" id="panel-add-row">
--    <button class="mode" type="button" id="deck-add" aria-haspopup="dialog">+ ADD A SCALE</button>
--  </div>
--  <div class="panel-group" id="panel-practice-group">
--    <h3 class="panel-heading">Flash cards</h3>
--    <div class="modebar">
--      <button class="mode on" id="modeA" aria-pressed="true">NAME &rarr; NOTES</button>
--      <button class="mode" id="modeB" aria-pressed="false">NOTES &rarr; NAME</button>
+-</header>
+-
+-<div id="fullscreen-bar" hidden><button class="mode" type="button" id="fullscreen-exit">Exit full screen</button></div>
+-<section id="ftue" hidden>
+-  <div class="ftue-head">
+-    <div class="ftue-identity">
+-      <img class="ftue-mark" src="brand/mark.svg" alt="" width="26" height="23">
+-      <span class="ftue-wordmark" lang="en">Handpan Theory</span>
+-      <h2 class="sr-only" id="ftue-heading" tabindex="-1"></h2>
 -    </div>
--    <h3 class="panel-heading" id="panel-prog-heading">Chord progression</h3>
--    <div class="tierbar" role="group" aria-labelledby="panel-prog-heading">
--      <button class="mode" id="tier-basic" type="button" aria-pressed="false">EASY</button>
--      <button class="mode" id="tier-intermediate" type="button" aria-pressed="false">MEDIUM</button>
--      <button class="mode" id="tier-advanced" type="button" aria-pressed="false">HARD</button>
--    </div>
--    <!-- Shown only in mode S (setMode() toggles .hidden). O6/Part C: our own
--         wording plus one outbound link to Moritz.handpan's video. -->
--    <p class="panel-note" id="panel-seq-note" hidden>
--      7 different ways to play chords:
--      <a id="seq-source-link" href="https://www.youtube.com/shorts/YcmgdgZTpHc"
--         target="_blank" rel="noopener">Watch on YouTube</a>
--    </p>
--    <div id="pitch-color-setting">
--      <h3 class="panel-heading" id="pitch-color-heading">Screen and PDF cards</h3>
--      <button class="mode" type="button" id="pitch-color-toggle" aria-pressed="false"
--              aria-labelledby="pitch-color-label" aria-describedby="pitch-color-scope">
--        <span id="pitch-color-label">Color-code notes</span>
--        <span id="pitch-color-state" aria-hidden="true">Off</span>
--      </button>
--      <p id="pitch-color-scope">C3 and C4 share a color across scales.</p>
+-    <div class="ftue-status">
+-      <span class="ftue-progress" id="ftue-progress"></span>
+-      <button type="button" class="ftue-quiet" id="ftue-skip"></button>
 -    </div>
 -  </div>
--  <div class="panel-group" id="panel-scales-group">
--    <h3 class="panel-heading">Scales</h3>
--    <button class="mode" type="button" id="deck-restore" hidden>RESET SEEDED SCALES</button>
--    <div class="modebar">
--      <button class="mode" type="button" id="backup-open" aria-haspopup="dialog">Export scale links</button>
+-  <p id="ftue-copy"></p>
+-  <div class="ftue-rows" id="ftue-actions"></div>
+-</section>
+-<div class="sr-only" id="ftue-announcement" role="status"></div>
+-<main>
+-  <div class="scene">
+-    <!-- Both faces stay in the DOM (the flip is a CSS transform), so the one
+-         turned away is aria-hidden and the one showing is the card's
+-         accessible description - otherwise the card reads as the question and
+-         the answer at once. render() keeps both in step with `flipped`. -->
+-    <div class="card" id="card" role="button" aria-label="Flip card" tabindex="0"
+-         aria-describedby="front">
+-      <div class="face front" id="front"></div>
+-      <div class="face back" id="back" aria-hidden="true"></div>
 -    </div>
 -  </div>
--  </div>
--  <div class="settings-flow">
--  <div class="panel-group" id="panel-print-group">
--    <h3 class="panel-heading">Print this scale</h3>
--    <div class="prints">
--      <button type="button" id="print-download" aria-haspopup="menu" aria-expanded="false" aria-controls="print-menu" onclick="togglePrintMenu();">DOWNLOAD PDF</button>
--      <div id="print-menu" role="menu" aria-label="PDF download options" hidden>
--        <button type="button" role="menuitem" id="print-pdf-easy" onclick="downloadDeckPDF('shop', this, 'easy'); closePanel();">EASY</button>
--        <button type="button" role="menuitem" id="print-pdf-easy_medium" onclick="downloadDeckPDF('shop', this, 'easy_medium'); closePanel();">EASY + MEDIUM</button>
--        <button type="button" role="menuitem" id="print-pdf-all" onclick="downloadDeckPDF('shop', this, 'all'); closePanel();">ALL</button>
--      </div>
--      <!-- The paper choice keeps the panel open (design direction, "After an
--           action"): the next tap is a print button, not a new task. It is a
--           menu like DOWNLOAD PDF (owner 2026-11-08), not a native select, so
--           both popups look alike on iOS. -->
--      <div id="print-paper-wrap">
--        <button type="button" id="print-paper" aria-haspopup="menu" aria-expanded="false" aria-controls="print-paper-menu" onclick="togglePaperMenu();">LETTER</button>
--        <div id="print-paper-menu" role="menu" aria-label="Paper size" hidden>
--          <button type="button" role="menuitemradio" aria-checked="true" id="print-paper-letter" onclick="choosePaper('letter');">LETTER</button>
--          <button type="button" role="menuitemradio" aria-checked="false" id="print-paper-a4" onclick="choosePaper('a4');">A4</button>
--        </div>
--      </div>
+-</main>
+-
+-<footer id="foot">
+-  <button class="nav" id="prev" aria-label="Previous card">&larr;</button>
+-  <div class="mid">
+-    <!-- polite, not assertive: stepping is the user's own action, so the new
+-         position should follow the card, never interrupt it. -->
+-    <div class="count" id="count" aria-live="polite"></div>
+-    <!-- shuffle-wrap is markup grouping only (display:contents) in every
+-         mode - see the CSS comment above .shuffle-wrap. -->
+-    <div class="shuffle-wrap">
+-      <button class="shuffle" id="shuffle">Shuffle: off</button>
+-      <!-- Mode S only (§8 O1-O9): the playing-style tip, moved off the card
+-           into the footer. Static markup; render()'s S branch fills the two
+-           spans and setMode() shows/hides the whole line. -->
+-      <p class="seq-style" id="seq-style" hidden><b id="seq-style-name"></b> &middot; <span id="seq-style-tip"></span></p>
 -    </div>
 -  </div>
--  <!-- Resources (docs/plans/2026-10-29-menu-explore-scales-subplan.md): three
--       full-width rows, EXPLORE SCALES and HANDPAN 101 as same-tab links, then
--       the ABOUT button (an in-app view: no href, no res- id). The outside
--       sites and videos live on the Handpan 101 page. The links carry no
--       onclick - a click must NOT call closePanel() (amendment 3).
--       Joined into panelStops()/the Tab trap below, in DOM order. -->
--  <div class="panel-col">
--  <div class="panel-group">
--    <h3 class="panel-heading">Resources</h3>
--    <div class="modebar">
--      <a class="mode" id="res-explore" href="/scales/">EXPLORE SCALES</a>
--    </div>
--    <div class="modebar">
--      <a class="mode" id="res-handpan-101"
--         href="/handpan-101/"
--         aria-label="Handpan 101">HANDPAN 101</a>
--    </div>
--    <div class="modebar">
--      <button class="mode" type="button" id="about-open" aria-haspopup="dialog">ABOUT</button>
--    </div>
+-  <div id="fullscreen-next-controls">
+-    <button class="mode" type="button" id="fullscreen-enter" aria-label="Full screen" title="Full screen">
+-      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"
+-           stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+-        <path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/>
+-      </svg>
+-    </button>
+-    <button class="nav" id="next" aria-label="Next card">&rarr;</button>
 -  </div>
--  <div class="panel-group"><h3 class="panel-heading" id="panel-lang-heading">Language</h3><select id="lang-select" aria-labelledby="panel-lang-heading"></select></div>
--  </div>
--  </div>
+-</footer>
+-
+-<!-- The practice-screen live region. It is a sibling of the landmarks the
+-     sheet makes inert, so a success message announced as the sheet closes is
+-     still read out. -->
+-<div class="announce" role="status" aria-live="polite"></div>
 -</div>
 -
--<aside class="support-footer" id="menu-support-footer"><a class="support-link" id="menu-support" href="https://buymeacoffee.com/handpan.theory" target="_blank" rel="noopener noreferrer" aria-label="Buy Me a Coffee (opens in a new tab)">
+-<section id="about" aria-labelledby="about-title" role="dialog" aria-modal="true" hidden>
+-  <div class="abouthead">
+-    <button type="button" class="mode" id="about-close" aria-label="Back to the practice screen">&larr; BACK</button>
+-    <h2 id="about-title">About Handpan Theory</h2>
+-  </div>
+-  <p>A free chord and progression practice tool for your own handpan scale.</p>
+-  <div class="about-support-row"><a class="support-link" id="about-support" href="https://buymeacoffee.com/handpan.theory" target="_blank" rel="noopener noreferrer" aria-label="Buy Me a Coffee (opens in a new tab)">
 -  <svg class="cup" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8h13v4.5a5 5 0 0 1-5 5h-3a5 5 0 0 1-5-5zM16.5 8h2.4a2.5 2.5 0 0 1 0 5h-2.4M3 21h16M7.5 3v2m5-2v2"/></svg>
--  <span id="menu-support-label">Buy Me a Coffee</span>
+-  <span id="about-support-label">Buy Me a Coffee</span>
 -  <svg class="outbound" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12 12 4M5.5 4H12v6.5"/></svg>
--</a></aside>
+-</a></div>
+-  <h3>How it works</h3>
+-  <ol>
+-    <li>Pick a built-in scale, or type your own.</li>
+-    <li>Flip a card to see the chord lit on the pan.</li>
+-    <li>Open the settings menu and switch to Chord progression for a sequence to play.</li>
+-  </ol>
+-  <h3>Try these scales</h3>
+-  <ul>
+-    <li><a href="#deck=d-kurd-10">D Kurd 10: 49 chord cards</a></li>
+-    <li><a href="#deck=d-amara-10">D Amara 10 (D Celtic): 29 chord cards</a></li>
+-    <li><a href="#deck=d-amara-9">D Amara 9 (D Celtic): 27 chord cards</a></li>
+-    <li><a href="#deck=f-low-pygmy-18">F3 Low Pygmy 18: 53 chord cards</a></li>
+-    <li><a href="#deck=c-sharp-hijaz-9">C# Hijaz 9: 19 chord cards</a></li>
+-  </ul>
+-  <h3>Add your own scale</h3>
+-  <p>Type any scale and the app generates its chords.</p>
+-  <p>Playing a Neotone layout? See <a href="/scales/neotone/">Neotone chord cards</a>.</p>
+-  <h3>Popular scales</h3>
+-  <p>Chord charts for 16 common handpan scales.</p>
+-  <h4>Minor</h4>
+-  <ul>
+-    <li><a href="/scales/d-kurd-10/">D Kurd 10 handpan chords</a></li>
+-    <li><a href="/scales/d-kurd-9/">D Kurd 9 handpan chords</a></li>
+-    <li><a href="/scales/d-integral-9/">D Integral 9 handpan chords</a></li>
+-    <li><a href="/scales/c-sharp-mystic-8/">C# Mystic 8 handpan chords</a></li>
+-    <li><a href="/scales/e-equinox-9/">E Equinox 9 handpan chords</a></li>
+-  </ul>
+-  <h4>Celtic minor</h4>
+-  <ul>
+-    <li><a href="/scales/d-amara-9/">D Amara 9 handpan chords</a></li>
+-    <li><a href="/scales/d-amara-10/">D Amara 10 handpan chords</a></li>
+-    <li><a href="/scales/e-amara-20/">E Amara 20 handpan chords</a></li>
+-  </ul>
+-  <h4>Pentatonic minor</h4>
+-  <ul>
+-    <li><a href="/scales/f-low-pygmy-9/">F Low Pygmy 9 handpan chords</a></li>
+-    <li><a href="/scales/f-low-pygmy-18/">F3 Low Pygmy 18 handpan chords</a></li>
+-    <li><a href="/scales/f-magic-voyage-8/">F Magic Voyage 8 handpan chords</a></li>
+-  </ul>
+-  <h4>Major and bright</h4>
+-  <ul>
+-    <li><a href="/scales/d-sabye-9/">D Sabye 9 handpan chords</a></li>
+-    <li><a href="/scales/d-aegean-18/">D Aegean 18 handpan chords</a></li>
+-  </ul>
+-  <h4>Middle Eastern and Japanese</h4>
+-  <ul>
+-    <li><a href="/scales/c-sharp-hijaz-9/">C# Hijaz / Orion 9 handpan chords</a></li>
+-    <li><a href="/scales/e-romanian-hijaz-9/">E Romanian Hijaz 9 handpan chords</a></li>
+-    <li><a href="/scales/f-sharp-akebono-9/">F# Akebono 9 handpan chords</a></li>
+-  </ul>
+-  <ul>
+-    <li><a href="/scales/">All scale chord charts</a></li>
+-  </ul>
+-  <h3>Privacy</h3>
+-  <p>Your scales stay in this browser on this device. Nothing is published, and no one else can see them. To use a scale on another device or send it to a friend, tap the link icon at the top of the screen and share the link. Opening it adds the scale to that browser, and it stays there. The site counts anonymous visits and feature use with Google Analytics, without cookies in the EEA, the UK and Switzerland. Signing in is optional. If you sign in, we store your email address and your saved scales with Supabase (our database provider) so they can return on your other devices or after your browser clears its storage. The sign-in code is sent by Resend. We never send your email or your scales to Google Analytics. Signing out keeps your scales on this device. Delete account removes your email and all your synced scales from our servers.</p>
+-  <h3>Contact</h3>
+-  <p><a href="mailto:hi@handpantheory.com">hi@handpantheory.com</a></p>
+-</section>
 -
+-<section id="account" aria-labelledby="account-title" role="dialog" aria-modal="true" hidden>
+-  <div class="abouthead">
+-    <button type="button" class="mode" id="account-close" aria-label="Back to the practice screen">&larr; BACK</button>
+-    <h2 id="account-title">Sign in</h2>
+-  </div>
+-  <div id="sync-panel" role="group" aria-labelledby="account-title">
+-    <form id="sync-form" novalidate>
+-      <div id="sync-step-email">
+-        <p class="panel-note" id="sync-intro">Save your scales to your account to use them on any device.</p>
+-        <label for="sync-email" id="sync-email-label">Email address</label>
+-        <input id="sync-email" type="email" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" required aria-describedby="sync-msg">
+-        <button class="mode" type="submit" id="sync-send">Send code</button>
+-      </div>
+-      <div id="sync-step-code" hidden>
+-        <label for="sync-code" id="sync-code-label">6-digit code</label>
+-        <input id="sync-code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required aria-describedby="sync-msg">
+-        <button class="mode" type="submit" id="sync-verify">Sign in</button>
+-        <button class="mode" type="button" id="sync-other">Change email</button>
+-        <button class="mode" type="button" id="sync-resend">Resend code</button>
+-        <p class="panel-note" id="sync-resend-at" hidden></p>
+-      </div>
+-    </form>
+-    <div id="sync-signed" hidden>
+-      <h3 id="sync-heading" tabindex="-1" aria-labelledby="sync-heading sync-account-email">Signed in</h3>
+-      <p id="sync-account-email"></p>
+-      <button class="mode" type="button" id="sync-out">Sign out</button>
+-      <div id="sync-danger">
+-        <button class="mode" type="button" id="sync-delete">Delete account</button>
+-      </div>
+-    </div>
+-    <p class="panel-note" id="sync-msg" role="status" aria-live="polite"></p>
+-    <button class="mode" type="button" id="sync-retry" hidden>Try again</button>
+-  </div>
+-</section>
+-
+-<section id="export" aria-labelledby="export-title" role="dialog" aria-modal="true" hidden>
+-  <div class="abouthead">
+-    <button type="button" class="mode" id="export-close" aria-label="Back to the practice screen">&larr; BACK</button>
+-    <h2 id="export-title">Export scale links</h2>
+-  </div>
+-  <!-- Safari storage lane B: a read-only text list of the saved scales' #s= links.
+-       Restore is the user tapping each link; there is no paste box. -->
+-  <div id="backup-panel">
+-    <p class="panel-note" id="backup-intro">A list of links you keep yourself.</p>
+-    <p class="panel-note" id="backup-signin" hidden>To save scales automatically, sign in.</p>
+-    <p class="panel-note" id="backup-session" hidden>Saved scales are not being kept in this browser right now. They disappear when you close this tab, so export them now.</p>
+-    <p class="panel-note" id="backup-restore">To restore, tap each link in your saved list. A restored seeded-scale replacement comes back as a new custom scale beside the seeded one, and hidden seeded scales appear only as a note.</p>
+-    <textarea id="backup-text" readonly rows="6" spellcheck="false" aria-label="Saved scale links"></textarea>
+-    <div class="modebar">
+-      <button class="mode" type="button" id="backup-share" hidden>SHARE</button>
+-      <button class="mode" type="button" id="backup-copy">COPY</button>
+-      <button class="mode" type="button" id="backup-download">DOWNLOAD .TXT</button>
+-    </div>
+-    <p class="panel-note" id="backup-status" role="status"></p>
+-    <p class="panel-note" id="backup-last" hidden></p>
+-  </div>
+-</section>
+-
+-<div id="scale-sheet" role="dialog" aria-modal="true" aria-labelledby="editor-title" hidden>
+-  <div id="scale-swipe-cue" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" focusable="false"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+-</div>
+-
+-<!-- The settings panel and its scrim: body-level siblings of #scale-sheet,
+-     NOT children of <header>/<main>/<footer> (eng review F4) - the sheet
+-     inerts those three wholesale while it is open, and a panel nested inside
+-     one of them would go dead the moment the sheet opened, breaking the M2
+-     "+ Add a scale" hand-off. Both start hidden; openPanel()/closePanel()
+-     (below, in the mode-wiring script) toggle `hidden` and drive the same
+-     inert-background + explicit-Tab-stops containment the sheet uses, with
+-     the panel's own data.
+-     role="dialog"/aria-modal are NOT static here (M3, desktop sidebar,
+-     2026-09-28): they are set by openPanel() and cleared by closePanel(),
+-     so the panel is only ever "a dialog" while it is open in its
+-     below-breakpoint, modal presentation. At >=1024x700 the trigger that
+-     calls openPanel() is display:none, so the panel never gains them and
+-     the static sidebar is correctly plain, non-modal markup. -->
+ <div id="settings-scrim" hidden></div>
+ <div id="settings-panel" aria-labelledby="settings-title" aria-owns="menu-support-footer" hidden>
+@@ -2033,4 +1821,216 @@
+ </a></aside>
+
++</header>
++
++<div id="fullscreen-bar" hidden><button class="mode" type="button" id="fullscreen-exit">Exit full screen</button></div>
++<section id="ftue" hidden>
++  <div class="ftue-head">
++    <div class="ftue-identity">
++      <img class="ftue-mark" src="brand/mark.svg" alt="" width="26" height="23">
++      <span class="ftue-wordmark" lang="en">Handpan Theory</span>
++      <h2 class="sr-only" id="ftue-heading" tabindex="-1"></h2>
++    </div>
++    <div class="ftue-status">
++      <span class="ftue-progress" id="ftue-progress"></span>
++      <button type="button" class="ftue-quiet" id="ftue-skip"></button>
++    </div>
++  </div>
++  <p id="ftue-copy"></p>
++  <div class="ftue-rows" id="ftue-actions"></div>
++</section>
++<div class="sr-only" id="ftue-announcement" role="status"></div>
++<main>
++  <div class="scene">
++    <!-- Both faces stay in the DOM (the flip is a CSS transform), so the one
++         turned away is aria-hidden and the one showing is the card's
++         accessible description - otherwise the card reads as the question and
++         the answer at once. render() keeps both in step with `flipped`. -->
++    <div class="card" id="card" role="button" aria-label="Flip card" tabindex="0"
++         aria-describedby="front">
++      <div class="face front" id="front"></div>
++      <div class="face back" id="back" aria-hidden="true"></div>
++    </div>
++  </div>
++</main>
++
++<footer id="foot">
++  <button class="nav" id="prev" aria-label="Previous card">&larr;</button>
++  <div class="mid">
++    <!-- polite, not assertive: stepping is the user's own action, so the new
++         position should follow the card, never interrupt it. -->
++    <div class="count" id="count" aria-live="polite"></div>
++    <!-- shuffle-wrap is markup grouping only (display:contents) in every
++         mode - see the CSS comment above .shuffle-wrap. -->
++    <div class="shuffle-wrap">
++      <button class="shuffle" id="shuffle">Shuffle: off</button>
++      <!-- Mode S only (§8 O1-O9): the playing-style tip, moved off the card
++           into the footer. Static markup; render()'s S branch fills the two
++           spans and setMode() shows/hides the whole line. -->
++      <p class="seq-style" id="seq-style" hidden><b id="seq-style-name"></b> &middot; <span id="seq-style-tip"></span></p>
++    </div>
++  </div>
++  <div id="fullscreen-next-controls">
++    <button class="mode" type="button" id="fullscreen-enter" aria-label="Full screen" title="Full screen">
++      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"
++           stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
++        <path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/>
++      </svg>
++    </button>
++    <button class="nav" id="next" aria-label="Next card">&rarr;</button>
++  </div>
++</footer>
++
++<!-- The practice-screen live region. It is a sibling of the landmarks the
++     sheet makes inert, so a success message announced as the sheet closes is
++     still read out. -->
++<div class="announce" role="status" aria-live="polite"></div>
++</div>
++
++<section id="about" aria-labelledby="about-title" role="dialog" aria-modal="true" hidden>
++  <div class="abouthead">
++    <button type="button" class="mode" id="about-close" aria-label="Back to the practice screen">&larr; BACK</button>
++    <h2 id="about-title">About Handpan Theory</h2>
++  </div>
++  <p>A free chord and progression practice tool for your own handpan scale.</p>
++  <div class="about-support-row"><a class="support-link" id="about-support" href="https://buymeacoffee.com/handpan.theory" target="_blank" rel="noopener noreferrer" aria-label="Buy Me a Coffee (opens in a new tab)">
++  <svg class="cup" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8h13v4.5a5 5 0 0 1-5 5h-3a5 5 0 0 1-5-5zM16.5 8h2.4a2.5 2.5 0 0 1 0 5h-2.4M3 21h16M7.5 3v2m5-2v2"/></svg>
++  <span id="about-support-label">Buy Me a Coffee</span>
++  <svg class="outbound" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12 12 4M5.5 4H12v6.5"/></svg>
++</a></div>
++  <h3>How it works</h3>
++  <ol>
++    <li>Pick a built-in scale, or type your own.</li>
++    <li>Flip a card to see the chord lit on the pan.</li>
++    <li>Open the settings menu and switch to Chord progression for a sequence to play.</li>
++  </ol>
++  <h3>Try these scales</h3>
++  <ul>
++    <li><a href="#deck=d-kurd-10">D Kurd 10: 49 chord cards</a></li>
++    <li><a href="#deck=d-amara-10">D Amara 10 (D Celtic): 29 chord cards</a></li>
++    <li><a href="#deck=d-amara-9">D Amara 9 (D Celtic): 27 chord cards</a></li>
++    <li><a href="#deck=f-low-pygmy-18">F3 Low Pygmy 18: 53 chord cards</a></li>
++    <li><a href="#deck=c-sharp-hijaz-9">C# Hijaz 9: 19 chord cards</a></li>
++  </ul>
++  <h3>Add your own scale</h3>
++  <p>Type any scale and the app generates its chords.</p>
++  <p>Playing a Neotone layout? See <a href="/scales/neotone/">Neotone chord cards</a>.</p>
++  <h3>Popular scales</h3>
++  <p>Chord charts for 16 common handpan scales.</p>
++  <h4>Minor</h4>
++  <ul>
++    <li><a href="/scales/d-kurd-10/">D Kurd 10 handpan chords</a></li>
++    <li><a href="/scales/d-kurd-9/">D Kurd 9 handpan chords</a></li>
++    <li><a href="/scales/d-integral-9/">D Integral 9 handpan chords</a></li>
++    <li><a href="/scales/c-sharp-mystic-8/">C# Mystic 8 handpan chords</a></li>
++    <li><a href="/scales/e-equinox-9/">E Equinox 9 handpan chords</a></li>
++  </ul>
++  <h4>Celtic minor</h4>
++  <ul>
++    <li><a href="/scales/d-amara-9/">D Amara 9 handpan chords</a></li>
++    <li><a href="/scales/d-amara-10/">D Amara 10 handpan chords</a></li>
++    <li><a href="/scales/e-amara-20/">E Amara 20 handpan chords</a></li>
++  </ul>
++  <h4>Pentatonic minor</h4>
++  <ul>
++    <li><a href="/scales/f-low-pygmy-9/">F Low Pygmy 9 handpan chords</a></li>
++    <li><a href="/scales/f-low-pygmy-18/">F3 Low Pygmy 18 handpan chords</a></li>
++    <li><a href="/scales/f-magic-voyage-8/">F Magic Voyage 8 handpan chords</a></li>
++  </ul>
++  <h4>Major and bright</h4>
++  <ul>
++    <li><a href="/scales/d-sabye-9/">D Sabye 9 handpan chords</a></li>
++    <li><a href="/scales/d-aegean-18/">D Aegean 18 handpan chords</a></li>
++  </ul>
++  <h4>Middle Eastern and Japanese</h4>
++  <ul>
++    <li><a href="/scales/c-sharp-hijaz-9/">C# Hijaz / Orion 9 handpan chords</a></li>
++    <li><a href="/scales/e-romanian-hijaz-9/">E Romanian Hijaz 9 handpan chords</a></li>
++    <li><a href="/scales/f-sharp-akebono-9/">F# Akebono 9 handpan chords</a></li>
++  </ul>
++  <ul>
++    <li><a href="/scales/">All scale chord charts</a></li>
++  </ul>
++  <h3>Privacy</h3>
++  <p>Your scales stay in this browser on this device. Nothing is published, and no one else can see them. To use a scale on another device or send it to a friend, tap the link icon at the top of the screen and share the link. Opening it adds the scale to that browser, and it stays there. The site counts anonymous visits and feature use with Google Analytics, without cookies in the EEA, the UK and Switzerland. Signing in is optional. If you sign in, we store your email address and your saved scales with Supabase (our database provider) so they can return on your other devices or after your browser clears its storage. The sign-in code is sent by Resend. We never send your email or your scales to Google Analytics. Signing out keeps your scales on this device. Delete account removes your email and all your synced scales from our servers.</p>
++  <h3>Contact</h3>
++  <p><a href="mailto:hi@handpantheory.com">hi@handpantheory.com</a></p>
++</section>
++
++<section id="account" aria-labelledby="account-title" role="dialog" aria-modal="true" hidden>
++  <div class="abouthead">
++    <button type="button" class="mode" id="account-close" aria-label="Back to the practice screen">&larr; BACK</button>
++    <h2 id="account-title">Sign in</h2>
++  </div>
++  <div id="sync-panel" role="group" aria-labelledby="account-title">
++    <form id="sync-form" novalidate>
++      <div id="sync-step-email">
++        <p class="panel-note" id="sync-intro">Save your scales to your account to use them on any device.</p>
++        <label for="sync-email" id="sync-email-label">Email address</label>
++        <input id="sync-email" type="email" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" required aria-describedby="sync-msg">
++        <button class="mode" type="submit" id="sync-send">Send code</button>
++      </div>
++      <div id="sync-step-code" hidden>
++        <label for="sync-code" id="sync-code-label">6-digit code</label>
++        <input id="sync-code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required aria-describedby="sync-msg">
++        <button class="mode" type="submit" id="sync-verify">Sign in</button>
++        <button class="mode" type="button" id="sync-other">Change email</button>
++        <button class="mode" type="button" id="sync-resend">Resend code</button>
++        <p class="panel-note" id="sync-resend-at" hidden></p>
++      </div>
++    </form>
++    <div id="sync-signed" hidden>
++      <h3 id="sync-heading" tabindex="-1" aria-labelledby="sync-heading sync-account-email">Signed in</h3>
++      <p id="sync-account-email"></p>
++      <button class="mode" type="button" id="sync-out">Sign out</button>
++      <div id="sync-danger">
++        <button class="mode" type="button" id="sync-delete">Delete account</button>
++      </div>
++    </div>
++    <p class="panel-note" id="sync-msg" role="status" aria-live="polite"></p>
++    <button class="mode" type="button" id="sync-retry" hidden>Try again</button>
++  </div>
++</section>
++
++<section id="export" aria-labelledby="export-title" role="dialog" aria-modal="true" hidden>
++  <div class="abouthead">
++    <button type="button" class="mode" id="export-close" aria-label="Back to the practice screen">&larr; BACK</button>
++    <h2 id="export-title">Export scale links</h2>
++  </div>
++  <!-- Safari storage lane B: a read-only text list of the saved scales' #s= links.
++       Restore is the user tapping each link; there is no paste box. -->
++  <div id="backup-panel">
++    <p class="panel-note" id="backup-intro">A list of links you keep yourself.</p>
++    <p class="panel-note" id="backup-signin" hidden>To save scales automatically, sign in.</p>
++    <p class="panel-note" id="backup-session" hidden>Saved scales are not being kept in this browser right now. They disappear when you close this tab, so export them now.</p>
++    <p class="panel-note" id="backup-restore">To restore, tap each link in your saved list. A restored seeded-scale replacement comes back as a new custom scale beside the seeded one, and hidden seeded scales appear only as a note.</p>
++    <textarea id="backup-text" readonly rows="6" spellcheck="false" aria-label="Saved scale links"></textarea>
++    <div class="modebar">
++      <button class="mode" type="button" id="backup-share" hidden>SHARE</button>
++      <button class="mode" type="button" id="backup-copy">COPY</button>
++      <button class="mode" type="button" id="backup-download">DOWNLOAD .TXT</button>
++    </div>
++    <p class="panel-note" id="backup-status" role="status"></p>
++    <p class="panel-note" id="backup-last" hidden></p>
++  </div>
++</section>
++
++<div id="scale-sheet" role="dialog" aria-modal="true" aria-labelledby="editor-title" hidden>
++  <div id="scale-swipe-cue" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" focusable="false"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
++</div>
++
++<!-- The settings panel and its scrim: body-level siblings of #scale-sheet,
++     NOT children of <header>/<main>/<footer> (eng review F4) - the sheet
++     inerts those three wholesale while it is open, and a panel nested inside
++     one of them would go dead the moment the sheet opened, breaking the M2
++     "+ Add a scale" hand-off. Both start hidden; openPanel()/closePanel()
++     (below, in the mode-wiring script) toggle `hidden` and drive the same
++     inert-background + explicit-Tab-stops containment the sheet uses, with
++     the panel's own data.
++     role="dialog"/aria-modal are NOT static here (M3, desktop sidebar,
++     2026-09-28): they are set by openPanel() and cleared by closePanel(),
++     so the panel is only ever "a dialog" while it is open in its
++     below-breakpoint, modal presentation. At >=1024x700 the trigger that
++     calls openPanel() is display:none, so the panel never gains them and
++     the static sidebar is correctly plain, non-modal markup. -->
  <!-- The scale engine, inlined verbatim from src/engine/*.js. The app is
+      single-file by contract, so these are copies rather than external script
