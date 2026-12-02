@@ -6,10 +6,10 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -14371,7 +14371,7 @@ const card = document.getElementById("card");
- function flip() { if (!order.length) return; flipped = !flipped; render(); track("card_flip", { mode }); }
+@@ -19831,7 +19831,7 @@ function flip() {
  function step(dir) {
    if (!order.length) return;
+   const previousIndex = idx;
 -  idx = (idx + dir + order.length) % order.length;
 +  idx = Math.max(0, Math.min(order.length - 1, idx + dir));
    // N40/OV2: suppress .card's reverse-flip transition across every reset.

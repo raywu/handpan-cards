@@ -3,13 +3,14 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -19500,12 +19500,12 @@ let panelOpen = false;
+@@ -19877,13 +19877,13 @@ let panelOpen = false;
  const desktopMQ = window.matchMedia("(min-width:1024px) and (min-height:700px)");
  function panelStops() {
    const prints = [...settingsPanel.querySelectorAll(".prints button")];
 -  const scales = [restoreBtn, document.getElementById("backup-open")];
 +  const scales = [document.getElementById("deck-add"), restoreBtn, document.getElementById("backup-open")];
-   const res = [...settingsPanel.querySelectorAll('#settings-panel a.mode[id^="res-"], #about-open')];
+   const res = [...settingsPanel.querySelectorAll('#settings-panel a.mode[id^="res-"], #about-open')]
+     .filter(control => control.id !== "res-ftue-replay");
    const lang = document.getElementById("lang-select");
    const col = document.querySelector("#settings-panel .panel-col");
    const grid = typeof getComputedStyle === "function" && !!col && getComputedStyle(col).display === "flex";

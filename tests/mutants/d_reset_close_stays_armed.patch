@@ -4,11 +4,11 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -14448,7 +14448,6 @@ function closePanel() {
+@@ -19918,7 +19918,6 @@
    settingsPanel.removeAttribute("role");
    settingsPanel.removeAttribute("aria-modal");
    setInert(false, panelBackground);
 -  disarmReset();
    retireLinkUI();
+   ftueVisibility();
    settingsTrigger.focus();
- }

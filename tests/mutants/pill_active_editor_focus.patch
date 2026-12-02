@@ -4,11 +4,11 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -15931,7 +15931,6 @@ async function editorSave() {
-     }
-     closeScaleSheet();
+@@ -19264,7 +19264,6 @@ async function editorSave(fromDialog = false) {
+     const tutorialEditor = ftueEditorGeneration === generation;
+     closeScaleSheet(!tutorialEditor);
      selectDeck({ kind: "saved", id: result.instanceId }, false);
 -    document.querySelector("#decks .chip.on")?.focus();
-     track("scale_create", { note_count: Object.keys(d.fields).length, has_bottom: Object.values(d.fields).some((f) => f[3] === "bottom") ? 1 : 0, ...(addSource ? { add_source: addSource } : {}) });
-     if (!retried) say((base ? t("sheet.updated", { name: d.name }) : t("sheet.generated", { n: d.chords.length })) + (warned.length ? " " + warned.join(" ") : ""), warned.length ? "warn" : "ok");
-   } finally {
+     if (tutorialEditor) {
+       ftueEditorGeneration = null;
+       const savedForLesson = selection.kind === "saved" && selection.id === result.instanceId;

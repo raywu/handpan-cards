@@ -4,8 +4,8 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -1833,9 +1833,6 @@ html.about-open{overflow:hidden}
-   <div class="panel-col">
+@@ -2009,9 +2009,6 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
+   </div>
    <div class="panel-group">
      <h3 class="panel-heading">Resources</h3>
 -    <div class="modebar">

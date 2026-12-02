@@ -6,12 +6,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -14598,7 +14598,7 @@ function syncTierUI() {
- // `prev` is empty: a tier switch must never reject a sequence merely because
+@@ -20145,7 +20145,7 @@ function syncTierUI() {
  // the previous tier dealt the same chords.
- function setTier(t) {
+ function setTier(t, persist = true) {
+   if (persist) finishFtue();
 -  tier = t; seq = null;
 +  tier = t;
-   track("progression_view", { tier: t });
+   if (persist) track("progression_view", { tier: t });
    if (mode === "S") setOrder();
-   setMode("S");
+   setMode("S", persist);
