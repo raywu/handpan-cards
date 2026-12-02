@@ -14805,7 +14805,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       }
     });
 
-    test("ZH-RESOURCES: Simplified Chinese About, English fallback, and Handpan 101 handoff work in place", async () => {
+    test("ZH-HANS-RESOURCES: Simplified Chinese About, English fallback, and Handpan 101 handoff work in place", async () => {
       const articlePath = "/zh-hans/handpan-101/";
       const choose = async (value, language = value) => {
         await b.eval(`const picker = document.getElementById("lang-select");
