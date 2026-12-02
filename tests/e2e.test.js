@@ -12012,6 +12012,13 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
             }
           }
           assert.ok(scrolled, label + ": keyboard navigation exercised the Menu’s vertical scroll");
+          if (w === 739 && !account) {
+            await b.eval('document.getElementById("print-download").scrollIntoView({ block: "start", behavior: "instant" }); return true;');
+            const alignedPrint = await measure("print-download");
+            const stickyCloseBottom = (await measure("settings-trigger")).control[3];
+            assert.ok(alignedPrint.control[1] >= stickyCloseBottom && alignedPrint.hit,
+              label + ": a start-aligned Print control clears the sticky Close button");
+          }
           await b.key("Escape", "Escape", 27);
           await b.waitFor('document.getElementById("settings-panel").hidden');
           assert.equal(await b.eval("return document.activeElement.id"), "settings-trigger", label + ": Close keeps focus");
