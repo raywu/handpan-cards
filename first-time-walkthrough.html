@@ -19928,7 +19928,7 @@ const desktopMQ = window.matchMedia("(min-width:1024px) and (min-height:700px)")
 function panelStops() {
   const prints = [...settingsPanel.querySelectorAll(".prints button")];
   const scales = [restoreBtn, document.getElementById("backup-open")];
-  const res = [...settingsPanel.querySelectorAll('#settings-panel a.mode[id^="res-"], #about-open')];
+  const res = [...settingsPanel.querySelectorAll('#settings-panel a.mode[id^="res-"], #about-open, #res-ftue-replay')];
   const lang = document.getElementById("lang-select");
   const col = document.querySelector("#settings-panel .panel-col");
   const grid = typeof getComputedStyle === "function" && !!col && getComputedStyle(col).display === "flex";
@@ -20186,11 +20186,11 @@ function syncTierUI() {
 // transition, so from S the deal is made here first. `seq` is cleared so
 // `prev` is empty: a tier switch must never reject a sequence merely because
 // the previous tier dealt the same chords.
-function setTier(t) {
+function setTier(t, persist = true) {
   tier = t; seq = null;
   track("progression_view", { tier: t });
   if (mode === "S") setOrder();
-  setMode("S");
+  setMode("S", persist);
   closePanel();
 }
 document.getElementById("tier-basic").onclick = () => setTier("basic");
@@ -20904,6 +20904,8 @@ async function moveDigest(text) {
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return Array.from(new Uint8Array(digest).slice(0, 8), x => x.toString(16).padStart(2, "0")).join("");
 }
+// Capture the original entry before the app consumes move or Practice routes.
+const walkthroughEntry = new URL(location.href);
 let movePayload = null;
 if (MOVE_ARMED && !MOVE_ON_OLD) {
   const arrived = /^#move=([A-Za-z0-9_-]*)&then=(.*)$/.exec(location.hash);
@@ -21602,10 +21604,19 @@ try {
   if(!hadSavedCollectionAtBoot && typeof store.deck==="string")legacyBootSelection=store.deck;
 } catch(e) {}
 let incomingAccount = false;
+let walkthroughFreshBeforeRoute = false;
+let walkthroughRoutedId = null;
+let walkthroughImportedId = null;
 function finishSavedBoot() {
+  const migration = savedState?.migration;
+  const priorPractice = ["deck", "mode", "tier", "printPaper", "pitchColors"].some(key => savedOwn(store, key));
+  walkthroughFreshBeforeRoute = savedMode === "durable" && !savedIssue && hadSavedCollectionAtBoot === false &&
+    !!savedState && !migration?.sourceKey && !migration?.backendSource && !priorPractice &&
+    savedState.entries.length === 0 && savedState.usedInstanceIds.length === 0 && savedState.hidden.length === 0;
   const storedAtBoot=hadSavedCollectionAtBoot ? savedState?.preferredSelection?.id || null : legacyBootSelection;
   bootStored=storedAtBoot===null?null:selection.id;
   const routed=routedDeckId();
+  walkthroughRoutedId = routed;
   const incomingShare=location.hash.indexOf(SHARE_PREFIX)===0;
   const incomingAdd=location.hash===ADD_ROUTE;
   const incomingExport=location.hash===EXPORT_ROUTE;
@@ -21625,8 +21636,13 @@ function finishSavedBoot() {
   };
   if(savedMode==="protected" && location.hash.indexOf(SHARE_PREFIX)===0){pendingRecoveryShare=location.hash.slice(SHARE_PREFIX.length);finish();return;}
   if(location.hash.indexOf(SHARE_PREFIX)===0){
+    const recordImport = result => {
+      if (result?.ok && result.published !== false && selection.kind === "saved" && selection.id === result.instanceId)
+        walkthroughImportedId = result.instanceId;
+    };
     const result=openShare(location.hash.slice(SHARE_PREFIX.length));
-    if(result&&typeof result.then==="function")return result.then(finish);
+    if(result&&typeof result.then==="function")return result.then(imported => { recordImport(imported); finish(); });
+    recordImport(result);
   }else if(routed)selectDeck({kind:"builtin",id:routed},true,false);
   finish();
 }
@@ -21649,13 +21665,356 @@ savedReady.then(syncBoot);
   const card = find("card");
   const next = find("next");
   const sheet = find("scale-sheet");
-  const query = new URL(location.href).searchParams;
+  const query = walkthroughEntry.searchParams;
   const choice = query.get("style") === "topics" ? "topics" : "guided";
   const treatment = query.get("treatment") === "dock" ? "dock" : "strip";
   const brand = choice === "guided" && treatment === "strip" ? (query.get("brand") === "step" ? "step" : "name") : "";
   const mobileCoach = window.matchMedia("(max-width:599px)");
   const example = "(D3) A3 C4 D4 E4 F4 G4 A4";
-  let screen = choice === "guided" ? "read" : "quiet";
+  // Isolated copy table for the mock. Production uses the generated app table.
+  const walkthroughCopy = {
+    "en": {
+      "label": "Quick walkthrough",
+      "replay": "Replay Tutorial",
+      "learn": "Learn the basics",
+      "progress": "{n} of 3",
+      "skip": "Skip",
+      "restart": "Restart Tutorial",
+      "start": "Start practicing",
+      "close": "Close",
+      "readTitle": "Read a chord card",
+      "playTitle": "Practice a progression",
+      "scaleTitle": "Add your own scale",
+      "completeTitle": "Tour complete",
+      "readyTitle": "Practice your scale",
+      "flip": "Flip the chord card to see which notes to play.",
+      "flipAction": "Flip card",
+      "diagram": "Find the listed notes on the diagram. Play them together to form a chord.",
+      "try": "Try a progression",
+      "lessons": "All lessons",
+      "first": "Play the first chord. Tap the right arrow or swipe left.",
+      "next": "Next chord",
+      "rail": "Your chord progression is below the card. The current chord is underlined.",
+      "add": "Add my scale",
+      "example": "Use example",
+      "instruction": "Enter your pan’s notes. Save the scale to get its cards.",
+      "editor": "Open editor",
+      "resume": "Tour complete. Your current scale is still selected.",
+      "saved": "Tour complete. Your new scale is ready.",
+      "later": "You can reopen the editor when you’re ready.",
+      "back": "Back to this step",
+      "selected": "Your scale is selected. Flip a card to start.",
+      "choose": "Choose Add my scale or Use example.",
+      "done": "{label} · Done",
+      "replayShort": "Replay quick tour",
+      "readShort": "Read a card",
+      "playShort": "Play a progression",
+      "scaleShort": "Add a scale",
+      "flipShort": "Flip the card to reveal the notes to strike.",
+      "highlight": "Match the highlighted notes to your pan.",
+      "firstShort": "Play the lit notes. Tap Next for the next chord.",
+      "railShort": "The row under the card shows the chord progression. Current chord is underlined."
+    },
+    "de": {
+      "label": "Kurzanleitung",
+      "replay": "Tutorial erneut starten",
+      "learn": "Grundlagen lernen",
+      "progress": "{n} von 3",
+      "skip": "Überspringen",
+      "restart": "Tutorial neu starten",
+      "start": "Üben beginnen",
+      "close": "Schließen",
+      "readTitle": "Eine Akkordkarte lesen",
+      "playTitle": "Eine Akkordfolge üben",
+      "scaleTitle": "Eigene Skala hinzufügen",
+      "completeTitle": "Tutorial abgeschlossen",
+      "readyTitle": "Eigene Skala üben",
+      "flip": "Dreh die Akkordkarte um, um die Töne zu sehen.",
+      "flipAction": "Karte umdrehen",
+      "diagram": "Suche die angegebenen Töne auf der Zeichnung. Spiele sie zusammen als Akkord.",
+      "try": "Akkordfolge ausprobieren",
+      "lessons": "Alle Lektionen",
+      "first": "Spiele den ersten Akkord. Tippe auf den rechten Pfeil oder wische nach links.",
+      "next": "Nächster Akkord",
+      "rail": "Die Akkordfolge steht unter der Karte. Der aktuelle Akkord ist unterstrichen.",
+      "add": "Meine Skala hinzufügen",
+      "example": "Beispiel verwenden",
+      "instruction": "Gib die Töne deiner Handpan ein. Speichere die Skala für ihre Akkordkarten.",
+      "editor": "Editor öffnen",
+      "resume": "Tutorial abgeschlossen. Deine Skala ist weiterhin ausgewählt.",
+      "saved": "Tutorial abgeschlossen. Deine neue Skala ist bereit.",
+      "later": "Du kannst den Editor später wieder öffnen.",
+      "back": "Zurück zu diesem Schritt",
+      "selected": "Deine Skala ist ausgewählt. Dreh zum Start eine Karte um.",
+      "choose": "Wähle „Meine Skala hinzufügen“ oder „Beispiel verwenden“.",
+      "done": "{label} · Fertig",
+      "replayShort": "Kurzanleitung erneut ansehen",
+      "readShort": "Eine Karte lesen",
+      "playShort": "Eine Akkordfolge spielen",
+      "scaleShort": "Skala hinzufügen",
+      "flipShort": "Dreh die Karte um, um zu sehen, welche Töne du anschlagen sollst.",
+      "highlight": "Finde die hervorgehobenen Töne auf deiner Handpan.",
+      "firstShort": "Spiele die markierten Töne. Tippe auf Weiter für den nächsten Akkord.",
+      "railShort": "Unter der Karte steht die Akkordfolge. Der aktuelle Akkord ist unterstrichen."
+    },
+    "fr": {
+      "label": "Présentation rapide",
+      "replay": "Revoir le tutoriel",
+      "learn": "Apprendre les bases",
+      "progress": "{n} sur 3",
+      "skip": "Passer",
+      "restart": "Recommencer le tutoriel",
+      "start": "Commencer à jouer",
+      "close": "Fermer",
+      "readTitle": "Lire une carte d’accord",
+      "playTitle": "Travailler une progression",
+      "scaleTitle": "Ajouter votre gamme",
+      "completeTitle": "Tutoriel terminé",
+      "readyTitle": "Jouer votre gamme",
+      "flip": "Retournez la carte pour voir les notes à jouer.",
+      "flipAction": "Retourner la carte",
+      "diagram": "Repérez sur le schéma les notes indiquées. Jouez-les ensemble pour former un accord.",
+      "try": "Essayer une progression",
+      "lessons": "Toutes les leçons",
+      "first": "Jouez le premier accord. Touchez la flèche de droite ou balayez vers la gauche.",
+      "next": "Accord suivant",
+      "rail": "La progression est sous la carte. L’accord en cours est souligné.",
+      "add": "Ajouter ma gamme",
+      "example": "Utiliser l’exemple",
+      "instruction": "Saisissez les notes de votre handpan. Enregistrez la gamme pour obtenir ses cartes.",
+      "editor": "Ouvrir l’éditeur",
+      "resume": "Tutoriel terminé. Votre gamme actuelle reste sélectionnée.",
+      "saved": "Tutoriel terminé. Votre nouvelle gamme est prête.",
+      "later": "Vous pourrez rouvrir l’éditeur quand vous le souhaiterez.",
+      "back": "Revenir à cette étape",
+      "selected": "Votre gamme est sélectionnée. Retournez une carte pour commencer.",
+      "choose": "Choisissez « Ajouter ma gamme » ou « Utiliser l’exemple ».",
+      "done": "{label} · Terminé",
+      "replayShort": "Revoir la présentation",
+      "readShort": "Lire une carte",
+      "playShort": "Jouer une progression",
+      "scaleShort": "Ajouter une gamme",
+      "flipShort": "Retournez la carte pour voir les notes à frapper.",
+      "highlight": "Repérez les notes mises en évidence sur votre handpan.",
+      "firstShort": "Jouez les notes indiquées. Touchez Suivant pour passer à l’accord suivant.",
+      "railShort": "La ligne sous la carte indique la progression. L’accord en cours est souligné."
+    },
+    "it": {
+      "label": "Guida rapida",
+      "replay": "Rivedi il tutorial",
+      "learn": "Impara le basi",
+      "progress": "{n} di 3",
+      "skip": "Salta",
+      "restart": "Ricomincia il tutorial",
+      "start": "Inizia a esercitarti",
+      "close": "Chiudi",
+      "readTitle": "Leggi una scheda di accordo",
+      "playTitle": "Esercitati con una progressione",
+      "scaleTitle": "Aggiungi la tua scala",
+      "completeTitle": "Tutorial completato",
+      "readyTitle": "Esercitati con la tua scala",
+      "flip": "Gira la scheda per vedere quali note suonare.",
+      "flipAction": "Gira la scheda",
+      "diagram": "Trova sul disegno le note indicate. Suonale insieme per formare un accordo.",
+      "try": "Prova una progressione",
+      "lessons": "Tutte le lezioni",
+      "first": "Suona il primo accordo. Tocca la freccia destra o scorri a sinistra.",
+      "next": "Accordo successivo",
+      "rail": "La progressione è sotto la scheda. L’accordo corrente è sottolineato.",
+      "add": "Aggiungi la mia scala",
+      "example": "Usa l’esempio",
+      "instruction": "Inserisci le note del tuo handpan. Salva la scala per ottenere le schede.",
+      "editor": "Apri l’editor",
+      "resume": "Tutorial completato. La scala attuale resta selezionata.",
+      "saved": "Tutorial completato. La tua nuova scala è pronta.",
+      "later": "Puoi riaprire l’editor quando vuoi.",
+      "back": "Torna a questo passaggio",
+      "selected": "La tua scala è selezionata. Gira una scheda per iniziare.",
+      "choose": "Scegli « Aggiungi la mia scala » o « Usa l’esempio ».",
+      "done": "{label} · Fatto",
+      "replayShort": "Rivedi la guida rapida",
+      "readShort": "Leggi una scheda",
+      "playShort": "Suona una progressione",
+      "scaleShort": "Aggiungi una scala",
+      "flipShort": "Gira la scheda per scoprire quali note suonare.",
+      "highlight": "Trova sul tuo handpan le note evidenziate.",
+      "firstShort": "Suona le note evidenziate. Tocca Avanti per l’accordo successivo.",
+      "railShort": "La riga sotto la scheda mostra la progressione. L’accordo corrente è sottolineato."
+    },
+    "es": {
+      "label": "Guía rápida",
+      "replay": "Repetir el tutorial",
+      "learn": "Aprender lo básico",
+      "progress": "{n} de 3",
+      "skip": "Omitir",
+      "restart": "Reiniciar el tutorial",
+      "start": "Empezar a practicar",
+      "close": "Cerrar",
+      "readTitle": "Leer una tarjeta de acorde",
+      "playTitle": "Practicar una progresión",
+      "scaleTitle": "Añadir tu propia escala",
+      "completeTitle": "Tutorial completado",
+      "readyTitle": "Practicar con tu escala",
+      "flip": "Dale la vuelta a la tarjeta para ver qué notas tocar.",
+      "flipAction": "Voltear la tarjeta",
+      "diagram": "Localiza en el diagrama las notas indicadas. Tócalas juntas para formar un acorde.",
+      "try": "Probar una progresión",
+      "lessons": "Todas las lecciones",
+      "first": "Toca el primer acorde. Pulsa la flecha derecha o desliza hacia la izquierda.",
+      "next": "Siguiente acorde",
+      "rail": "La progresión está debajo de la tarjeta. El acorde actual está subrayado.",
+      "add": "Añadir mi escala",
+      "example": "Usar el ejemplo",
+      "instruction": "Introduce las notas de tu handpan. Guarda la escala para obtener sus tarjetas.",
+      "editor": "Abrir el editor",
+      "resume": "Tutorial completado. Tu escala actual sigue seleccionada.",
+      "saved": "Tutorial completado. Tu nueva escala está lista.",
+      "later": "Puedes volver a abrir el editor cuando quieras.",
+      "back": "Volver a este paso",
+      "selected": "Tu escala está seleccionada. Voltea una tarjeta para empezar.",
+      "choose": "Elige «Añadir mi escala» o «Usar el ejemplo».",
+      "done": "{label} · Listo",
+      "replayShort": "Repetir la guía rápida",
+      "readShort": "Leer una tarjeta",
+      "playShort": "Tocar una progresión",
+      "scaleShort": "Añadir una escala",
+      "flipShort": "Dale la vuelta a la tarjeta para ver qué notas tocar.",
+      "highlight": "Busca en tu handpan las notas resaltadas.",
+      "firstShort": "Toca las notas resaltadas. Pulsa Siguiente para avanzar.",
+      "railShort": "La fila debajo de la tarjeta muestra la progresión. El acorde actual está subrayado."
+    },
+    "ja": {
+      "label": "クイックガイド",
+      "replay": "チュートリアルをもう一度",
+      "learn": "基本を学ぶ",
+      "progress": "{n} / 3",
+      "skip": "スキップ",
+      "restart": "最初からやり直す",
+      "start": "練習を始める",
+      "close": "閉じる",
+      "readTitle": "コードカードの読み方",
+      "playTitle": "コード進行を練習する",
+      "scaleTitle": "自分のスケールを追加する",
+      "completeTitle": "チュートリアル完了",
+      "readyTitle": "自分のスケールで練習する",
+      "flip": "コードカードを裏返すと、弾く音がわかります。",
+      "flipAction": "カードを裏返す",
+      "diagram": "図で指定された音を見つけ、同時に鳴らしてコードを作りましょう。",
+      "try": "コード進行を試す",
+      "lessons": "レッスン一覧",
+      "first": "最初のコードを弾き、右矢印をタップするか左にスワイプします。",
+      "next": "次のコード",
+      "rail": "コード進行はカードの下にあり、今のコードには下線が引かれます。",
+      "add": "自分のスケールを追加",
+      "example": "例を使う",
+      "instruction": "ハンドパンの音を入力し、スケールを保存するとカードができます。",
+      "editor": "エディターを開く",
+      "resume": "チュートリアルは完了です。選んだスケールはそのままです。",
+      "saved": "チュートリアルは完了です。新しいスケールで練習できます。",
+      "later": "準備ができたらエディターを開き直せます。",
+      "back": "このステップに戻る",
+      "selected": "スケールを選択しました。カードを裏返して始めましょう。",
+      "choose": "「自分のスケールを追加」か「例を使う」を選んでください。",
+      "done": "{label}（完了）",
+      "replayShort": "クイックガイドをもう一度",
+      "readShort": "カードを読む",
+      "playShort": "コード進行を弾く",
+      "scaleShort": "スケールを追加する",
+      "flipShort": "カードを裏返して、鳴らす音を確認します。",
+      "highlight": "強調された音をハンドパンで見つけます。",
+      "firstShort": "強調された音を弾き、次へをタップして次のコードに進みます。",
+      "railShort": "カードの下の行にコード進行があり、今のコードに下線が引かれます。"
+    },
+    "zh-Hant": {
+      "label": "快速導覽",
+      "replay": "重看教學",
+      "learn": "學習基礎",
+      "progress": "{n} / 3",
+      "skip": "略過",
+      "restart": "重新開始教學",
+      "start": "開始練習",
+      "close": "關閉",
+      "readTitle": "讀懂和弦卡",
+      "playTitle": "練習和弦進行",
+      "scaleTitle": "新增自己的音階",
+      "completeTitle": "教學完成",
+      "readyTitle": "練習自己的音階",
+      "flip": "翻開和弦卡，看看要演奏哪些音。",
+      "flipAction": "翻開卡片",
+      "diagram": "在圖上找出列出的音，一起演奏即可組成和弦。",
+      "try": "試試和弦進行",
+      "lessons": "所有課程",
+      "first": "演奏第一個和弦。點右箭頭或向左滑動。",
+      "next": "下一個和弦",
+      "rail": "和弦進行在卡片下方。目前的和弦有底線。",
+      "add": "新增我的音階",
+      "example": "使用範例",
+      "instruction": "輸入手碟的音。儲存音階後即可查看和弦卡。",
+      "editor": "開啟編輯器",
+      "resume": "教學完成。你仍在目前選取的音階。",
+      "saved": "教學完成。可以開始練習新音階了。",
+      "later": "準備好後可以再開啟編輯器。",
+      "back": "回到這一步",
+      "selected": "已選取你的音階。翻開卡片就能開始。",
+      "choose": "選擇「新增我的音階」或「使用範例」。",
+      "done": "{label}（完成）",
+      "replayShort": "重看快速導覽",
+      "readShort": "讀懂卡片",
+      "playShort": "演奏和弦進行",
+      "scaleShort": "新增音階",
+      "flipShort": "翻開卡片，看看要敲哪些音。",
+      "highlight": "在手碟上找出醒目標示的音。",
+      "firstShort": "演奏標示的音。點下一步前往下一個和弦。",
+      "railShort": "卡片下方顯示和弦進行。目前的和弦有底線。"
+    },
+    "zh-Hans": {
+      "label": "快速导览",
+      "replay": "重看教程",
+      "learn": "学习基础",
+      "progress": "{n} / 3",
+      "skip": "跳过",
+      "restart": "重新开始教程",
+      "start": "开始练习",
+      "close": "关闭",
+      "readTitle": "读懂和弦卡",
+      "playTitle": "练习和弦进行",
+      "scaleTitle": "添加自己的音阶",
+      "completeTitle": "教程完成",
+      "readyTitle": "练习自己的音阶",
+      "flip": "翻开和弦卡，看看要演奏哪些音。",
+      "flipAction": "翻开卡片",
+      "diagram": "在图上找出列出的音，一起演奏即可组成和弦。",
+      "try": "试试和弦进行",
+      "lessons": "所有课程",
+      "first": "演奏第一个和弦。轻点右箭头或向左滑动。",
+      "next": "下一个和弦",
+      "rail": "和弦进行在卡片下方。当前的和弦带有下划线。",
+      "add": "添加我的音阶",
+      "example": "使用示例",
+      "instruction": "输入手碟的音。保存音阶后即可查看和弦卡。",
+      "editor": "打开编辑器",
+      "resume": "教程完成。你仍在当前选中的音阶。",
+      "saved": "教程完成。可以开始练习新音阶了。",
+      "later": "准备好后可以重新打开编辑器。",
+      "back": "回到这一步",
+      "selected": "已选中你的音阶。翻开卡片即可开始。",
+      "choose": "选择“添加我的音阶”或“使用示例”。",
+      "done": "{label}（完成）",
+      "replayShort": "重看快速导览",
+      "readShort": "读懂卡片",
+      "playShort": "演奏和弦进行",
+      "scaleShort": "添加音阶",
+      "flipShort": "翻开卡片，看看要敲哪些音。",
+      "highlight": "在手碟上找出高亮显示的音。",
+      "firstShort": "演奏标出的音。轻点下一步前往下一个和弦。",
+      "railShort": "卡片下方显示和弦进行。当前的和弦带有下划线。"
+    }
+  };
+  const tt = (key, values = {}) => (walkthroughCopy[uiLang()] || walkthroughCopy.en)[key]
+    .replace(/\{(\w+)\}/g, (_token, name) => String(values[name]));
+  let screen = "quiet";
+  let ready = false;
+  let practiceBeforeReplay = null;
   let initialCount = "";
   let beforeEdit = null;
   let editInProgress = false;
@@ -21665,7 +22024,7 @@ savedReady.then(syncBoot);
   coach.toggleAttribute("data-guided", choice === "guided");
   if (choice === "guided") coach.dataset.treatment = treatment;
   if (brand) coach.dataset.brand = brand;
-  coach.setAttribute("aria-label", "Quick walkthrough");
+  coach.hidden = true;
   app.insertBefore(coach, app.querySelector("main"));
   const announcement = document.createElement("div");
   announcement.className = "sr-only";
@@ -21676,49 +22035,54 @@ savedReady.then(syncBoot);
     replayRow = document.createElement("div");
     replayRow.className = "modebar";
     replayRow.hidden = true;
-    const replay = document.createElement("a");
+    const replay = document.createElement("button");
+    replay.type = "button";
     replay.id = "res-ftue-replay";
     replay.className = "mode";
-    replay.href = "?style=guided";
-    replay.textContent = brand === "name" ? "Replay Tutorial" : "Replay quick tour";
-    replay.addEventListener("click", event => {
-      event.preventDefault();
+    replay.addEventListener("click", () => {
+      practiceBeforeReplay = { mode, tier };
       closePanel();
-      if (brand === "name") restart();
-      else read();
+      restart();
     });
     replayRow.append(replay);
     find("about-open").closest(".modebar").after(replayRow);
     window.addEventListener("resize", placeCoach);
   }
 
-  const control = (action, label, tone="quiet") => `<button type="button" data-ftue="${action}" class="ftue-${tone}">${label}</button>`;
-  const exit = () => choice === "guided" ? "" : control("close","Close");
+  const control = (action, label, tone="quiet") => `<button type="button" data-ftue="${action}" class="ftue-${tone}">${escapeHtml(label)}</button>`;
+  const exit = () => choice === "guided" ? "" : control("close", tt("close"));
   const heading = text => {
-    const title = `<h2 tabindex="-1">${text}</h2>`;
+    const title = `<h2 tabindex="-1">${escapeHtml(text)}</h2>`;
     if (!brand) return title;
     const image = '<img class="ftue-mark" src="/brand/mark.svg" alt="" width="26" height="23">';
-    const name = brand === "name" ? '<span class="ftue-wordmark">Handpan Theory</span>' : '<span class="sr-only">Handpan Theory</span>';
+    const name = brand === "name" ? '<span class="ftue-wordmark" lang="en">Handpan Theory</span>' : '<span class="sr-only" lang="en">Handpan Theory</span>';
     return `<div class="ftue-identity">${image}${name}${title}</div>`;
   };
-  const title = (text, n, body, controls) => `<div class="ftue-head">${heading(text)}${choice === "guided" ? `<div><span class="ftue-progress">${n} of 3</span>${screen === "done" || screen === "resume" ? "" : control("close","Skip")}</div>` : ""}</div><p>${body}</p><div class="ftue-rows">${controls}</div>`;
-  const lesson = (action, label) => control(action, finished.has(action) ? label + " · Done" : label, "secondary");
-  const completion = () => control("close","Start practicing","primary") +
-    (brand === "name" ? control("restart","Restart Tutorial","secondary") : "");
+  const title = (key, n, body, controls) => {
+    const skip = screen === "done" || screen === "resume" ? "" : control("close", tt("skip"));
+    const step = choice === "guided" ? `<div><span class="ftue-progress">${escapeHtml(tt("progress", {n}))}</span>${skip}</div>` : "";
+    return `<div class="ftue-head">${heading(tt(key))}${step}</div><p>${escapeHtml(tt(body))}</p><div class="ftue-rows">${controls}</div>`;
+  };
+  const lesson = (action, key) => {
+    const label = tt(key);
+    return control(action, finished.has(action) ? tt("done", {label}) : label, "secondary");
+  };
+  const completion = () => control("close", tt("start"), "primary") +
+    (brand === "name" ? control("restart", tt("restart"), "secondary") : "");
+  const replayKey = brand === "name" ? "replay" : "replayShort";
   const templates = {
-    quiet: () => control("replay", choice === "guided" ? "Replay quick tour" : "Learn the basics"),
-    topics: () => `<div class="ftue-head"><h2 tabindex="-1">Learn the basics</h2>${control("close","Close")}</div><div class="ftue-rows">${lesson("read","Read a card")}${lesson("play","Play a progression")}${lesson("scale","Add a scale")}</div>`,
-    read: () => title("Read a chord card",1,brand === "name" ? "Flip the chord card to see which notes to play." : "Flip the card to reveal the notes to strike.",(choice === "guided" ? "" : control("flip","Flip card","primary")) + exit()),
-    readDone: () => title("Read a chord card",1,brand === "name" ? "Find the listed notes on the diagram. Play them together to form a chord." : "Match the highlighted notes to your pan.",control(choice === "guided" ? "play" : "topics",choice === "guided" ? "Try a progression" : "All lessons","primary") + exit()),
-    play: () => title("Practice a progression",2,brand === "name" ? "Play the first chord. Tap the right arrow or swipe left." : "Play the lit notes. Tap Next for the next chord.",(choice === "guided" ? "" : control("advance","Next chord","primary")) + exit()),
-    playDone: () => title("Practice a progression",2,brand === "name" ? "Your chord progression is below the card. The current chord is underlined." : "The row under the card shows the chord progression. Current chord is underlined.",control(choice === "guided" ? "scale" : "topics",choice === "guided" ? "Add my scale" : "All lessons","primary") + (choice === "guided" ? control("example","Use example","secondary") : "") + exit()),
-    scale: () => title("Add your own scale",3,"Enter your pan’s notes. Save the scale to get its cards.",control("editor","Open editor","primary") + control("example","Use example","secondary") + exit()),
-    resume: () => choice === "guided"
-      ? title("Tour complete",3,"Tour complete. Your current scale is still selected.",completion())
-      : title("Add your own scale",3,"You can reopen the editor when you’re ready.",control("scale","Back to this step","primary") + control("topics","All lessons","secondary")),
-    done: () => choice === "guided"
-      ? title("Tour complete",3,"Tour complete. Your new scale is ready.",completion())
-      : title("Practice your scale",3,"Your scale is selected. Flip a card to start.",control("topics","All lessons","primary"))
+    quiet: () => control("replay", tt(choice === "guided" ? replayKey : "learn")),
+    topics: () => `<div class="ftue-head"><h2 tabindex="-1">${escapeHtml(tt("learn"))}</h2>${control("close", tt("close"))}</div><div class="ftue-rows">${lesson("read","readShort")}${lesson("play","playShort")}${lesson("scale","scaleShort")}</div>`,
+    read: () => title("readTitle", 1, brand === "name" ? "flip" : "flipShort", (choice === "guided" ? "" : control("flip", tt("flipAction"), "primary")) + exit()),
+    readDone: () => title("readTitle", 1, brand === "name" ? "diagram" : "highlight", control(choice === "guided" ? "play" : "topics", tt(choice === "guided" ? "try" : "lessons"), "primary") + exit()),
+    play: () => title("playTitle", 2, brand === "name" ? "first" : "firstShort", (choice === "guided" ? "" : control("advance", tt("next"), "primary")) + exit()),
+    playDone: () => title("playTitle", 2, brand === "name" ? "rail" : "railShort", control(choice === "guided" ? "scale" : "topics", tt(choice === "guided" ? "add" : "lessons"), "primary") +
+      (choice === "guided" ? control("example", tt("example"), "secondary") : "") + exit()),
+    scale: () => title("scaleTitle", 3, "instruction", control("editor", tt("editor"), "primary") + control("example", tt("example"), "secondary") + exit()),
+    resume: () => choice === "guided" ? title("completeTitle", 3, "resume", completion())
+      : title("scaleTitle", 3, "later", control("scale", tt("back"), "primary") + control("topics", tt("lessons"), "secondary")),
+    done: () => choice === "guided" ? title("completeTitle", 3, "saved", completion())
+      : title("readyTitle", 3, "selected", control("topics", tt("lessons"), "primary"))
   };
 
   function overlaps(a, b) {
@@ -21753,38 +22117,59 @@ savedReady.then(syncBoot);
     }
     header.toggleAttribute("data-ftue-covered", covered);
   }
-  function paint(focus=false) {
+  function paint(focus=false, preserveAction=false) {
     const restoreFocus = coach.contains(document.activeElement);
+    const activeAction = preserveAction && restoreFocus ? document.activeElement.dataset.ftue : null;
+    coach.setAttribute("aria-label", tt("label"));
     coach.toggleAttribute("data-quiet", screen === "quiet");
     coach.dataset.step = screen;
     coach.hidden = !sheet.hidden || (choice === "guided" && screen === "quiet");
-    if (replayRow) replayRow.hidden = screen !== "quiet";
+    if (replayRow) {
+      replayRow.hidden = screen !== "quiet";
+      const replay = replayRow.firstElementChild;
+      if (replay.textContent !== tt(replayKey)) replay.textContent = tt(replayKey);
+    }
     coach.innerHTML = templates[screen]();
     card.classList.toggle("ftue-target", screen === "read");
     next.classList.toggle("ftue-target", screen === "play");
     placeCoach();
+    announcement.textContent = "";
     if ((focus || restoreFocus) && !coach.hidden) {
-      (coach.querySelector("h2") || coach.querySelector("button")).focus({preventScroll:true});
-      announcement.textContent = "";
+      const sameAction = activeAction && coach.querySelector(`[data-ftue="${CSS.escape(activeAction)}"]`);
+      (sameAction || coach.querySelector("h2") || coach.querySelector("button")).focus({preventScroll:true});
     } else if (restoreFocus && choice === "guided" && screen === "quiet") {
       const menu = find("settings-trigger");
       (menu.getClientRects().length ? menu : find("res-ftue-replay")).focus({preventScroll:true});
     } else if (screen === "readDone" || screen === "playDone") {
       announcement.textContent = coach.querySelector("p").textContent +
-        (screen === "playDone" && choice === "guided" ? " Choose Add my scale or Use example." : "");
+        (screen === "playDone" && choice === "guided" ? " " + tt("choose") : "");
     }
   }
-  function show(state, focus=true) {screen=state; paint(focus);}
-  function read() {
+  function show(state, focus=true) {
+    screen = state;
+    if (state === "quiet" && practiceBeforeReplay) {
+      const previous = practiceBeforeReplay;
+      practiceBeforeReplay = null;
+      if (mode === "S" && previous.mode === "S" && tier !== previous.tier) {
+        tier = previous.tier;
+        seq = null;
+        setOrder();
+      }
+      tier = previous.tier;
+      setMode(previous.mode, false);
+    }
+    paint(focus);
+  }
+  function read(focus=true) {
     setMode("A", false);
-    show("read");
+    show("read", focus);
   }
   function restart() {
     finished.clear();
     read();
   }
   function play() {
-    setTier("basic");
+    setTier("basic", false);
     initialCount = find("count").textContent;
     show("play");
   }
@@ -21852,21 +22237,42 @@ savedReady.then(syncBoot);
       show("quiet");
     }
   });
+  function claimAutoStart() {
+    const hash = walkthroughEntry.hash;
+    const sharePractice = hash.startsWith(SHARE_PREFIX) && !!visitLang &&
+      walkthroughImportedId !== null && selection.kind === "saved" && selection.id === walkthroughImportedId;
+    const regularPractice = hash === "" ||
+      (hash.startsWith("#deck=") && selection.kind === "builtin" && walkthroughRoutedId === selection.id);
+    if (!walkthroughFreshBeforeRoute || savedMode !== "durable" || savedIssue ||
+        !sheet.hidden || (!regularPractice && !sharePractice)) return false;
+    let claimed = false;
+    const saved = updateSettings(settings => {
+      if (!settings.walkthroughShown) {
+        settings.walkthroughShown = true;
+        claimed = true;
+      }
+    });
+    return saved && claimed;
+  }
   function start() {
-    if (!booted) {requestAnimationFrame(start); return;}
-    if (choice === "guided") setMode("A",false);
-    paint();
-    if (choice === "guided" && query.get("step") === "editor") {
+    ready = true;
+    const directEditor = choice === "guided" && query.get("step") === "editor";
+    if (directEditor) {
       if (sheet.hidden) openEditor(false);
       else {
         editInProgress = true;
         beforeEdit = selection.id;
         editorRender();
       }
-    }
+      paint();
+    } else if (choice === "guided" && claimAutoStart()) read(false);
+    else paint();
   }
   new MutationObserver(placeCoach).observe(document.body,{attributes:true,attributeFilter:["data-practice-fullscreen"]});
-  start();
+  new MutationObserver(() => { if (ready) paint(false, true); }).observe(document.documentElement,
+    {attributes:true, attributeFilter:["lang"]});
+  savedReady.then(start);
+
 })();
 </script>
 </body>
