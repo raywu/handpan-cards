@@ -8383,8 +8383,9 @@ describe("about overlay", () => {
     app.run(`settingsPanel.querySelectorAll = (sel) => /res-/.test(sel) ? ${JSON.stringify(stubIds)}.map((id) => ({ id, disabled: false, getClientRects: () => [{}] })) : []`);
     app.run("openPanel()");
     const ids = app.get("panelStops().map((e) => e.id)");
-    assert.strictEqual(ids[ids.length - 3], "about-open", "about-open is not the stop before Language");
-    assert.strictEqual(ids[ids.length - 4], "res-handpan-101", "HANDPAN 101 does not lead ABOUT");
+    const language = ids.indexOf("lang-select");
+    assert.strictEqual(ids[language - 1], "about-open", "ABOUT is the stop before Language");
+    assert.strictEqual(ids[language - 2], "res-handpan-101", "Handpan 101 leads ABOUT");
   });
 
   test("AO: opening About tracks about_open with no params", async () => {
