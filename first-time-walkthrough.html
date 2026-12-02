@@ -1765,6 +1765,9 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
   #ftue[data-brand][data-guided] p,
   #ftue[data-brand][data-guided][data-step="playDone"][data-placement="header"] p {line-height:var(--ftue-short-line-height, 17px)}
   #ftue[data-brand="name"] {--ftue-short-line-height:1.2142857143}
+  #ftue[data-brand="name"][data-step="playDone"] .ftue-rows {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+  }
   #ftue[data-brand="name"][data-step="playDone"] p {
     font-family:"Nunito Sans",Arial,sans-serif; letter-spacing:-.01em;
   }
@@ -21744,7 +21747,7 @@ savedReady.then(syncBoot);
       "readyTitle": "Mit deiner Skala üben",
       "flip": "Dreh die Akkordkarte um. Dann siehst du, welche Töne du spielst.",
       "flipAction": "Karte umdrehen",
-      "diagram": "Unten stehen die Töne. Finde sie im Diagramm und spiel sie zusammen als Akkord.",
+      "diagram": "Finde die genannten Töne im Bild. Spiel sie zusammen als Akkord.",
       "try": "Akkordfolge ausprobieren",
       "lessons": "Alle Lektionen",
       "first": "Spiele den ersten Akkord. Tippe auf den rechten Pfeil oder wische nach links.",
@@ -21786,12 +21789,12 @@ savedReady.then(syncBoot);
       "readyTitle": "S’entraîner avec votre gamme",
       "flip": "Retournez la carte pour voir les notes à jouer.",
       "flipAction": "Retourner la carte",
-      "diagram": "Repérez dans le schéma les notes de la liste ci-dessous. Jouez-les ensemble pour former un accord.",
+      "diagram": "Repérez les notes listées sur le schéma. Jouez-les ensemble pour former l’accord.",
       "try": "Essayer une progression",
       "lessons": "Toutes les leçons",
       "first": "Jouez le premier accord. Touchez la flèche de droite ou glissez vers la gauche.",
       "next": "Accord suivant",
-      "rail": "Sous la carte, vous voyez la progression d’accords. L’accord affiché sur la carte est souligné.",
+      "rail": "La progression d’accords est sous la carte. L’accord affiché est souligné.",
       "add": "Ajouter ma gamme",
       "example": "Utiliser l’exemple",
       "instruction": "Entrez les notes de votre handpan. Enregistrez la gamme pour voir les cartes.",
@@ -21828,12 +21831,12 @@ savedReady.then(syncBoot);
       "readyTitle": "Esercitati con la tua scala",
       "flip": "Gira la carta per vedere quali note suonare.",
       "flipAction": "Gira la carta",
-      "diagram": "Trova nel diagramma le note elencate sotto. Suonale insieme per formare un accordo.",
+      "diagram": "Trova le note elencate nel diagramma. Suonale insieme per fare un accordo.",
       "try": "Prova una progressione",
       "lessons": "Tutte le lezioni",
       "first": "Suona il primo accordo. Tocca la freccia a destra o scorri verso sinistra.",
       "next": "Accordo successivo",
-      "rail": "Sotto la carta trovi la progressione di accordi. L’accordo mostrato sulla carta è sottolineato.",
+      "rail": "Sotto c’è la progressione di accordi. L’accordo sulla carta è sottolineato.",
       "add": "Aggiungi la mia scala",
       "example": "Usa l’esempio",
       "instruction": "Inserisci le note del tuo handpan. Salva la scala per vedere le carte.",
@@ -21875,7 +21878,7 @@ savedReady.then(syncBoot);
       "lessons": "Todas las lecciones",
       "first": "Toca el primer acorde. Pulsa la flecha derecha o desliza hacia la izquierda.",
       "next": "Siguiente acorde",
-      "rail": "Debajo de la tarjeta está la progresión de acordes. El acorde que aparece en la tarjeta está subrayado.",
+      "rail": "Debajo está la progresión de acordes. Se subraya el acorde de la tarjeta.",
       "add": "Añadir mi escala",
       "example": "Usar el ejemplo",
       "instruction": "Introduce las notas de tu handpan. Guarda la escala para ver las tarjetas.",
@@ -21917,7 +21920,7 @@ savedReady.then(syncBoot);
       "lessons": "レッスン一覧",
       "first": "最初のコードを弾きましょう。右矢印をタップするか、左にスワイプして次へ。",
       "next": "次のコード",
-      "rail": "コード進行はカードの下にあります。カードに表示されているコードには下線がつきます。",
+      "rail": "カード下のコード進行で、表示中のコードに下線がつきます。",
       "add": "自分のスケールを追加",
       "example": "例を使う",
       "instruction": "ハンドパンの音を入力しましょう。スケールを保存すると、コードカードができます。",
