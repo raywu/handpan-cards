@@ -15640,6 +15640,19 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       "returning to a playable scale restores the Next cue");
     await b.click("#next");
     await coachStep("playDone");
+    assert.deepStrictEqual(await teaching(), { next: false, rail: true, choices: ["scale", "example"] },
+      "the completed step describes the playable scale's progression rail");
+
+    await switchScale(fixture);
+    await coachStep("play");
+    assert.deepStrictEqual(await teaching(), { next: false, rail: false, choices: ["scale", "example"] },
+      "switching after completion clears the stale rail guidance and offers alternate actions");
+    await switchScale(preset);
+    await coachStep("play");
+    assert.deepStrictEqual(await teaching(), { next: true, rail: true, choices: [] },
+      "the next playable progression starts with its own Next cue");
+    await b.click("#next");
+    await coachStep("playDone");
   });
 
   test("FTUE: Add my scale uses native Back and discard without saving", async () => {
