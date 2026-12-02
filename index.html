@@ -1657,11 +1657,11 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
 #card.ftue-target .face, #next.ftue-target {outline:2px solid #e3c376; outline-offset:3px}
 #ftue .ftue-rows:has([data-ftue="restart"]) {display:grid; grid-template-columns:repeat(2,minmax(0,1fr))}
 #panel-language:has(#ftue-replay:not([hidden])) {
-  display:grid; grid-template-columns:minmax(0,2fr) minmax(0,1fr); gap:var(--sp-1);
+  display:grid; grid-template-columns:minmax(0,1fr) clamp(44px, calc(100% - 156px), 34%); gap:var(--sp-1);
 }
 #panel-language #panel-lang-heading {grid-column:1 / -1}
 #settings-panel #panel-language:has(#ftue-replay:not([hidden])) #lang-select {
-  padding-inline:var(--sp-1); letter-spacing:0;
+  padding-inline:1px; letter-spacing:0;
 }
 #settings-panel #ftue-replay {
   min-width:44px; min-height:44px; padding:0 var(--sp-1); overflow-wrap:anywhere;
@@ -1670,7 +1670,6 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
 @media (min-width:1024px) and (min-height:700px) {
   #panel-language:has(#ftue-replay:not([hidden])) {grid-template-columns:minmax(0,1fr) 44px}
   #panel-language:has(#ftue-replay:not([hidden])) #panel-lang-heading {grid-column:1}
-  #settings-panel #panel-language:has(#ftue-replay:not([hidden])) #lang-select {padding-inline:1px}
   #settings-panel #ftue-replay {grid-column:2; grid-row:1 / 3; padding-inline:1px}
 }
 @media (hover:hover) {#ftue button:hover {filter:brightness(1.15)}}
