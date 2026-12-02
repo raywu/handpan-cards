@@ -1613,22 +1613,7 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
   }
   body:not([data-practice-fullscreen]) #foot.seq #count { padding: 0; }
 }
-@media print{
-  #fullscreen-enter, #fullscreen-bar { display: none; }
-  *{-webkit-print-color-adjust:exact; print-color-adjust:exact}
-  html,body{height:100%; min-height:0; overflow:visible; background:#fff}
-  /* The safe-area padding is an on-screen notch reservation and has no meaning
-     on paper; left in, it shifts every page by the device's insets. */
-  body{margin:0; padding:0; background:#fff; display:block}
-  .scene{transform:none!important}
-  #app{display:block; height:auto}
-  #about, #account, #export{display:none}
-  #menu-support-footer{display:none !important}
-  #share-copy, #share-url, #saved-status, #saved-temporary-use, #scale-swipe-cue, .move-banner, #strip-add{display:none}
-  #strip-add + *{margin-left:auto}
-}
 /* Guided tutorial sits outside the native card and editor surfaces. */
-#app[data-ftue-header] > header {visibility:hidden}
 #ftue {
   position:fixed; z-index:12; inset-block-start:max(6px, env(safe-area-inset-top)); left:50%; transform:translateX(-50%);
   width:min(calc(100% - 24px), 25rem); padding:3px 10px 7px; flex:none;
@@ -1653,8 +1638,6 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
 #ftue .ftue-primary {border-color:#61489b; background:#61489b; color:white}
 #ftue .ftue-secondary {border-color:#716354; background:#332b23; color:#faf4e9}
 #ftue .ftue-quiet {background:transparent; color:inherit; text-decoration:underline; text-underline-offset:.2em}
-#ftue button:focus-visible, #card.ftue-target:focus-visible, #next.ftue-target:focus-visible {outline:3px solid #a96f20; outline-offset:3px}
-#card.ftue-target .face, #next.ftue-target {outline:2px solid #e3c376; outline-offset:3px}
 #ftue .ftue-rows:has([data-ftue="restart"]) {display:grid; grid-template-columns:repeat(2,minmax(0,1fr))}
 #panel-language:has(#ftue-replay:not([hidden])) {
   display:grid; grid-template-columns:minmax(0,2fr) minmax(0,1fr); gap:var(--sp-1);
@@ -1701,7 +1684,26 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
   #ftue[data-placement="desktop-flow"] {position:static; transform:none; margin-block:8px}
   #ftue:is([data-step="done"], [data-step="resume"]) .ftue-head {min-height:26px}
 }
-@media print {#ftue, #ftue-announcement {display:none}}
+@media screen {
+  #app[data-ftue-header] > header {visibility:hidden}
+  #ftue button:focus-visible, #card.ftue-target:focus-visible, #next.ftue-target:focus-visible {outline:3px solid #a96f20; outline-offset:3px}
+  #card.ftue-target .face, #next.ftue-target {outline:2px solid #e3c376; outline-offset:3px}
+}
+@media print{
+  #fullscreen-enter, #fullscreen-bar { display: none; }
+  #ftue, #ftue-announcement, #ftue-replay {display:none}
+  *{-webkit-print-color-adjust:exact; print-color-adjust:exact}
+  html,body{height:100%; min-height:0; overflow:visible; background:#fff}
+  /* The safe-area padding is an on-screen notch reservation and has no meaning
+     on paper; left in, it shifts every page by the device's insets. */
+  body{margin:0; padding:0; background:#fff; display:block}
+  .scene{transform:none!important}
+  #app{display:block; height:auto}
+  #about, #account, #export{display:none}
+  #menu-support-footer{display:none !important}
+  #share-copy, #share-url, #saved-status, #saved-temporary-use, #scale-swipe-cue, .move-banner, #strip-add{display:none}
+  #strip-add + *{margin-left:auto}
+}
 </style>
 </head>
 <body>
