@@ -1772,6 +1772,9 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
   #ftue[data-brand][data-guided][data-step="playDone"][data-placement="header"] .ftue-rows:not(:empty) {margin-top:0}
 }
 #ftue[data-brand][data-guided] p {font-size:14px}
+#ftue[data-brand="name"] .ftue-rows:has([data-ftue="restart"]) {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+}
 @media(max-height:445px) and (min-width:600px) {
   #ftue[data-brand][data-guided]:not([hidden]) {width:min(32vw,13rem)}
   #ftue[data-brand][data-guided] .ftue-rows {column-gap:4px}
@@ -21678,11 +21681,12 @@ savedReady.then(syncBoot);
     replay.id = "res-ftue-replay";
     replay.className = "mode";
     replay.href = "?style=guided";
-    replay.textContent = "Replay quick tour";
+    replay.textContent = brand === "name" ? "Replay Tutorial" : "Replay quick tour";
     replay.addEventListener("click", event => {
       event.preventDefault();
       closePanel();
-      read();
+      if (brand === "name") restart();
+      else read();
     });
     replayRow.append(replay);
     find("about-open").closest(".modebar").after(replayRow);
@@ -21703,19 +21707,21 @@ savedReady.then(syncBoot);
   };
   const title = (text, n, body, controls) => `<div class="ftue-head">${heading(text)}${choice === "guided" ? `<div><span class="ftue-progress">${n} of 3</span>${screen === "done" || screen === "resume" ? "" : control("close","Skip")}</div>` : ""}</div><p>${body}</p><div class="ftue-rows">${controls}</div>`;
   const lesson = (action, label) => control(action, finished.has(action) ? label + " · Done" : label, "secondary");
+  const completion = () => control("close","Start practicing","primary") +
+    (brand === "name" ? control("restart","Restart Tutorial","secondary") : "");
   const templates = {
     quiet: () => control("replay", choice === "guided" ? "Replay quick tour" : "Learn the basics"),
     topics: () => `<div class="ftue-head"><h2 tabindex="-1">Learn the basics</h2>${control("close","Close")}</div><div class="ftue-rows">${lesson("read","Read a card")}${lesson("play","Play a progression")}${lesson("scale","Add a scale")}</div>`,
     read: () => title("Read a chord card",1,brand === "name" ? "Flip the chord card to see which notes to play." : "Flip the card to reveal the notes to strike.",(choice === "guided" ? "" : control("flip","Flip card","primary")) + exit()),
-    readDone: () => title("Read a chord card",1,brand === "name" ? "Play the notes listed below the diagram together." : "Match the highlighted notes to your pan.",control(choice === "guided" ? "play" : "topics",choice === "guided" ? "Try a progression" : "All lessons","primary") + exit()),
-    play: () => title("Practice a progression",2,brand === "name" ? "Play the listed notes. Use the right arrow for the next chord." : "Play the lit notes. Tap Next for the next chord.",(choice === "guided" ? "" : control("advance","Next chord","primary")) + exit()),
-    playDone: () => title("Practice a progression",2,"The row under the card shows the chord progression. Current chord is underlined.",control(choice === "guided" ? "scale" : "topics",choice === "guided" ? "Add my scale" : "All lessons","primary") + (choice === "guided" ? control("example","Use example","secondary") : "") + exit()),
+    readDone: () => title("Read a chord card",1,brand === "name" ? "Find the listed notes on the diagram. Play them together." : "Match the highlighted notes to your pan.",control(choice === "guided" ? "play" : "topics",choice === "guided" ? "Try a progression" : "All lessons","primary") + exit()),
+    play: () => title("Practice a progression",2,brand === "name" ? "Play the first chord. Tap the right arrow or swipe left." : "Play the lit notes. Tap Next for the next chord.",(choice === "guided" ? "" : control("advance","Next chord","primary")) + exit()),
+    playDone: () => title("Practice a progression",2,brand === "name" ? "Your chord progression is below the card. The current chord is underlined." : "The row under the card shows the chord progression. Current chord is underlined.",control(choice === "guided" ? "scale" : "topics",choice === "guided" ? "Add my scale" : "All lessons","primary") + (choice === "guided" ? control("example","Use example","secondary") : "") + exit()),
     scale: () => title("Add your own scale",3,"Enter your pan’s notes. Save the scale to get its cards.",control("editor","Open editor","primary") + control("example","Use example","secondary") + exit()),
     resume: () => choice === "guided"
-      ? title("Tour complete",3,"Tour complete. Your current scale is still selected.",control("close","Start practicing","primary"))
+      ? title("Tour complete",3,"Tour complete. Your current scale is still selected.",completion())
       : title("Add your own scale",3,"You can reopen the editor when you’re ready.",control("scale","Back to this step","primary") + control("topics","All lessons","secondary")),
     done: () => choice === "guided"
-      ? title("Tour complete",3,"Tour complete. Your new scale is ready.",control("close","Start practicing","primary"))
+      ? title("Tour complete",3,"Tour complete. Your new scale is ready.",completion())
       : title("Practice your scale",3,"Your scale is selected. Flip a card to start.",control("topics","All lessons","primary"))
   };
 
@@ -21777,6 +21783,10 @@ savedReady.then(syncBoot);
     setMode("A", false);
     show("read");
   }
+  function restart() {
+    finished.clear();
+    read();
+  }
   function play() {
     setTier("basic");
     initialCount = find("count").textContent;
@@ -21803,6 +21813,7 @@ savedReady.then(syncBoot);
     switch(action) {
       case "replay": choice === "guided" ? read() : show("topics"); break;
       case "read": read(); break;
+      case "restart": restart(); break;
       case "play": play(); break;
       case "scale": choice === "guided" ? openEditor(false) : show("scale"); break;
       case "topics": show("topics"); break;
