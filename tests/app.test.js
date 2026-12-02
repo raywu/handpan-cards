@@ -2908,7 +2908,8 @@ test("RR: panelStops lists the Resources group in visual order in single column 
     const at = stubIds.map((id) => ids.indexOf(id));
     assert.ok(at.every((i) => i >= 0), display + ": every Resources stop is present");
     assert.deepStrictEqual([...at].sort((x, y) => x - y), at, display + ": Resources stops are in visual order");
-    assert.strictEqual(ids[ids.length - 2], "lang-select", "Language immediately precedes support");
+    assert.deepStrictEqual(Array.from(ids.slice(-3)), ["lang-select", "ftue-replay", "menu-support"],
+      "Language and Replay precede support");
   }
 });
 
@@ -9586,12 +9587,15 @@ describe("I18N", () => {
   test("I18N: the Language group follows Resources, is named by its heading, and #lang-select comes before support", async () => {
     const panel = pmPanel();
     const resources = panel.indexOf('<h3 class="panel-heading">Resources</h3>');
-    const lang = panel.indexOf('<div class="panel-group"><h3 class="panel-heading" id="panel-lang-heading">Language</h3><select id="lang-select" aria-labelledby="panel-lang-heading"></select></div>');
+    const lang = panel.indexOf('<h3 class="panel-heading" id="panel-lang-heading">Language</h3>');
     assert.ok(resources > 0 && lang > panel.indexOf('id="about-open"'), "the Language group does not follow the Resources group");
-    assert.strictEqual(panel.slice(lang).includes("<h3"), true);
-    assert.strictEqual(panel.slice(lang + 10).includes('class="panel-group"'), false, "a group follows Language");
+    const group = panel.slice(lang);
+    const picker = group.match(/<select\b[^>]*id="lang-select"[^>]*aria-labelledby="panel-lang-heading"[^>]*>/);
+    assert.ok(picker, "the Language picker is named by its own group heading");
+    assert.ok(group.indexOf('id="ftue-replay"') > picker.index, "Replay follows the Language picker in DOM order");
+    assert.strictEqual(group.includes('class="panel-group"'), false, "a group follows Language");
     const ids = langPanelStops(boot());
-    assert.deepStrictEqual(Array.from(ids.slice(-3)), ["about-open", "lang-select", "menu-support"]);
+    assert.deepStrictEqual(Array.from(ids.slice(-4)), ["about-open", "lang-select", "ftue-replay", "menu-support"]);
   });
 
   test("I18N: the options are AUTOMATIC (<detected endonym>) then one endonym per present table, in the fixed order", async () => {
