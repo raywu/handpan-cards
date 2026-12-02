@@ -4,10 +4,10 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -19892,7 +19892,7 @@ function panelStops() {
+@@ -19908,7 +19908,7 @@ function panelStops() {
            // Eng review amendment 1: the Resources links join the Tab trap
            // after the print controls, in DOM order.
-           ...(grid ? [...prints, ...scales] : [...scales, ...prints]), ftueReplay, ...res, lang, document.getElementById("menu-support")]
+           ...(grid ? [...prints, ...scales] : [...scales, ...prints]), ...res, lang, ftueReplay, document.getElementById("menu-support")]
 -    .filter(isStop);
 +    .filter(el => el && !el.disabled);
  }
