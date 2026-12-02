@@ -43,7 +43,7 @@ if [ "${CF_PAGES_BRANCH:-}" = "claude/rc-upgrade" ] && [ -f buy-me-a-coffee-rc.h
   cp buy-me-a-coffee-rc.html "$out/buy-me-a-coffee-rc.html"
 fi
 
-# The alternate tour placements and draft examples are isolated to design previews.
+# The guided comparison uses the compact side placement in short landscape.
 if [ "${CF_PAGES_BRANCH:-}" = "claude/rc-upgrade" ] && [ -f first-time-walkthrough.html ]; then
   cp first-time-walkthrough.html "$out/first-time-walkthrough.html"
 fi
