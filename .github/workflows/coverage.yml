@@ -2,13 +2,17 @@ name: TRI-65 touch Undo diagnostic
 
 on:
   workflow_dispatch:
+    inputs:
+      compare_chrome:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   focused:
-    if: github.ref == 'refs/heads/codex/tri65-touch-undo-diagnostic'
+    if: github.ref == 'refs/heads/codex/tri65-touch-undo-diagnostic' && !inputs.compare_chrome
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -25,7 +29,7 @@ jobs:
             node --test --test-name-pattern 'OQB.click.elsewhere.after.drop.fires.*touch' tests/editor_e2e.test.js
           done
   shard:
-    if: github.ref == 'refs/heads/codex/tri65-touch-undo-diagnostic'
+    if: github.ref == 'refs/heads/codex/tri65-touch-undo-diagnostic' && !inputs.compare_chrome
     runs-on: ubuntu-latest
     timeout-minutes: 32
     steps:
@@ -45,3 +49,27 @@ jobs:
         with:
           name: touch-undo-js-shard
           path: artifacts/js-results-2.json
+
+  chrome-comparison:
+    if: github.ref == 'refs/heads/codex/tri65-touch-undo-diagnostic' && inputs.compare_chrome
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        chrome: ['156.0.8078.80', '158.0.8127.36', '158.0.8127.107', '159.0.8154.33']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run identical focus test across Chrome builds
+        env:
+          CHROME_VERSION: ${{ matrix.chrome }}
+          HPC_OQB_PRINT_TRACE: "1"
+        run: |
+          curl -fSs -o "$RUNNER_TEMP/chrome.zip" "https://storage.googleapis.com/chrome-for-testing-public/$CHROME_VERSION/linux64/chrome-linux64.zip"
+          unzip -q "$RUNNER_TEMP/chrome.zip" -d "$RUNNER_TEMP"
+          export CHROME_BIN="$RUNNER_TEMP/chrome-linux64/chrome"
+          "$CHROME_BIN" --version
+          node --test --test-name-pattern 'OQB.click.elsewhere.after.drop.fires.*touch' tests/editor_e2e.test.js
