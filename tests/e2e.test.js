@@ -14513,7 +14513,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           });
           return { initial, groupName: group.getAttribute("aria-label"), states };`);
         assert.equal(proof.initial, 0, `${w}px: the first chord is active on load`);
-        assert.equal(proof.groupName, "和弦步驟");
+        assert.equal(proof.groupName, "和弦進行步驟");
         for (const [i, state] of proof.states.entries()) {
           const at = `${w}px: step ${i + 1}`;
           assert.equal(state.rail, names.join(" → "), `${at}: the rail contains terse chord names only`);
