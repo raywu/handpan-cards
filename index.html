@@ -1656,7 +1656,17 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
 #ftue button:focus-visible, #card.ftue-target:focus-visible, #next.ftue-target:focus-visible {outline:3px solid #a96f20; outline-offset:3px}
 #card.ftue-target .face, #next.ftue-target {outline:2px solid #e3c376; outline-offset:3px}
 #ftue .ftue-rows:has([data-ftue="restart"]) {display:grid; grid-template-columns:repeat(2,minmax(0,1fr))}
-#settings-panel #res-ftue-replay {min-height:44px; overflow-wrap:anywhere}
+#panel-language:has(#ftue-replay:not([hidden])) {
+  display:grid; grid-template-columns:minmax(0,2fr) minmax(0,1fr); gap:var(--sp-1);
+}
+#panel-language #panel-lang-heading {grid-column:1 / -1}
+#settings-panel #panel-language:has(#ftue-replay:not([hidden])) #lang-select {
+  padding-inline:var(--sp-1); letter-spacing:0;
+}
+#settings-panel #ftue-replay {
+  min-width:44px; min-height:44px; padding:0 var(--sp-1); overflow-wrap:anywhere;
+  font-size:.6875rem; line-height:1.1; letter-spacing:0; text-transform:none;
+}
 @media (hover:hover) {#ftue button:hover {filter:brightness(1.15)}}
 @media (max-width:359px) {
   #ftue {inset-block-start:env(safe-area-inset-top); padding-block:0; line-height:1.215}
@@ -2004,9 +2014,6 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
        onclick - a click must NOT call closePanel() (amendment 3).
        Joined into panelStops()/the Tab trap below, in DOM order. -->
   <div class="panel-col">
-  <div class="modebar" id="ftue-replay-row" hidden>
-    <button class="mode" id="res-ftue-replay" type="button"></button>
-  </div>
   <div class="panel-group">
     <h3 class="panel-heading">Resources</h3>
     <div class="modebar">
@@ -2021,7 +2028,11 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
       <button class="mode" type="button" id="about-open" aria-haspopup="dialog">ABOUT</button>
     </div>
   </div>
-  <div class="panel-group"><h3 class="panel-heading" id="panel-lang-heading">Language</h3><select id="lang-select" aria-labelledby="panel-lang-heading"></select></div>
+  <div class="panel-group" id="panel-language">
+    <h3 class="panel-heading" id="panel-lang-heading">Language</h3>
+    <select id="lang-select" aria-labelledby="panel-lang-heading"></select>
+    <button class="mode" id="ftue-replay" type="button" hidden></button>
+  </div>
   </div>
   </div>
 </div>
@@ -19878,8 +19889,7 @@ const desktopMQ = window.matchMedia("(min-width:1024px) and (min-height:700px)")
 function panelStops() {
   const prints = [...settingsPanel.querySelectorAll(".prints button")];
   const scales = [restoreBtn, document.getElementById("backup-open")];
-  const res = [...settingsPanel.querySelectorAll('#settings-panel a.mode[id^="res-"], #about-open')]
-    .filter(control => control.id !== "res-ftue-replay");
+  const res = [...settingsPanel.querySelectorAll('#settings-panel a.mode[id^="res-"], #about-open')];
   const lang = document.getElementById("lang-select");
   const col = document.querySelector("#settings-panel .panel-col");
   const grid = typeof getComputedStyle === "function" && !!col && getComputedStyle(col).display === "flex";
@@ -19891,7 +19901,7 @@ function panelStops() {
           // Tab follows the visual order and ends at the pinned support link.
           // Eng review amendment 1: the Resources links join the Tab trap
           // after the print controls, in DOM order.
-          ...(grid ? [...prints, ...scales] : [...scales, ...prints]), ftueReplay, ...res, lang, document.getElementById("menu-support")]
+          ...(grid ? [...prints, ...scales] : [...scales, ...prints]), ...res, lang, ftueReplay, document.getElementById("menu-support")]
     .filter(isStop);
 }
 function openPanel() {
@@ -21558,7 +21568,7 @@ const ftueProgress = document.getElementById("ftue-progress");
 const ftueCopy = document.getElementById("ftue-copy");
 const ftueActions = document.getElementById("ftue-actions");
 const ftueSkip = document.getElementById("ftue-skip");
-const ftueReplay = document.getElementById("res-ftue-replay");
+const ftueReplay = document.getElementById("ftue-replay");
 const ftueAnnounce = document.getElementById("ftue-announcement");
 const ftueNext = document.getElementById("next");
 const ftueHeader = document.querySelector("header");
@@ -21609,7 +21619,7 @@ function ftueVisibility() {
 
 function paintFtue(focus = false) {
   ftueReplay.textContent = t("ftue.replay");
-  document.getElementById("ftue-replay-row").hidden = !!ftueStep;
+  ftueReplay.hidden = !!ftueStep;
   ftue.setAttribute("aria-label", t("ftue.label"));
   ftueAnnounce.textContent = "";
   ftueVisibility();
