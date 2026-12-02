@@ -15490,17 +15490,21 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     await coachStep("read");
   }
 
-  async function finishPracticeLesson(advance) {
+  async function startProgressionLesson() {
     await b.click("#card");
     await coachStep("readDone");
     await coachAction("play");
     await coachStep("play");
-    assert.deepStrictEqual(await b.eval(`return [...document.querySelectorAll("#count .seq-chord")].map(el => el.tagName)`),
-      ["B", "SPAN", "SPAN"], "the real first progression chord is the only one marked current");
+  }
+
+  async function finishPracticeLesson(advance) {
+    await startProgressionLesson();
+    const activeChords = () => b.eval(`return [...document.querySelectorAll("#count .seq-chord")]
+      .flatMap((el, index) => el.tagName === "B" ? [index] : []);`);
+    assert.deepStrictEqual(await activeChords(), [0], "the real first progression chord is the only one marked current");
     await advance();
     await coachStep("playDone");
-    assert.deepStrictEqual(await b.eval(`return [...document.querySelectorAll("#count .seq-chord")].map(el => el.tagName)`),
-      ["SPAN", "B", "SPAN"], "only one real progression step advanced");
+    assert.deepStrictEqual(await activeChords(), [1], "only one real progression step advanced");
   }
 
   test("FTUE: fresh practice shows once, Skip persists, and Menu can replay", async () => {
@@ -15558,6 +15562,14 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       const first = await openTab();
       const second = await openTab();
       assert.notStrictEqual(first.sessionId, second.sessionId);
+      const appContextReady = `location.href === ${JSON.stringify(URL)} && typeof savedReady !== "undefined"`;
+      for (const tab of [first, second]) {
+        const deadline = Date.now() + 10000;
+        while (!await tab.evaluate(appContextReady)) {
+          assert.ok(Date.now() < deadline, "the peer document committed its practice app");
+          await sleep(30);
+        }
+      }
       await b.waitFor(`navigator.locks.query().then(state => state.pending.filter(lock => lock.name === ${JSON.stringify(lock)}).length >= 2)`,
         { label: "both independent cold boots queued for the same saved-state lock" });
       await b.eval(`window.releaseFirstVisitBarrier(); return true;`);
@@ -15588,6 +15600,46 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     await b.swipe("#card", -120);
     await coachStep("playDone");
     assert.strictEqual(await currentChord(), 1, "the next lesson follows exactly one native progression advance");
+  });
+
+  test("FTUE: switching native scales during progression updates the tutorial guidance", async () => {
+    await freshLoad();
+    // The existing unsupported-deck fixture has no home chord. Save it
+    // normally so both deck choices are real, hittable practice chips.
+    await generate("(C3) G3 D4 G4 D5");
+    const fixture = (await nativeSavedEnvelope(b)).preferredSelection;
+    assert.strictEqual(fixture.kind, "saved");
+    const preset = { kind: "builtin", id: "kurd" };
+    const switchScale = async (choice) => {
+      const chip = `#decks .chip[data-selection-kind="${choice.kind}"][data-selection-id="${choice.id}"]`;
+      await b.eval(`document.querySelector(${JSON.stringify(chip)}).scrollIntoView({block: "nearest", inline: "nearest"}); return true;`);
+      await b.click(chip);
+      await b.waitFor(`document.querySelector(${JSON.stringify(chip)})?.getAttribute("aria-current") === "true"`,
+        { label: "the chosen scale to become active" });
+      await nativeCommittedPreference(b, choice);
+    };
+    const teaching = () => b.eval(`return {
+      next: document.querySelector("#next").classList.contains("ftue-target"),
+      rail: !!document.querySelector("#count .seq-rail"),
+      choices: Array.from(document.querySelectorAll("#ftue-actions button"), button => button.dataset.ftue),
+    };`);
+
+    await switchScale(preset);
+    await replayTutorial();
+    await startProgressionLesson();
+    assert.deepStrictEqual(await teaching(), { next: true, rail: true, choices: [] });
+
+    await switchScale(fixture);
+    await coachStep("play");
+    assert.deepStrictEqual(await teaching(), { next: false, rail: false, choices: ["scale", "example"] },
+      "an unavailable progression shows the native empty card and alternate tutorial actions");
+
+    await switchScale(preset);
+    await coachStep("play");
+    assert.deepStrictEqual(await teaching(), { next: true, rail: true, choices: [] },
+      "returning to a playable scale restores the Next cue");
+    await b.click("#next");
+    await coachStep("playDone");
   });
 
   test("FTUE: Add my scale uses native Back and discard without saving", async () => {
@@ -15713,7 +15765,9 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
   });
 
   test("FTUE: direct Add and previously used practice preferences never claim a new visitor", async () => {
-    await freshLoad({ preferences: null, target: URL + "#add" });
+    // A different search forces a fresh document even if another journey left
+    // the same base URL with a hash. This exercises cold #add route handling.
+    await freshLoad({ preferences: null, target: URL + "?entry=direct#add" });
     await editorOpen();
     assert.strictEqual(await b.eval(`return ${coachIsVisible}`), false);
     assert.strictEqual((await stored())?.walkthroughShown, undefined);

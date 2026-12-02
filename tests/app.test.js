@@ -2852,9 +2852,16 @@ test("PM rule 7: HANDPAN 101 is the second Resources link, the /handpan-101/ pag
   assert.strictEqual(rows[1][1], "", "the row is a plain full-width modebar");
 });
 
-test("RR: Resources rows are EXPLORE SCALES, HANDPAN 101, ABOUT, each alone and full width, and the group has no external link", () => {
+function pmResources() {
   const panel = pmPanel();
-  const group = panel.slice(panel.indexOf('<h3 class="panel-heading">Resources</h3>'), panel.indexOf('id="panel-lang-heading"'));
+  const heading = panel.indexOf('<h3 class="panel-heading">Resources</h3>');
+  const nextGroup = panel.indexOf('<div class="panel-group">', heading);
+  assert.ok(heading >= 0 && nextGroup > heading, "Resources is a distinct Menu group");
+  return panel.slice(heading, nextGroup);
+}
+
+test("RR: Resources rows are EXPLORE SCALES, HANDPAN 101, ABOUT, each alone and full width, and the group has no external link", () => {
+  const group = pmResources();
   const rows = [...group.matchAll(/<div class="modebar([^"]*)">([\s\S]*?)<\/div>/g)];
   assert.strictEqual(rows.length, 3);
   assert.deepStrictEqual(rows.map((r) => [...r[2].matchAll(/\bid="([^"]+)"/g)].map((m) => m[1])),
@@ -2889,7 +2896,7 @@ test("RR: panel.explore is in every i18n table", () => {
 });
 
 test("RR: panelStops lists the Resources group in visual order in single column and both grid modes", () => {
-  const stubIds = [...pmPanel().matchAll(/<(?:a|button)\b[^>]*id="(res-[\w-]+|about-open)"/g)].map((m) => m[1]);
+  const stubIds = [...pmResources().matchAll(/<(?:a|button)\b[^>]*id="(res-[\w-]+|about-open)"/g)].map((m) => m[1]);
   assert.deepStrictEqual(stubIds, ["res-explore", "res-handpan-101", "about-open"], "DOM order is visual order");
   for (const display of ["block", "flex"]) {
     const app = boot();
