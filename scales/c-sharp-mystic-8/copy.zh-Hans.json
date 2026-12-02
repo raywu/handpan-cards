@@ -1,12 +1,12 @@
 {
   "title": "C# Mystic 8 手碟和弦表",
-  "description": "C# Mystic 8 的入门和弦卡，包含 C# 小三和弦、强力和弦和小七和弦，附演奏音位。",
+  "description": "用 C# Mystic 8 的和弦卡练习 C# 小三和弦、强力和弦和小七和弦，看看每个和弦要弹哪些音、这些音在什么位置。",
   "updated": "2026-12-01",
-  "lead_html": "这款手碟的配置没有 <b>iv</b> 或 <b>v</b> 的和弦卡，可以先从下方三张基于 <b>i</b> 的和弦卡练起。",
+  "lead_html": "这个配置没有 <b>iv</b> 或 <b>v</b> 和弦卡，可以先练下方以 <b>i</b> 为基础的三张卡。",
   "alias_html": "",
   "history_html": [
     "C# Mystic 使用 C#、D#、E、G#、A、B 六种音，相当于 C# 自然小调省略 F#。<a href=\"https://maginstruments.com/?p=7893\">MAG Instruments</a> 列出的八音配置为 C# G# A C# D# E G# B，并指出它和 Integral 相近，但最后一个音不同。配置从低音起步，在高音结束，因此音色格外深沉。"
   ],
   "who_html": "",
-  "progression_tail_html": "，均可在上壳演奏。"
+  "progression_tail_html": "，这些和弦都能用上壳的音弹出来。"
 }

@@ -5,7 +5,7 @@ diff --git a/zh-hant/handpan-101/index.html b/zh-hant/handpan-101/index.html
 +++ b/zh-hant/handpan-101/index.html
 @@ -154,7 +154,7 @@ a.res{display:inline-block;min-height:44px;min-width:44px;box-sizing:border-box;
  <h2>手碟和弦</h2>
- <p>和弦由音階中的三個或更多音組成。可以同時敲響，也可以依序敲出，後者稱為琶音。每個手碟都有幾組能直接用它的音演奏的和弦。</p>
+ <p>和弦由音階裡三個或更多音組成。這些音可以一起彈，也可以一個接一個彈。後一種彈法叫做琶音。每個手碟都能用自己配置的音彈出幾種和弦。</p>
  <p><a href="/zh-hant/scales/">按音階瀏覽和弦表</a>。如果你用的是 Neotone 配置，可以參考<a href="/scales/neotone/" hreflang="en">英文版 Neotone 手碟和弦表</a>。</p>
 -<div class="ctas"><a class="open" href="/?lang=zh-Hant">練習和弦</a><a class="open ghost" href="/?lang=zh-Hant#add">新增自己的音階</a></div>
 +<div class="ctas"><a class="open" href="/?lang=zh-Hant">練習和弦</a><a class="open ghost" href="/#add">新增自己的音階</a></div>

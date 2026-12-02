@@ -1,12 +1,12 @@
 {
   "title": "D Amara 9 手碟和弦表",
-  "description": "查看 D Amara 9（Celtic Minor）的音阶、和弦卡和演奏音位，从三个入门和弦开始练习。",
+  "description": "查看 D Amara 9（Celtic Minor）的音阶、和弦卡和图上标出的音位，从三个入门和弦开始练习。",
   "updated": "2026-12-01",
-  "lead_html": "Amara 带有小调色彩，第五级上方没有紧邻的半音。可以先练下方三个和弦，对照每张卡列出的音弹出和弦，再换下一张。",
+  "lead_html": "Amara 带有小调色彩，还省去了比第五级高半音的那个音。可以从下方三个和弦开始。照着每张卡下方列出的音弹和弦，再换下一张。",
   "alias_html": "也称 Celtic 或 Celtic Minor。",
   "history_html": [
     "D Amara 源自 D 自然小调，省略第六级 Bb。九音配置为 D A C D E F G A C。<a href=\"https://isthmusinstruments.com/isthmus-handpan-blog/what-is-a-handpan-scale\">Isthmus Instruments</a> 指出，Celtic 和 Amara 多半通用，各家制作者有自己的版本。<a href=\"https://maginstruments.com/10-handpan-scales-which-one-is-right-for-you/\">MAG Instruments</a> 也将这两个名称与 D 自然小调联系起来。有些制作者以 <a href=\"https://didgeproject.com/product/aura-handpan-various-scales-raw-steel/\">D Celtic Minor</a> 的名称销售这个音阶。"
   ],
   "who_html": "",
-  "progression_tail_html": "，均可在上壳演奏。也可参考<a href=\"https://www.youtube.com/shorts/YcmgdgZTpHc\" target=\"_blank\" rel=\"noopener\">七种和弦演奏方式</a>。"
+  "progression_tail_html": "，这些和弦都能用上壳的音弹出来。也可以试试<a href=\"https://www.youtube.com/shorts/YcmgdgZTpHc\" target=\"_blank\" rel=\"noopener\">弹和弦的七种方法</a>。"
 }

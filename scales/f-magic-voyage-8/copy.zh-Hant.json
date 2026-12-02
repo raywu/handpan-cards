@@ -1,6 +1,6 @@
 {
   "title": "F Magic Voyage 8 手碟和弦表",
-  "description": "F Magic Voyage 8 的手碟音階、和弦卡與入門和弦進行。看圖找到要敲奏的音位，再用 Handpan Theory 練習。",
+  "description": "F Magic Voyage 8 的手碟音階、和弦卡與入門和弦進行。看圖找到要彈的音，再用 Handpan Theory 練習。",
   "updated": "2026-11-30",
   "lead_html": "Magic Voyage 以 F 為中心音。這個配置少了第四級和第六級，可以先從下方三張以 F 為根音的和弦卡練起。",
   "alias_html": "",
@@ -8,5 +8,5 @@
     "八音配置以 F 為中心音，上殼外圈為 Ab C Eb F G Ab C，共使用 F、Ab、C、Eb、G 五種音。G 是相對 F 的大二度，和 Ab 只差半音，讓這個配置多了一點張力。"
   ],
   "who_html": "",
-  "progression_tail_html": "，皆可在上殼演奏。"
+  "progression_tail_html": "，只用上殼的音就能彈。"
 }
