@@ -257,7 +257,7 @@ def hub_section(name, blurb, items):
             (esc(name), esc(blurb)) + "\n".join(items) + "\n</ul>\n</section>\n")
 
 
-def hub_sections(rows, script):
+def hub_sections(rows, script, avail=None):
     locale = load_zh()[script] if script != "en" else None
     for name, blurb in GROUPS:
         members = [r for r in rows if r["group"] == name]
@@ -278,8 +278,8 @@ def hub_sections(rows, script):
         return
 
     yield hub_section("Neotone", summary, (
-        hub_item(slug, name, cta, neotone_chart_label(slug, script), script=script,
-                 english_chart=not has_localized_copy(slug, script))
+        hub_item(slug, name, cta, neotone_chart_label(slug, script, avail), script=script,
+                 english_chart=slug not in avail[script])
         for slug, name, cta in ((NEOTONE_SLUG, "Neotone", ""), (SERENITY_SLUG, SERENITY_NAME, serenity["cta"]))
     ))
 
@@ -312,22 +312,22 @@ def discover(rows):
     return {script: {slug for slug in slugs if has_localized_copy(slug, script)} for script in SCRIPTS}
 
 
-def neotone_chart_label(slug, script):
+def neotone_chart_label(slug, script, avail):
     z = load_zh()[script]
     key = "hub_neotone_chart" if slug == NEOTONE_SLUG else "hub_serenity_chart"
-    return z[key] if has_localized_copy(slug, script) else z[key + "_fallback"]
+    return z[key] if slug in avail[script] else z[key + "_fallback"]
 
 
-def neotone_chart_href(slug, script):
-    chart_prefix = prefix(script) if has_localized_copy(slug, script) else ""
+def neotone_chart_href(slug, script, avail):
+    chart_prefix = prefix(script) if slug in avail[script] else ""
     return f"/{chart_prefix}scales/{slug}/"
 
 
-def neotone_chart_link(slug, script, label=None):
-    localized = has_localized_copy(slug, script)
+def neotone_chart_link(slug, script, avail, label=None):
+    localized = slug in avail[script]
     language = "" if localized else ' hreflang="en"'
-    label = label if localized and label is not None else neotone_chart_label(slug, script)
-    return '<a href="%s"%s>%s</a>' % (neotone_chart_href(slug, script), language, esc(label))
+    label = label if localized and label is not None else neotone_chart_label(slug, script, avail)
+    return '<a href="%s"%s>%s</a>' % (neotone_chart_href(slug, script, avail), language, esc(label))
 
 
 def prefix(script):
@@ -380,7 +380,7 @@ def hub_page(rows=None, script="en", avail=None):
     avail = avail if avail is not None else discover(rows)
     scripts = [sc for sc in SCRIPTS if avail[sc]]
     if script != "en":
-        return hub_page_zh([r for r in rows if r["slug"] in avail[script]], script, scripts)
+        return hub_page_zh([r for r in rows if r["slug"] in avail[script]], script, scripts, avail)
     url = SITE + "scales/"
     title = "Handpan scale chord charts"
     description = ("Handpan chord charts for %d scales, grouped by sound, with the notes to play for each chord."
@@ -406,7 +406,7 @@ def zh_link_item(row, script, avail):
     return '<li><a href="%s">%s</a></li>' % (href, esc(z["related_link"].format(name=row["name"])))
 
 
-def hub_page_zh(rows, script, scripts):
+def hub_page_zh(rows, script, scripts, avail):
     z = load_zh()[script]
     url = SITE + prefix(script) + "scales/"
     title = z["hub_title"]
@@ -417,7 +417,7 @@ def hub_page_zh(rows, script, scripts):
     out.append('<header><p>%s</p>\n<h1>%s</h1>\n' % (localized_lockup(script, z["home_aria"]), esc(title)))
     out.append('<p style="margin-top:8px">%s</p>\n<p class="muted" style="margin-top:6px">%s</p>\n</header>\n'
                % (esc(z["hub_intro"]), esc(z["not_steel"])))
-    out.extend(hub_sections(rows, script))
+    out.extend(hub_sections(rows, script, avail))
     out.append('<p class="muted">%s</p>\n</main>\n</body>\n</html>\n' % esc(z["footer"]))
     return "".join(out)
 
@@ -751,8 +751,9 @@ def default_tbody(d, link, script="en"):
         href = localized_app_href("/#s=" + link[d["name"]], script)
         label = z["cta"].format(name=d["name"]) if z else "Practice " + d["name"]
         cta = '<a class="open" href="%s">%s</a>' % (html.escape(href), esc(label))
+    credit = d.get("hotkey") or (z["neo_reo_credit"] if z else d["credit"])
     out.append('<tbody>\n<tr><th scope="rowgroup">%s<span class="hk">%s</span></th>%s<td rowspan="3">%s</td></tr>\n'
-               % (esc(d["name"]), esc(d.get("hotkey") or d["credit"]), heads, cta))
+               % (esc(d["name"]), esc(credit), heads, cta))
     out.append('<tr><th scope="row">%s</th>%s</tr>\n' % (esc(z["neo_top"] if z else "Top Notes"), cells([ding] + top)))
     out.append('<tr%s><th scope="row">%s</th>%s</tr>\n'
                % (' class="nomut"' if not spread and not d["mutant"] else "",
@@ -942,7 +943,7 @@ def render_zh(row, data, rows_by_slug, copy, alt, script, avail):
         z = dict(z, card_copy_lang="en")
     avail = avail if avail is not None else discover(list(rows_by_slug.values()))
     scripts = [sc for sc in SCRIPTS if row["slug"] in avail[sc]]
-    updated = copy.get("updated", row.get("updated", UPDATED)) if neo else copy["updated"]
+    updated = copy["updated"]
     name = row["name"]
     pre = "/" + prefix(script)
     url = SITE + prefix(script) + "scales/%s/" % row["slug"]
@@ -968,12 +969,12 @@ def render_zh(row, data, rows_by_slug, copy, alt, script, avail):
         crumbs[1:] = [{"@type": "ListItem", "position": i + 2, "name": label, "item": href}
                       for i, (label, href) in enumerate([
                           (z["crumb_hub"], SITE + prefix(script) + "scales/"),
-                          ("Neotone", SITE.rstrip("/") + neotone_chart_href(NEOTONE_SLUG, script)),
+                          ("Neotone", SITE.rstrip("/") + neotone_chart_href(NEOTONE_SLUG, script, avail)),
                           (name, url),
                       ])]
         graph.update(creator={"@type": "Person", "name": "Reo Matsumoto"}, citation=SERENITY_VIDEO,
                      isBasedOn=SERENITY_VIDEO)
-        trail = neotone_chart_link(NEOTONE_SLUG, script, "Neotone") + " &rsaquo; " + esc(name)
+        trail = neotone_chart_link(NEOTONE_SLUG, script, avail, "Neotone") + " &rsaquo; " + esc(name)
     out.append('<script type="application/ld+json">%s</script>\n' % json.dumps(graph, ensure_ascii=False,
                                                                              separators=(",", ":")))
     out.append("</head>\n<body>\n<main>\n")
@@ -1022,14 +1023,14 @@ def render_zh(row, data, rows_by_slug, copy, alt, script, avail):
         if single:
             out.append(neotone_table(z["neo_field_heading"].format(name=name), z["neo_field_intro"],
                                       row["defaults"], {name: data["share"]}, script))
-            related = neotone_chart_link(NEOTONE_SLUG, script)
+            related = neotone_chart_link(NEOTONE_SLUG, script, avail)
         else:
             out.append(defaults_html(row, data["defaults"], script))
             add_href = 'href="%s"' % html.escape(localized_app_href("/#add", script))
             steps = [step.replace('href="/#add"', add_href) for step in copy["steps_html"]]
             out.append('<section class="plain">\n<h2>%s</h2>\n<ol>%s</ol>\n</section>\n'
                        % (esc(z["neo_own"]), "".join("<li>%s</li>\n" % step for step in steps)))
-            related = neotone_chart_link(SERENITY_SLUG, script, z["neo_serenity_more"])
+            related = neotone_chart_link(SERENITY_SLUG, script, avail, z["neo_serenity_more"])
         out.append('<section class="related">\n<h2>%s</h2>\n<p>%s</p>\n'
                    '<p><a href="%sscales/">%s</a></p>\n</section>\n'
                    % (esc(z["neo_related"]), related, pre, esc(z["all_link"].format(n=len(load_rows())))))

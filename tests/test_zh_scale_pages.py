@@ -162,8 +162,9 @@ class ZhPageTest(unittest.TestCase):
 
     def test_chord_card_svgs_and_step_order_are_the_english_baseline(self):
         scripts = gen.discover(world()["rows"])
-        self.assertEqual(len(scripts["zh-Hant"]), 16)
-        for slug in sorted(scripts["zh-Hant"]):
+        standard = set(world()["by"])
+        self.assertEqual(len(scripts["zh-Hant"] & standard), 16)
+        for slug in sorted(scripts["zh-Hant"] & standard):
             english = page(slug)
             english_svgs = svgs(english)
             names = [name for name, _, _ in cards(english)]
@@ -328,6 +329,8 @@ class ZhPageTest(unittest.TestCase):
                     self.assertEqual(localized.links.keys(), english.links.keys())
                     self.assertEqual([name for name, _, _ in cards(html)],
                                      [name for name, _, _ in cards(english_html)])
+                    self.assertEqual(re.findall(r"<td>([^<]*)</td>", html),
+                                     re.findall(r"<td>([^<]*)</td>", english_html))
                     self.assertEqual(sum(tag == "tr" for tag, _ in localized.tags),
                                      sum(tag == "tr" for tag, _ in english.tags))
                     def app_links(source):
@@ -498,7 +501,7 @@ class ZhCommittedBytesTest(unittest.TestCase):
 
         for script, directory in SCRIPTS.items():
             localized_pages = sorted((root / directory / "scales").glob("**/index.html"))
-            self.assertEqual(len(localized_pages), 17)
+            self.assertEqual(len(localized_pages), 19)
             for path in localized_pages:
                 english = root.joinpath(*path.relative_to(root).parts[1:])
                 with self.subTest(script=script, guide=path.parent.name):
@@ -516,7 +519,7 @@ class ZhCommittedBytesTest(unittest.TestCase):
             targets = {"/scales/": f"/{directory}/scales/"}
             for path in (root / directory / "scales").glob("*/index.html"):
                 targets[f"/scales/{path.parent.name}/"] = f"/{directory}/scales/{path.parent.name}/"
-            self.assertEqual(len(targets), 17)
+            self.assertEqual(len(targets), 19)
             self.assertTrue((root / directory / "handpan-101/index.html").is_file())
             targets["/handpan-101/"] = f"/{directory}/handpan-101/"
             expected[script] = targets
