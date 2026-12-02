@@ -53,23 +53,37 @@ jobs:
   chrome-comparison:
     if: github.ref == 'refs/heads/codex/tri65-touch-undo-diagnostic' && inputs.compare_chrome
     runs-on: ubuntu-latest
-    timeout-minutes: 8
-    strategy:
-      fail-fast: false
-      matrix:
-        chrome: ['156.0.8078.80', '158.0.8127.36', '158.0.8127.107', '159.0.8154.33']
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Run identical focus test across Chrome builds
+      - name: Compare installed and archived Chrome on the same runner
         env:
-          CHROME_VERSION: ${{ matrix.chrome }}
           HPC_OQB_PRINT_TRACE: "1"
         run: |
-          curl -fSs -o "$RUNNER_TEMP/chrome.zip" "https://storage.googleapis.com/chrome-for-testing-public/$CHROME_VERSION/linux64/chrome-linux64.zip"
+          curl -fSs -o "$RUNNER_TEMP/chrome.zip" "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.36/linux64/chrome-linux64.zip"
           unzip -q "$RUNNER_TEMP/chrome.zip" -d "$RUNNER_TEMP"
-          export CHROME_BIN="$RUNNER_TEMP/chrome-linux64/chrome"
-          "$CHROME_BIN" --version
-          node --test --test-name-pattern 'OQB.click.elsewhere.after.drop.fires.*touch' tests/editor_e2e.test.js
+          mkdir -p artifacts
+          for attempt in 1 2 3 4; do
+            for binary in /usr/bin/google-chrome /opt/google/chrome/chrome "$RUNNER_TEMP/chrome-linux64/chrome"; do
+              export CHROME_BIN="$binary"
+              label=$(printf '%s' "$binary" | tr '/' '_')
+              printf '%s attempt %s: ' "$binary" "$attempt"
+              "$CHROME_BIN" --version
+              if node --test --test-name-pattern 'OQB.click.elsewhere.after.drop.fires.*touch' tests/editor_e2e.test.js > "artifacts/$attempt-$label.tap" 2>&1; then
+                result=0
+              else
+                result=$?
+              fi
+              printf 'exit=%s
+' "$result"
+              grep -E '^# (tests|pass|fail|skipped)' "artifacts/$attempt-$label.tap"
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-undo-cft-comparison
+          path: artifacts/
