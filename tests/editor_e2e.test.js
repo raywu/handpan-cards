@@ -4673,7 +4673,38 @@ function run() {
         });
 
         async function checkFirstUndoAfterDrop(kind) {
-          await setup(SCALE);
+          const traceScript = kind === "touch" && await b.send("Page.addScriptToEvaluateOnNewDocument", { source: `
+            window.oqbTrace = [];
+            const record = (phase, event) => {
+              if (!window.oqbPhase || window.oqbTrace.length >= 160) return;
+              const undo = document.getElementById("editor-undo");
+              const box = undo?.getBoundingClientRect();
+              window.oqbTrace.push({
+                phase, step: window.oqbPhase, type: event.type, time: event.timeStamp,
+                trusted: event.isTrusted, prevented: event.defaultPrevented,
+                pointer: event.pointerId, primary: event.isPrimary,
+                target: event.target?.id, x: event.clientX, y: event.clientY,
+                same: undo === window.oqbUndo, disabled: undo?.disabled,
+                inert: Boolean(undo?.closest("[inert]")), focused: document.hasFocus(),
+                hit: box && document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.id
+              });
+            };
+            for (const type of ["pointerdown", "pointerup", "pointercancel", "lostpointercapture",
+              "touchstart", "touchend", "touchcancel", "mousedown", "mouseup", "click"]) {
+              window.addEventListener(type, event => {
+                if (!window.oqbPhase) return;
+                record("capture",event);
+                setTimeout(() => record("after",event),0);
+              }, { capture: true, passive: true });
+              window.addEventListener(type, event => record("bubble",event), { passive: true });
+            }
+          ` });
+          try {
+            await setup(SCALE);
+          } finally {
+            if (traceScript) await b.send("Page.removeScriptToEvaluateOnNewDocument", {identifier: traceScript.identifier});
+          }
+          await b.eval('window.oqbUndo = document.getElementById("editor-undo"); window.oqbPhase = "drag"; return true;');
           const before = await core(), depth = await pastLen();
           await dragPlacedNote("rim", "outside", kind, null, { index: 3 });
           assert.ok(!(await names("rim")).includes("D4"), "the native drop removed its source");
@@ -4683,7 +4714,7 @@ function run() {
             return !undo.disabled && undo.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
           })()`, { label: "the pinned Undo to accept the first post-drop press" });
           const point = await centreOf("#editor-undo");
-          await b.eval(`window.postDropEvents = [];
+          await b.eval(`window.oqbPhase = "undo"; window.postDropEvents = [];
             for (const type of ["touchstart", "touchend", "pointerdown", "pointerup", "click"]) {
               window.addEventListener(type, event => {
                 window.postDropEvents.push([event.type, event.target.id, event.pointerId]);
@@ -4702,9 +4733,10 @@ function run() {
           try {
             await b.waitFor(`editorSession.history.past.length === ${depth}`, { label: "one native Undo press to run" });
           } catch (error) {
-            const events = await b.eval("return window.postDropEvents;");
-            assert.fail(`${error.message}. Events: ${JSON.stringify(events)}`);
+            const events = await b.eval("return window.oqbTrace ?? window.postDropEvents;");
+            assert.fail(`${error.message}. Trace: ${JSON.stringify(events)}`);
           }
+          if (kind === "touch" && process.env.HPC_OQB_PRINT_TRACE === "1") console.log("OQB_TRACE", JSON.stringify(await b.eval("return window.oqbTrace")));
           assert.deepStrictEqual(await core(), before, "the first native press restored the dropped note");
         }
 
