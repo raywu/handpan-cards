@@ -520,7 +520,9 @@ SWIPE_DRIVER = progression_driver(
 SWIPE_JS = SWIPE_MODULE + "\n" + SWIPE_DRIVER
 # Reserve room for reciprocal hreflang in the two Neotone pages while keeping
 # the original page-size caps. The shared script starts with a block comment.
-NEOTONE_SWIPE_JS = "\n".join(line.lstrip() for line in SWIPE_JS.split("*/", 1)[1].strip().splitlines())
+NEOTONE_SWIPE_JS = "\n".join(
+    line.lstrip() for line in re.sub(r"\A/\*.*?\*/\s*", "", SWIPE_JS, count=1, flags=re.S).splitlines()
+)
 ZH_SWIPE_JS = SWIPE_MODULE + "\n" + progression_driver(
     'H.map(h=>h.shadowRoot.querySelector(".fname").textContent'
     '.replace(/[&<>]/g,x=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[x])))',
