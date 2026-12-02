@@ -5770,8 +5770,8 @@ function run() {
           await waitRelease(true);
         });
 
-        test("drag ux E2: a drop keeps the drawer closed, cancellation restores it, and Undo is usable", async () => {
-          for (const how of ["drop", "cancel", "escape", "off"]) {
+        for (const how of ["drop", "cancel", "escape", "off"]) {
+          test(`drag ux E2: ${w}x${h} ${how} clears drag presentation with the expected history`, async () => {
             await setup(SCALE_, w, h);
             const before = await model();
             const depth = await dragHistory();
@@ -5803,8 +5803,8 @@ function run() {
               assert.strictEqual(await dragHistory(), depth);
               assert.deepStrictEqual(await model(), before);
             }
-          }
-        });
+          });
+        }
 
         test("drag ux E3: the fitted pan stays in view and native drops land at their previewed seats", async () => {
           const cases = [
