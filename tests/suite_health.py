@@ -51,13 +51,13 @@ FLOORS = {
     "tests/test_pdf_parity.py": 16,
     "tests/test_icons.py": 19,
     "tests/test_scale_pages.py": 159,
-    "tests/test_site_files.py": 31,
+    "tests/test_site_files.py": 32,
     "tests/test_ci_scope.py": 36,
     "tests/test_web_fonts.py": 10,
     "tests/test_zh_scale_pages.py": 37,
     # node
     "tests/app.test.js": 805,
-    "tests/e2e.test.js": 435,
+    "tests/e2e.test.js": 436,
     "tests/e2e_sync.test.js": 50,
     "tests/harness.test.js": 67,
     # pre-seeded for the scale-engine lanes; each lane raises its own row only.

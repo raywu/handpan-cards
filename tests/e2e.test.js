@@ -14399,6 +14399,55 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       }
     });
 
+    test("JA-HANDOFF: Japanese Practice and Resources preserve language and scale identity", async () => {
+      const hook = await b.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: 'Object.defineProperty(navigator, "languages", { get: () => ["en-US"] });',
+      });
+      const clickVisible = async selector => {
+        await center(selector);
+        await b.click(selector);
+      };
+      const visit = async () => {
+        await loadPage("d-kurd-10", "ja");
+        assert.equal(await b.eval("return document.documentElement.lang"), "ja");
+        await clickVisible(".ctas a.open");
+        await b.waitFor(`location.pathname === "/" && location.hash === "#deck=d-kurd-10" && ${APP_READY_EXPR}`,
+          { label: "Japanese Practice opens the same scale" });
+      };
+      try {
+        await freshLoad();
+        await b.setViewport(380, 800, true);
+        await visit();
+        assert.deepEqual(await b.eval(`
+          return [document.documentElement.lang, document.getElementById("lang-select").value, store.lang ?? null];
+        `), ["ja", "auto", null]);
+
+        await openSettingsPanel();
+        assert.deepEqual(await b.eval(`
+          return ["res-explore", "res-handpan-101"].map(id => document.getElementById(id).getAttribute("href"));
+        `), ["/ja/scales/", "/ja/handpan-101/"]);
+        await clickVisible("#about-open");
+        await b.waitFor('document.activeElement.id === "about-close"');
+        assert.deepEqual(await b.eval(`
+          const dialog = document.getElementById("about");
+          return [dialog.closest("[lang]").lang,
+            !!dialog.querySelector('a[href="/ja/scales/neotone/"]:not([hreflang])'),
+            dialog.scrollWidth <= dialog.clientWidth + 1];
+        `), ["ja", true, true]);
+        await b.key("Escape", "Escape", 27);
+        await b.waitFor('document.getElementById("about").hidden && document.activeElement.id === "settings-trigger"');
+
+        await b.eval('setLang("en"); return true;');
+        await visit();
+        assert.equal(await b.eval("return document.documentElement.lang"), "en");
+        await openSettingsPanel();
+        assert.equal(await b.eval('return document.getElementById("res-explore").getAttribute("href");'), "/scales/");
+      } finally {
+        await b.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: hook.identifier });
+        await freshLoad();
+      }
+    });
+
     test("ZH-RESOURCES: About and Handpan 101 follow Traditional Chinese and restore the English fallbacks", async () => {
       const articlePath = "/zh-hant/handpan-101/";
       const choose = async (value, language) => {

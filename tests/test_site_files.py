@@ -201,7 +201,7 @@ class SiteFilesTest(unittest.TestCase):
             for f in ("indexnow-key.txt",):
                 if f in tracked_files():
                     expected.add(f)
-            for d in allow_dirs + ["zh-hant", "zh-hans", "fonts"]:
+            for d in allow_dirs + ["zh-hant", "zh-hans", "ja", "fonts"]:
                 for f in tracked_files():
                     if f.startswith(d + "/"):
                         expected.add(f)
@@ -311,6 +311,11 @@ def publish_fake(optional):
 
 
 class OptionalPublishTest(unittest.TestCase):
+    def test_publish_refuses_an_incomplete_japanese_cohort_before_copying(self):
+        code, built = publish_fake(["ja/", "ja/handpan-101/", "ja/scales/"])
+        self.assertNotEqual(code, 0)
+        self.assertEqual(built, set())
+
     def test_publish_copies_the_zh_fonts_and_key_paths_only_when_present(self):
         code, built = publish_fake([])
         self.assertEqual(code, 0)
