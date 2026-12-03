@@ -121,15 +121,15 @@ class SiteFilesTest(unittest.TestCase):
     def test_sitemap_lists_the_root_every_scale_page_and_handpan_101(self):
         locs = {e.text.strip() for e in sitemap_tree().iter(NS + "loc")}
         pages = set()
-        for prefix in ("", "zh-hant/", "zh-hans/"):
+        for prefix in ("", "zh-hant/", "zh-hans/", "ja/"):
             pages |= {SITE + os.path.relpath(os.path.dirname(f), ROOT).replace(os.sep, "/") + "/"
                       for f in glob.glob(os.path.join(ROOT, prefix + "scales", "*", "index.html"))}
         self.assertTrue(pages)
         hubs = {SITE + "scales/"}
-        for prefix in ("zh-hant/", "zh-hans/"):
+        for prefix in ("zh-hant/", "zh-hans/", "ja/"):
             if os.path.isfile(os.path.join(ROOT, prefix + "scales", "index.html")):
                 hubs.add(SITE + prefix + "scales/")
-        articles = {SITE + prefix + "handpan-101/" for prefix in ("", "zh-hant/", "zh-hans/")
+        articles = {SITE + prefix + "handpan-101/" for prefix in ("", "zh-hant/", "zh-hans/", "ja/")
                     if os.path.isfile(os.path.join(ROOT, prefix + "handpan-101", "index.html"))}
         self.assertEqual(locs, {SITE} | pages | hubs | articles)
 
@@ -201,7 +201,7 @@ class SiteFilesTest(unittest.TestCase):
             for f in ("indexnow-key.txt",):
                 if f in tracked_files():
                     expected.add(f)
-            for d in allow_dirs + ["zh-hant", "zh-hans", "fonts"]:
+            for d in allow_dirs + ["zh-hant", "zh-hans", "ja", "fonts"]:
                 for f in tracked_files():
                     if f.startswith(d + "/"):
                         expected.add(f)
@@ -311,6 +311,11 @@ def publish_fake(optional):
 
 
 class OptionalPublishTest(unittest.TestCase):
+    def test_publish_refuses_an_incomplete_japanese_cohort_before_copying(self):
+        code, built = publish_fake(["ja/", "ja/handpan-101/", "ja/scales/"])
+        self.assertNotEqual(code, 0)
+        self.assertEqual(built, set())
+
     def test_publish_copies_the_zh_fonts_and_key_paths_only_when_present(self):
         code, built = publish_fake([])
         self.assertEqual(code, 0)

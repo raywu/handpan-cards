@@ -1,0 +1,12 @@
+{
+  "title": "D Aegean 18のハンドパンコード表",
+  "description": "D Aegean 18のコード表。Dリディアンのハンドパンで、上面と底面のどの音を一緒に弾くか確認できます。",
+  "updated": "2026-12-02",
+  "lead_html": "Aegeanは、Dを中心音にした明るい配置です。まずは<b>I</b>のカードを見てみましょう。カードで色が付いている音を一緒に鳴らし、次のカードへ進みましょう。",
+  "alias_html": "Aegean Lydianとも呼ばれます。",
+  "history_html": [
+    "D Aegeanはリディアン・モードをもとにしています。<a href=\"https://maginstruments.com/?p=7893\" lang=\"en\">MAG Instruments</a>によると、長音階の第4音を半音上げたのがリディアンの響きです。Dを主音にすると、D、E、F#、G#、A、B、C#になります。同社はAegeanを、メジャーとマイナーの間のような響きも感じられる明るい音階として紹介しています。名前はエーゲ海にちなみます。"
+  ],
+  "who_html": "",
+  "progression_tail_html": "。上面の音と、カードに示された底面の音を使います。"
+}

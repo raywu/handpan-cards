@@ -1,0 +1,13 @@
+# kills: test_publish_refuses_an_incomplete_japanese_cohort_before_copying
+# suite: python3 -m unittest tests.test_site_files.OptionalPublishTest.test_publish_refuses_an_incomplete_japanese_cohort_before_copying
+# fault: A partial Japanese tree is copied before its companion pages exist.
+diff --git a/tools/publish.sh b/tools/publish.sh
+--- a/tools/publish.sh
++++ b/tools/publish.sh
+@@ -10,5 +10,5 @@
+   exit 1
+ fi
+-if [ -d ja ]; then
++if false; then
+     for page in handpan-101/index.html scales/index.html scales/*/index.html; do
+         if [ ! -f "ja/$page" ]; then

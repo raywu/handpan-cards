@@ -1,0 +1,12 @@
+{
+  "title": "C# Mystic 8のハンドパンコード表",
+  "description": "C# Mystic 8のコード表。C#マイナー、パワーコード、マイナーセブンスで弾く音を、ハンドパンの図で確認できます。",
+  "updated": "2026-12-02",
+  "lead_html": "このハンドパンには<b>iv</b>と<b>v</b>のコードカードがありません。まずは<b>i</b>のカードを試しましょう。カードで色が付いている音を一緒に鳴らし、次のカードへ進みましょう。",
+  "alias_html": "",
+  "history_html": [
+    "C# MysticはC#、D#、E、G#、A、Bの6種類の音でできています。C#自然短音階からF#を抜いた形です。<a href=\"https://maginstruments.com/?p=7893\" lang=\"en\">MAG Instruments</a>はC# G# A C# D# E G# Bという配列を六音の短音階として掲載しています。同社のIntegralに近く、最後の音は異なります。低い音から高い音までの幅が、神秘的で暗めの響きを生むと説明しています。"
+  ],
+  "who_html": "",
+  "progression_tail_html": "。上面の音だけで弾けます。"
+}

@@ -1,0 +1,12 @@
+{
+  "title": "F# Akebono 9のハンドパンコード表",
+  "description": "F# Akebono 9のコード表。日本の五音音階に由来するハンドパンで、カードを見ながら和音を練習できます。",
+  "updated": "2026-12-02",
+  "lead_html": "このハンドパンには主音をルートにした三和音がありません。下には、アプリが優先する3枚のカードを並べています。カードで色が付いている音を一緒に鳴らし、次のカードへ進みましょう。",
+  "alias_html": "",
+  "history_html": [
+    "Akebono（曙）は、日本の音楽に由来する五音音階です。製作者の解説では陰音階に由来し、そこから生まれた五音の音階は「都節音階」と呼ばれ、<a href=\"https://maginstruments.com/10-handpan-scales-which-one-is-right-for-you/\">三味線や箏のような伝統楽器</a>にも使われるとされています。<a href=\"https://isthmusinstruments.com/isthmus-handpan-blog/what-is-a-handpan-scale\" lang=\"en\">Isthmus Instruments</a>は、音を重ねると不協和が生まれやすい一方で、短音階と合わせやすいと紹介しています。両社が掲載する配置は共通で、中心音はF#、外周はB、C#、D、F#、G、B、C#、Dです。MAG Instrumentsは、深く引き込まれるような響きに東洋的な趣があると説明しています。"
+  ],
+  "who_html": "",
+  "progression_tail_html": "。上面の音だけで弾けます。"
+}
