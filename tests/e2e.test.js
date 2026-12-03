@@ -487,7 +487,7 @@ function run() {
     hint: "C3 and C4 share a color across scales.",
   };
   const PRACTICE_DISPLAY_MAX = 166;
-  const PRACTICE_DISPLAY_FOLLOWS = new Set(["deck-restore", "backup-open",
+  const PRACTICE_DISPLAY_FOLLOWS = new Set(["deck-restore", "backup-open", "scale-embed",
     "print-download", "print-paper", "res-explore", "res-handpan-101", "about-open", "lang-select", "ftue-replay"]);
   async function checkCompactPracticeFold(label, originallyAllowed) {
     const m = await b.eval(`
@@ -7710,10 +7710,10 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           const head = ["settings-trigger", "deck-add", "modeA", "modeB", "tier-basic", "tier-intermediate", "tier-advanced", "seq-source-link", "pitch-color-toggle"];
           for (const [w, h] of [[844, 390], [800, 340]]) {
             const ids = await stopsAt(w, h);
-            assert.deepStrictEqual(shape(ids), [...head, "print-download", "print-paper", "deck-restore", "backup-open", "res", "about-open", "ftue-replay", "lang-select", "menu-support"], `${w}x${h}: ${JSON.stringify(ids)}`);
+            assert.deepStrictEqual(shape(ids), [...head, "print-download", "print-paper", "deck-restore", "backup-open", "scale-embed", "res", "about-open", "ftue-replay", "lang-select", "menu-support"], `${w}x${h}: ${JSON.stringify(ids)}`);
           }
           const dom = await stopsAt(380, 780);
-          assert.deepStrictEqual(shape(dom), [...head, "deck-restore", "backup-open", "print-download", "print-paper", "res", "about-open", "ftue-replay", "lang-select", "menu-support"], `380x780: ${JSON.stringify(dom)}`);
+          assert.deepStrictEqual(shape(dom), [...head, "deck-restore", "backup-open", "scale-embed", "print-download", "print-paper", "res", "about-open", "ftue-replay", "lang-select", "menu-support"], `380x780: ${JSON.stringify(dom)}`);
         } finally {
           await rb.setViewport(900, 900, false);
           await rb.goto(URL);
@@ -8029,7 +8029,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     // D2 re-plan step 4 (owner's five-button design, §4.2a): five mutually
     // exclusive practice buttons. There is no #modeS and no disabled state.
     const FLASH_STOPS = ["settings-trigger", "deck-add", "modeA", "modeB", "tier-basic", "tier-intermediate",
-      "tier-advanced", "pitch-color-toggle", "backup-open", "print-download", "print-paper", ...RES_IDS,
+      "tier-advanced", "pitch-color-toggle", "backup-open", "scale-embed", "print-download", "print-paper", ...RES_IDS,
       "about-open", "ftue-replay", "lang-select", "menu-support"];
     const PROG_STOPS = [...FLASH_STOPS.slice(0, 7), "seq-source-link", ...FLASH_STOPS.slice(7)];
     const landscapeGridOrder = (stops) => {
@@ -11986,7 +11986,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
             label + ": Practice and Scales stay left while Print and Resources stay right");
           }
 
-          const scales = [...(reset ? ["deck-restore"] : []), "backup-open"];
+          const scales = [...(reset ? ["deck-restore"] : []), "backup-open", "scale-embed"];
           const print = ["print-download", "print-paper"];
           const printOnLeft = w >= 740 && (h <= 430 || (mode === "S" && reset));
           const order = ["settings-trigger", ...(account ? ["sync-open"] : []), "deck-add",
