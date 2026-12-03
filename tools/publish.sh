@@ -9,14 +9,16 @@ if [ -d "$out" ] && [ -n "$(ls -A "$out")" ]; then
   echo "publish.sh: $out is not empty" >&2
   exit 1
 fi
-if [ -d ja ]; then
-    for page in handpan-101/index.html scales/index.html scales/*/index.html; do
-        if [ ! -f "ja/$page" ]; then
-            echo "publish.sh: incomplete Japanese cohort, missing ja/$page" >&2
-            exit 1
-        fi
-    done
-fi
+for cohort in ja de; do
+    if [ -d "$cohort" ]; then
+        for page in handpan-101/index.html scales/index.html scales/*/index.html; do
+            if [ ! -f "$cohort/$page" ]; then
+                echo "publish.sh: incomplete $cohort cohort, missing $cohort/$page" >&2
+                exit 1
+            fi
+        done
+    fi
+done
 mkdir -p "$out"
 for f in index.html 404.html sitemap.xml robots.txt llms.txt _headers _redirects og.png apple-touch-icon.png favicon.ico; do
   cp "$f" "$out/$f"
@@ -25,7 +27,7 @@ for d in scales handpan-101 brand; do
   cp -R "$d" "$out/$d"
 done
 # Localized trees include the generated scales hub and detail-page progression widgets.
-for d in zh-hant zh-hans ja fonts; do
+for d in zh-hant zh-hans ja de fonts; do
   if [ -d "$d" ]; then
     cp -R "$d" "$out/$d"
   fi

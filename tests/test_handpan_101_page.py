@@ -14,6 +14,8 @@ HANS_PATH = "zh-hans/handpan-101/index.html"
 HANS_URL = SITE + "zh-hans/handpan-101/"
 JA_PATH = "ja/handpan-101/index.html"
 JA_URL = SITE + "ja/handpan-101/"
+DE_PATH = "de/handpan-101/index.html"
+DE_URL = SITE + "de/handpan-101/"
 TITLE = "Handpan 101: A Beginner's Guide to Parts, Scales and First Practice"
 ALLOWED_HOSTS = {"fonts.googleapis.com", "fonts.gstatic.com", "handpantheory.com", "www.youtube.com",
                  "en.wikipedia.org", "www.sarazhandpans.com", "schema.org", "handpaner.com",
@@ -251,8 +253,12 @@ class TraditionalChineseHandpan101Test(unittest.TestCase):
         english = page()
         hant = Page(read(HANT_PATH))
         hans = Page(read(HANS_PATH))
-        for article, locale, canonical in ((english, "en", URL), (hant, "zh-Hant", HANT_URL),
-                                           (hans, "zh-Hans", HANS_URL), (Page(read(JA_PATH)), "ja", JA_URL)):
+        variants = [(english, "en", URL), (hant, "zh-Hant", HANT_URL),
+                    (hans, "zh-Hans", HANS_URL), (Page(read(JA_PATH)), "ja", JA_URL)]
+        if os.path.isfile(os.path.join(ROOT, DE_PATH)):
+            variants.append((Page(read(DE_PATH)), "de", DE_URL))
+            alternates["de"] = DE_URL
+        for article, locale, canonical in variants:
             self.assertEqual([a.get("lang") for t, a in article.tags if t == "html"], [locale])
             self.assertEqual(article.canonical(), canonical)
             self.assertEqual(article.meta("og:url", "property"), canonical)
@@ -293,6 +299,20 @@ class SimplifiedChineseHandpan101Test(unittest.TestCase):
             "zh-Hans": (HANS_PATH, "/zh-hans/handpan-101/", "简体中文"),
             "ja": (JA_PATH, "/ja/handpan-101/", "日本語"),
         }
+        if os.path.isfile(os.path.join(ROOT, DE_PATH)):
+            locales["de"] = (DE_PATH, "/de/handpan-101/", "Deutsch")
+            german = read(DE_PATH)
+            english = read(PATH)
+            self.assertEqual(section_structure(article_sections(german)),
+                             section_structure(article_sections(english)))
+            self.assertEqual(external_links(german), external_links(english))
+            rendered = Page(german)
+            self.assertEqual([t for t, _ in rendered.scripts], ["application/ld+json"])
+            self.assertEqual([a.get("href") for t, a in rendered.tags
+                              if t == "a" and a.get("class") in {"brand", "open", "open ghost"}],
+                             ["/?lang=de", "/?lang=de", "/?lang=de#add"])
+            self.assertEqual([href for href in rendered.hrefs() if href.startswith("/de/scales/")],
+                             ["/de" + href for href in page().hrefs() if href.startswith("/scales/")])
         for locale, (source, _, _) in locales.items():
             html = read(source)
             header = re.search(r"<header>(.*?)</header>", html, re.S).group(1)

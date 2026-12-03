@@ -318,10 +318,12 @@ class ZhPageTest(unittest.TestCase):
             path = f"scales/{slug}/"
             cluster = {"en": SITE + path, "x-default": SITE + path,
                        **{script: SITE + directory + "/" + path for script, directory in SCRIPTS.items()}}
-            if slug in gen.discover(gen.load_rows())["ja"]:
-                cluster["ja"] = SITE + "ja/" + path
+            available = gen.discover(gen.load_rows())
+            published = {**SCRIPTS, **{script: script for script in ("ja", "de") if slug in available[script]}}
+            for script, directory in published.items():
+                cluster[script] = SITE + directory + "/" + path
             self.assertEqual(alternates(english_html), cluster)
-            for script, directory in SCRIPTS.items():
+            for script, directory in published.items():
                 with self.subTest(slug=slug, script=script):
                     html = (Path(ROOT) / directory / path / "index.html").read_text()
                     localized = Page(html)
@@ -644,6 +646,68 @@ class JapaneseCohortTest(unittest.TestCase):
             self.assertEqual(gen.discover(rows)["ja"], set())
             with self.assertRaisesRegex(SystemExit, "Japanese publication requires"):
                 gen.main(["--sync-app-locales"])
+
+
+class GermanCohortTest(unittest.TestCase):
+    def test_german_discovery_and_routes_require_the_complete_cohort(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.addCleanup(setattr, gen, "SITE_DIR", gen.SITE_DIR)
+            gen.SITE_DIR = tmp
+            app = Path(tmp, "index.html")
+            app.write_text("const LOCALIZED_CHART_ROUTES = {};\n", encoding="utf-8")
+            rows = world()["rows"]
+            slugs = set(world()["by"]) | {"neotone", "f-sharp-serenity-neotone"}
+            for slug in sorted(slugs):
+                copy = Path(tmp, "scales", slug, "copy.de.json")
+                copy.parent.mkdir(parents=True)
+                with Path(ROOT, "scales", slug, "copy.zh-Hant.json").open(encoding="utf-8") as source:
+                    payload = json.load(source)
+                payload["title"] = f"Akkorde für {slug}"
+                copy.write_text(json.dumps(payload), encoding="utf-8")
+            draft = gen.discover(rows)
+            self.assertEqual(draft["de"], set())
+            self.assertNotIn("de", alternates(page(avail=draft)))
+            self.assertEqual(gen.main(["--sync-app-locales", "--check"]), 0)
+
+            article = Path(tmp, "de", "handpan-101", "index.html")
+            article.parent.mkdir(parents=True)
+            article.write_text('<html lang="de"><h1>Handpan für Einsteiger</h1></html>', encoding="utf-8")
+            self.assertEqual(gen.main(["--lang", "de", "--all"]), 0)
+            guide = Path(tmp, "de", "scales", SLUG, "index.html")
+            index = Path(tmp, "de", "scales", "index.html")
+            expected = {"en": SITE + "scales/" + SLUG + "/", "de": SITE + "de/scales/" + SLUG + "/",
+                        "x-default": SITE + "scales/" + SLUG + "/"}
+            self.assertEqual(alternates(page(avail=gen.discover(rows))), expected)
+            self.assertEqual(gen.main(["--lang", "de", "--all"]), 0)
+            german = guide.read_text(encoding="utf-8")
+            self.assertEqual(alternates(german), expected)
+            self.assertEqual(svgs(german), svgs(page()))
+            rendered = Page(german)
+            self.assertEqual(rendered.canonical(), expected["de"])
+            self.assertIn('<html lang="de">', german)
+            self.assertIn("Bb3.", german)
+            self.assertIn("/fonts/fonts.css", [attrs["href"] for tag, attrs in rendered.tags
+                                             if tag == "link" and attrs.get("rel") == "stylesheet"])
+            self.assertNotIn("applicable-device", german)
+            self.assertIn("/de/handpan-101/", rendered.hrefs())
+            self.assertEqual(gen.main(["--sync-app-locales"]), 0)
+            manifest = app.read_text(encoding="utf-8")
+            routes = json.loads(manifest.removeprefix("const LOCALIZED_CHART_ROUTES = ")[:-2])
+            self.assertEqual(routes["de"], {path: "/de" + path for path in
+                             ["/handpan-101/", "/scales/", *(f"/scales/{slug}/" for slug in slugs)]})
+
+            for artifact in (article, index, guide):
+                with self.subTest(missing=str(artifact.relative_to(tmp))):
+                    content = artifact.read_bytes()
+                    artifact.unlink()
+                    unavailable = gen.discover(rows)
+                    self.assertEqual(unavailable["de"], set())
+                    self.assertNotIn("de", alternates(page(avail=unavailable)))
+                    self.assertNotIn("de", alternates(hub(avail=unavailable)))
+                    with self.assertRaisesRegex(SystemExit, "German publication requires"):
+                        gen.main(["--sync-app-locales"])
+                    self.assertEqual(app.read_text(encoding="utf-8"), manifest)
+                    artifact.write_bytes(content)
 
 
 if __name__ == "__main__":
