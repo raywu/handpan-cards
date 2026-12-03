@@ -16127,15 +16127,50 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       }
     });
 
-    test("EMBED: touch steps the player and recovers after an interrupted swipe", async () => {
+    test("EMBED: cross-origin scrolled frame recovers after an interrupted swipe", async () => {
+      const listen = handler => new Promise(resolve => {
+        const fixture = http.createServer(handler);
+        fixture.listen(0, "127.0.0.1", () => resolve(fixture));
+      });
+      const file = fs.readFileSync(path.join(REPO, "embed/v1/player/index.html"), "utf8");
+      const probe = `<script>
+        const step = document.getElementById("announcement");
+        const report = () => {
+          const card = document.querySelector(".card:not([hidden])").getBoundingClientRect();
+          parent.postMessage({step:step.textContent,x:card.x+card.width/2,y:card.y+card.height/2,
+            height:document.documentElement.scrollHeight}, "*");
+        };
+        new MutationObserver(report).observe(step,{childList:true});
+        report();
+      </script>`;
+      const source = await listen((req, res) => {
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+        res.end(file.replace("</body>", probe + "</body>"));
+      });
+      const player = `http://127.0.0.1:${source.address().port}/embed/v1/player/#catalog=d-kurd-10`;
+      const host = await listen((req, res) => {
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+        res.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+          <style>body{margin:0} iframe{display:block;border:0;width:100%;height:520px}</style>
+          <div style="height:245px">Tuning</div>
+          <script>addEventListener("message",event=>{
+            if(event.origin==="null" && event.source===document.querySelector("iframe").contentWindow)
+              window.widgetEvidence=event.data;
+          });</script>
+          <iframe title="D Kurd 10 chord progression" sandbox="allow-scripts" referrerpolicy="no-referrer" src="${player}"></iframe>
+          <a href="${player}">Open D Kurd 10 chord progression</a>`);
+      });
       try {
         await b.setViewport(375, 650, true);
-        await b.send("Page.navigate", { url: embedOrigin() + "/embed/v1/player/#catalog=d-kurd-10" });
-        const at = text => b.waitFor(`document.getElementById("announcement")?.textContent === ${JSON.stringify(text)}`);
+        await b.send("Page.navigate", { url: `http://127.0.0.1:${host.address().port}/` });
+        const at = text => b.waitFor(`window.widgetEvidence?.step === ${JSON.stringify(text)}`);
         await at("Chord 1 of 3, Dm");
-        const [x, y] = await b.eval(`const card = document.querySelector(".card:not([hidden])").getBoundingClientRect();
-          return [card.x + card.width / 2, card.y + card.height / 2];`);
-        const finger = (dx = 0, dy = 0, id = 1) => ({ x: x + dx, y: y + dy, id });
+        const origin = await b.eval(`const frame = document.querySelector("iframe");
+          frame.scrollIntoView({block:"center"}); const r=frame.getBoundingClientRect();
+          return {x:r.left+widgetEvidence.x,y:r.top+widgetEvidence.y,scrolled:scrollY,
+            fits:widgetEvidence.height<=frame.clientHeight};`);
+        assert.ok(origin.scrolled > 0 && origin.fits, JSON.stringify(origin));
+        const finger = (dx = 0, dy = 0, id = 1) => ({ x: origin.x + dx, y: origin.y + dy, id });
         const touch = (type, touchPoints) => b.send("Input.dispatchTouchEvent", { type, touchPoints });
         const swipe = async dx => {
           await touch("touchStart", [finger()]);
@@ -16155,8 +16190,13 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         await at("Chord 1 of 3, Dm");
         await swipe(-72);
         await at("Chord 2 of 3, Gm");
+        await touch("touchStart", [finger()]);
+        await touch("touchMove", [finger(8, -65)]);
+        await touch("touchEnd", []);
+        await at("Chord 2 of 3, Gm");
       } finally {
-        await freshLoad();
+        try { await freshLoad(); }
+        finally { host.close(); source.close(); }
       }
     });
 
