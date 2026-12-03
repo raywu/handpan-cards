@@ -1,0 +1,15 @@
+# kills: test_draft_japanese_copy_and_partial_tree_do_not_advertise_routes
+# suite: python3 -m unittest -k test_draft_japanese_copy_and_partial_tree_do_not_advertise_routes tests.test_zh_scale_pages
+# Draft source copy is exposed as a Japanese alternate before any Japanese route exists.
+diff --git a/tools/gen_scale_page.py b/tools/gen_scale_page.py
+--- a/tools/gen_scale_page.py
++++ b/tools/gen_scale_page.py
+@@ -331,7 +331,7 @@ def discover(rows):
+     slugs = guide_slugs(rows)
+     available = {script: {slug for slug in slugs if has_localized_copy(slug, script)} for script in SCRIPTS}
+     # Japanese is published as one cohort. Source copy alone is not a live alternate.
+-    if available["ja"]:
++    if False and available["ja"]:
+         all_slugs = guide_slugs(load_rows())
+         if (available["ja"] != all_slugs or
+                 chart_artifacts("ja") != expected_chart_artifacts(all_slugs) or

@@ -14399,6 +14399,80 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       }
     });
 
+    test("JA-GUIDE: Japanese progression fits and touch follows the named chords", async () => {
+      await b.setViewport(320, 568, true);
+      await loadPage("d-kurd-10", "ja");
+      const check = async (index, chord) => {
+        const result = await b.eval(`
+          const step = document.getElementById("p${index}");
+          const slot = document.querySelector(".prog .slot:nth-child(${index})");
+          const rail = slot.querySelector(".rail");
+          return { checked: step.checked, rail: rail.textContent, active: rail.querySelector("b").textContent,
+            name: slot.querySelector(".cardhost").shadowRoot.querySelector(".fname").textContent,
+            announced: slot.querySelector(".step").getAttribute("aria-label"),
+            fits: rail.scrollWidth <= rail.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1 };
+        `);
+        assert.equal(result.checked, true);
+        assert.equal(result.rail, "Dm → Gm → Am");
+        assert.equal(result.active, chord);
+        assert.equal(result.name, chord);
+        assert.match(result.announced, /[぀-ヿ㐀-鿿]/);
+        assert.equal(result.fits, true);
+      };
+      await check(1, "Dm");
+      await tapGuideArrow(1, "last", 2);
+      await check(2, "Gm");
+    });
+
+    test("JA-HANDOFF: Japanese Practice and Resources preserve language and scale identity", async () => {
+      const hook = await b.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: 'Object.defineProperty(navigator, "languages", { get: () => ["en-US"] });',
+      });
+      const clickVisible = async selector => {
+        await center(selector);
+        await b.click(selector);
+      };
+      const visit = async () => {
+        await loadPage("d-kurd-10", "ja");
+        assert.equal(await b.eval("return document.documentElement.lang"), "ja");
+        await clickVisible(".ctas a.open");
+        await b.waitFor(`location.pathname === "/" && location.hash === "#deck=d-kurd-10" && ${APP_READY_EXPR}`,
+          { label: "Japanese Practice opens the same scale" });
+      };
+      try {
+        await freshLoad();
+        await b.setViewport(380, 800, true);
+        await visit();
+        assert.deepEqual(await b.eval(`
+          return [document.documentElement.lang, document.getElementById("lang-select").value, store.lang ?? null];
+        `), ["ja", "auto", null]);
+
+        await openSettingsPanel();
+        assert.deepEqual(await b.eval(`
+          return ["res-explore", "res-handpan-101"].map(id => document.getElementById(id).getAttribute("href"));
+        `), ["/ja/scales/", "/ja/handpan-101/"]);
+        await clickVisible("#about-open");
+        await b.waitFor('document.activeElement.id === "about-close"');
+        assert.deepEqual(await b.eval(`
+          const dialog = document.getElementById("about");
+          return [dialog.closest("[lang]").lang,
+            !!dialog.querySelector('a[href="/ja/scales/neotone/"]:not([hreflang])'),
+            dialog.scrollWidth <= dialog.clientWidth + 1];
+        `), ["ja", true, true]);
+        await b.key("Escape", "Escape", 27);
+        await b.waitFor('document.getElementById("about").hidden && document.activeElement.id === "settings-trigger"');
+
+        await b.eval('setLang("en"); return true;');
+        await visit();
+        assert.equal(await b.eval("return document.documentElement.lang"), "en");
+        await openSettingsPanel();
+        assert.equal(await b.eval('return document.getElementById("res-explore").getAttribute("href");'), "/scales/");
+      } finally {
+        await b.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: hook.identifier });
+        await freshLoad();
+      }
+    });
+
     test("ZH-RESOURCES: About and Handpan 101 follow Traditional Chinese and restore the English fallbacks", async () => {
       const articlePath = "/zh-hant/handpan-101/";
       const choose = async (value, language) => {
