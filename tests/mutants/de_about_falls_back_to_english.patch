@@ -1,4 +1,4 @@
-# kills: DE-HANDOFF German Practice and Resources preserve language and scale identity
+# kills: DE-HANDOFF: German Practice and Resources preserve language and scale identity
 # suite: node --test --test-name-pattern DE-HANDOFF tests/e2e.test.js
 diff --git a/index.html b/index.html
 --- a/index.html
