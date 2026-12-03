@@ -5794,56 +5794,11 @@ const dgPress = (app) => app.get("press");
 const dgSeats = (app) => d2Norm(d2Seats(app));
 const dgTouchmove = (app, node) => app.touchmove(node, {});
 
-describe("DR2b drag, mouse", () => {
-
-
-
-
-
-
-
-
-
-
-
-
-
-});
-
-describe("DR2b drag, touch (rule T traces on a controlled clock)", () => {
-
-
-
-
-
-
-
-
-
-
-
-});
-
-describe("DR2b refused drops and reduced motion", () => {
-
-});
-
 describe("DR2b item 2: a ring of one note", () => {
   const one = d2Build({ rim: 3, inner: 1, bottom: 0 });
   const ONE = one.text;
   const [LONE] = one.names.inner;
   const [RIM0] = one.names.rim;
-
-});
-
-describe("DR2b review 1 (20.22 steps 2, 3, 5, 6)", () => {
-
-
-
-
-
-
-
 
 });
 
@@ -8823,9 +8778,6 @@ describe("UX: the footer lip", () => {
 
 });
 
-describe("SPN: the example plate", () => {
-});
-
 function plateNotes(app) {
   return [...app.els["scale-preview"].innerHTML.matchAll(/<text[^>]*>([A-G][#b]?)<tspan[^>]*>(-?\d+)<\/tspan>/g)].map((m) => m[1] + m[2]);
 }
@@ -8837,9 +8789,6 @@ describe("PH: phone-check fixes", () => {
 
 
 
-});
-
-describe("SPA: sheet polish lane A", () => {
 });
 
 describe("SPB: sheet polish lane B", () => {
@@ -12098,9 +12047,6 @@ describe("MN3: MIRROR BOTTOM reflects every bottom note, hand-placed included", 
 
 
 
-});
-
-describe("MN3: a 5-note bottom ring toggles", () => {
 });
 
 describe("MV: the saved-scale handoff (armed in the committed bytes)", () => {
