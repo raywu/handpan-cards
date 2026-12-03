@@ -12,4 +12,4 @@ diff --git a/index.html b/index.html
 +    if (code.ok && view.deck.name === "D Kurd 9") catalog = "d-kurd-9";
    }
    if (catalog) {
-     link.setAttribute("href", "/embed/v1/preview/#catalog=" + encodeURIComponent(catalog));
+     const lang = uiLang();
