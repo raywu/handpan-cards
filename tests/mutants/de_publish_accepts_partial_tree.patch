@@ -1,0 +1,11 @@
+# kills: test_publish_refuses_missing_german_companions_or_guide_before_copying
+# suite: python3 -m unittest tests.test_site_files.OptionalPublishTest.test_publish_refuses_missing_german_companions_or_guide_before_copying
+# fault: An incomplete German cohort is copied to the publication target.
+diff --git a/tools/publish.sh b/tools/publish.sh
+--- a/tools/publish.sh
++++ b/tools/publish.sh
+@@ -12,3 +12,3 @@ fi
+ for cohort in ja de; do
+-    if [ -d "$cohort" ]; then
++    if [ "$cohort" != de ] && [ -d "$cohort" ]; then
+         for page in handpan-101/index.html scales/index.html scales/*/index.html; do

@@ -1,0 +1,14 @@
+# kills: DE-HANDOFF: German Practice and Resources preserve language and scale identity
+# suite: node --test --test-name-pattern DE-HANDOFF tests/e2e.test.js
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -11906,7 +11906,7 @@ const exploreScales = staticElement("#res-explore", "panel.explore");
+ const handpan101 = staticElement("#res-handpan-101", "panel.res_101.aria");
+ const handpan101English = "/handpan-101/";
+ const hasLocalizedAbout = lang => lang === "zh-Hant" || lang === "zh-Hans" ||
+-  ((lang === "ja" || lang === "de") && !!LOCALIZED_CHART_ROUTES[lang]);
++  (lang === "ja" && !!LOCALIZED_CHART_ROUTES.ja);
+ const englishDestination = label => label + " (English)";
+ function applyResourceLabel(link, label, englishFallback) {
+   const text = englishFallback ? englishDestination(label) : label;

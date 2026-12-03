@@ -14424,7 +14424,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       await check(2, "Gm");
     });
 
-    test("JA-HANDOFF: Japanese Practice and Resources preserve language and scale identity", async () => {
+    const verifyLocalizedHandoff = (locale, aboutHeading) => async () => {
       const hook = await b.send("Page.addScriptToEvaluateOnNewDocument", {
         source: 'Object.defineProperty(navigator, "languages", { get: () => ["en-US"] });',
       });
@@ -14433,11 +14433,11 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         await b.click(selector);
       };
       const visit = async () => {
-        await loadPage("d-kurd-10", "ja");
-        assert.equal(await b.eval("return document.documentElement.lang"), "ja");
+        await loadPage("d-kurd-10", locale);
+        assert.equal(await b.eval("return document.documentElement.lang"), locale);
         await clickVisible(".ctas a.open");
         await b.waitFor(`location.pathname === "/" && location.hash === "#deck=d-kurd-10" && ${APP_READY_EXPR}`,
-          { label: "Japanese Practice opens the same scale" });
+          { label: `${locale} Practice opens the same scale` });
       };
       try {
         await freshLoad();
@@ -14445,20 +14445,21 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         await visit();
         assert.deepEqual(await b.eval(`
           return [document.documentElement.lang, document.getElementById("lang-select").value, store.lang ?? null];
-        `), ["ja", "auto", null]);
+        `), [locale, "auto", null]);
 
         await openSettingsPanel();
         assert.deepEqual(await b.eval(`
           return ["res-explore", "res-handpan-101"].map(id => document.getElementById(id).getAttribute("href"));
-        `), ["/ja/scales/", "/ja/handpan-101/"]);
+        `), [`/${locale}/scales/`, `/${locale}/handpan-101/`]);
         await clickVisible("#about-open");
         await b.waitFor('document.activeElement.id === "about-close"');
         assert.deepEqual(await b.eval(`
           const dialog = document.getElementById("about");
           return [dialog.closest("[lang]").lang,
-            !!dialog.querySelector('a[href="/ja/scales/neotone/"]:not([hreflang])'),
-            dialog.scrollWidth <= dialog.clientWidth + 1];
-        `), ["ja", true, true]);
+            !!dialog.querySelector('a[href="/${locale}/scales/neotone/"]:not([hreflang])'),
+            dialog.scrollWidth <= dialog.clientWidth + 1,
+            document.getElementById("about-title").textContent];
+        `), [locale, true, true, aboutHeading]);
         await b.key("Escape", "Escape", 27);
         await b.waitFor('document.getElementById("about").hidden && document.activeElement.id === "settings-trigger"');
 
@@ -14471,7 +14472,12 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         await b.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: hook.identifier });
         await freshLoad();
       }
-    });
+    };
+
+    test("JA-HANDOFF: Japanese Practice and Resources preserve language and scale identity",
+      verifyLocalizedHandoff("ja", "Handpan Theory について"));
+    test("DE-HANDOFF: German Practice and Resources preserve language and scale identity",
+      verifyLocalizedHandoff("de", "Über Handpan Theory"));
 
     test("ZH-RESOURCES: About and Handpan 101 follow Traditional Chinese and restore the English fallbacks", async () => {
       const articlePath = "/zh-hant/handpan-101/";
