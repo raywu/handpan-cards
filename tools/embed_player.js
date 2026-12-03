@@ -16,37 +16,6 @@
   let current = 0;
   let drag;
 
-  function readLocation(hash) {
-    if (hash.length > 1024) throw new Error("The player link is too long.");
-    const values = new Map();
-    for (const pair of hash ? hash.slice(1).split("&") : []) {
-      const split = pair.indexOf("=");
-      if (split < 1) throw new Error("The player link is malformed.");
-      let key, value;
-      try {
-        key = decodeURIComponent(pair.slice(0, split).replaceAll("+", " "));
-        value = decodeURIComponent(pair.slice(split + 1).replaceAll("+", " "));
-      } catch {
-        throw new Error("The player link contains invalid characters.");
-      }
-      if (!value || values.has(key)) throw new Error("The player link is malformed.");
-      values.set(key, value);
-    }
-    if (values.has("scale") || values.has("layout")) {
-      throw new Error("This player currently supports catalog scales. Open the scale in Handpan Theory to practice a custom layout.");
-    }
-    for (const key of values.keys()) {
-      if (key !== "catalog" && key !== "brand") throw new Error("The player link contains an unsupported option.");
-    }
-    const id = values.get("catalog") || (hash ? "" : "d-kurd-10");
-    const template = element(id);
-    if (!template || template.tagName !== "TEMPLATE") {
-      throw new Error("This player link does not identify a supported catalog scale.");
-    }
-    const brand = values.get("brand") || "credit";
-    if (!["credit", "co", "none"].includes(brand)) throw new Error("The player link contains an unsupported credit option.");
-    return { template, brand };
-  }
 
   function clearDrag() {
     if (drag) drag.card.style.transform = "";
@@ -88,8 +57,13 @@
     title.textContent = document.title = "Handpan Theory chord player";
     count.hidden = controls.hidden = credit.hidden = true;
     try {
-      const { template, brand } = readLocation(location.hash);
-      const name = template.dataset.name;
+      const decoded = HPEEmbed.readFragment(location.hash);
+      if (!decoded.ok) throw new Error(decoded.message);
+      const result = HPEEmbed.normalizeRecord(location.hash ? decoded.value : { catalog: "d-kurd-10" }, EMBED_CATALOG);
+      if (!result.ok) throw new Error(result.message);
+      const template = element(result.tuning.id);
+      const name = HPEEmbed.titleFor(result.value, result.tuning);
+      const brand = result.value.brand || "credit";
       title.textContent = document.title = name + " chord progression";
       surface.style.setProperty("--root", template.dataset.root);
       surface.append(template.content.cloneNode(true));
