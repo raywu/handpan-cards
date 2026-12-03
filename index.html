@@ -21597,6 +21597,7 @@ const ftueLessons = {
 };
 const FTUE_EXAMPLE = "(D3) A3 C4 D4 E4 F4 G4 A4";
 let ftueStep = "";
+let ftueAnalyticsRun = null;
 let ftuePractice = null;
 let ftueEditorGeneration = null;
 let ftuePlacementFrame = 0;
@@ -21670,19 +21671,25 @@ function ftueShow(step, focus = false) {
   paintFtue(focus);
 }
 
-function ftueRead(focus) {
+function ftueRead(focus, entry) {
+  if (ftueAnalyticsRun) track("tutorial_exit", { tutorial_entry: ftueAnalyticsRun.entry });
+  ftueAnalyticsRun = { entry, editorOpened: false };
+  track("tutorial_start", { tutorial_entry: entry });
   if (!ftuePractice) ftuePractice = { mode, tier, selectedDeck:deck(), order, idx, flipped, seq, shuffled };
   if (mode !== "A") setMode("A", false);
   else if (flipped) { flipped = false; render(); }
   ftueShow("read", focus);
 }
 
-function finishFtue(restoreFocus = false) {
+function finishFtue(restoreFocus = false, completed = false) {
   if (!ftueStep) return;
+  const run = ftueAnalyticsRun;
+  ftueAnalyticsRun = null;
   const previous = ftuePractice;
   ftuePractice = null;
   ftueEditorGeneration = null;
   ftueShow("");
+  if (run) track(completed ? "tutorial_complete" : "tutorial_exit", { tutorial_entry: run.entry });
   if (previous) {
     const currentTier = tier;
     tier = previous.tier;
@@ -21708,6 +21715,10 @@ function ftueOpenEditor(useExample) {
   if (ftue.hidden || pageOpen) return;
   openScaleSheet(desktopMQ.matches ? addChip : settingsTrigger, "menu");
   ftueEditorGeneration = sheetGeneration;
+  if (ftueAnalyticsRun && !ftueAnalyticsRun.editorOpened) {
+    ftueAnalyticsRun.editorOpened = true;
+    track("tutorial_editor_open", { tutorial_entry: ftueAnalyticsRun.entry });
+  }
   if (useExample) {
     editorStartEdit();
     editorEl("editor-line").value = FTUE_EXAMPLE;
@@ -21717,15 +21728,18 @@ function ftueOpenEditor(useExample) {
 }
 
 ftue.addEventListener("click", event => {
-  const action = event.target.closest("button")?.dataset.ftue;
+  const button = event.target.closest("button");
+  const action = button?.dataset.ftue;
   if (action === "play") ftuePlay();
   else if (action === "scale" || action === "example") ftueOpenEditor(action === "example");
-  else if (action === "close") finishFtue(true);
-  else if (action === "restart") ftueRead(true);
+  else if (action === "close") {
+    const completed = ftueActions.contains(button) && (ftueStep === "resume" || ftueStep === "done");
+    finishFtue(true, completed);
+  } else if (action === "restart") ftueRead(true, "replay");
 });
 ftueReplay.addEventListener("click", () => {
   closePanel();
-  if (!pageOpen && !aboutOpen && !subpage && !practiceFullscreen) ftueRead(true);
+  if (!pageOpen && !aboutOpen && !subpage && !practiceFullscreen) ftueRead(true, "replay");
 });
 ftue.addEventListener("keydown", event => {
   if (event.key !== "Escape") return;
@@ -21764,7 +21778,7 @@ function ftueStartIfEligible(boot) {
     next.walkthroughShown = true;
     claimed = true;
   });
-  if (written && claimed) ftueRead(false);
+  if (written && claimed) ftueRead(false, "first_time");
 }
 
 /* ---------------- go ---------------- */

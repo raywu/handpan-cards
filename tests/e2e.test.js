@@ -15916,6 +15916,15 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     await freshLoad();
     const preferences = await stored();
     const before = await nativeSavedEnvelope(b);
+    assert.deepStrictEqual(await b.eval(`return dataLayer.filter(entry => entry[1]?.startsWith?.("tutorial_"));`), []);
+    await b.eval(`const originalTrack = track;
+      window.tutorialEvents = [];
+      track = (event, params) => {
+        if (event.startsWith("tutorial_")) window.tutorialEvents.push([event, params]);
+        originalTrack(event, params);
+      };
+      return true;`);
+    const telemetry = () => b.eval("return window.tutorialEvents;");
     await replayTutorial();
     await finishPracticeLesson(() => b.click("#next"));
     await coachAction("scale");
@@ -15926,8 +15935,19 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     await b.click("#editor-back");
     await editorClosed();
     await coachStep("resume");
+    assert.deepStrictEqual(await telemetry(), [
+      ["tutorial_start", { tutorial_entry: "replay" }],
+      ["tutorial_editor_open", { tutorial_entry: "replay" }],
+    ]);
     await coachAction("close");
     await coachQuiet();
+    await b.eval('finishFtue(); return true;');
+    assert.deepStrictEqual(await telemetry(), [
+      ["tutorial_start", { tutorial_entry: "replay" }],
+      ["tutorial_editor_open", { tutorial_entry: "replay" }],
+      ["tutorial_complete", { tutorial_entry: "replay" }],
+    ]);
+    assert.deepStrictEqual(await b.eval(`return dataLayer.filter(entry => entry[1]?.startsWith?.("tutorial_"));`), []);
     assert.deepStrictEqual(await stored(), preferences, "teaching with progression makes no implicit preference write");
     await replayTutorial();
     await finishPracticeLesson(() => b.click("#next"));
