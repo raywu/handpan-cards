@@ -449,6 +449,21 @@ test("EMBED: Menu opens the exact catalog scale and hides the link for a differe
   assert.strictEqual(href(), null);
 });
 
+test("EMBED: Menu carries German and Traditional Chinese into the preview", () => {
+  const app = boot({ languages: ["de-DE"], href: "https://example.test/?campaign=guide" });
+  const picker = app.els["lang-select"];
+  const link = app.els["scale-embed"];
+  const choose = code => {
+    picker.value = code;
+    picker.dispatchEvent({ type: "change" });
+  };
+  assert.strictEqual(link.getAttribute("href"), "/embed/v1/preview/?lang=de#catalog=d-kurd-10");
+  choose("zh-Hant");
+  assert.strictEqual(link.getAttribute("href"), "/embed/v1/preview/?lang=zh-Hant#catalog=d-kurd-10");
+  choose("en");
+  assert.strictEqual(link.getAttribute("href"), "/embed/v1/preview/#catalog=d-kurd-10");
+});
+
 /* ------------------------------------------------------------- 5. step() */
 
 test("step() wraps forward and backward and clears the flip", async () => {

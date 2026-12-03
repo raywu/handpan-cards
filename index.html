@@ -19696,7 +19696,9 @@ function paintScaleEmbed(view) {
     if (code.ok && code.value === EMBED_KURD_9_SHARE) catalog = "d-kurd-9";
   }
   if (catalog) {
-    link.setAttribute("href", "/embed/v1/preview/#catalog=" + encodeURIComponent(catalog));
+    const lang = uiLang();
+    const query = lang === "en" ? "" : "?lang=" + encodeURIComponent(lang);
+    link.setAttribute("href", "/embed/v1/preview/" + query + "#catalog=" + encodeURIComponent(catalog));
   } else {
     if (document.activeElement === link) backupOpen.focus();
     link.removeAttribute("href");
