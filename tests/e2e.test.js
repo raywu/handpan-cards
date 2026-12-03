@@ -16168,9 +16168,12 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         const at = text => b.waitFor(`window.widgetEvidence?.step === ${JSON.stringify(text)}`);
         await at("Chord 1 of 3, Dm");
         const origin = await b.eval(`const frame = document.querySelector("iframe");
-          frame.scrollIntoView({block:"center"}); const r=frame.getBoundingClientRect();
-          return {x:r.left+widgetEvidence.x,y:r.top+widgetEvidence.y,scrolled:scrollY,
-            fits:widgetEvidence.height<=frame.clientHeight};`);
+          frame.scrollIntoView({block:"center"});
+          return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => {
+            const r=frame.getBoundingClientRect();
+            resolve({x:r.left+widgetEvidence.x,y:r.top+widgetEvidence.y,scrolled:scrollY,
+              fits:widgetEvidence.height<=frame.clientHeight});
+          })));`);
         assert.ok(origin.scrolled > 0 && origin.fits, JSON.stringify(origin));
         const finger = (dx = 0, dy = 0, id = 1) => ({ x: origin.x + dx, y: origin.y + dy, id });
         const touch = (type, touchPoints) => b.send("Input.dispatchTouchEvent", { type, touchPoints });
