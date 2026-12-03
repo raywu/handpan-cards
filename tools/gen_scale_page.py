@@ -45,6 +45,7 @@ COHORT_NAMES = {"ja": "Japanese", "de": "German"}
 SITE_DIR = ROOT
 CHINESE_SCRIPTS = ("zh-Hant", "zh-Hans")
 SCRIPTS = (*CHINESE_SCRIPTS, *COHORT_NAMES)
+EMBED_CATALOG_SLUGS = frozenset(("d-kurd-9", "d-kurd-10"))
 NEOTONE_ROW = os.path.join(ROOT, "tools", "neotone_page.json")
 NEOTONE_FIXTURE = os.path.join(ROOT, "tests", "fixtures", "neotone_page_v1.json")
 NEOTONE_SLUG = "neotone"
@@ -377,6 +378,14 @@ def neotone_chart_link(slug, script, avail, label=None):
 
 def prefix(script):
     return "" if script == "en" else locale_labels(script)["dir"] + "/"
+
+
+def embed_scale_link(slug, script="en"):
+    if slug not in EMBED_CATALOG_SLUGS:
+        return ""
+    label = "Embed this scale" if script == "en" else locale_labels(script)["cta_embed"]
+    query = "" if script == "en" else f"?lang={script}"
+    return '<p><a href="/embed/v1/preview/%s#catalog=%s">%s</a></p>\n' % (query, slug, esc(label))
 
 
 def hreflang(rel, scripts):
@@ -957,6 +966,7 @@ def render(row, data, rows_by_slug, copy, alt=None, script="en", avail=None):
     out.append('<div class="ctas"><a class="open" href="%s">PRACTICE %s</a>'
                '<a class="open ghost" href="/#add">ADD YOUR OWN SCALE</a></div>\n'
                % (cta, esc((data["name"] if neo else name).upper())))
+    out.append(embed_scale_link(row["slug"]))
     if single:
         out.append("</section>\n")
         out.append(neotone_table(
@@ -1090,6 +1100,7 @@ def render_zh(row, data, rows_by_slug, copy, alt, script, avail):
     out.append('<div class="ctas"><a class="open" href="%s">%s</a><a class="open ghost" href="%s">%s</a></div>\n'
                % (html.escape(localized_app_href(row["cta"], script)), esc(z["cta"].format(name=practice_name)),
                   localized_app_href("/#add", script), esc(z["cta_add"])))
+    out.append(embed_scale_link(row["slug"], script))
     if neo:
         out.append("</section>\n")
         if single:
