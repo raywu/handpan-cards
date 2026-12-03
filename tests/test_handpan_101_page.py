@@ -318,10 +318,6 @@ class SimplifiedChineseHandpan101Test(unittest.TestCase):
         self.assertIn("/fonts/fonts.css", [a.get("href") for t, a in hans.tags if t == "link"])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class JapaneseHandpan101Test(unittest.TestCase):
     def test_japanese_article_preserves_sections_citations_and_app_actions(self):
         japanese = read(JA_PATH)
@@ -338,3 +334,7 @@ class JapaneseHandpan101Test(unittest.TestCase):
                          ["/?lang=ja", "/?lang=ja", "/?lang=ja#add"])
         self.assertEqual([href for href in rendered.hrefs() if href.startswith("/ja/scales/")],
                          ["/ja" + href for href in page().hrefs() if href.startswith("/scales/")])
+
+
+if __name__ == "__main__":
+    unittest.main()

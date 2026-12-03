@@ -570,10 +570,6 @@ class ZhTextTest(unittest.TestCase):
                 gen.SITE_DIR = old
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class JapaneseCohortTest(unittest.TestCase):
     def test_draft_japanese_copy_and_partial_tree_do_not_advertise_routes(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -648,3 +644,7 @@ class JapaneseCohortTest(unittest.TestCase):
             self.assertEqual(gen.discover(rows)["ja"], set())
             with self.assertRaisesRegex(SystemExit, "Japanese publication requires"):
                 gen.main(["--sync-app-locales"])
+
+
+if __name__ == "__main__":
+    unittest.main()

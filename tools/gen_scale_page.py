@@ -418,8 +418,11 @@ def zh_css(css, script):
     labels = locale_labels(script)
     sans = labels["stack"]
     serif = labels.get("serif_stack", sans)
-    return (css.replace('"Nunito Sans",system-ui,sans-serif', '"Nunito Sans",%s,system-ui,sans-serif' % sans)
-               .replace("Marcellus,serif", "Marcellus,%s,serif" % serif))
+    css = (css.replace('"Nunito Sans",system-ui,sans-serif', '"Nunito Sans",%s,system-ui,sans-serif' % sans)
+              .replace("Marcellus,serif", "Marcellus,%s,serif" % serif))
+    if script == "ja":
+        css += "h1{text-wrap:balance}\n"
+    return css
 
 
 def hub_page(rows=None, script="en", avail=None):

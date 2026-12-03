@@ -4,10 +4,10 @@
 diff --git a/tools/gen_scale_page.py b/tools/gen_scale_page.py
 --- a/tools/gen_scale_page.py
 +++ b/tools/gen_scale_page.py
-@@ -821,7 +821,7 @@ def render(row, data, rows_by_slug, copy, alt=None, script="en", avail=None):
+@@ -879,7 +879,7 @@ def render(row, data, rows_by_slug, copy, alt=None, script="en", avail=None):
      if not frozen:
          avail = avail if avail is not None else discover(list(rows_by_slug.values()))
-         alternates = hreflang("scales/%s/" % row["slug"], [sc for sc in SCRIPTS if row["slug"] in avail[sc]])
+         alternates = hreflang("scales/%s/" % row["slug"], [sc for sc in SCRIPTS if row["slug"] in avail.get(sc, ())])
 -    out = head(title, description, og_description, url, light, brand=not frozen, alternates=alternates)
 +    out = head(title, description, og_description, SITE + "scales/neotone/" if single else url, light, brand=not frozen, alternates=alternates)
      out.append("<style>\n" + CSS_HEAD.replace("@LIGHT@", light).replace("@DARK@", dark) + CSS_EXTRA
