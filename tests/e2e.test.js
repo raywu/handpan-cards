@@ -16147,18 +16147,20 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
         res.end(file.replace("</body>", probe + "</body>"));
       });
-      const player = `http://127.0.0.1:${source.address().port}/embed/v1/player/#catalog=d-kurd-10`;
+      const { normalizeRecord, outputFor } = require("../tools/embed_contract.js");
+      const record = normalizeRecord({ catalog: "d-kurd-10" }, [{ id: "d-kurd-10", name: "D Kurd 10" }]);
+      assert.equal(record.ok, true);
+      const { embed } = outputFor(`http://127.0.0.1:${source.address().port}`, record);
       const host = await listen((req, res) => {
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
         res.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
-          <style>body{margin:0} iframe{display:block;border:0;width:100%;height:520px}</style>
+          <style>body{margin:0}</style>
           <div style="height:245px">Tuning</div>
           <script>addEventListener("message",event=>{
             if(event.origin==="null" && event.source===document.querySelector("iframe").contentWindow)
               window.widgetEvidence=event.data;
           });</script>
-          <iframe title="D Kurd 10 chord progression" sandbox="allow-scripts" referrerpolicy="no-referrer" src="${player}"></iframe>
-          <a href="${player}">Open D Kurd 10 chord progression</a>`);
+          ${embed}`);
       });
       try {
         await b.setViewport(375, 650, true);
