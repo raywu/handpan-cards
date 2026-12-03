@@ -45,3 +45,11 @@ Cycle 1. Independent engineering and design reviews passed after clarifying full
 |---|---|---|---|
 | 1 | Copy | Freeze copy fields against the current generator | OPEN |
 | 2 | Integrator | Recheck shared release slot before PRs | OPEN |
+
+## Local release candidate
+
+Independent engineering and design review passed at `9368062b`. Independent bilingual reviews covered the 18 guide copy files, Handpan 101 and About. Wording findings were corrected and rechecked. No native-human review is claimed. The English F Magic Voyage lead has stale i/v directions, while the generated cards show Fm/F5/Fm7; Japanese uses the generated progression.
+
+All four generator checks and both app sync checks passed. Source validation passed, along with 260 Python checks, 10 selected Chromium journeys, 30 layout checks across three viewports and two font modes, and six selected mutation proofs. All mutation patches apply. The publisher produced exactly 20 Japanese paths, and blocked an otherwise complete Japanese tree with a missing guide before copying. The sitemap, llms list, self-canonicals and reciprocal alternates cover the complete cohort. Practice/Add fragments match the English source exactly. For existing English and Chinese scale pages, only Japanese alternates and CSS rule separators changed; embedded scripts remained byte-identical. The English E Amara 20 and Serenity stay below the existing size cap.
+
+The companion-page inventory and exception rule are now explicit in the localization parity contract and PR template. The release is ready for hosted validation once the non-UI Main slot clears. That slot currently holds PR #1224. There is no Japanese DEV or production receipt yet.
