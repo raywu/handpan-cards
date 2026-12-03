@@ -1,0 +1,10 @@
+# kills: EMBED: cross-origin scrolled frame recovers after an interrupted swipe
+# suite: node --test --test-name-pattern cross-origin.scrolled.frame.recovers.after.an.interrupted.swipe tests/e2e.test.js
+diff --git a/embed/v1/player/index.html b/embed/v1/player/index.html
+--- a/embed/v1/player/index.html
++++ b/embed/v1/player/index.html
+@@ -404,3 +404,3 @@
+     clearDrag();
+-    if (direction) move(direction, true);
++    if (direction) return;
+   }

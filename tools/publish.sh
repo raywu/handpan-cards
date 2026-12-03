@@ -19,6 +19,14 @@ for cohort in ja de; do
         done
     fi
 done
+if [ -d embed/v1 ]; then
+    for page in player/index.html preview/index.html; do
+        if [ ! -f "embed/v1/$page" ]; then
+            echo "publish.sh: incomplete widget, missing embed/v1/$page" >&2
+            exit 1
+        fi
+    done
+fi
 mkdir -p "$out"
 for f in index.html 404.html sitemap.xml robots.txt llms.txt _headers _redirects og.png apple-touch-icon.png favicon.ico; do
   cp "$f" "$out/$f"
@@ -32,6 +40,12 @@ for d in zh-hant zh-hans ja de fonts; do
     cp -R "$d" "$out/$d"
   fi
 done
+if [ -d embed/v1 ]; then
+  for page in player preview; do
+    mkdir -p "$out/embed/v1/$page"
+    cp "embed/v1/$page/index.html" "$out/embed/v1/$page/index.html"
+  done
+fi
 if [ -f indexnow-key.txt ]; then
   cp indexnow-key.txt "$out/indexnow-key.txt"
 fi

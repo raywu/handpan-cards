@@ -11,5 +11,5 @@ diff --git a/index.html b/index.html
 -const accountStops = () => ["account-close", "sync-email", "sync-send", "sync-code", "sync-verify", "sync-other", "sync-resend",
 +const accountStops = () => ["account-close", "sync-email", "sync-code", "sync-verify", "sync-other", "sync-resend",
    "sync-retry", "sync-out", "sync-delete"].map(syncEl).filter(isStop);
- const exportStops = () => ["export-close", "backup-text", "backup-share", "backup-copy", "backup-download"]
+ const exportStops = () => ["export-close", "scale-embed", "backup-text", "backup-share", "backup-copy", "backup-download"]
    .map(id => document.getElementById(id)).filter(isStop);

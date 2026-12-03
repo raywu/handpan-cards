@@ -53,6 +53,7 @@
   "progression": "最初に試すコード進行：",
   "cta": "{name} を練習する",
   "cta_add": "自分の音階を登録する",
+  "cta_embed": "この音階を埋め込む",
   "cross_other_root": "{root} のハンドパンをお使いですか？",
   "cross_same_family": "{n}音のハンドパンをお使いですか？",
   "cross_other": "同じ {root} の別の音階をお探しですか？",
