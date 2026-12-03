@@ -2,6 +2,14 @@
   "use strict";
 
   const element = id => document.getElementById(id);
+  const locale = new URLSearchParams(location.search).get("lang");
+  const translation = Object.hasOwn(EMBED_PREVIEW_COPY, locale) ? EMBED_PREVIEW_COPY[locale] : null;
+  const label = (key, fallback, name) => (translation?.[key] || fallback).replace("{name}", () => name);
+  if (translation) {
+    document.documentElement.lang = locale;
+    document.title = translation.heading + " · Handpan Theory";
+    for (const item of document.querySelectorAll("[data-label]")) item.textContent = translation[item.dataset.label];
+  }
   const form = element("record-form");
   const input = element("record");
   const preview = element("preview");
@@ -58,10 +66,10 @@
     heading.textContent = name;
     brand.value = savedRequest.brand || "credit";
     element("layout-status").hidden = !selectedCatalogPositions;
-    player.title = name + " chord progression";
+    player.title = label("playerTitle", "{name} chord progression", name);
     player.src = output.player;
     destination.href = output.player;
-    destination.textContent = "Open the " + name + " chord player";
+    destination.textContent = label("openPlayer", "Open the {name} chord player", name);
     embedCode.value = output.embed;
     embedLink.value = output.player;
     status.textContent = "";
@@ -77,18 +85,18 @@
     show(record);
   }
 
-  async function copy(field, description) {
+  async function copy(field, key, message) {
     const record = output;
     if (!record) return;
     try {
       await navigator.clipboard.writeText(field.value);
-      if (output === record) status.textContent = description + " copied.";
+      if (output === record) status.textContent = label(key, message);
     } catch {
       if (output !== record) return;
       element("outputs").open = true;
       field.focus();
       field.select();
-      status.textContent = "Text selected. Copy it using your browser.";
+      status.textContent = label("selectCopy", "Text selected. Copy it using your browser.");
     }
   }
 
@@ -113,8 +121,8 @@
     show(defaultRecord, true);
   });
   brand.addEventListener("change", () => show({ ...savedRequest, brand: brand.value }));
-  element("copy-code").addEventListener("click", () => copy(embedCode, "Embed code"));
-  element("copy-link").addEventListener("click", () => copy(embedLink, "Player link"));
+  element("copy-code").addEventListener("click", () => copy(embedCode, "codeCopied", "Embed code copied."));
+  element("copy-link").addEventListener("click", () => copy(embedLink, "linkCopied", "Player link copied."));
   window.addEventListener("hashchange", resolveInitial);
   writeExample();
   resolveInitial();

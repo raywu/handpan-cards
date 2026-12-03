@@ -47,10 +47,10 @@ details label{margin-block:8px}
 <body>
 <main>
 <header><a href="/" aria-label="Handpan Theory"><img src="/brand/horizontal-mono-light.svg" alt=""></a></header>
-<h1>Embed a scale</h1>
-<p class="muted">Preview a chord player and copy it into your storefront.</p>
+<h1 data-label="heading">Embed a scale</h1>
+<p class="muted" data-label="intro">Preview a chord player and copy it into your storefront.</p>
 <div id="workspace">
-  <section aria-labelledby="record-title">
+  <section aria-labelledby="record-title" lang="en">
     <h2 id="record-title">Product data</h2>
     <form id="record-form" novalidate>
       <label for="record">Product record</label>
@@ -73,25 +73,25 @@ details label{margin-block:8px}
   </section>
   <section id="preview" aria-labelledby="preview-title" hidden>
     <h2 id="preview-title" tabindex="-1"></h2>
-    <p id="layout-status" class="muted" hidden>This preview uses the catalog’s note positions.</p>
-    <label for="brand">Attribution</label>
+    <p id="layout-status" data-label="layout" class="muted" hidden>This preview uses the catalog’s note positions.</p>
+    <label for="brand" data-label="creditLabel">Attribution</label>
     <select id="brand">
-      <option value="credit">Discreet credit</option>
-      <option value="co">Co-branded</option>
-      <option value="none">Unbranded</option>
+      <option value="credit" data-label="credit">Discreet credit</option>
+      <option value="co" data-label="co">Co-branded</option>
+      <option value="none" data-label="none">Unbranded</option>
     </select>
     <div class="actions">
-      <button class="primary" type="button" id="copy-code">Copy embed code</button>
-      <button type="button" id="copy-link">Copy player link</button>
+      <button class="primary" type="button" id="copy-code" data-label="copyCode">Copy embed code</button>
+      <button type="button" id="copy-link" data-label="copyLink">Copy player link</button>
     </div>
     <p id="status" role="status"></p>
     <iframe id="player" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>
     <a id="player-link"></a>
     <details id="outputs">
-      <summary>View embed code and player link</summary>
-      <label for="embed-code">Embed code</label>
+      <summary data-label="viewOutputs">View embed code and player link</summary>
+      <label for="embed-code" data-label="code">Embed code</label>
       <textarea id="embed-code" readonly spellcheck="false"></textarea>
-      <label for="embed-link">Player link</label>
+      <label for="embed-link" data-label="link">Player link</label>
       <textarea id="embed-link" readonly spellcheck="false" rows="2"></textarea>
     </details>
   </section>
@@ -238,10 +238,96 @@ const EMBED_CATALOG = [
     "scale": "(D3) A3 Bb3 C4 D4 E4 F4 G4 A4 C5"
   }
 ];
+const EMBED_PREVIEW_COPY = {
+  "de": {
+    "heading": "Skala einbetten",
+    "intro": "Sieh dir den Akkordplayer an und kopiere ihn in deinen Shop.",
+    "layout": "Diese Vorschau zeigt die Tonpositionen der Katalogskala.",
+    "creditLabel": "Namensnennung",
+    "credit": "Dezenter Hinweis",
+    "co": "Mit Handpan Theory",
+    "none": "Ohne Namensnennung",
+    "copyCode": "Einbettungscode kopieren",
+    "copyLink": "Player-Link kopieren",
+    "viewOutputs": "Einbettungscode und Player-Link anzeigen",
+    "code": "Einbettungscode",
+    "link": "Player-Link",
+    "selectCopy": "Text markiert. Kopiere ihn in deinem Browser.",
+    "codeCopied": "Einbettungscode kopiert.",
+    "linkCopied": "Player-Link kopiert.",
+    "openPlayer": "Akkordplayer für {name} öffnen",
+    "playerTitle": "Akkordfolge für {name}"
+  },
+  "ja": {
+    "heading": "スケールを埋め込む",
+    "intro": "コードプレーヤーを確認して、ショップに埋め込めます。",
+    "layout": "このプレビューではカタログの音の配置を使用しています。",
+    "creditLabel": "クレジット表示",
+    "credit": "控えめに表示",
+    "co": "共同ブランド表示",
+    "none": "表示しない",
+    "copyCode": "埋め込みコードをコピー",
+    "copyLink": "プレーヤーのリンクをコピー",
+    "viewOutputs": "埋め込みコードとリンクを表示",
+    "code": "埋め込みコード",
+    "link": "プレーヤーのリンク",
+    "selectCopy": "テキストを選択しました。ブラウザーでコピーしてください。",
+    "codeCopied": "埋め込みコードをコピーしました。",
+    "linkCopied": "リンクをコピーしました。",
+    "openPlayer": "{name} のコードプレーヤーを開く",
+    "playerTitle": "{name} のコード進行"
+  },
+  "zh-Hant": {
+    "heading": "嵌入音階",
+    "intro": "先預覽和弦播放器，再複製到你的商店。",
+    "layout": "這個預覽使用音階目錄裡的音位。",
+    "creditLabel": "署名",
+    "credit": "低調署名",
+    "co": "聯名顯示",
+    "none": "不顯示署名",
+    "copyCode": "複製嵌入程式碼",
+    "copyLink": "複製播放器連結",
+    "viewOutputs": "查看嵌入程式碼與連結",
+    "code": "嵌入程式碼",
+    "link": "播放器連結",
+    "selectCopy": "文字已選取，請用瀏覽器複製。",
+    "codeCopied": "已複製嵌入程式碼。",
+    "linkCopied": "已複製播放器連結。",
+    "openPlayer": "開啟 {name} 和弦播放器",
+    "playerTitle": "{name} 和弦進行"
+  },
+  "zh-Hans": {
+    "heading": "嵌入音阶",
+    "intro": "先预览和弦播放器，再复制到你的店铺。",
+    "layout": "此预览使用音阶目录中的音位。",
+    "creditLabel": "署名",
+    "credit": "低调署名",
+    "co": "联名显示",
+    "none": "不显示署名",
+    "copyCode": "复制嵌入代码",
+    "copyLink": "复制播放器链接",
+    "viewOutputs": "查看嵌入代码和链接",
+    "code": "嵌入代码",
+    "link": "播放器链接",
+    "selectCopy": "文字已选中，请用浏览器复制。",
+    "codeCopied": "已复制嵌入代码。",
+    "linkCopied": "已复制播放器链接。",
+    "openPlayer": "打开 {name} 和弦播放器",
+    "playerTitle": "{name} 和弦进行"
+  }
+};
 (() => {
   "use strict";
 
   const element = id => document.getElementById(id);
+  const locale = new URLSearchParams(location.search).get("lang");
+  const translation = Object.hasOwn(EMBED_PREVIEW_COPY, locale) ? EMBED_PREVIEW_COPY[locale] : null;
+  const label = (key, fallback, name) => (translation?.[key] || fallback).replace("{name}", () => name);
+  if (translation) {
+    document.documentElement.lang = locale;
+    document.title = translation.heading + " · Handpan Theory";
+    for (const item of document.querySelectorAll("[data-label]")) item.textContent = translation[item.dataset.label];
+  }
   const form = element("record-form");
   const input = element("record");
   const preview = element("preview");
@@ -298,10 +384,10 @@ const EMBED_CATALOG = [
     heading.textContent = name;
     brand.value = savedRequest.brand || "credit";
     element("layout-status").hidden = !selectedCatalogPositions;
-    player.title = name + " chord progression";
+    player.title = label("playerTitle", "{name} chord progression", name);
     player.src = output.player;
     destination.href = output.player;
-    destination.textContent = "Open the " + name + " chord player";
+    destination.textContent = label("openPlayer", "Open the {name} chord player", name);
     embedCode.value = output.embed;
     embedLink.value = output.player;
     status.textContent = "";
@@ -317,18 +403,18 @@ const EMBED_CATALOG = [
     show(record);
   }
 
-  async function copy(field, description) {
+  async function copy(field, key, message) {
     const record = output;
     if (!record) return;
     try {
       await navigator.clipboard.writeText(field.value);
-      if (output === record) status.textContent = description + " copied.";
+      if (output === record) status.textContent = label(key, message);
     } catch {
       if (output !== record) return;
       element("outputs").open = true;
       field.focus();
       field.select();
-      status.textContent = "Text selected. Copy it using your browser.";
+      status.textContent = label("selectCopy", "Text selected. Copy it using your browser.");
     }
   }
 
@@ -353,8 +439,8 @@ const EMBED_CATALOG = [
     show(defaultRecord, true);
   });
   brand.addEventListener("change", () => show({ ...savedRequest, brand: brand.value }));
-  element("copy-code").addEventListener("click", () => copy(embedCode, "Embed code"));
-  element("copy-link").addEventListener("click", () => copy(embedLink, "Player link"));
+  element("copy-code").addEventListener("click", () => copy(embedCode, "codeCopied", "Embed code copied."));
+  element("copy-link").addEventListener("click", () => copy(embedLink, "linkCopied", "Player link copied."));
   window.addEventListener("hashchange", resolveInitial);
   writeExample();
   resolveInitial();

@@ -47,10 +47,10 @@ details label{margin-block:8px}
 <body>
 <main>
 <header><a href="/" aria-label="Handpan Theory"><img src="/brand/horizontal-mono-light.svg" alt=""></a></header>
-<h1>Embed a scale</h1>
-<p class="muted">Preview a chord player and copy it into your storefront.</p>
+<h1 data-label="heading">Embed a scale</h1>
+<p class="muted" data-label="intro">Preview a chord player and copy it into your storefront.</p>
 <div id="workspace">
-  <section aria-labelledby="record-title">
+  <section aria-labelledby="record-title" lang="en">
     <h2 id="record-title">Product data</h2>
     <form id="record-form" novalidate>
       <label for="record">Product record</label>
@@ -73,25 +73,25 @@ details label{margin-block:8px}
   </section>
   <section id="preview" aria-labelledby="preview-title" hidden>
     <h2 id="preview-title" tabindex="-1"></h2>
-    <p id="layout-status" class="muted" hidden>This preview uses the catalog’s note positions.</p>
-    <label for="brand">Attribution</label>
+    <p id="layout-status" data-label="layout" class="muted" hidden>This preview uses the catalog’s note positions.</p>
+    <label for="brand" data-label="creditLabel">Attribution</label>
     <select id="brand">
-      <option value="credit">Discreet credit</option>
-      <option value="co">Co-branded</option>
-      <option value="none">Unbranded</option>
+      <option value="credit" data-label="credit">Discreet credit</option>
+      <option value="co" data-label="co">Co-branded</option>
+      <option value="none" data-label="none">Unbranded</option>
     </select>
     <div class="actions">
-      <button class="primary" type="button" id="copy-code">Copy embed code</button>
-      <button type="button" id="copy-link">Copy player link</button>
+      <button class="primary" type="button" id="copy-code" data-label="copyCode">Copy embed code</button>
+      <button type="button" id="copy-link" data-label="copyLink">Copy player link</button>
     </div>
     <p id="status" role="status"></p>
     <iframe id="player" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>
     <a id="player-link"></a>
     <details id="outputs">
-      <summary>View embed code and player link</summary>
-      <label for="embed-code">Embed code</label>
+      <summary data-label="viewOutputs">View embed code and player link</summary>
+      <label for="embed-code" data-label="code">Embed code</label>
       <textarea id="embed-code" readonly spellcheck="false"></textarea>
-      <label for="embed-link">Player link</label>
+      <label for="embed-link" data-label="link">Player link</label>
       <textarea id="embed-link" readonly spellcheck="false" rows="2"></textarea>
     </details>
   </section>
@@ -102,6 +102,7 @@ details label{margin-block:8px}
 </script>
 <script>
 @CATALOG_DATA@
+@PREVIEW_COPY@
 @EMBED_PREVIEW@
 </script>
 </body>

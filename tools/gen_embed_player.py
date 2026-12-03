@@ -90,6 +90,7 @@ def generate():
         }),
         "preview/index.html": page("tools/embed_preview.html", {
             **shared,
+            "@PREVIEW_COPY@": "const EMBED_PREVIEW_COPY = " + read("tools/embed_preview_locales.json") + ";",
             "@EMBED_PREVIEW@": read("tools/embed_preview.js"),
         }),
     }
