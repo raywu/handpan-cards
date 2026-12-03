@@ -1,0 +1,15 @@
+# kills: EMBED: Menu opens the exact catalog scale and hides the link for a different arrangement
+# suite: node --test --test-name-pattern ^EMBED:.Menu.opens tests/app.test.js
+# A saved scale title alone is insufficient evidence of catalog geometry.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -19693,7 +19693,7 @@ function paintScaleEmbed(view) {
+     catalog = "d-kurd-10";
+   } else if (view?.selection.kind === "saved") {
+     const code = shareCode(view.deck);
+-    if (code.ok && code.value === EMBED_KURD_9_SHARE) catalog = "d-kurd-9";
++    if (code.ok && view.deck.name === "D Kurd 9") catalog = "d-kurd-9";
+   }
+   if (catalog) {
+     link.setAttribute("href", "/embed/v1/preview/#catalog=" + encodeURIComponent(catalog));
