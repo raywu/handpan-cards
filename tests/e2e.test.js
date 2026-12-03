@@ -15752,7 +15752,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     assert.strictEqual(await b.eval(`return ${coachIsVisible}`), false, "reload stays in regular practice");
     const replay = await captureTutorialEvents();
     await replayTutorial();
-    await b.eval('document.querySelector("#ftue-skip").focus(); return true;');
+    await b.eval('document.querySelector("#ftue-replay").click(); document.querySelector("#ftue-skip").focus(); return true;');
     await b.key("Escape", "Escape", 27);
     await coachQuiet();
     assert.deepStrictEqual(await replay(), [
@@ -16002,6 +16002,21 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       ["tutorial_editor_open", { tutorial_entry: "first_time" }],
       ["tutorial_exit", { tutorial_entry: "first_time" }],
       ["tutorial_start", { tutorial_entry: "replay" }],
+    ]);
+    await finishPracticeLesson(() => b.click("#next"));
+    await coachAction("scale");
+    await editorOpen();
+    await typeScale("(D3) A3 C4 D4 F4 G4 A4 C5");
+    await b.waitFor(`document.getElementById("editor-save").disabled === false`, { label: "the second tutorial draft to be saveable" });
+    await clickGenerate();
+    await editorClosed();
+    await coachStep("done");
+    assert.strictEqual((await telemetry()).at(-1)[0], "tutorial_editor_open");
+    await coachAction("close");
+    await coachQuiet();
+    assert.deepStrictEqual((await telemetry()).slice(-2), [
+      ["tutorial_editor_open", { tutorial_entry: "replay" }],
+      ["tutorial_complete", { tutorial_entry: "replay" }],
     ]);
   });
 

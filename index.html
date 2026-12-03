@@ -21739,7 +21739,7 @@ ftue.addEventListener("click", event => {
 });
 ftueReplay.addEventListener("click", () => {
   closePanel();
-  if (!pageOpen && !aboutOpen && !subpage && !practiceFullscreen) ftueRead(true, "replay");
+  if (!ftueStep && !pageOpen && !aboutOpen && !subpage && !practiceFullscreen) ftueRead(true, "replay");
 });
 ftue.addEventListener("keydown", event => {
   if (event.key !== "Escape") return;
