@@ -440,7 +440,7 @@ test("EMBED: Menu opens the exact catalog scale and hides the link for a differe
   assert.strictEqual(app.get("deck().name"), "D Kurd 9");
   assert.strictEqual(link.hidden, true);
   assert.strictEqual(href(), null);
-  assert.strictEqual(app.sandbox.document.activeElement, app.els["backup-open"]);
+  assert.strictEqual(app.sandbox.document.activeElement, app.els["export-close"]);
   app.run("buildChips()");
   assert.strictEqual(app.get("JSON.stringify(savedState)"), snapshot, "updating the Menu leaves the saved collection untouched");
 
