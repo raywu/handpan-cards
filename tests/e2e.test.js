@@ -15701,6 +15701,18 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
   const editorClosed = () => b.waitFor(`document.getElementById("scale-sheet").hidden`,
     { label: "the native visual editor to close" });
 
+  async function captureTutorialEvents() {
+    assert.deepStrictEqual(await b.eval(`return dataLayer.filter(entry => entry[1]?.startsWith?.("tutorial_"));`), []);
+    await b.eval(`const originalTrack = track;
+      window.tutorialEvents = [];
+      track = (event, params) => {
+        if (event.startsWith("tutorial_")) window.tutorialEvents.push([event, params]);
+        originalTrack(event, params);
+      };
+      return true;`);
+    return () => b.eval("return window.tutorialEvents;");
+  }
+
   async function replayTutorial() {
     await openSettingsPanel();
     await revealMenuControl(b, "ftue-replay", "Replay Tutorial");
@@ -15731,14 +15743,22 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     assert.strictEqual((await stored()).walkthroughShown, true, "showing the tutorial claims durable first entry");
     assert.strictEqual(await cardFlipped(), false, "the learner starts with the real card front");
     const before = await nativeSavedEnvelope(b);
+    const first = await captureTutorialEvents();
     await coachAction("close");
     await coachQuiet();
+    assert.deepStrictEqual(await first(), [["tutorial_exit", { tutorial_entry: "first_time" }]]);
     await navigate();
     await b.eval(`return savedReady.then(() => true);`);
     assert.strictEqual(await b.eval(`return ${coachIsVisible}`), false, "reload stays in regular practice");
+    const replay = await captureTutorialEvents();
     await replayTutorial();
-    await coachAction("close");
+    await b.eval('document.querySelector("#ftue-skip").focus(); return true;');
+    await b.key("Escape", "Escape", 27);
     await coachQuiet();
+    assert.deepStrictEqual(await replay(), [
+      ["tutorial_start", { tutorial_entry: "replay" }],
+      ["tutorial_exit", { tutorial_entry: "replay" }],
+    ]);
     assert.deepStrictEqual(await nativeSavedEnvelope(b), before, "tutorial entry, exit and replay do not change the saved collection");
   });
 
@@ -15916,15 +15936,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     await freshLoad();
     const preferences = await stored();
     const before = await nativeSavedEnvelope(b);
-    assert.deepStrictEqual(await b.eval(`return dataLayer.filter(entry => entry[1]?.startsWith?.("tutorial_"));`), []);
-    await b.eval(`const originalTrack = track;
-      window.tutorialEvents = [];
-      track = (event, params) => {
-        if (event.startsWith("tutorial_")) window.tutorialEvents.push([event, params]);
-        originalTrack(event, params);
-      };
-      return true;`);
-    const telemetry = () => b.eval("return window.tutorialEvents;");
+    const telemetry = await captureTutorialEvents();
     await replayTutorial();
     await finishPracticeLesson(() => b.click("#next"));
     await coachAction("scale");
@@ -15966,6 +15978,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     await freshLoad({ preferences: null });
     await coachStep("read");
     const before = await nativeSavedEnvelope(b);
+    const telemetry = await captureTutorialEvents();
     await finishPracticeLesson(() => b.click("#next"));
     await coachAction("example");
     await editorOpen();
@@ -15979,11 +15992,17 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     assert.strictEqual(after.entries.length, before.entries.length + 1, "native Save adds one scale");
     assert.strictEqual(after.preferredSelection.kind, "saved");
     assert.ok(after.entries.some(row => row.instanceId === after.preferredSelection.id), "the new saved scale is selected");
+    assert.deepStrictEqual(await telemetry(), [["tutorial_editor_open", { tutorial_entry: "first_time" }]]);
     await coachAction("restart");
     await coachStep("read");
     assert.strictEqual(await cardFlipped(), false);
     assert.strictEqual(await b.eval(`return document.getElementById("scale-sheet").hidden`), true);
     assert.deepStrictEqual(await nativeSavedEnvelope(b), after, "Restart retains the saved scale and selection");
+    assert.deepStrictEqual(await telemetry(), [
+      ["tutorial_editor_open", { tutorial_entry: "first_time" }],
+      ["tutorial_exit", { tutorial_entry: "first_time" }],
+      ["tutorial_start", { tutorial_entry: "replay" }],
+    ]);
   });
 
   test("FTUE: Replay preserves an existing progression tier and deliberate mode changes", async () => {
