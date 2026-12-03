@@ -199,7 +199,7 @@ class SiteFilesTest(unittest.TestCase):
                 for n in names:
                     built.add(os.path.relpath(os.path.join(base, n), out))
             expected = set(allow_files)
-            for f in ("indexnow-key.txt",):
+            for f in ("indexnow-key.txt", "embed/v1/player/index.html", "embed/v1/preview/index.html"):
                 if f in tracked_files():
                     expected.add(f)
             for d in allow_dirs + ["zh-hant", "zh-hans", "ja", "de", "fonts"]:

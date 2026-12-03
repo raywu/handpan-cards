@@ -9,6 +9,12 @@
     document.documentElement.lang = locale;
     document.title = translation.heading + " · Handpan Theory";
     for (const item of document.querySelectorAll("[data-label]")) item.textContent = translation[item.dataset.label];
+    const languageNote = element("developer-language");
+    languageNote.lang = locale;
+    languageNote.hidden = false;
+    const editor = new URL("/#add", location.origin);
+    editor.searchParams.set("lang", locale);
+    element("editor-link").href = editor.href;
   }
   const form = element("record-form");
   const input = element("record");
