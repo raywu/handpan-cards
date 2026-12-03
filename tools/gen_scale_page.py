@@ -689,6 +689,9 @@ def card_html(row, data, c, i, n, z=None):
         c = dict(c, svg=c["svg"].replace(' text-anchor="middle"', "").replace(' font-family="Nunito Sans, sans-serif"', ""))
     if c["bottom"]:
         css += BADGE_CSS
+    # The stylesheet repeats for each card. Omit separators between closed rules
+    # in the emitted HTML to leave space for reciprocal language links.
+    css = css.replace("}\n", "}")
     deg = '&nbsp;<span class="deg">%s</span>' % esc(c["degree"]) if c["degree"] else ""
     # The selected language can mark the English-only card copy for pronunciation.
     card_copy_lang = z.get("card_copy_lang") if z else None
