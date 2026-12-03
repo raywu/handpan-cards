@@ -7,12 +7,12 @@
 diff --git a/README.md b/README.md
 --- a/README.md
 +++ b/README.md
-@@ -18,7 +18,7 @@ Chord flashcards and chord progressions for handpan scales. It runs in the brows
+@@ -19,7 +19,7 @@ Practise chords and progressions on your handpan with [Handpan Theory](https://h
  - C# Hijaz 9: 19 cards
  - F3 Low Pygmy 18: 53 cards
  
 -177 cards total. D Kurd 10 opens first.
 +59 cards total. D Kurd 10 opens first.
  
- ## Your own scale
+ The [scale guide hub](https://handpantheory.com/scales/) includes chord charts, layout diagrams, and links that open practice on the corresponding scale. The hub is also available in [Traditional Chinese](https://handpantheory.com/zh-hant/scales/), [Simplified Chinese](https://handpantheory.com/zh-hans/scales/), and [Japanese](https://handpantheory.com/ja/scales/).
  
