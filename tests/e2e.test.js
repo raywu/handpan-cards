@@ -16046,6 +16046,145 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     assert.strictEqual(await b.eval(`return document.getElementById("modeB").getAttribute("aria-pressed")`), "true");
   });
 
+  describe("EMBED: widget handoffs", () => {
+    const embedOrigin = () => new globalThis.URL(URL).origin;
+    async function loadPreview(suffix = "") {
+      await b.send("Page.navigate", { url: embedOrigin() + "/embed/v1/preview/" + suffix });
+      await b.waitFor('document.querySelector("#preview") && !document.querySelector("#preview").hidden',
+        { label: "catalog embed preview" });
+    }
+    const value = id => b.eval(`return document.getElementById(${JSON.stringify(id)}).value;`);
+    const catalogRecord = { scale: "(D3) A3 Bb3 C4 D4 E4 F4 G4 A4 C5", layout: "standard" };
+    const enterRecord = record => b.eval(`
+      document.getElementById("record").value = ${JSON.stringify(JSON.stringify(record))};
+      document.getElementById("record-form").requestSubmit();
+    `);
+
+    test("EMBED: app Menu and scale guide select the exact catalog widget", async () => {
+      try {
+        await freshLoad();
+        await b.setViewport(380, 800, true);
+        await openSettingsPanel();
+        const link = await b.eval('return document.getElementById("scale-embed").getAttribute("href");');
+        assert.equal(link, "/embed/v1/preview/#catalog=d-kurd-10");
+        await b.eval('document.getElementById("scale-embed").scrollIntoView({block:"center"});');
+        await b.click("#scale-embed");
+        await b.waitFor('document.getElementById("preview-title")?.textContent === "D Kurd 10"');
+        await b.send("Page.navigate", { url: embedOrigin() + "/de/scales/d-kurd-9/" });
+        await b.waitFor('!!document.querySelector("a[href*=\'embed/v1/preview/\']")');
+        const selector = "a[href*='embed/v1/preview/']";
+        await b.eval(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({block:"center"});`);
+        await b.click(selector);
+        await b.waitFor('document.getElementById("preview-title")?.textContent === "D Kurd 9"');
+        assert.equal(await b.eval("return document.documentElement.lang;"), "de");
+        assert.equal(await value("embed-link"), embedOrigin() + "/embed/v1/player/#catalog=d-kurd-9");
+      } finally {
+        await freshLoad();
+      }
+    });
+
+    test("EMBED: equivalent product data and explicit catalog fallback produce the same iframe and link", async () => {
+      try {
+        await loadPreview("#catalog=d-kurd-10");
+        const code = await value("embed-code");
+        const link = await value("embed-link");
+        assert.match(code, /sandbox="allow-scripts"/);
+        assert.match(code, /referrerpolicy="no-referrer"/);
+        assert.equal(await b.eval('return document.getElementById("player").src;'), link);
+        assert.equal(await b.eval('return document.getElementById("player-link").href;'), link);
+        await enterRecord(catalogRecord);
+        assert.equal(await value("embed-code"), code);
+        await enterRecord({ ...catalogRecord, layout: "neotone" });
+        assert.equal(await b.eval('return document.getElementById("preview").hidden;'), true);
+        assert.equal(await value("embed-code"), "");
+        await b.eval('document.getElementById("use-default").click();');
+        assert.equal(await value("embed-code"), code);
+        assert.equal(await b.eval('return document.getElementById("layout-status").hidden;'), false);
+        await enterRecord({ scale: "(F3) C4 Eb4 F4 Ab4 Bb4 C5 Eb5 F5", layout: "standard" });
+        assert.equal(await value("embed-code"), "");
+        assert.equal(await b.eval('return document.getElementById("preview").hidden;'), true);
+      } finally {
+        await freshLoad();
+      }
+    });
+
+    test("EMBED: clipboard denial selects the exact code or link", async () => {
+      try {
+        await loadPreview("#catalog=d-kurd-9");
+        await b.eval(`Object.defineProperty(navigator,"clipboard",{
+          value:{writeText:async()=>{throw new Error("permission denied");}}
+        });`);
+        for (const [button, output] of [["copy-code", "embed-code"], ["copy-link", "embed-link"]]) {
+          await b.eval(`document.getElementById(${JSON.stringify(button)}).click();`);
+          await b.waitFor(`document.activeElement.id === ${JSON.stringify(output)}`);
+          const selection = await b.eval(`const field = document.activeElement;
+            return [field.selectionStart, field.selectionEnd, field.value.length];`);
+          assert.ok(selection[2] > 0);
+          assert.deepEqual(selection.slice(0, 2), [0, selection[2]]);
+        }
+      } finally {
+        await freshLoad();
+      }
+    });
+
+    test("EMBED: touch steps the player and recovers after an interrupted swipe", async () => {
+      try {
+        await b.setViewport(375, 650, true);
+        await b.send("Page.navigate", { url: embedOrigin() + "/embed/v1/player/#catalog=d-kurd-10" });
+        const at = text => b.waitFor(`document.getElementById("announcement")?.textContent === ${JSON.stringify(text)}`);
+        await at("Chord 1 of 3, Dm");
+        const [x, y] = await b.eval(`const card = document.querySelector(".card:not([hidden])").getBoundingClientRect();
+          return [card.x + card.width / 2, card.y + card.height / 2];`);
+        const finger = (dx = 0, dy = 0, id = 1) => ({ x: x + dx, y: y + dy, id });
+        const touch = (type, touchPoints) => b.send("Input.dispatchTouchEvent", { type, touchPoints });
+        const swipe = async dx => {
+          await touch("touchStart", [finger()]);
+          await touch("touchMove", [finger(dx / 2)]);
+          await touch("touchMove", [finger(dx)]);
+          await touch("touchEnd", []);
+        };
+        await swipe(-72);
+        await at("Chord 2 of 3, Gm");
+        await swipe(72);
+        await at("Chord 1 of 3, Dm");
+        await touch("touchStart", [finger()]);
+        await touch("touchMove", [finger(-40)]);
+        await touch("touchStart", [finger(-40), finger(35, 20, 2)]);
+        await touch("touchMove", [finger(-68), finger(55, 35, 2)]);
+        await touch("touchEnd", []);
+        await at("Chord 1 of 3, Dm");
+        await swipe(-72);
+        await at("Chord 2 of 3, Gm");
+      } finally {
+        await freshLoad();
+      }
+    });
+
+    test("EMBED: keyboard, link replacement and narrow standalone fit", async () => {
+      try {
+        for (const width of [320, 380, 680]) {
+          await b.setViewport(width, 520, width < 600);
+          await b.send("Page.navigate", { url: embedOrigin() + "/embed/v1/player/?qa=" + width + "#catalog=d-kurd-10" });
+          await b.waitFor('document.getElementById("announcement")?.textContent === "Chord 1 of 3, Dm"');
+          await b.eval('document.getElementById("next").focus();');
+          await b.key("ArrowRight", "ArrowRight", 39);
+          await b.waitFor('document.getElementById("announcement").textContent === "Chord 2 of 3, Gm"');
+          const fit = await b.eval(`return document.documentElement.scrollWidth <= innerWidth &&
+            document.documentElement.scrollHeight <= innerHeight &&
+            document.getElementById("next").getBoundingClientRect().height >= 44;`);
+          assert.ok(fit, `${width}px player and controls fit`);
+          await b.eval('location.hash = "catalog=d-kurd-9";');
+          await b.waitFor('document.title.startsWith("D Kurd 9")');
+          await b.eval('location.hash = "catalog=d-kurd-9&brand=%FF";');
+          await b.waitFor('!document.getElementById("message").hidden');
+          assert.equal(await b.eval('return document.querySelector("#touch-surface").children.length;'), 0);
+        }
+      } finally {
+        await freshLoad();
+      }
+    });
+  });
+
   test("FTUE: published guide Practice links hand off locale and scale while an explicit language wins", async () => {
     const articlePath = "/zh-hant/scales/d-kurd-10/";
     const practice = '.ctas a[href="/?lang=zh-Hant#deck=d-kurd-10"]';
