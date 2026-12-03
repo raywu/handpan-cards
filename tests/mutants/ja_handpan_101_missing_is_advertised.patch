@@ -4,11 +4,8 @@
 diff --git a/tools/gen_scale_page.py b/tools/gen_scale_page.py
 --- a/tools/gen_scale_page.py
 +++ b/tools/gen_scale_page.py
-@@ -335,6 +335,5 @@ def discover(rows):
-         all_slugs = guide_slugs(load_rows())
-         if (available["ja"] != all_slugs or
--                chart_artifacts("ja") != expected_chart_artifacts(all_slugs) or
--                not localized_handpan_101_href("ja")):
-+                chart_artifacts("ja") != expected_chart_artifacts(all_slugs)):
-             available["ja"] = set()
-     return available
+@@ -338,3 +338,3 @@ def discover(rows):
+                 chart_artifacts(script) != expected_chart_artifacts(all_slugs) or
+-                not localized_handpan_101_href(script)):
++                (script == "de" and not localized_handpan_101_href(script))):
+             available[script] = set()
