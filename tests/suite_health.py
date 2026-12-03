@@ -51,7 +51,7 @@ FLOORS = {
     "tests/test_pdf_parity.py": 16,
     "tests/test_icons.py": 19,
     "tests/test_scale_pages.py": 159,
-    "tests/test_site_files.py": 33,
+    "tests/test_site_files.py": 35,
     "tests/test_ci_scope.py": 36,
     "tests/test_web_fonts.py": 10,
     "tests/test_zh_scale_pages.py": 39,
