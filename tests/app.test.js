@@ -6716,6 +6716,24 @@ describe("discoverability: analytics loader", () => {
   const gtagScripts = (app) => app.head.children.filter((c) => /googletagmanager\.com\/gtag\/js/.test(c.src || ""));
   const queue = (app) => JSON.parse(JSON.stringify(Array.from(app.get("window.dataLayer"))));
 
+  test("FTUE-GA: automatic entry emits once and leaving practice records an exit", async () => {
+    const app = await durableBoot({
+      html: withGaId(REAL_ID), webdriver: false, href: "https://example.test/index.html",
+    });
+    await app.waitFor("ftueStep === 'read'");
+    const events = () => queue(app)
+      .filter(entry => entry[0] === "event" && entry[1].startsWith("tutorial_"))
+      .map(entry => [entry[0], entry[1], entry[2]]);
+    assert.deepStrictEqual(events(), [["event", "tutorial_start", { tutorial_entry: "first_time" }]]);
+
+    app.run('setMode("B")');
+    app.run('finishFtue()');
+    assert.deepStrictEqual(events(), [
+      ["event", "tutorial_start", { tutorial_entry: "first_time" }],
+      ["event", "tutorial_exit", { tutorial_entry: "first_time" }],
+    ]);
+  });
+
   test("BMC-GA: Coffee linkouts queue only their fixed placement on eligible hosts", () => {
     const activateLinks = (app) => {
       for (const id of ["menu-support", "about-support"]) {

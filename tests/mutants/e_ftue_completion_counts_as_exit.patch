@@ -1,0 +1,15 @@
+# kills: FTUE: Add my scale uses native Back and discard without saving
+# suite: node --test --test-name-pattern ^FTUE:.Add.my.scale.uses.native.Back.and.discard.without.saving$ tests/e2e.test.js
+# The final Start practicing action records an exit instead of completion.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -21689,7 +21689,7 @@ function finishFtue(restoreFocus = false, completed = false) {
+   ftuePractice = null;
+   ftueEditorGeneration = null;
+   ftueShow("");
+-  if (run) track(completed ? "tutorial_complete" : "tutorial_exit", { tutorial_entry: run.entry });
++  if (run) track(completed ? "tutorial_exit" : "tutorial_exit", { tutorial_entry: run.entry });
+   if (previous) {
+     const currentTier = tier;
+     tier = previous.tier;
