@@ -12,6 +12,8 @@ HANT_PATH = "zh-hant/handpan-101/index.html"
 HANT_URL = SITE + "zh-hant/handpan-101/"
 HANS_PATH = "zh-hans/handpan-101/index.html"
 HANS_URL = SITE + "zh-hans/handpan-101/"
+JA_PATH = "ja/handpan-101/index.html"
+JA_URL = SITE + "ja/handpan-101/"
 TITLE = "Handpan 101: A Beginner's Guide to Parts, Scales and First Practice"
 ALLOWED_HOSTS = {"fonts.googleapis.com", "fonts.gstatic.com", "handpantheory.com", "www.youtube.com",
                  "en.wikipedia.org", "www.sarazhandpans.com", "schema.org", "handpaner.com",
@@ -245,12 +247,12 @@ class TraditionalChineseHandpan101Test(unittest.TestCase):
         self.assertIn("Neotone 手碟和弦表", hant.norm())
 
     def test_hant_101_canonical_alternates_and_discovery_are_consistent(self):
-        alternates = {"en": URL, "zh-Hant": HANT_URL, "zh-Hans": HANS_URL, "x-default": URL}
+        alternates = {"en": URL, "zh-Hant": HANT_URL, "zh-Hans": HANS_URL, "ja": JA_URL, "x-default": URL}
         english = page()
         hant = Page(read(HANT_PATH))
         hans = Page(read(HANS_PATH))
         for article, locale, canonical in ((english, "en", URL), (hant, "zh-Hant", HANT_URL),
-                                           (hans, "zh-Hans", HANS_URL)):
+                                           (hans, "zh-Hans", HANS_URL), (Page(read(JA_PATH)), "ja", JA_URL)):
             self.assertEqual([a.get("lang") for t, a in article.tags if t == "html"], [locale])
             self.assertEqual(article.canonical(), canonical)
             self.assertEqual(article.meta("og:url", "property"), canonical)
@@ -289,6 +291,7 @@ class SimplifiedChineseHandpan101Test(unittest.TestCase):
             "en": (PATH, "/handpan-101/", "English"),
             "zh-Hant": (HANT_PATH, "/zh-hant/handpan-101/", "繁體中文"),
             "zh-Hans": (HANS_PATH, "/zh-hans/handpan-101/", "简体中文"),
+            "ja": (JA_PATH, "/ja/handpan-101/", "日本語"),
         }
         for locale, (source, _, _) in locales.items():
             html = read(source)
@@ -317,3 +320,21 @@ class SimplifiedChineseHandpan101Test(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class JapaneseHandpan101Test(unittest.TestCase):
+    def test_japanese_article_preserves_sections_citations_and_app_actions(self):
+        japanese = read(JA_PATH)
+        english = read(PATH)
+        sections = article_sections(japanese)
+        self.assertEqual(section_structure(sections), section_structure(article_sections(english)))
+        for section in sections:
+            self.assertRegex(section.norm(), r"[぀-ヿ]")
+        self.assertEqual(external_links(japanese), external_links(english))
+        rendered = Page(japanese)
+        self.assertEqual([t for t, _ in rendered.scripts], ["application/ld+json"])
+        self.assertEqual([a.get("href") for t, a in rendered.tags
+                          if t == "a" and a.get("class") in {"brand", "open", "open ghost"}],
+                         ["/?lang=ja", "/?lang=ja", "/?lang=ja#add"])
+        self.assertEqual([href for href in rendered.hrefs() if href.startswith("/ja/scales/")],
+                         ["/ja" + href for href in page().hrefs() if href.startswith("/scales/")])

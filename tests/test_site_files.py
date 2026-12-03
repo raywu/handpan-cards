@@ -121,15 +121,15 @@ class SiteFilesTest(unittest.TestCase):
     def test_sitemap_lists_the_root_every_scale_page_and_handpan_101(self):
         locs = {e.text.strip() for e in sitemap_tree().iter(NS + "loc")}
         pages = set()
-        for prefix in ("", "zh-hant/", "zh-hans/"):
+        for prefix in ("", "zh-hant/", "zh-hans/", "ja/"):
             pages |= {SITE + os.path.relpath(os.path.dirname(f), ROOT).replace(os.sep, "/") + "/"
                       for f in glob.glob(os.path.join(ROOT, prefix + "scales", "*", "index.html"))}
         self.assertTrue(pages)
         hubs = {SITE + "scales/"}
-        for prefix in ("zh-hant/", "zh-hans/"):
+        for prefix in ("zh-hant/", "zh-hans/", "ja/"):
             if os.path.isfile(os.path.join(ROOT, prefix + "scales", "index.html")):
                 hubs.add(SITE + prefix + "scales/")
-        articles = {SITE + prefix + "handpan-101/" for prefix in ("", "zh-hant/", "zh-hans/")
+        articles = {SITE + prefix + "handpan-101/" for prefix in ("", "zh-hant/", "zh-hans/", "ja/")
                     if os.path.isfile(os.path.join(ROOT, prefix + "handpan-101", "index.html"))}
         self.assertEqual(locs, {SITE} | pages | hubs | articles)
 

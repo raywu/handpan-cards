@@ -14399,6 +14399,31 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       }
     });
 
+    test("JA-GUIDE: Japanese progression fits and touch follows the named chords", async () => {
+      await b.setViewport(320, 568, true);
+      await loadPage("d-kurd-10", "ja");
+      const check = async (index, chord) => {
+        const result = await b.eval(`
+          const step = document.getElementById("p${index}");
+          const slot = document.querySelector(".prog .slot:nth-child(${index})");
+          const rail = slot.querySelector(".rail");
+          return { checked: step.checked, rail: rail.textContent, active: rail.querySelector("b").textContent,
+            name: slot.querySelector(".cardhost").shadowRoot.querySelector(".fname").textContent,
+            announced: slot.querySelector(".step").getAttribute("aria-label"),
+            fits: rail.scrollWidth <= rail.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1 };
+        `);
+        assert.equal(result.checked, true);
+        assert.equal(result.rail, "Dm → Gm → Am");
+        assert.equal(result.active, chord);
+        assert.equal(result.name, chord);
+        assert.match(result.announced, /[぀-ヿ㐀-鿿]/);
+        assert.equal(result.fits, true);
+      };
+      await check(1, "Dm");
+      await tapGuideArrow(1, "last", 2);
+      await check(2, "Gm");
+    });
+
     test("JA-HANDOFF: Japanese Practice and Resources preserve language and scale identity", async () => {
       const hook = await b.send("Page.addScriptToEvaluateOnNewDocument", {
         source: 'Object.defineProperty(navigator, "languages", { get: () => ["en-US"] });',
