@@ -387,9 +387,10 @@ class GeneratorTest(unittest.TestCase):
         for slug in slugs:
             self.assertEqual(pages[slug], read("scales/%s/index.html" % slug))
 
-    def test_english_pages_carry_hreflang_only_for_scripts_with_a_copy_file(self):
+    def test_english_pages_carry_hreflang_only_for_available_localized_guides(self):
+        available = gen.discover(gen.load_rows())
         for slug in ROWS:
-            have = [sc for sc in gen.SCRIPTS if os.path.exists(os.path.join(ROOT, "scales", slug, "copy.%s.json" % sc))]
+            have = [sc for sc in gen.SCRIPTS if slug in available[sc]]
             p = Page(read("scales/%s/index.html" % slug))
             got = sorted(a["hreflang"] for t, a in p.tags if t == "link" and a.get("rel") == "alternate")
             with self.subTest(page=slug):

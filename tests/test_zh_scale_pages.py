@@ -318,6 +318,8 @@ class ZhPageTest(unittest.TestCase):
             path = f"scales/{slug}/"
             cluster = {"en": SITE + path, "x-default": SITE + path,
                        **{script: SITE + directory + "/" + path for script, directory in SCRIPTS.items()}}
+            if slug in gen.discover(gen.load_rows())["ja"]:
+                cluster["ja"] = SITE + "ja/" + path
             self.assertEqual(alternates(english_html), cluster)
             for script, directory in SCRIPTS.items():
                 with self.subTest(slug=slug, script=script):
@@ -523,7 +525,8 @@ class ZhCommittedBytesTest(unittest.TestCase):
             self.assertTrue((root / directory / "handpan-101/index.html").is_file())
             targets["/handpan-101/"] = f"/{directory}/handpan-101/"
             expected[script] = targets
-        self.assertEqual(json.loads(inline), expected)
+        routes = json.loads(inline)
+        self.assertEqual({script: routes.get(script) for script in SCRIPTS}, expected)
         self.assertEqual(gen.main(["--sync-app-locales", "--check"]), 0)
 
     def test_the_drift_check_sees_a_missing_stale_and_current_page(self):
@@ -569,3 +572,79 @@ class ZhTextTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class JapaneseCohortTest(unittest.TestCase):
+    def test_draft_japanese_copy_and_partial_tree_do_not_advertise_routes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            old = gen.SITE_DIR
+            gen.SITE_DIR = tmp
+            self.addCleanup(setattr, gen, "SITE_DIR", old)
+            app = Path(tmp, "index.html")
+            app.write_text("const LOCALIZED_CHART_ROUTES = {};\n", encoding="utf-8")
+            copy = Path(gen.copy_path(SLUG, "ja"))
+            copy.parent.mkdir(parents=True)
+            copy.write_text("{}", encoding="utf-8")
+            rows = world()["rows"]
+            available = gen.discover(rows)
+            for script in ("en", *SCRIPTS):
+                with self.subTest(script=script):
+                    self.assertNotIn("ja", alternates(page(script=script, avail=available)))
+                    self.assertNotIn("ja", alternates(hub(script, avail={**BOTH, **available})))
+            self.assertEqual(gen.main(["--sync-app-locales", "--check"]), 0)
+            with self.assertRaisesRegex(SystemExit, "complete the Japanese copy"):
+                gen.main(["--lang", "ja", "--all"])
+            self.assertFalse(Path(tmp, "ja").exists())
+            Path(tmp, "ja", "handpan-101").mkdir(parents=True)
+            with self.assertRaisesRegex(SystemExit, "Japanese publication requires"):
+                gen.main(["--sync-app-locales"])
+            self.assertEqual(app.read_text(encoding="utf-8"), "const LOCALIZED_CHART_ROUTES = {};\n")
+
+    def test_complete_japanese_copy_builds_before_advertising_the_cohort(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            old = gen.SITE_DIR
+            gen.SITE_DIR = tmp
+            self.addCleanup(setattr, gen, "SITE_DIR", old)
+            rows = world()["rows"]
+            slugs = gen.guide_slugs(rows)
+            for slug in sorted(slugs):
+                copy = Path(gen.copy_path(slug, "ja"))
+                copy.parent.mkdir(parents=True)
+                source = Path(ROOT, "scales", slug, "copy.zh-Hant.json").read_text(encoding="utf-8")
+                copy.write_text(source, encoding="utf-8")
+            app = Path(tmp, "index.html")
+            app.write_text("const LOCALIZED_CHART_ROUTES = {};\n", encoding="utf-8")
+            self.assertEqual(gen.main(["--lang", "ja", "--all"]), 0)
+            self.assertEqual(gen.chart_artifacts("ja"), gen.expected_chart_artifacts(slugs))
+            guide = Path(tmp, "ja", "scales", SLUG, "index.html")
+            draft = guide.read_text(encoding="utf-8")
+            with self.subTest(stage="built, still missing Handpan 101"):
+                self.assertIn('<html lang="ja">', draft)
+                self.assertIn('"Hiragino Sans"', draft)
+                self.assertNotIn("applicable-device", draft)
+                self.assertNotIn("ja", alternates(draft))
+                self.assertIn("/ja/scales/d-kurd-9/", Page(draft).hrefs())
+                with self.assertRaisesRegex(SystemExit, "Japanese publication requires"):
+                    gen.main(["--sync-app-locales"])
+            article = Path(tmp, "ja", "handpan-101", "index.html")
+            article.parent.mkdir()
+            article.write_text('<html lang="ja"><h1>ハンドパン入門</h1></html>', encoding="utf-8")
+            available = gen.discover(rows)
+            self.assertEqual(available["ja"], slugs)
+            self.assertEqual(gen.main(["--lang", "ja", SLUG]), 0)
+            live = guide.read_text(encoding="utf-8")
+            english = page(avail=available)
+            expected = {"en": SITE + f"scales/{SLUG}/", "ja": SITE + f"ja/scales/{SLUG}/",
+                        "x-default": SITE + f"scales/{SLUG}/"}
+            self.assertEqual(alternates(english), expected)
+            self.assertEqual(alternates(live), expected)
+            self.assertEqual(svgs(live), svgs(english))
+            self.assertIn("/ja/handpan-101/", Page(live).hrefs())
+            self.assertEqual(gen.main(["--sync-app-locales"]), 0)
+            routes = json.loads(app.read_text(encoding="utf-8").removeprefix("const LOCALIZED_CHART_ROUTES = ")[:-2])
+            self.assertEqual(len(routes["ja"]), 20)
+            self.assertEqual(routes["ja"]["/handpan-101/"], "/ja/handpan-101/")
+            guide.unlink()
+            self.assertEqual(gen.discover(rows)["ja"], set())
+            with self.assertRaisesRegex(SystemExit, "Japanese publication requires"):
+                gen.main(["--sync-app-locales"])

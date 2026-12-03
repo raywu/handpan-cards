@@ -22,7 +22,9 @@ Chinese pages (zh-Hant, zh-Hans; labels in tools/scale_page_zh.json):
     python3 tools/gen_scale_page.py --lang zh-Hant --all       every slug with scales/<slug>/copy.zh-Hant.json, plus the hub
     python3 tools/gen_scale_page.py --lang zh-Hant --hub       write zh-hant/scales/index.html
     python3 tools/gen_scale_page.py --sync-app-locales          sync published chart routes into index.html (--check)
-An hreflang alternate is emitted only for a script whose copy file exists.
+Japanese pages reuse the localized renderer and copy schema:
+    python3 tools/gen_scale_page.py --lang ja --all             write the entire Japanese scales tree
+Japanese alternates and app links are advertised after the complete Japanese tree and Handpan 101 exist.
 """
 import colorsys
 import functools
@@ -38,8 +40,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TABLE = os.path.join(ROOT, "tools", "scale_pages.json")
 FIXTURE = os.path.join(ROOT, "tests", "fixtures", "scale_pages_v1.json")
 ZH_TABLE = os.path.join(ROOT, "tools", "scale_page_zh.json")
+JA_TABLE = os.path.join(ROOT, "tools", "scale_page_ja.json")
 SITE_DIR = ROOT
-SCRIPTS = ("zh-Hant", "zh-Hans")
+CHINESE_SCRIPTS = ("zh-Hant", "zh-Hans")
+SCRIPTS = (*CHINESE_SCRIPTS, "ja")
 NEOTONE_ROW = os.path.join(ROOT, "tools", "neotone_page.json")
 NEOTONE_FIXTURE = os.path.join(ROOT, "tests", "fixtures", "neotone_page_v1.json")
 NEOTONE_SLUG = "neotone"
@@ -237,7 +241,7 @@ def localized_handpan_101_href(script):
 
 
 def hub_item(slug, name, destination, chart_label=None, *, script="en", english_chart=False):
-    locale = load_zh()[script] if script != "en" else None
+    locale = locale_labels(script) if script != "en" else None
     if chart_label is None:
         chart_label = locale["related_link"].format(name=name) if locale else name + " handpan chords"
     chart_prefix = "" if english_chart else prefix(script)
@@ -258,7 +262,7 @@ def hub_section(name, blurb, items):
 
 
 def hub_sections(rows, script, avail=None):
-    locale = load_zh()[script] if script != "en" else None
+    locale = locale_labels(script) if script != "en" else None
     for name, blurb in GROUPS:
         members = [r for r in rows if r["group"] == name]
         if locale and not members:
@@ -299,6 +303,14 @@ def load_zh():
         return json.load(f)
 
 
+@functools.lru_cache(maxsize=None)
+def locale_labels(script):
+    if script == "ja":
+        with open(JA_TABLE, encoding="utf-8") as f:
+            return json.load(f)
+    return load_zh()[script]
+
+
 def copy_path(slug, script="en"):
     return os.path.join(SITE_DIR, "scales", slug, "copy.json" if script == "en" else "copy.%s.json" % script)
 
@@ -307,13 +319,45 @@ def has_localized_copy(slug, script):
     return os.path.isfile(copy_path(slug, script))
 
 
+def guide_slugs(rows):
+    return {row["slug"] for row in rows} | set(NEOTONE_SLUGS)
+
+
+def expected_chart_artifacts(slugs):
+    return {"index.html", *(f"{slug}/index.html" for slug in slugs)}
+
+
 def discover(rows):
-    slugs = {r["slug"] for r in rows} | set(NEOTONE_SLUGS)
-    return {script: {slug for slug in slugs if has_localized_copy(slug, script)} for script in SCRIPTS}
+    slugs = guide_slugs(rows)
+    available = {script: {slug for slug in slugs if has_localized_copy(slug, script)} for script in SCRIPTS}
+    # Japanese is published as one cohort. Source copy alone is not a live alternate.
+    if available["ja"]:
+        all_slugs = guide_slugs(load_rows())
+        if (available["ja"] != all_slugs or
+                chart_artifacts("ja") != expected_chart_artifacts(all_slugs) or
+                not localized_handpan_101_href("ja")):
+            available["ja"] = set()
+    return available
+
+
+def chart_artifacts(script):
+    charts = Path(SITE_DIR) / prefix(script) / "scales"
+    return {path.relative_to(charts).as_posix() for path in charts.rglob("index.html") if path.is_file()}
+
+
+def localized_links(script, avail):
+    # While generating the Japanese tree, direct its local links to sibling pages
+    # in the same build. Keep public alternate metadata gated by discover().
+    if script != "ja" or avail.get(script):
+        return avail
+    slugs = guide_slugs(load_rows())
+    if not all(has_localized_copy(slug, script) for slug in slugs):
+        return {**avail, script: set()}
+    return {**avail, script: slugs}
 
 
 def neotone_chart_label(slug, script, avail):
-    z = load_zh()[script]
+    z = locale_labels(script)
     key = "hub_neotone_chart" if slug == NEOTONE_SLUG else "hub_serenity_chart"
     return z[key] if slug in avail[script] else z[key + "_fallback"]
 
@@ -331,7 +375,7 @@ def neotone_chart_link(slug, script, avail, label=None):
 
 
 def prefix(script):
-    return "" if script == "en" else load_zh()[script]["dir"] + "/"
+    return "" if script == "en" else locale_labels(script)["dir"] + "/"
 
 
 def hreflang(rel, scripts):
@@ -346,8 +390,9 @@ def head(title, description, og_description, url, theme, brand=True, script="en"
     out = ['<!doctype html>\n<html lang="%s">\n<head>\n<meta charset="utf-8">\n'
            '<meta name="viewport" content="width=device-width, initial-scale=1">\n' % script]
     if zh:
-        out.append('<meta http-equiv="content-language" content="%s">\n<meta name="applicable-device" content="pc,mobile">\n'
-                   % script)
+        out.append('<meta http-equiv="content-language" content="%s">\n' % script)
+    if script in CHINESE_SCRIPTS:
+        out.append('<meta name="applicable-device" content="pc,mobile">\n')
     out.append("<title>%s</title>\n" % esc(title))
     out.append('<meta name="description" content="%s">\n' % html.escape(description))
     out.append('<link rel="canonical" href="%s">\n' % url)
@@ -370,17 +415,20 @@ def head(title, description, og_description, url, theme, brand=True, script="en"
 
 
 def zh_css(css, script):
-    stack = load_zh()[script]["stack"]
-    return (css.replace('"Nunito Sans",system-ui,sans-serif', '"Nunito Sans",%s,system-ui,sans-serif' % stack)
-               .replace("Marcellus,serif", "Marcellus,%s,serif" % stack))
+    labels = locale_labels(script)
+    sans = labels["stack"]
+    serif = labels.get("serif_stack", sans)
+    return (css.replace('"Nunito Sans",system-ui,sans-serif', '"Nunito Sans",%s,system-ui,sans-serif' % sans)
+               .replace("Marcellus,serif", "Marcellus,%s,serif" % serif))
 
 
 def hub_page(rows=None, script="en", avail=None):
     rows = rows or load_rows()
     avail = avail if avail is not None else discover(rows)
-    scripts = [sc for sc in SCRIPTS if avail[sc]]
+    scripts = [sc for sc in SCRIPTS if avail.get(sc)]
     if script != "en":
-        return hub_page_zh([r for r in rows if r["slug"] in avail[script]], script, scripts, avail)
+        links = localized_links(script, avail)
+        return hub_page_zh([r for r in rows if r["slug"] in links[script]], script, scripts, links)
     url = SITE + "scales/"
     title = "Handpan scale chord charts"
     description = ("Handpan chord charts for %d scales, grouped by sound, with the notes to play for each chord."
@@ -401,13 +449,13 @@ def esc(s):
 
 
 def zh_link_item(row, script, avail):
-    z = load_zh()[script]
+    z = locale_labels(script)
     href = "/" + prefix(script) + "scales/%s/" % row["slug"] if row["slug"] in avail[script] else "/scales/%s/" % row["slug"]
     return '<li><a href="%s">%s</a></li>' % (href, esc(z["related_link"].format(name=row["name"])))
 
 
 def hub_page_zh(rows, script, scripts, avail):
-    z = load_zh()[script]
+    z = locale_labels(script)
     url = SITE + prefix(script) + "scales/"
     title = z["hub_title"]
     description = z["hub_description"].format(n=len(rows))
@@ -743,7 +791,7 @@ def spread_default(d):
 
 
 def default_tbody(d, link, script="en"):
-    z = load_zh()[script] if script != "en" else None
+    z = locale_labels(script) if script != "en" else None
     cells = lambda vals: "".join("<td>%s</td>" % esc(c) for c in vals)
     heads = "".join('<th scope="col">%s</th>' % esc(h) for h in
                     [z["ding"] if z else "Ding"] + [str(i) for i in range(1, 10)])
@@ -782,7 +830,7 @@ def neotone_table(heading, intro, defaults, shares, script):
 
 
 def defaults_html(row, shares, script="en"):
-    z = load_zh()[script] if script != "en" else None
+    z = locale_labels(script) if script != "en" else None
     heading = z["neo_factory"] if z else "Neotone factory scales"
     intro = (z["neo_factory_intro"] if z else
              "The Neotone One Mutant ships with nine scales on the DOME hotkeys. These are the factory defaults; "
@@ -827,7 +875,7 @@ def render(row, data, rows_by_slug, copy, alt=None, script="en", avail=None):
     alternates = ""
     if not frozen:
         avail = avail if avail is not None else discover(list(rows_by_slug.values()))
-        alternates = hreflang("scales/%s/" % row["slug"], [sc for sc in SCRIPTS if row["slug"] in avail[sc]])
+        alternates = hreflang("scales/%s/" % row["slug"], [sc for sc in SCRIPTS if row["slug"] in avail.get(sc, ())])
     out = head(title, description, og_description, url, light, brand=not frozen, alternates=alternates)
     out.append("<style>\n" + CSS_HEAD.replace("@LIGHT@", light).replace("@DARK@", dark) + CSS_EXTRA
                + (NEO_TABLE_CSS if neo else "") + "</style>\n")
@@ -945,11 +993,12 @@ def render_zh(row, data, rows_by_slug, copy, alt, script, avail):
         raise SystemExit("gen_scale_page: %s has no %s page (frozen pages are English only)" % (row["slug"], script))
     neo = "profile" in row
     single = row.get("single", False)
-    z = load_zh()[script]
+    z = locale_labels(script)
     if neo:
         z = dict(z, card_copy_lang="en")
     avail = avail if avail is not None else discover(list(rows_by_slug.values()))
-    scripts = [sc for sc in SCRIPTS if row["slug"] in avail[sc]]
+    scripts = [sc for sc in SCRIPTS if row["slug"] in avail.get(sc, ())]
+    avail = localized_links(script, avail)
     updated = copy["updated"]
     name = row["name"]
     pre = "/" + prefix(script)
@@ -1109,7 +1158,8 @@ def neotone_page(row=None, *, script="en", copy=None):
     row = row or load_neotone_row()
     res = engine([row], [d for d in map(spread_default, row.get("defaults", [])) if "seed" in d])
     data = dict(res["rows"][row["slug"]], defaults=res["defaults"])
-    return render(row, data, {row["slug"]: row}, copy if copy is not None else load_copy(row, script), script=script)
+    return render(row, data, {row["slug"]: row}, copy if copy is not None else load_copy(row, script),
+                  script=script, avail=discover(load_rows()))
 
 
 def serenity_row(row=None):
@@ -1130,7 +1180,8 @@ def serenity_practice(row=None):
 
 def serenity_page(row=None, *, script="en", copy=None):
     row, data = serenity_practice(row)
-    return render(row, data, {SERENITY_SLUG: row}, copy if copy is not None else load_copy(row, script), script=script)
+    return render(row, data, {SERENITY_SLUG: row}, copy if copy is not None else load_copy(row, script),
+                  script=script, avail=discover(load_rows()))
 
 
 def neotone_fixture_data(row=None):
@@ -1180,9 +1231,10 @@ def sync_app_locales(check):
         # The publisher copies existing locale trees. Draft copy alone has no app route.
         if not directory.is_dir():
             continue
-        charts = directory / "scales"
-        expected = {"index.html", *(f"{slug}/index.html" for slug in slugs)}
-        actual = {path.relative_to(charts).as_posix() for path in charts.rglob("index.html") if path.is_file()}
+        if script == "ja" and not slugs:
+            raise SystemExit("gen_scale_page: Japanese publication requires all 18 guides, the hub and Handpan 101")
+        expected = expected_chart_artifacts(slugs)
+        actual = chart_artifacts(script)
         if not slugs or expected != actual:
             details = f"missing {sorted(expected - actual)}, orphaned {sorted(actual - expected)}"
             raise SystemExit(f"gen_scale_page: {script} published chart routes do not match copy ({details})")
@@ -1232,11 +1284,15 @@ def main(argv):
         rows = load_rows()
         avail = discover(rows)
         every = [slug for slug in [*(r["slug"] for r in rows), *NEOTONE_SLUGS]
-                 if script == "en" or slug in avail[script]]
+                 if script == "en" or has_localized_copy(slug, script)]
+        if script == "ja":
+            missing = guide_slugs(rows) - set(every)
+            if missing:
+                raise SystemExit(f"gen_scale_page: complete the Japanese copy before generating pages (missing {sorted(missing)})")
         slugs = args or (every if "--all" in argv else [])
         if not (slugs or "--hub" in argv):
             raise SystemExit(__doc__)
-        if script != "en" and "--hub" in argv and not avail[script]:
+        if script != "en" and "--hub" in argv and not every:
             raise SystemExit("gen_scale_page: no copy.%s.json on disk, so there is no %s hub to write" % (script, script))
         out = os.path.join(SITE_DIR, prefix(script) + "scales")
         results = []
