@@ -10,7 +10,7 @@
   "hub_description": "Akkordtabellen für {n} Handpan-Skalen. Wähle nach Klang und sieh, welche Töne zu den einzelnen Akkorden gehören.",
   "hub_intro": "Wähle deine Skala. Auf den Akkordkarten siehst du, welche Töne du auf deiner Handpan spielen kannst.",
   "hub_practice": "Üben",
-  "hub_neotone_intro": "Akkordkarten für die Tonanordnung der Neotone.",
+  "hub_neotone_intro": "Akkordkarten für Neotone-Handpans.",
   "hub_neotone_chart": "Akkordtabellen für Neotone-Handpans",
   "hub_serenity_chart": "F# Serenity (Neotone Mutant)",
   "hub_neotone_chart_fallback": "Akkordtabellen für Neotone-Handpans (Englisch)",
@@ -31,7 +31,7 @@
   "neo_serenity_more": "Mehr über F# Serenity",
   "groups": {
     "Minor": ["Moll", "Dunkel und stimmungsvoll. Der häufigste Handpan-Klang."],
-    "Celtic minor": ["Celtic Moll", "Moll ohne die kleine Sexte. Klingt weich und offen."],
+    "Celtic minor": ["Celtic-Moll", "Moll ohne die kleine Sexte. Klingt weich und offen."],
     "Pentatonic minor": ["Moll-Pentatonik", "Wenige Töne, die sich leicht miteinander kombinieren lassen."],
     "Major and bright": ["Dur und helle Skalen", "Hell und beschwingt."],
     "Middle Eastern and Japanese": ["Skalen aus dem Nahen Osten und Japan", "Eine erniedrigte zweite oder erhöhte siebte Stufe prägt den Klang."]

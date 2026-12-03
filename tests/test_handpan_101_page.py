@@ -303,7 +303,7 @@ class SimplifiedChineseHandpan101Test(unittest.TestCase):
             locales["de"] = (DE_PATH, "/de/handpan-101/", "Deutsch")
             german = read(DE_PATH)
             english = read(PATH)
-            self.assertEqual(section_structure(article_sections(german)),
+            self.assertEqual(section_structure(article_sections(re.sub(r'<span lang="en">([^<]*)</span>', r'\1', german))),
                              section_structure(article_sections(english)))
             self.assertEqual(external_links(german), external_links(english))
             rendered = Page(german)

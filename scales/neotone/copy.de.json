@@ -6,7 +6,7 @@
   "alias_html": "",
   "history_heading": "Wie sind die Töne bei Neotone angeordnet?",
   "history_html": [
-    "Eine Neotone-Anordnung hat neun Haupttonfelder. Beim Mutant-Modell mit 19 Tönen liegt in jedem dieser Felder ein kleineres Tonfeld für den Mutant-Ton. Beim Eingeben deiner Skala kommen die Töne der Oberseite auf die Haupttonfelder im Außenring. Töne der Unterseite werden den Mutant-Tonfeldern zugeordnet. Innere Töne der Oberseite bleiben in dieser Anordnung unberücksichtigt.",
+    "Eine Neotone-Anordnung hat neun Haupttonfelder. Beim Mutant-Modell mit 19 Tönen liegt in jedem dieser Felder ein kleineres Tonfeld für den Mutant-Ton. Beim Eingeben deiner Skala kommen die Töne der Oberseite auf die Haupttonfelder im Außenring. Töne der Unterseite werden den Mutant-Tonfeldern zugeordnet. Jeder Mutant-Ton ist mit einem Haupttonfeld verbunden. Innere Töne der Oberseite bleiben in dieser Anordnung unberücksichtigt.",
     "Auf der Akkordkarte siehst du die Haupttonfelder als große Kreise und die Mutant-Tonfelder als kleine Linsen darin. Die Markierung zeigt dir, welche Haupt- und Mutant-Töne du für den Akkord zusammenspielen kannst."
   ],
   "progression_tail_html": ". Auf den Karten siehst du, welche Haupt- und Mutant-Töne zusammengehören.",

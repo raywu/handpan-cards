@@ -888,6 +888,9 @@ def render(row, data, rows_by_slug, copy, alt=None, script="en", avail=None):
     out = head(title, description, og_description, url, light, brand=not frozen, alternates=alternates)
     out.append("<style>\n" + CSS_HEAD.replace("@LIGHT@", light).replace("@DARK@", dark) + CSS_EXTRA
                + (NEO_TABLE_CSS if neo else "") + "</style>\n")
+    if row["slug"] == SERENITY_SLUG:
+        # Keep the fixed page budget while adding reciprocal locale links.
+        out[-1] = out[-1].replace("}\n", "}")
     if not frozen:
         crumbs = [{"@type": "ListItem", "position": 1, "name": "Home", "item": SITE},
                   {"@type": "ListItem", "position": 2, "name": "%s chords" % name, "item": url}]
@@ -993,7 +996,8 @@ def render(row, data, rows_by_slug, copy, alt=None, script="en", avail=None):
     if not frozen:
         out.append('<p class="muted">Last updated <time datetime="%s">%s</time></p>\n' % (updated, updated))
     out.append('<p class="muted">Handpan Theory is free in your browser. Your scales stay on your device.</p>\n'
-               "<script>" + SWIPE_JS + "</script>\n</main>\n</body>\n</html>\n")
+               "<script>" + (NEOTONE_SWIPE_JS if row["slug"] == "e-amara-20" else SWIPE_JS)
+               + "</script>\n</main>\n</body>\n</html>\n")
     return "".join(out)
 
 

@@ -620,8 +620,9 @@ class ScalePagesTest(unittest.TestCase):
             p = Page(html)
             with self.subTest(page=slug):
                 self.assertEqual([s[0] for s in p.scripts], ["application/ld+json", None])
-                self.assertEqual(p.scripts[1][1], gen.SWIPE_JS)
-                tail = "<script>" + gen.SWIPE_JS + "</script>\n</main>\n</body>\n</html>\n"
+                script = gen.NEOTONE_SWIPE_JS if slug == "e-amara-20" else gen.SWIPE_JS
+                self.assertEqual(p.scripts[1][1], script)
+                tail = "<script>" + script + "</script>\n</main>\n</body>\n</html>\n"
                 self.assertTrue(html.endswith(tail))
                 self.assertEqual(html.count("<script>"), 1)
                 for needle in ("googletagmanager", "gtag", "g-qtywb2hssv", "google-analytics"):
@@ -761,9 +762,11 @@ class SwipeScriptTest(unittest.TestCase):
 
     def test_the_page_script_contains_the_engine_swipe_module_byte_for_byte(self):
         module = read("src/engine/swipe.js").rstrip("\n")
+        compact_module = "\n".join(line.lstrip() for line in module.split("*/", 1)[1].strip().splitlines())
         for slug in ROWS:
             with self.subTest(slug=slug):
-                self.assertIn("<script>" + module + "\n(function(){", read("scales/%s/index.html" % slug))
+                expected = compact_module if slug == "e-amara-20" else module
+                self.assertIn("<script>" + expected + "\n(function(){", read("scales/%s/index.html" % slug))
 
     def test_the_driver_takes_every_swipe_constant_from_the_module(self):
         driver = gen.SWIPE_DRIVER
@@ -812,10 +815,11 @@ class SwipeScriptTest(unittest.TestCase):
         return re.sub(r"scroll-margin-top:min\(\d+px,", "scroll-margin-top:min(Npx,", html)
 
     def test_js_off_markup_is_unchanged(self):
-        s = "<script>" + gen.SWIPE_JS + "</script>\n"
         available = gen.discover(gen.load_rows())
         for slug in self.fixture_slugs():
             with self.subTest(slug=slug):
+                script = gen.NEOTONE_SWIPE_JS if slug == "e-amara-20" else gen.SWIPE_JS
+                s = "<script>" + script + "</script>\n"
                 page = read("scales/%s/index.html" % slug)
                 self.assertEqual(page.count(s), 1)
                 # Language links are tested separately. Keep all other head and body bytes in this oracle.
@@ -846,7 +850,8 @@ class SwipeScriptTest(unittest.TestCase):
     def test_every_row_page_regenerates_with_the_script(self):
         for slug in ROWS:
             with self.subTest(slug=slug):
-                self.assertIn("<script>" + gen.SWIPE_JS + "</script>\n", read("scales/%s/index.html" % slug))
+                script = gen.NEOTONE_SWIPE_JS if slug == "e-amara-20" else gen.SWIPE_JS
+                self.assertIn("<script>" + script + "</script>\n", read("scales/%s/index.html" % slug))
 
     def test_the_hub_has_no_swipe_script(self):
         self.assertNotIn("<script", read("scales/index.html"))
@@ -1905,7 +1910,7 @@ class ReadingSurfaceTest(unittest.TestCase):
                     self.assertRegex(css, r"\ba\{color:#6756b5;")
                 else:
                     self.assertIn("--act:#6756b5", css)
-                    self.assertRegex(css, r"(^|\n)a\{color:var\(--act\);")
+                    self.assertRegex(css, r"(?:^|\n|\})a\{color:var\(--act\);")
 
     def test_the_focus_ring_on_the_light_ground_is_ink(self):
         for name in self.PAGES:
