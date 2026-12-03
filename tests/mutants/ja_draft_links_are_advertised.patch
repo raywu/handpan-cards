@@ -4,12 +4,8 @@
 diff --git a/tools/gen_scale_page.py b/tools/gen_scale_page.py
 --- a/tools/gen_scale_page.py
 +++ b/tools/gen_scale_page.py
-@@ -331,7 +331,7 @@ def discover(rows):
-     slugs = guide_slugs(rows)
-     available = {script: {slug for slug in slugs if has_localized_copy(slug, script)} for script in SCRIPTS}
-     # Japanese is published as one cohort. Source copy alone is not a live alternate.
--    if available["ja"]:
-+    if False and available["ja"]:
-         all_slugs = guide_slugs(load_rows())
-         if (available["ja"] != all_slugs or
-                 chart_artifacts("ja") != expected_chart_artifacts(all_slugs) or
+@@ -336,2 +336,4 @@ def discover(rows):
+     for script in COHORT_NAMES:
++        if script == "ja":
++            continue
+         if (available[script] != all_slugs or

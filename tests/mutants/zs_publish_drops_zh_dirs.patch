@@ -4,10 +4,8 @@
 diff --git a/tools/publish.sh b/tools/publish.sh
 --- a/tools/publish.sh
 +++ b/tools/publish.sh
-@@ -26,5 +26,5 @@
- done
+@@ -29,3 +29,3 @@ done
  # Localized trees include the generated scales hub and detail-page progression widgets.
--for d in zh-hant zh-hans ja fonts; do
-+for d in zh-hant ja fonts; do
+-for d in zh-hant zh-hans ja de fonts; do
++for d in zh-hant ja de fonts; do
    if [ -d "$d" ]; then
-     cp -R "$d" "$out/$d"
