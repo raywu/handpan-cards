@@ -1,0 +1,12 @@
+{
+  "title": "C# Mystic 8 – Akkorde für Handpan",
+  "description": "Akkordkarten für C# Mystic 8 mit den Tonfeldern für C#m, C#5 und C#m7. Übe die Akkorde direkt im Browser.",
+  "updated": "2026-12-03",
+  "lead_html": "Für diese Handpan gibt es hier keine Akkordkarte zur vierten oder fünften Stufe. Fang mit den Akkorden auf der ersten Stufe (<b>i</b>) an. Spiel die markierten Töne. Geh dann zum nächsten Akkord.",
+  "alias_html": "",
+  "history_html": [
+    "C# Mystic verwendet sechs Töne: C#, D#, E, G#, A und B. Das ist natürliches C#-Moll ohne F#. <a href=\"https://maginstruments.com/?p=7893\" hreflang=\"en\">MAG Instruments (englisch)</a> listet die Anordnung als C# G# A C# D# E G# B. Der Hersteller beschreibt sie als sechstönige Mollskala, ähnlich wie Integral, aber mit einem anderen letzten Ton. Laut MAG geben der tiefe Anfang und der hohe Schlusston der Skala ihre dunkle, mystische Stimmung."
+  ],
+  "who_html": "",
+  "progression_tail_html": ". Alle Töne liegen auf der Oberseite."
+}
