@@ -2,6 +2,12 @@
 
 Use this contract for changes to localized app screens or public pages, including translation, navigation, metadata, and accessibility. Apply it when an English change affects existing translations too. Include the receipt in the PR body even when you create the PR with `gh pr create --body-file`. Shared layouts and behavior are preferred where practical.
 
+## Include companion pages
+
+For a new public-language release, inventory the full published English cohort. Include the scales hub, every scale guide, and all companion pages, including Handpan 101, Neotone, and linked guides such as F♯ Serenity. Include any new English companion that supports the same journeys. Verify app Resources links and the About dialog in the same locale. Record About as an app state.
+
+Compare each companion's actions, practice destinations, diagrams, credits, citations, and accessible labels. Record the English route and localized counterpart or app entry path for each item. When the owner approves an exception, label the fallback with its actual language and track the deferred counterpart in a follow-up. Only published counterparts belong in discovery metadata.
+
 ## Compare source and candidate
 
 - Pin the exact English source SHA, route or app state, and the localized candidate SHA, locale, route and entry path. Recheck and repin if relevant English content or behavior changes during review.
@@ -34,6 +40,7 @@ One prior regression shows why action inventory matters. At the parent of `11963
 ## Localization parity
 - English source SHA, route or app state
 - Candidate SHA, locale, routes and entry paths
+- Companion inventory with English and localized routes, including Handpan 101, Neotone, F♯ Serenity, and the About dialog entry
 - Matching content, action and destination inventory, with no-JS behavior where applicable
 - Browser results and counts, viewports, fonts, keyboard/touch and accessibility evidence
 - Fluent copy reviewer, revision, reviewed scope, audience/register, key music terms, representative before-and-after wording, and open items
