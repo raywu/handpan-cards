@@ -1,5 +1,5 @@
 # kills: FTUE: Add my scale uses native Back and discard without saving
-# suite: node --test --test-name-pattern "FTUE: Add my scale uses native Back and discard without saving" tests/e2e.test.js
+# suite: node --test --test-name-pattern ^FTUE:.Add.my.scale.uses.native.Back.and.discard.without.saving$ tests/e2e.test.js
 # The final Start practicing action records an exit instead of completion.
 diff --git a/index.html b/index.html
 --- a/index.html
