@@ -1,0 +1,20 @@
+{
+  "title": "Neotone: Akkordkarten für digitale Handpans",
+  "description": "Akkordkarten für Neotone mit 10 oder 19 Tönen. Sieh, welche Haupt- und Mutant-Töne zusammenklingen, und übe mit deiner eigenen Skala.",
+  "updated": "2026-12-03",
+  "lead_html": "Neotone ist eine digitale Handpan. Beim Modell mit 10 Tönen liegen neun Tonfelder um das Ding. Das Mutant-Modell mit 19 Tönen hat in jedem dieser neun Felder zusätzlich einen Mutant-Ton.",
+  "alias_html": "",
+  "history_heading": "Wie sind die Töne bei Neotone angeordnet?",
+  "history_html": [
+    "Eine Neotone-Anordnung hat neun Haupttonfelder. Beim Mutant-Modell mit 19 Tönen liegt in jedem dieser Felder ein kleineres Tonfeld für den Mutant-Ton. Beim Eingeben deiner Skala kommen die Töne der Oberseite auf die Haupttonfelder im Außenring. Töne der Unterseite werden den Mutant-Tonfeldern zugeordnet. Innere Töne der Oberseite bleiben in dieser Anordnung unberücksichtigt.",
+    "Auf der Akkordkarte siehst du die Haupttonfelder als große Kreise und die Mutant-Tonfelder als kleine Linsen darin. Die Markierung zeigt dir, welche Haupt- und Mutant-Töne du für den Akkord zusammenspielen kannst."
+  ],
+  "progression_tail_html": ". Auf den Karten siehst du, welche Haupt- und Mutant-Töne zusammengehören.",
+  "steps_html": [
+    "Öffne die App und wähle <a href=\"/#add\"><b>+ Skala hinzufügen</b></a>.",
+    "Wähle oben im Editor <b>Neotone</b>.",
+    "Tippe auf das Skalenfeld und gib deine Töne ein oder füge sie ein. Setze das Ding in runde Klammern und liste danach die Töne des Außenrings. Schreibe jeden Mutant-Ton in eigene eckige Klammern, zum Beispiel [Bb3].",
+    "Wähle <b>Skala speichern</b>. Jetzt kannst du mit den Akkordkarten für deine eigene Handpan üben."
+  ],
+  "disclaimer_html": "Neotone ist eine Marke des Herstellers. Handpan Theory ist nicht mit Neotone verbunden und wird von Neotone nicht empfohlen."
+}
