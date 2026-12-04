@@ -128,13 +128,6 @@ function countZone(fields, zone) {
   return Object.keys(fields).filter((id) => fields[id][3] === zone).length;
 }
 
-/** Add extra fields in a zone, to exercise solve's own defensive caps. */
-function withExtra(fields, zone, ids) {
-  const out = plain(fields);
-  for (const id of ids) out[id] = ["C", 4, 60, zone, null, String(id)];
-  return out;
-}
-
 const GEOM_KEYS = [
   "rim", "inner", "bottom", "r_ding", "ding_dy", "r_note", "r_bnote",
   "inner_ring", "f_ding", "f_note", "f_bnote", "f_num", "n_in", "n_out",
@@ -1618,12 +1611,6 @@ function ruleNArrangements(n) {
   return out;
 }
 
-const ruleNLabels = (fields) => {
-  const out = {};
-  for (const id of Object.keys(fields)) out[id] = fields[id][5];
-  return out;
-};
-
 test("rule N: after seats, each seat keeps its number and the note sitting there carries it", () => {
   for (const [name, text] of RULE_N_SCALES) {
     for (const anchor of RULE_N_ANCHORS) {
@@ -2307,7 +2294,6 @@ test("SO: a swap from any accepted bottom layout trades only the two swapped lab
 
 /* MN3: MIRROR BOTTOM reflects every bottom note, hand-placed included (owner 2026-10-31). */
 const mn3Reflect = (entries) => plain(HPE.layout.reflectAngles({ bottom: entries })).bottom;
-const mn3Positions = (r) => soBottom(r).map((n) => `${n.angle}=${n.label}`).sort().join(" ");
 
 test("MN3: reflectAngles reflects explicit entries across the vertical axis, keeps null, and is its own inverse", () => {
   assert.equal(HPE.layout.reflectAngles(null), null);
@@ -2481,14 +2467,12 @@ const plSeed = (str, map, rev = 2) => {
   return r.value;
 };
 const plNonDing = (fields) => Object.keys(fields).filter((id) => fields[id][3] !== "ding");
-const plKeys = (fields) => plNonDing(fields).map((id) => ZL[fields[id][3]] + fields[id][2]);
 const plProposal = (str) => {
   const r = PHPE.layout.proposeProfile(plSeed(str).fields);
   assert.equal(r.ok, true, r.reason);
   return plain(r.value);
 };
 const plPropose = (str) => plProposal(str).map;
-const plNames = (fields, ids) => ids.map((id) => fields[id][0] + fields[id][1]);
 
 test("PL: HPE.layout.PROFILE is exactly the frozen rev 4 fixture", () => {
   assert.deepEqual(plain(PHPE.layout.PROFILE), PAIRED);
