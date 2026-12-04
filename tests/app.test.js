@@ -5524,22 +5524,7 @@ const CROWDED = "(C3) " + "D3 E3 F3 G3 A3 B3 C4 D4 E4 F4 G4 A4 B4 C5 D5 E5 F5 G5
  * Lane DR1 of docs/plans/2026-10-07-scale-drawer-design-spec.md. The numbers in
  * the test names are the spec's acceptance lines. Lines that need a layout
  * engine (positions, sizes, focus rings) are in tests/e2e.test.js. */
-const DR1_STATUS = {
-  paused: "Layout is paused until the scale parses.",
-  ready: "Layout is ready again.",
-  noRing: "This pan has no ring with two notes, so there is nothing to rearrange.",
-};
 const DR1_PYGMY_MAKER = "[C3] [Db3] [Eb3] F3 | G3 Ab3 [Bb3] C4 [Db4] Eb4 F4 G4 Ab4 C5 Eb5 | F5 G5 [Ab5]";
-const dr1El = (app, id) => app.els[id];
-const dr1Open = (app, text = W1_NONE) => {
-  openSheet(app);
-  if (text !== null) app.type(text);
-  return app.els;
-};
-const dr1Close = (app) => {
-  app.click(app.els["scale-tab-scale"]);
-};
-const DR1_HTML = fs.readFileSync(path.join(ROOT, "index.html"), "utf8").replace(/<!--[\s\S]*?-->/g, "");
 /* Sheet guidance (plan docs/plans/2026-10-13-sheet-guidance.md, lane app). The
    sandbox's _markupParent links only ids in ELEMENT_IDS, and the wrapper is
    deliberately not one (the app never looks it up), so the structure is read
@@ -5566,28 +5551,7 @@ const sgNoticeInSlot = () => {
   assert.ok(at > slot.start && at < slot.end, "the notice is read from outside #scale-guidance");
 };
 
-/** The shipped markup of one element: its opening tag attributes and inner text. */
-const dr1Markup = (id) => {
-  const m = new RegExp(`<(\\w+)([^>]*)\\bid="${id}"([^>]*)>([\\s\\S]*?)</\\1>`).exec(DR1_HTML);
-  assert.ok(m, `no #${id} in the markup`);
-  const attrs = (m[2] + " " + m[3]);
-  return { attrs, text: m[4].replace(/<[^>]*>/g, "").trim(),
-    attr: (k) => { const a = new RegExp(`\\b${k}="([^"]*)"`).exec(attrs); return a ? a[1] : null; } };
-};
-const dr1Toggle = (app) => app.els["scale-tab-layout"];
 const dr1Notice = (app) => (sgNoticeInSlot(), app.els["scale-layout-state"].hidden ? "" : app.els["scale-layout-state"].textContent);
-const dr1Tabs = (app, from, n) => {
-  app.els[from].focus();
-  const seen = [];
-  for (let i = 0; i < n; i += 1) {
-    app.els["scale-sheet"].dispatchEvent(
-      { type: "keydown", key: "Tab", shiftKey: false, preventDefault() {} });
-    seen.push(app.activeId());
-  }
-  return seen;
-};
-const dr1Angles = (deck) => Object.fromEntries(
-  Object.values(deck.fields).filter((f) => f[3] !== "ding").map((f) => [f[2], f[4]]));
 
 
 
