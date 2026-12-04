@@ -16024,16 +16024,28 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         await touch("touchEnd", []);
         await b.waitFor("scrollY > " + origin.scrolled, { label: "the storefront to scroll from the card" });
         await at("Chord 2 of 3, Gm");
-        const pinchPoint = await b.eval(`
+        // A fresh frame gives zoom its own contact sequence and stable geometry.
+        await b.send("Page.navigate", { url: `http://127.0.0.1:${host.address().port}/?pinch` });
+        await at("Chord 1 of 3, Dm");
+        const pinch = await b.eval(`
           const frame = document.querySelector("iframe");
-          const r = frame.getBoundingClientRect();
-          return {x:r.left+widgetEvidence.x,y:r.top+widgetEvidence.y,scale:visualViewport.scale};
+          frame.scrollIntoView({block:"center"});
+          return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => {
+            const r=frame.getBoundingClientRect(), x=r.left+widgetEvidence.x, y=r.top+widgetEvidence.y;
+            resolve({x,y,scale:visualViewport.scale,
+              hits:[x-24,x+24].every(start=>start>0 && start<innerWidth && document.elementFromPoint(start,y)===frame)});
+          })));
         `);
-        await b.send("Input.synthesizePinchGesture", {
-          x: pinchPoint.x, y: pinchPoint.y, scaleFactor: 1.4, gestureSourceType: "touch",
-        });
-        await b.waitFor("visualViewport.scale > " + pinchPoint.scale, { label: "the storefront to zoom from the card" });
-        await at("Chord 2 of 3, Gm");
+        assert.ok(pinch.hits, JSON.stringify(pinch));
+        const pinchPoints = spread => [
+          { x: pinch.x - spread, y: pinch.y, id: 1 },
+          { x: pinch.x + spread, y: pinch.y, id: 2 },
+        ];
+        await touch("touchStart", pinchPoints(24));
+        for (const spread of [42, 60, 76]) await touch("touchMove", pinchPoints(spread));
+        await touch("touchEnd", []);
+        await b.waitFor("visualViewport.scale > " + pinch.scale, { label: "the storefront to zoom from the card" });
+        await at("Chord 1 of 3, Dm");
         await b.send("Page.navigate", { url: embedOrigin() + "/embed/v1/player/#catalog=d-kurd-10" });
         await b.waitFor('document.querySelector("#announcement")?.textContent === "Chord 1 of 3, Dm"');
         const nativeOwnership = await b.eval(`
