@@ -115,7 +115,8 @@
   }
 
   function startPointer(event) {
-    if (drag || event.pointerType === "touch" || !event.isPrimary || event.button !== 0) return;
+    if (drag || event.pointerType === "touch" || !event.isPrimary ||
+        (event.pointerType === "mouse" && event.button !== 0)) return;
     if (beginDrag("pointer", event.pointerId, event.target, event, event.timeStamp) &&
         event.pointerType === "mouse") surface.setPointerCapture(event.pointerId);
   }
