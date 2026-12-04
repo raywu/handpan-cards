@@ -77,7 +77,6 @@ const BUILTINS = golden.decks.map((deck) => ({
 
 const PYGMY_SEED = BUILTINS.find((b) => b.id === "pygmy").maker;
 const AMARA_SEED = BUILTINS.find((b) => b.id === "amara").maker;
-const HIJAZ_SEED = BUILTINS.find((b) => b.id === "hijaz").maker;
 const ALL_SEEDS = BUILTINS.map((b) => b.maker);
 
 // Parse the trailing " - LOW VOICING" / " - HIGH VOICING" off a subtitle;

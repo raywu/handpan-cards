@@ -1159,11 +1159,6 @@ test("R4-E formatLegacySeed and deckId read own fields only, so an inherited key
 
 /* ---------------- IB: inner notes below the rim ---------------------------- */
 
-const ibNames = (fields, zone) => Object.keys(fields)
-  .filter(id => fields[id][3] === zone)
-  .sort((a, b) => Number(a) - Number(b))
-  .map(id => fields[id][0] + fields[id][1]);
-
 function dipUnawareFormat(fields) {
   const ids = Object.keys(fields).filter(id => id !== "0").sort((a, b) => Number(a) - Number(b));
   const line = [{ midi: fields["0"][2], rank: 1, text: "(" + fields["0"][0] + fields["0"][1] + ")", inner: false }];
