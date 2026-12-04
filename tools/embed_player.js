@@ -10,7 +10,6 @@
   const message = element("message");
   const credit = element("credit");
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
-  const contacts = new Set();
   let cards = [];
   let steps = [];
   let current = 0;
@@ -48,7 +47,6 @@
   function renderLocation(update = false) {
     const restoreFocus = update && document.hasFocus();
     clearDrag();
-    contacts.clear();
     surface.replaceChildren();
     cards = [];
     steps = [];
@@ -82,60 +80,90 @@
     }
   }
 
-  function startPointer(event) {
-    if (event.pointerType === "touch") {
-      contacts.add(event.pointerId);
-      if (contacts.size > 1) clearDrag();
-    }
-  }
-
-  function endPointer(event) {
-    contacts.delete(event.pointerId);
-  }
-
-  function startDrag(event) {
-    if (!event.isPrimary || contacts.size > 1 || (event.pointerType === "mouse" && event.button !== 0) || !cards.length) return;
+  function beginDrag(source, id, target, { clientX: x, clientY: y }, time) {
     const card = cards[current];
-    if (!card.contains(event.target)) return;
-    drag = {
-      id: event.pointerId,
-      card,
-      x: event.clientX,
-      y: event.clientY,
-      samples: [{ time: event.timeStamp, x: event.clientX }],
-    };
+    if (!card?.contains(target)) return false;
+    drag = { source, id, card, x, y, samples: [{ time, x }], claimed: false };
     surface.classList.add("is-dragging");
-    // Touch has implicit capture. Leave native scrolling and pinch free to cancel it.
-    if (event.pointerType === "mouse") surface.setPointerCapture(event.pointerId);
+    return true;
   }
 
-  function moveDrag(event) {
-    if (!drag || event.pointerId !== drag.id) return;
-    drag.samples.push({ time: event.timeStamp, x: event.clientX });
-    while (drag.samples.length > 2 && event.timeStamp - drag.samples[1].time > HPE.swipe.FLING_WINDOW_MS) {
+  function trackDrag({ clientX: x, clientY: y }, time) {
+    drag.samples.push({ time, x });
+    while (drag.samples.length > 2 && time - drag.samples[1].time > HPE.swipe.FLING_WINDOW_MS) {
       drag.samples.shift();
     }
-    const dx = event.clientX - drag.x;
-    const dy = event.clientY - drag.y;
-    const isSwipe = Math.abs(dx) > Math.max(Math.abs(dy), HPE.swipe.SLOP_PX);
-    drag.card.style.transform = isSwipe && !reducedMotion.matches
+    const dx = x - drag.x;
+    const dy = y - drag.y;
+    const horizontal = Math.abs(dx) > Math.max(Math.abs(dy), HPE.swipe.SLOP_PX);
+    drag.card.style.transform = horizontal && !reducedMotion.matches
       ? `translateX(${Math.max(-24, Math.min(24, dx / 4))}px)`
       : "";
   }
 
-  function finishDrag(event) {
-    if (!drag || event.pointerId !== drag.id) return;
-    const start = drag.samples.find(sample => event.timeStamp - sample.time <= HPE.swipe.FLING_WINDOW_MS)
+  function commitDrag({ clientX: x, clientY: y }, time) {
+    const start = drag.samples.find(sample => time - sample.time <= HPE.swipe.FLING_WINDOW_MS)
       || drag.samples[drag.samples.length - 1];
-    const elapsed = Math.max(1, event.timeStamp - start.time);
-    const velocity = (event.clientX - start.x) / elapsed;
-    const direction = HPE.swipe.decision(event.clientX - drag.x, event.clientY - drag.y, velocity);
+    const velocity = (x - start.x) / Math.max(1, time - start.time);
+    const direction = HPE.swipe.decision(x - drag.x, y - drag.y, velocity);
     clearDrag();
     if (direction) move(direction, true);
   }
 
-  function cancelPointer(event) {
-    if (drag?.id === event.pointerId) clearDrag();
+  function matchesPointer(event) {
+    return drag?.source === "pointer" && drag.id === event.pointerId;
+  }
+
+  function startPointer(event) {
+    if (drag || event.pointerType === "touch" || !event.isPrimary ||
+        (event.pointerType === "mouse" && event.button !== 0)) return;
+    if (beginDrag("pointer", event.pointerId, event.target, event, event.timeStamp) &&
+        event.pointerType === "mouse") surface.setPointerCapture(event.pointerId);
+  }
+
+  function startTouch(event) {
+    if (event.touches.length !== 1) {
+      clearDrag();
+      return;
+    }
+    if (drag) return;
+    const touch = event.changedTouches[0];
+    beginDrag("touch", touch.identifier, touch.target, touch, event.timeStamp);
+  }
+
+  function moveTouch(event) {
+    if (drag?.source !== "touch") return;
+    const touch = event.touches[0];
+    if (event.touches.length !== 1 || touch.identifier !== drag.id) {
+      clearDrag();
+      return;
+    }
+    if (!drag.claimed) {
+      const dx = Math.abs(touch.clientX - drag.x);
+      const dy = Math.abs(touch.clientY - drag.y);
+      if (Math.max(dx, dy) <= HPE.swipe.SLOP_PX) return;
+      if (dx <= 1.25 * dy) {
+        clearDrag();
+        return;
+      }
+    }
+    // Claim only a clear single-finger move. If native scrolling already won,
+    // abandon the chord change instead of scrolling and stepping together.
+    if (event.cancelable) event.preventDefault();
+    if (!event.defaultPrevented) {
+      clearDrag();
+      return;
+    }
+    drag.claimed = true;
+    trackDrag(touch, event.timeStamp);
+  }
+
+  function endTouch(event) {
+    if (drag?.source !== "touch") return;
+    const touch = Array.from(event.changedTouches).find(point => point.identifier === drag.id);
+    if (!touch) return;
+    if (drag.claimed && event.touches.length === 0) commitDrag(touch, event.timeStamp);
+    else clearDrag();
   }
 
   element("previous").addEventListener("click", () => move(-1));
@@ -145,21 +173,25 @@
     event.preventDefault();
     move(event.key === "ArrowLeft" ? -1 : 1);
   });
-  window.addEventListener("pointerdown", startPointer, true);
-  window.addEventListener("pointerup", endPointer, true);
-  window.addEventListener("pointercancel", endPointer, true);
-  surface.addEventListener("pointerdown", startDrag);
-  surface.addEventListener("pointermove", moveDrag);
-  surface.addEventListener("pointerup", finishDrag);
-  surface.addEventListener("pointercancel", cancelPointer);
-  surface.addEventListener("lostpointercapture", event => {
-    endPointer(event);
-    cancelPointer(event);
+  surface.addEventListener("pointerdown", startPointer);
+  surface.addEventListener("pointermove", event => {
+    if (matchesPointer(event)) trackDrag(event, event.timeStamp);
   });
-  window.addEventListener("blur", () => {
-    contacts.clear();
-    clearDrag();
+  surface.addEventListener("pointerup", event => {
+    if (matchesPointer(event)) commitDrag(event, event.timeStamp);
   });
+  for (const type of ["pointercancel", "lostpointercapture"]) {
+    surface.addEventListener(type, event => {
+      if (matchesPointer(event)) clearDrag();
+    });
+  }
+  window.addEventListener("touchstart", startTouch, { capture: true, passive: true });
+  surface.addEventListener("touchmove", moveTouch, { passive: false });
+  surface.addEventListener("touchend", endTouch, { passive: true });
+  surface.addEventListener("touchcancel", () => {
+    if (drag?.source === "touch") clearDrag();
+  }, { passive: true });
+  window.addEventListener("blur", clearDrag);
   window.addEventListener("hashchange", () => renderLocation(true));
   renderLocation();
 })();
