@@ -5524,22 +5524,7 @@ const CROWDED = "(C3) " + "D3 E3 F3 G3 A3 B3 C4 D4 E4 F4 G4 A4 B4 C5 D5 E5 F5 G5
  * Lane DR1 of docs/plans/2026-10-07-scale-drawer-design-spec.md. The numbers in
  * the test names are the spec's acceptance lines. Lines that need a layout
  * engine (positions, sizes, focus rings) are in tests/e2e.test.js. */
-const DR1_STATUS = {
-  paused: "Layout is paused until the scale parses.",
-  ready: "Layout is ready again.",
-  noRing: "This pan has no ring with two notes, so there is nothing to rearrange.",
-};
 const DR1_PYGMY_MAKER = "[C3] [Db3] [Eb3] F3 | G3 Ab3 [Bb3] C4 [Db4] Eb4 F4 G4 Ab4 C5 Eb5 | F5 G5 [Ab5]";
-const dr1El = (app, id) => app.els[id];
-const dr1Open = (app, text = W1_NONE) => {
-  openSheet(app);
-  if (text !== null) app.type(text);
-  return app.els;
-};
-const dr1Close = (app) => {
-  app.click(app.els["scale-tab-scale"]);
-};
-const DR1_HTML = fs.readFileSync(path.join(ROOT, "index.html"), "utf8").replace(/<!--[\s\S]*?-->/g, "");
 /* Sheet guidance (plan docs/plans/2026-10-13-sheet-guidance.md, lane app). The
    sandbox's _markupParent links only ids in ELEMENT_IDS, and the wrapper is
    deliberately not one (the app never looks it up), so the structure is read
@@ -5566,28 +5551,7 @@ const sgNoticeInSlot = () => {
   assert.ok(at > slot.start && at < slot.end, "the notice is read from outside #scale-guidance");
 };
 
-/** The shipped markup of one element: its opening tag attributes and inner text. */
-const dr1Markup = (id) => {
-  const m = new RegExp(`<(\\w+)([^>]*)\\bid="${id}"([^>]*)>([\\s\\S]*?)</\\1>`).exec(DR1_HTML);
-  assert.ok(m, `no #${id} in the markup`);
-  const attrs = (m[2] + " " + m[3]);
-  return { attrs, text: m[4].replace(/<[^>]*>/g, "").trim(),
-    attr: (k) => { const a = new RegExp(`\\b${k}="([^"]*)"`).exec(attrs); return a ? a[1] : null; } };
-};
-const dr1Toggle = (app) => app.els["scale-tab-layout"];
 const dr1Notice = (app) => (sgNoticeInSlot(), app.els["scale-layout-state"].hidden ? "" : app.els["scale-layout-state"].textContent);
-const dr1Tabs = (app, from, n) => {
-  app.els[from].focus();
-  const seen = [];
-  for (let i = 0; i < n; i += 1) {
-    app.els["scale-sheet"].dispatchEvent(
-      { type: "keydown", key: "Tab", shiftKey: false, preventDefault() {} });
-    seen.push(app.activeId());
-  }
-  return seen;
-};
-const dr1Angles = (deck) => Object.fromEntries(
-  Object.values(deck.fields).filter((f) => f[3] !== "ding").map((f) => [f[2], f[4]]));
 
 
 
@@ -5656,37 +5620,7 @@ const S_BOXES = {
 const S_HAS_BOTTOM = { plain: false, bottom: true, inner: false, innerBottom: true };
 
 
-/* ------------------------------ DR2a: seats without a drag ------------------
- * Lane DR2a of docs/plans/2026-10-07-scale-drawer-design-spec.md, read through
- * plan section 20.17. Unit layer: every expectation below is a literal table or
- * a small model written here from the spec; none is read from the app's own
- * functions. The browser layer is tests/editor_e2e.test.js. */
-const D2_NAT = ["C", "D", "E", "F", "G", "A", "B"];
-/** n natural notes from `start` ("E3") upward. */
-function d2Nat(start, n) {
-  let i = D2_NAT.indexOf(start[0]);
-  let oct = Number(start.slice(1));
-  const out = [];
-  for (let k = 0; k < n; k += 1) {
-    out.push(D2_NAT[i] + oct);
-    i += 1;
-    if (i === 7) { i = 0; oct += 1; }
-  }
-  return out;
-}
-/** The scale with `sz` notes in each ring, and the note names of each ring in
- *  ascending order (which is the order of the ring's permutation). */
-function d2Build(sz) {
-  const bottom = d2Nat("C1", sz.bottom);
-  const rim = d2Nat("E3", sz.rim);
-  const inner = rim.length ? d2Nat(rim[rim.length - 1], sz.inner + 1).slice(1) : d2Nat("E3", sz.inner);
-  const parts = [...bottom.map((n) => `[${n}]`), "(A2)", ...rim];
-  if (inner.length) parts.push("|", ...inner);
-  return { text: parts.join(" "), names: { rim, inner, bottom } };
-}
-const D2_RINGS = ["rim", "inner", "bottom"];
-const d2Sizes = (ring, n) => ({ rim: 3, inner: 3, bottom: 3, [ring]: n });
-const d2Id = (n) => Array.from({ length: n }, (_, i) => i);
+/* Shared helpers for layout editor tests. */
 async function d2Open(app, text, edit) {
   if (edit) openEdit(app, await makeCustom(app, text));
   else { openSheet(app); app.type(text); }
@@ -5699,153 +5633,18 @@ const d2Hit = (app, name) => {
 };
 /** A pointer tap: the press focuses the note, then the click arrives. */
 const d2Tap = (app, name) => { const h = d2Hit(app, name); h.focus(); app.click(h); };
-const d2Key = (app, name, key) => { const h = d2Hit(app, name); h.focus(); return app.press(h, key); };
 const d2Seats = (app) => JSON.parse(app.get("JSON.stringify(layoutSeats)"));
-const d2Pick = (app) => JSON.parse(app.get("JSON.stringify(pickRef)"));
-const d2Status = (app) => app.els["scale-drawer-status"].textContent;
-const d2Norm = (seats) => {
-  const out = {};
-  for (const r of D2_RINGS) {
-    const l = seats && seats[r];
-    if (l && l.some((s, i) => s !== i)) out[r] = l;
-  }
-  return Object.keys(out).length ? out : null;
-};
-const d2Seed = (app, seats) => {
-  app.run(`setPick(null); layoutSeats = ${JSON.stringify(seats)}; resyncSheet(true)`);
-};
-/** The model of an exchange: the notes at list[i] and list[j] trade seats. */
-const d2Exchange = (list, i, j) => { const l = list.slice(); [l[i], l[j]] = [l[j], l[i]]; return l; };
-const d2Starts = (k) => {
-  const out = [["default", d2Id(k)]];
-  out.push(["exchange", d2Exchange(d2Id(k), 0, 1)]);
-  if (k >= 3) out.push(["cycle", d2Id(k).map((i) => (i < 3 ? (i + 1) % 3 : i))]);
-  return out;
-};
-const D2_OTHER = [1, 0, 2];
-async function d2Case(ring, n, start, edit) {
-  const app = boot();
-  const sc = d2Build(d2Sizes(ring, n));
-  await d2Open(app, sc.text, edit);
-  const seats = {};
-  for (const r of D2_RINGS) seats[r] = r === ring ? start : D2_OTHER;
-  d2Seed(app, seats);
-  return { app, sc, seats };
-}
-const d2AllRings = [["rim", 20], ["inner", 8], ["bottom", 8]];
 
-/* Rule P. The fixture is D Amara 9's maker string: its rim angles are the
- * verified ones of docs/CARD-SPEC.md (1 A3 @270 ... 8 C5 @90), so the place word of
- * every seat is a literal here. */
+/* D Amara 9's maker string. */
 const D2_AMARA = "(D3) A3 C4 D4 E4 F4 G4 A4 C5";
-const D2_NOTES = ["A3", "C4", "D4", "E4", "F4", "G4", "A4", "C5"];
-const D2_PLACE = ["bottom", "lower left", "lower right", "left", "right", "upper left", "upper right", "top"];
-const D2_SEAT_OF = (seats) => (name) => (seats ? seats.indexOf(D2_NOTES.indexOf(name)) >= 0 : false);
-const d2Pressed = (app) => app.hits().filter((h) => h.getAttribute("aria-pressed") === "true")
-  .map((h) => h.getAttribute("aria-label").split(",")[0]);
-const d2Rover = (app) => app.hits().filter((h) => h.getAttribute("tabindex") === "0")
-  .map((h) => h.getAttribute("aria-label").split(",")[0]);
-const d2Focus = (app) => {
-  const f = app.activeHit();
-  if (f === null) return app.activeId();
-  const h = app.hits().find((n) => n.getAttribute("data-field") === f);
-  return h.getAttribute("aria-label").split(",")[0];
-};
 
-
-
-
-
-
-/* Rule C: the model of spec section 14. Each ring holds an arrangement and a
- * memory of the arrangement at every count it has left. */
-const D2_ORDINAL = { rim: "rim", inner: "inner", bottom: "bottom" };
-const d2Row = (ring, k, restored) => (restored
-  ? `The ${ring} is back to ${k} notes, so its earlier seats were restored.`
-  : `The ${ring} now has ${k === 1 ? "1 note" : k + " notes"}, so its seats were reset.`);
-function d2Model(counts) {
-  const m = { counts: { ...counts }, cur: {}, mem: {} };
-  for (const r of D2_RINGS) { m.cur[r] = null; m.mem[r] = {}; }
-  m.step = (next) => {
-    const said = [];
-    for (const r of D2_RINGS) {
-      if (next[r] === m.counts[r]) continue;
-      m.mem[r][m.counts[r]] = m.cur[r];
-      const had = Object.prototype.hasOwnProperty.call(m.mem[r], next[r]);
-      m.cur[r] = had ? m.mem[r][next[r]] : null;
-      said.push(d2Row(r, next[r], had));
-      m.counts[r] = next[r];
-    }
-    return said;
-  };
-  m.arrangement = () => d2Norm(Object.fromEntries(D2_RINGS.map((r) => [r, m.cur[r]])));
-  return m;
-}
-const d2Parses = (app, text) => app.get(`HPE.core.parseSeed(${JSON.stringify(text)}, {}).ok`);
-
-
-
-/* Rule R (item 8, F1). Pygmy's rim, inner and bottom angles: the first table is
- * docs/CARD-SPEC.md's anchor-between listing (rim and bottom as verified, inner 128/52),
- * the second is the engine's anchor-one output for the same maker string. */
-const D2_PYGMY_BETWEEN = { G3: 290, Ab3: 250, C4: 330, Eb4: 210, F4: 10, G4: 170, Ab4: 50, C5: 130, Eb5: 90,
-  F5: 128, G5: 52, C3: 300, Db3: 240, Eb3: 0, Bb3: 180, Db4: 60, Ab5: 120 };
-const D2_PYGMY_ONE = { G3: 270, Ab3: 230, C4: 310, Eb4: 190, F4: 350, G4: 150, Ab4: 30, C5: 110, Eb5: 70,
-  F5: 128, G5: 52, C3: 300, Db3: 240, Eb3: 0, Bb3: 180, Db4: 60, Ab5: 120 };
-const D2_BOTTOM = ["C3", "Db3", "Eb3", "Bb3", "Db4", "Ab5"];
-const d2Mirror = (table, top, bottom) => Object.fromEntries(Object.entries(table).map(([n, a]) =>
-  [n, ((D2_BOTTOM.includes(n) ? bottom : top) ? 180 - a : a) + 720].map((v) => (typeof v === "number" ? v % 360 : v))));
-const d2Drawn = (app) => Object.fromEntries(app.hits().map((h) => {
-  const name = h.getAttribute("aria-label").split(",")[0];
-  const deg = (Math.atan2(-Number(h.getAttribute("cy")), Number(h.getAttribute("cx"))) * 180) / Math.PI;
-  return [name, Math.round((deg + 360) % 360)];
-}));
-
-/* Rule C, typed one keystroke at a time with the drawer open (review 1, F-2):
- * the keystroke that ends a pause and also changes a ring's count gives ONE
- * message, row 18b first, then the count sentence. */
-const d2Keystrokes = (app, steps) => steps.map((t) => { app.type(t); return d2Status(app); });
-
-
-
-
-/** The marks of a picked note, split by class: each tag's attributes. */
-const d2Mark = (html, cls) => {
-  const m = new RegExp(`<circle class="${cls}"[^>]*>`).exec(html);
-  assert.ok(m, `no .${cls} in the plate markup`);
-  const num = (a) => Number(new RegExp(`\\b${a}="([\\d.]+)"`).exec(m[0])[1]);
-  return { r: num("r"), sw: num("stroke-width"), stroke: /stroke="([^"]+)"/.exec(m[0])[1] };
-};
-
-
-
-
-
-
-
-
-/* ------------------------------------------------------------------ DR2b: the drag
- * Pointer and touch drag of a note, unit layer. The sandbox plate sits at
- * (200, 200) at scale 1 and time is a virtual clock, so a touch trace is
- * exact: nothing happens between app.advance() calls. */
+/* Boot with a virtual clock for deterministic pointer and touch traces. */
 const DG = require("./helpers/drag.js");
 const dgOpen = async (opts, text = D2_AMARA, edit = false) => {
   const app = boot({ clock: true, ...opts });
   await d2Open(app, text, edit);
   return app;
 };
-const dgRingText = d2Build({ rim: 4, inner: 4, bottom: 4 });
-const dgPress = (app) => app.get("press");
-const dgSeats = (app) => d2Norm(d2Seats(app));
-const dgTouchmove = (app, node) => app.touchmove(node, {});
-
-describe("DR2b item 2: a ring of one note", () => {
-  const one = d2Build({ rim: 3, inner: 1, bottom: 0 });
-  const ONE = one.text;
-  const [LONE] = one.names.inner;
-  const [RIM0] = one.names.rim;
-
-});
 
 /* ------------------------------------------------ DR3 rule N and rule W
  * A seat's number is the number the default arrangement drew there. A moved

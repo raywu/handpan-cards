@@ -15627,9 +15627,6 @@ function editorCommitText(m, text) {
   if (editorIsEmpty(m) && editorLineText(m) && !editorDingOf(m) && !trimmed.split(/[\s|]+/).some(token => token.startsWith("(") || token.length > 1 && token.endsWith("/"))) {
     return { ok: false, code: "NO_DING", reason: HPE.core.REASONS.NO_DING.reason };
   }
-  if (editorIsEmpty(m) && editorLineText(m) && !editorDingOf(m) && !trimmed.split(/[\s|]+/).some(token => token.startsWith("(") || token.length > 1 && token.endsWith("/"))) {
-    return { ok: false, code: "NO_DING", reason: HPE.core.REASONS.NO_DING.reason };
-  }
   const loaded = editorLoad(trimmed, carried);
   if (!loaded.ok) return loaded;
   const seed = HPE.core.parseSeed(trimmed, carried);
