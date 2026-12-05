@@ -1,0 +1,10 @@
+# kills: EMBED: equivalent product data and explicit catalog fallback produce the same iframe and link
+# suite: node --test --test-name-pattern equivalent.product.data.and.explicit.catalog.fallback.produce.the.same.iframe.and.link tests/e2e.test.js
+diff --git a/embed/v1/preview/index.html b/embed/v1/preview/index.html
+--- a/embed/v1/preview/index.html
++++ b/embed/v1/preview/index.html
+@@ -459,3 +459,3 @@
+     player.src = output.player;
+-    destination.href = output.player;
++    destination.href = "/embed/v1/player/#catalog=d-kurd-9";
+     destination.textContent = label("openPlayer", "Open the {name} chord player", name);

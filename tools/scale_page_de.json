@@ -54,6 +54,7 @@
   "progression": "Erste Akkordfolge: ",
   "cta": "{name} üben",
   "cta_add": "Eigene Skala hinzufügen",
+  "cta_embed": "Diese Skala einbetten",
   "cross_other_root": "Ist {root} der mittlere Ton deiner Handpan?",
   "cross_same_family": "Hat deine Handpan {n} Töne?",
   "cross_other": "Suchst du eine andere Skala in {root}?",

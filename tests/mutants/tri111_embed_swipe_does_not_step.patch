@@ -1,0 +1,10 @@
+# kills: EMBED: cross-origin scrolled frame recovers after an interrupted swipe
+# suite: node --test --test-name-pattern cross-origin.scrolled.frame.recovers.after.an.interrupted.swipe tests/e2e.test.js
+diff --git a/embed/v1/player/index.html b/embed/v1/player/index.html
+--- a/embed/v1/player/index.html
++++ b/embed/v1/player/index.html
+@@ -406,3 +406,3 @@ const EMBED_CATALOG = [
+       animateCard(card, swipe.xf(dx), swipe.xf(-release.dir * innerWidth), swipe.OUT_MS, swipe.OUT_EASE, () => {
+-        move(release.dir);
++        move(0);
+         animateCard(cards[current], `translate3d(${release.dir * swipe.IN_PX}px,0,0)`, "none", swipe.IN_MS, swipe.EASE);

@@ -7586,7 +7586,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
             await rb.eval(`for (const id of ["backup-share", "backup-copy", "backup-download"]) document.getElementById(id).disabled = false; return true;`);
             const m = await rb.eval(`
               const ids = exportStops().map(e => e.id);
-              const want = ["export-close", ...[...document.getElementById("backup-panel").querySelectorAll("textarea, button")]
+              const want = ["export-close", ...[...document.getElementById("backup-panel").querySelectorAll("textarea, button, a[href]")]
                 .filter(e => !e.disabled && e.getClientRects().length > 0).map(e => e.id)];
               return { ids, want };`);
             assert.ok(m.want.includes("backup-text") && m.want.includes("backup-copy") && m.want.includes("backup-download"), `${w}x${h}: the export controls render`);
@@ -15849,6 +15849,289 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     await coachQuiet();
     assert.strictEqual((await stored()).mode, "B", "an explicit Flash Cards change wins over Replay restoration");
     assert.strictEqual(await b.eval(`return document.getElementById("modeB").getAttribute("aria-pressed")`), "true");
+  });
+
+  describe("EMBED: widget handoffs", () => {
+    const embedOrigin = () => new globalThis.URL(URL).origin;
+    async function loadPreview(suffix = "") {
+      await b.send("Page.navigate", { url: embedOrigin() + "/embed/v1/preview/" + suffix });
+      await b.waitFor('document.querySelector("#preview") && !document.querySelector("#preview").hidden',
+        { label: "catalog embed preview" });
+    }
+    const value = id => b.eval(`return document.getElementById(${JSON.stringify(id)}).value;`);
+    const catalogRecord = { scale: "(D3) A3 Bb3 C4 D4 E4 F4 G4 A4 C5", layout: "standard" };
+    const enterRecord = record => b.eval(`
+      document.getElementById("record").value = ${JSON.stringify(JSON.stringify(record))};
+      document.getElementById("record-form").requestSubmit();
+    `);
+
+    test("EMBED: app Menu and scale guide select the exact catalog widget", async () => {
+      try {
+        await freshLoad();
+        await b.setViewport(380, 800, true);
+        await openSettingsPanel();
+        await revealMenuControl(b, "backup-open", "Export scale links");
+        await b.click("#backup-open");
+        await b.waitFor('!document.getElementById("export").hidden');
+        assert.equal(await b.eval('return document.activeElement.id;'), "export-close");
+        await b.key("Tab", "Tab", 9);
+        assert.equal(await b.eval('return document.activeElement.id;'), "scale-embed");
+        const link = await b.eval('return document.getElementById("scale-embed").getAttribute("href");');
+        assert.equal(link, "/embed/v1/preview/#catalog=d-kurd-10");
+        await b.eval('document.getElementById("scale-embed").scrollIntoView({block:"center"});');
+        await b.click("#scale-embed");
+        await b.waitFor('document.getElementById("preview-title")?.textContent === "D Kurd 10"');
+        await b.send("Page.navigate", { url: embedOrigin() + "/de/scales/d-kurd-9/" });
+        await b.waitFor('!!document.querySelector("a[href*=\'embed/v1/preview/\']")');
+        const selector = "a[href*='embed/v1/preview/']";
+        await b.eval(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({block:"center"});`);
+        await b.click(selector);
+        await b.waitFor('document.getElementById("preview-title")?.textContent === "D Kurd 9"');
+        assert.equal(await b.eval("return document.documentElement.lang;"), "de");
+        assert.equal(await value("embed-link"), embedOrigin() + "/embed/v1/player/#catalog=d-kurd-9");
+      } finally {
+        await freshLoad();
+      }
+    });
+
+    test("EMBED: equivalent product data and explicit catalog fallback produce the same iframe and link", async () => {
+      try {
+        await loadPreview("#catalog=d-kurd-10");
+        const code = await value("embed-code");
+        const link = await value("embed-link");
+        assert.match(code, /sandbox="allow-scripts"/);
+        assert.match(code, /referrerpolicy="no-referrer"/);
+        assert.equal(await b.eval('return document.getElementById("player").src;'), link);
+        assert.equal(await b.eval('return document.getElementById("player-link").href;'), link);
+        await enterRecord(catalogRecord);
+        assert.equal(await value("embed-code"), code);
+        await enterRecord({ ...catalogRecord, layout: "neotone" });
+        assert.equal(await b.eval('return document.getElementById("preview").hidden;'), true);
+        assert.equal(await value("embed-code"), "");
+        await b.eval('document.getElementById("use-default").click();');
+        assert.equal(await value("embed-code"), code);
+        assert.equal(await b.eval('return document.getElementById("layout-status").hidden;'), false);
+        await enterRecord({ scale: "(F3) C4 Eb4 F4 Ab4 Bb4 C5 Eb5 F5", layout: "standard" });
+        assert.equal(await value("embed-code"), "");
+        assert.equal(await b.eval('return document.getElementById("preview").hidden;'), true);
+      } finally {
+        await freshLoad();
+      }
+    });
+
+    test("EMBED: clipboard denial selects the exact code or link", async () => {
+      try {
+        await loadPreview("#catalog=d-kurd-9");
+        await b.eval(`Object.defineProperty(navigator,"clipboard",{
+          value:{writeText:async()=>{throw new Error("permission denied");}}
+        });`);
+        for (const [button, output] of [["copy-code", "embed-code"], ["copy-link", "embed-link"]]) {
+          await b.eval(`document.getElementById(${JSON.stringify(button)}).click();`);
+          await b.waitFor(`document.activeElement.id === ${JSON.stringify(output)}`);
+          const selection = await b.eval(`const field = document.activeElement;
+            return [field.selectionStart, field.selectionEnd, field.value.length];`);
+          assert.ok(selection[2] > 0);
+          assert.deepEqual(selection.slice(0, 2), [0, selection[2]]);
+        }
+      } finally {
+        await freshLoad();
+      }
+    });
+
+    test("EMBED: cross-origin scrolled frame recovers after an interrupted swipe", async () => {
+      const listen = handler => new Promise(resolve => {
+        const fixture = http.createServer(handler);
+        fixture.listen(0, "127.0.0.1", () => resolve(fixture));
+      });
+      const file = fs.readFileSync(path.join(REPO, "embed/v1/player/index.html"), "utf8");
+      const probe = `<script>
+        const step = document.getElementById("announcement");
+        // Test-only control for a browser-owned, canceled pointer stream.
+        let cancelNextTouchPointerMove = false;
+        addEventListener("message", event => {
+          if (event.source !== parent || event.data !== "arm-widget-pointer-cancel") return;
+          cancelNextTouchPointerMove = true;
+          parent.postMessage({cancelArmed:true}, "*");
+        });
+        document.addEventListener("pointermove", event => {
+          if (event.pointerType !== "touch" || !cancelNextTouchPointerMove) return;
+          cancelNextTouchPointerMove = false;
+          event.target.dispatchEvent(new PointerEvent("pointercancel", {
+            bubbles: true, pointerId: event.pointerId, pointerType: "touch",
+          }));
+          parent.postMessage({modeledCancel:true}, "*");
+        }, true);
+        const report = () => {
+          const card = document.querySelector(".card:not([hidden])").getBoundingClientRect();
+          parent.postMessage({step:step.textContent,x:card.x+card.width/2,y:card.y+card.height/2,
+            height:document.documentElement.scrollHeight}, "*");
+        };
+        document.addEventListener("pointermove", () => requestAnimationFrame(() => {
+          const card = document.querySelector(".card:not([hidden])").getBoundingClientRect();
+          parent.postMessage({dragX:card.x+card.width/2}, "*");
+        }));
+        document.addEventListener("touchend", () => requestAnimationFrame(() => {
+          parent.postMessage({endedAt:step.textContent}, "*");
+        }), {passive:true});
+        new MutationObserver(report).observe(step,{childList:true});
+        report();
+      </script>`;
+      const source = await listen((req, res) => {
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+        res.end(file.replace("</body>", probe + "</body>"));
+      });
+      const { normalizeRecord, outputFor } = require("../tools/embed_contract.js");
+      const record = normalizeRecord({ catalog: "d-kurd-10" }, [{ id: "d-kurd-10", name: "D Kurd 10" }]);
+      assert.equal(record.ok, true);
+      const { embed } = outputFor(`http://127.0.0.1:${source.address().port}`, record);
+      const host = await listen((req, res) => {
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+        res.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+          <style>body{margin:0}</style>
+          <div style="height:245px">Tuning</div>
+          <script>addEventListener("message",event=>{
+            if(event.origin!=="null" || event.source!==document.querySelector("iframe").contentWindow) return;
+            if(event.data.cancelArmed) window.widgetCancelArmed = true;
+            else if(event.data.modeledCancel) window.widgetModeledCancel = true;
+            else if(typeof event.data.dragX === "number") window.widgetDragX = event.data.dragX;
+            else if(event.data.endedAt) window.widgetEndedAt = event.data.endedAt;
+            else window.widgetEvidence=event.data;
+          });</script>
+          ${embed}<div style="height:540px">More storefront content</div>`);
+      });
+      try {
+        await b.setViewport(375, 650, true);
+        await b.send("Page.navigate", { url: `http://127.0.0.1:${host.address().port}/` });
+        const at = text => b.waitFor(`window.widgetEvidence?.step === ${JSON.stringify(text)}`);
+        await at("Chord 1 of 3, Dm");
+        const origin = await b.eval(`const frame = document.querySelector("iframe");
+          frame.scrollIntoView({block:"center"});
+          return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => {
+            const r=frame.getBoundingClientRect();
+            resolve({x:r.left+widgetEvidence.x,y:r.top+widgetEvidence.y,scrolled:scrollY,
+              fits:widgetEvidence.height<=frame.clientHeight});
+          })));`);
+        assert.ok(origin.scrolled > 0 && origin.fits, JSON.stringify(origin));
+        const finger = (dx = 0, dy = 0, id = 1) => ({ x: origin.x + dx, y: origin.y + dy, id });
+        const touch = (type, touchPoints) => b.send("Input.dispatchTouchEvent", { type, touchPoints });
+        const swipe = async (dx, dy = 0) => {
+          await touch("touchStart", [finger()]);
+          await touch("touchMove", [finger(dx / 2, dy / 2)]);
+          await touch("touchMove", [finger(dx, dy)]);
+          await touch("touchEnd", []);
+        };
+        const startingCardX = await b.eval("return widgetEvidence.x;");
+        await touch("touchStart", [finger()]);
+        await touch("touchMove", [finger(-36, 6)]);
+        await b.waitFor('typeof widgetDragX === "number"');
+        const dragDistance = startingCardX - await b.eval("return widgetDragX;");
+        assert.ok(Math.abs(dragDistance - 36) <= 2, "card follows the finger by the full 36 px, moved " + dragDistance);
+        await touch("touchMove", [finger(-72, 12)]);
+        await touch("touchEnd", []);
+        await at("Chord 2 of 3, Gm");
+        await swipe(72);
+        await at("Chord 1 of 3, Dm");
+
+        await b.eval(`window.widgetEndedAt = null;
+          document.querySelector("iframe").contentWindow.postMessage("arm-widget-pointer-cancel", "*"); return true;`);
+        await b.waitFor("window.widgetCancelArmed === true");
+        await swipe(-72, 12);
+        await b.waitFor("window.widgetModeledCancel === true && !!window.widgetEndedAt");
+        assert.equal(await b.eval("return widgetEndedAt;"), "Chord 1 of 3, Dm", "canceled gesture must not step");
+        await touch("touchStart", [finger()]);
+        await touch("touchMove", [finger(-40)]);
+        await touch("touchStart", [finger(-40), finger(35, 20, 2)]);
+        await touch("touchMove", [finger(-68), finger(55, 35, 2)]);
+        await touch("touchEnd", []);
+        await at("Chord 1 of 3, Dm");
+        await swipe(-72);
+        await at("Chord 2 of 3, Gm");
+        await touch("touchStart", [finger()]);
+        await touch("touchMove", [finger(2, -25)]);
+        await touch("touchMove", [finger(8, -65)]);
+        await touch("touchEnd", []);
+        await b.waitFor("scrollY > " + origin.scrolled, { label: "the storefront to scroll from the card" });
+        await at("Chord 2 of 3, Gm");
+        // A fresh frame gives zoom its own contact sequence and stable geometry.
+        await b.send("Page.navigate", { url: `http://127.0.0.1:${host.address().port}/?pinch` });
+        await at("Chord 1 of 3, Dm");
+        const pinch = await b.eval(`
+          const frame = document.querySelector("iframe");
+          frame.scrollIntoView({block:"center"});
+          return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => {
+            const r=frame.getBoundingClientRect(), x=r.left+widgetEvidence.x, y=r.top+widgetEvidence.y;
+            resolve({x,y,scale:visualViewport.scale,
+              hits:[x-24,x+24].every(start=>start>0 && start<innerWidth && document.elementFromPoint(start,y)===frame)});
+          })));
+        `);
+        assert.ok(pinch.hits, JSON.stringify(pinch));
+        const pinchPoints = spread => [
+          { x: pinch.x - spread, y: pinch.y, id: 1 },
+          { x: pinch.x + spread, y: pinch.y, id: 2 },
+        ];
+        await touch("touchStart", pinchPoints(24));
+        for (const spread of [42, 60, 76]) await touch("touchMove", pinchPoints(spread));
+        await touch("touchEnd", []);
+        await b.waitFor("visualViewport.scale > " + pinch.scale, { label: "the storefront to zoom from the card" });
+        await at("Chord 1 of 3, Dm");
+
+        await b.send("Page.navigate", { url: embedOrigin() + "/embed/v1/player/#catalog=d-kurd-10" });
+        await b.waitFor('document.querySelector("#announcement")?.textContent === "Chord 1 of 3, Dm"');
+        const interrupted = await b.eval(`return (async () => {
+          const step = () => document.querySelector("#announcement").textContent;
+          function pendingPrevious() {
+            const card = document.querySelector(".card:not([hidden])");
+            const box = card.getBoundingClientRect();
+            const y = box.top + box.height / 2, x = box.left + box.width / 2;
+            for (const [type, offset] of [["pointerdown", 0], ["pointermove", 40], ["pointerup", 70]]) {
+              card.dispatchEvent(new PointerEvent(type, { bubbles:true, isPrimary:true, pointerId:7,
+                pointerType:"touch", clientX:x+offset, clientY:y }));
+            }
+            return card.getAnimations().map(animation => animation.finished);
+          }
+          const afterButton = pendingPrevious();
+          document.querySelector("#next").click();
+          await Promise.allSettled(afterButton);
+          const button = step();
+          const afterRoute = pendingPrevious();
+          location.hash = "catalog=d-kurd-9";
+          await new Promise(resolve => addEventListener("hashchange", resolve, {once:true}));
+          await Promise.allSettled(afterRoute);
+          return {button, route:step(), title:document.title, started:[afterButton.length,afterRoute.length]};
+        })();`);
+        assert.deepEqual(interrupted, {
+          button:"Chord 2 of 3, Gm", route:"Chord 1 of 3, Dm",
+          title:"D Kurd 9 chord progression", started:[1, 1],
+        }, "a button or a route change owns the next step, without a late swipe");
+      } finally {
+        try { await freshLoad(); }
+        finally { host.close(); source.close(); }
+      }
+    });
+
+    test("EMBED: keyboard, link replacement and narrow standalone fit", async () => {
+      try {
+        for (const width of [320, 380, 680]) {
+          await b.setViewport(width, 520, width < 600);
+          await b.send("Page.navigate", { url: embedOrigin() + "/embed/v1/player/?qa=" + width + "#catalog=d-kurd-10" });
+          await b.waitFor('document.getElementById("announcement")?.textContent === "Chord 1 of 3, Dm"');
+          await b.eval('document.getElementById("next").focus();');
+          await b.key("ArrowRight", "ArrowRight", 39);
+          await b.waitFor('document.getElementById("announcement").textContent === "Chord 2 of 3, Gm"');
+          const fit = await b.eval(`return document.documentElement.scrollWidth <= innerWidth &&
+            document.documentElement.scrollHeight <= innerHeight &&
+            document.getElementById("next").getBoundingClientRect().height >= 44;`);
+          assert.ok(fit, `${width}px player and controls fit`);
+          await b.eval('location.hash = "catalog=d-kurd-9";');
+          await b.waitFor('document.title.startsWith("D Kurd 9")');
+          await b.eval('location.hash = "catalog=d-kurd-9&brand=%FF";');
+          await b.waitFor('!document.getElementById("message").hidden');
+          assert.equal(await b.eval('return document.querySelector("#touch-surface").children.length;'), 0);
+        }
+      } finally {
+        await freshLoad();
+      }
+    });
   });
 
   test("FTUE: published guide Practice links hand off locale and scale while an explicit language wins", async () => {
