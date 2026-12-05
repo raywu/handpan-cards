@@ -15946,8 +15946,13 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       const file = fs.readFileSync(path.join(REPO, "embed/v1/player/index.html"), "utf8");
       const probe = `<script>
         const step = document.getElementById("announcement");
-        // Model a canceled Pointer Events stream while native touch continues.
-        let cancelNextTouchPointerMove = true;
+        // Test-only control for a browser-owned, canceled pointer stream.
+        let cancelNextTouchPointerMove = false;
+        addEventListener("message", event => {
+          if (event.source !== parent || event.data !== "arm-widget-pointer-cancel") return;
+          cancelNextTouchPointerMove = true;
+          parent.postMessage({cancelArmed:true}, "*");
+        });
         document.addEventListener("pointermove", event => {
           if (event.pointerType !== "touch" || !cancelNextTouchPointerMove) return;
           cancelNextTouchPointerMove = false;
@@ -15961,6 +15966,13 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           parent.postMessage({step:step.textContent,x:card.x+card.width/2,y:card.y+card.height/2,
             height:document.documentElement.scrollHeight}, "*");
         };
+        document.addEventListener("pointermove", () => requestAnimationFrame(() => {
+          const card = document.querySelector(".card:not([hidden])").getBoundingClientRect();
+          parent.postMessage({dragX:card.x+card.width/2}, "*");
+        }));
+        document.addEventListener("touchend", () => requestAnimationFrame(() => {
+          parent.postMessage({endedAt:step.textContent}, "*");
+        }), {passive:true});
         new MutationObserver(report).observe(step,{childList:true});
         report();
       </script>`;
@@ -15979,7 +15991,10 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           <div style="height:245px">Tuning</div>
           <script>addEventListener("message",event=>{
             if(event.origin!=="null" || event.source!==document.querySelector("iframe").contentWindow) return;
-            if(event.data.modeledCancel) window.widgetModeledCancel = true;
+            if(event.data.cancelArmed) window.widgetCancelArmed = true;
+            else if(event.data.modeledCancel) window.widgetModeledCancel = true;
+            else if(typeof event.data.dragX === "number") window.widgetDragX = event.data.dragX;
+            else if(event.data.endedAt) window.widgetEndedAt = event.data.endedAt;
             else window.widgetEvidence=event.data;
           });</script>
           ${embed}<div style="height:540px">More storefront content</div>`);
@@ -16005,11 +16020,24 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           await touch("touchMove", [finger(dx, dy)]);
           await touch("touchEnd", []);
         };
-        await swipe(-72, 12);
-        await b.waitFor("window.widgetModeledCancel === true");
+        const startingCardX = await b.eval("return widgetEvidence.x;");
+        await touch("touchStart", [finger()]);
+        await touch("touchMove", [finger(-36, 6)]);
+        await b.waitFor('typeof widgetDragX === "number"');
+        const dragDistance = startingCardX - await b.eval("return widgetDragX;");
+        assert.ok(Math.abs(dragDistance - 36) <= 2, "card follows the finger by the full 36 px, moved " + dragDistance);
+        await touch("touchMove", [finger(-72, 12)]);
+        await touch("touchEnd", []);
         await at("Chord 2 of 3, Gm");
         await swipe(72);
         await at("Chord 1 of 3, Dm");
+
+        await b.eval(`window.widgetEndedAt = null;
+          document.querySelector("iframe").contentWindow.postMessage("arm-widget-pointer-cancel", "*"); return true;`);
+        await b.waitFor("window.widgetCancelArmed === true");
+        await swipe(-72, 12);
+        await b.waitFor("window.widgetModeledCancel === true && !!window.widgetEndedAt");
+        assert.equal(await b.eval("return widgetEndedAt;"), "Chord 1 of 3, Dm", "canceled gesture must not step");
         await touch("touchStart", [finger()]);
         await touch("touchMove", [finger(-40)]);
         await touch("touchStart", [finger(-40), finger(35, 20, 2)]);
@@ -16046,32 +16074,35 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         await touch("touchEnd", []);
         await b.waitFor("visualViewport.scale > " + pinch.scale, { label: "the storefront to zoom from the card" });
         await at("Chord 1 of 3, Dm");
+
         await b.send("Page.navigate", { url: embedOrigin() + "/embed/v1/player/#catalog=d-kurd-10" });
         await b.waitFor('document.querySelector("#announcement")?.textContent === "Chord 1 of 3, Dm"');
-        const nativeOwnership = await b.eval(`
-          const card = document.querySelector(".card:not([hidden])");
-          const start = new Touch({ identifier: 1, target: card, clientX: 120, clientY: 100 });
-          function gesture(moves) {
-            const move = ([x, y]) => new Touch({ identifier: 1, target: card, clientX: x, clientY: y });
-            const send = (type, point, active, cancelable) => card.dispatchEvent(new TouchEvent(type, {
-              bubbles: true, cancelable, touches: active ? [point] : [], changedTouches: [point],
-            }));
-            send("touchstart", start, true, true);
-            const accepted = moves.map(([x, y, cancelable]) => !send("touchmove", move([x, y]), true, cancelable));
-            send("touchend", move(moves[moves.length - 1]), false, false);
-            return { accepted, step: document.querySelector("#announcement").textContent };
+        const interrupted = await b.eval(`return (async () => {
+          const step = () => document.querySelector("#announcement").textContent;
+          function pendingPrevious() {
+            const card = document.querySelector(".card:not([hidden])");
+            const box = card.getBoundingClientRect();
+            const y = box.top + box.height / 2, x = box.left + box.width / 2;
+            for (const [type, offset] of [["pointerdown", 0], ["pointermove", 40], ["pointerup", 70]]) {
+              card.dispatchEvent(new PointerEvent(type, { bubbles:true, isPrimary:true, pointerId:7,
+                pointerType:"touch", clientX:x+offset, clientY:y }));
+            }
+            return card.getAnimations().map(animation => animation.finished);
           }
-          return [
-            gesture([[118, 128, true], [45, 128, true]]),
-            gesture([[85, 102, false], [46, 104, true]]),
-            gesture([[85, 102, true], [46, 104, true]]),
-          ];
-        `);
-        assert.deepEqual(nativeOwnership, [
-          { accepted: [false, false], step: "Chord 1 of 3, Dm" },
-          { accepted: [false, false], step: "Chord 1 of 3, Dm" },
-          { accepted: [true, true], step: "Chord 2 of 3, Gm" },
-        ], "vertical-first and uncancelable attempts cede ownership until the next contact");
+          const afterButton = pendingPrevious();
+          document.querySelector("#next").click();
+          await Promise.allSettled(afterButton);
+          const button = step();
+          const afterRoute = pendingPrevious();
+          location.hash = "catalog=d-kurd-9";
+          await new Promise(resolve => addEventListener("hashchange", resolve, {once:true}));
+          await Promise.allSettled(afterRoute);
+          return {button, route:step(), title:document.title, started:[afterButton.length,afterRoute.length]};
+        })();`);
+        assert.deepEqual(interrupted, {
+          button:"Chord 2 of 3, Gm", route:"Chord 1 of 3, Dm",
+          title:"D Kurd 9 chord progression", started:[1, 1],
+        }, "a button or a route change owns the next step, without a late swipe");
       } finally {
         try { await freshLoad(); }
         finally { host.close(); source.close(); }

@@ -2,6 +2,7 @@
 # Copies the published allowlist into an empty output dir (default _site).
 # A copy, not a build step: every file is the committed bytes.
 # Experimental payload revision: editor-guided-duplicate-feedback-20261127. Pages watches this publisher, not the companion page.
+# Republish the generated widget player with scale-guide swipe parity.
 set -eu
 cd "$(dirname "$0")/.."
 out="${1:-_site}"
