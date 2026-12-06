@@ -640,30 +640,31 @@ CSS_EXTRA = """.prog{--w:min(420px,max(288px,88vw),100%);position:relative;margi
 #p1:focus-visible~.cards .slot:nth-child(1),#p2:focus-visible~.cards .slot:nth-child(2),#p3:focus-visible~.cards .slot:nth-child(3){outline:2px solid var(--t);outline-offset:2px}
 """
 
-CARD_CSS = """:host{display:block;width:100%%;--ui:"Nunito Sans",system-ui,sans-serif;--root:%(root)s;--tone:%(tone)s}
+# As in the practice card, the 3.2px accent overlays the face and takes no
+# layout space. The inset shadow keeps the static, repeated CSS within budget.
+CARD_CSS = """:host{display:block;width:100%%;--root:%(root)s;--ga:%(frame)s;--ui:"Nunito Sans",system-ui,sans-serif}
 .wrap{display:block;position:relative;perspective:1400px;cursor:pointer;min-height:44px}
 .flip{position:absolute;inset:0;width:100%%;height:100%%;opacity:0;margin:0;cursor:pointer;z-index:1}
-.inner{display:grid;transition:transform .45s cubic-bezier(.2,.7,.25,1);transform-style:preserve-3d}
+.inner{display:grid;aspect-ratio:63/87;transition:transform .45s cubic-bezier(.2,.7,.25,1);transform-style:preserve-3d}
 .flip:checked+.inner{transform:rotateY(180deg)}
 .flip:focus-visible+.inner{outline:3px solid var(--root);outline-offset:3px;border-radius:12px}
-@media (prefers-reduced-motion:reduce){.inner{transition:none}}
-.face{grid-area:1/1;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:12px;box-shadow:0 12px 34px rgba(0,0,0,.5), 0 2px 8px rgba(0,0,0,.4)}
+@media(prefers-reduced-motion:reduce){.inner{transition:none}}
+.face{grid-area:1/1;display:flex;flex-direction:column;backface-visibility:hidden;-webkit-backface-visibility:hidden;overflow:hidden;background:#fff;color:#242424;border-radius:12px;box-shadow:0 12px 34px rgba(0,0,0,.5), 0 2px 8px rgba(0,0,0,.4),inset 0 0 0 3.2px var(--ga)}
 .front{transform:rotateY(180deg)}
-.front,.card{display:flex;flex-direction:column;box-sizing:border-box;background:#fff;color:#242424;border:3.2px solid var(--root)}
-.front{align-items:center;justify-content:center;gap:14px;padding:12px 8px;position:relative}
-.front .fdeg{position:absolute;top:12px;left:13px;font:600 9px/1.5 var(--ui);letter-spacing:.12em;color:var(--root)}
-.front .fname{font-family:Marcellus,serif;font-size:44px;line-height:1.1;color:var(--root);text-align:center}
-.card{width:100%%;aspect-ratio:63/87;padding:12px 8px 13px;font-family:var(--ui)}
-.hdr{display:flex;justify-content:space-between;align-items:flex-start;padding:0 5px}
-.hdr .l{font:600 9px/1.5 var(--ui);letter-spacing:.12em}
-.hdr .l .num{color:#757575;font-weight:400}
-.hdr .l .deg{color:var(--root);letter-spacing:.06em}
-.hdr .r{font:600 8px/1.3 var(--ui);letter-spacing:.11em;text-align:right;max-width:55%%;text-transform:uppercase}
-.diagwrap{flex:1;display:grid;place-items:center;padding:2px 6px 0}
-.diagwrap svg{width:100%%;height:auto;display:block}
-.lines{text-align:center;padding-top:10px}
-.notesline{font-family:Bitter,serif;font-size:19px;line-height:1.25;white-space:nowrap}
-.numline{font-family:Bitter,serif;font-size:18px;line-height:1.2;white-space:nowrap}
+.hdr{display:flex;justify-content:space-between;align-items:flex-start;padding:11px 13px 0}
+.l{font:600 9px/1.5 var(--ui);letter-spacing:.12em}
+.num{color:#757575;font-weight:400}
+.deg{color:var(--root);letter-spacing:.06em}
+.r{font:600 8px/1.3 var(--ui);letter-spacing:.11em;text-align:right;max-width:55%%;text-transform:uppercase}
+.prompt,.diagwrap{flex:1;display:flex;align-items:center;justify-content:center}
+.prompt{padding:0 16px 26px}
+.fname{font-family:Marcellus,serif;color:#545454;line-height:.95;text-align:center}
+.fname sup{font-size:.5em;vertical-align:.55em}
+.diagwrap{min-height:0;padding:2px 6px 0}
+.diagwrap svg{width:100%%;height:100%%;max-height:100%%}
+.lines{padding:0 8px 13px;text-align:center;font:400 16px Bitter,serif;white-space:nowrap}
+.notesline{font-size:clamp(12px,4.4vw,19px);line-height:1.25}
+.numline{font-size:clamp(12px,4.2vw,18px);line-height:1.2}
 .notesline sub{font-size:.62em}
 .sepc{color:#75707c}"""
 
@@ -699,7 +700,8 @@ NEO_TEXT_CSS = '\ntext{font-family:"Nunito Sans",sans-serif;text-anchor:middle}'
 
 
 def card_html(row, data, c, i, n, z=None):
-    css = CARD_CSS % {"root": data["colors"]["root"], "tone": data["colors"]["tone"]}
+    colors = data["colors"]
+    css = CARD_CSS % {"root": colors["root"], "frame": colors["ga"]}
     if "profile" in row:
         css += NEO_TEXT_CSS
         c = dict(c, svg=c["svg"].replace(' text-anchor="middle"', "").replace(' font-family="Nunito Sans, sans-serif"', ""))
@@ -721,7 +723,11 @@ def card_html(row, data, c, i, n, z=None):
         label += ": " + c["notes"]
     flip = z["flip_aria"].format(name=name) if z else "Flip card: " + name
     name_html = esc(c["main"]) + ("<sup>" + esc(c["sup"]) + "</sup>" if c["sup"] else "")
-    fdeg = '<div class="fdeg">%s</div>' % esc(c["degree"]) if c["degree"] else ""
+    name_size = "clamp(34px,%gvw,%dpx)" % (min(19, 120 / len(name)), 64 if len(name) > 7 else 92)
+    header = ('<div class="hdr"><div class="l">%s<br><span class="num">#%d</span>%s</div>'
+              '<div class="r"%s>%s</div></div>') % (
+        esc(data["name"]), c["n"], deg, card_copy_attr, esc(c["subtitle"])
+    )
     step = z["step"].format(i=i, n=n) if z else "Chord %d of %d" % (i, n)
     nav = '<label for="p%d">%s</label><label for="p%d">%s</label>' % (
         i - 1 or n, z["prev"] if z else "PREV", i % n + 1, z["next"] if z else "NEXT")
@@ -729,13 +735,12 @@ def card_html(row, data, c, i, n, z=None):
         '<div class="slot"><div class="step">%s</div>\n'
         '<div class="cardhost"><template shadowrootmode="open"><style>%s</style>'
         '<label class="wrap"><input type="checkbox" class="flip" aria-label="%s">'
-        '<div class="inner"><div class="face front">%s<div class="fname">%s</div></div>'
-        '<div class="face back"><div class="card"><div class="hdr"><div class="l">%s<br><span class="num">#%d</span>%s</div>'
-        '<div class="r"%s>%s</div></div><div class="diagwrap" role="img" aria-label="%s">%s</div>'
-        '<div class="lines">%s<div class="notesline">%s</div><div class="numline">%s</div></div></div></div>'
+        '<div class="inner"><div class="face front">%s<div class="prompt" style="font-size:%s"><div class="fname">%s</div></div></div>'
+        '<div class="face back">%s<div class="diagwrap" role="img" aria-label="%s">%s</div>'
+        '<div class="lines">%s<div class="notesline">%s</div><div class="numline">%s</div></div></div>'
         '</div></label></template></div>\n'
         '<div class="nav">%s</div></div>\n'
-    ) % (step, css, html.escape(flip), fdeg, name_html, esc(data["name"]), c["n"], deg, card_copy_attr, esc(c["subtitle"]), html.escape(label), c["svg"],
+    ) % (step, css, html.escape(flip), header, name_size, name_html, header, html.escape(label), c["svg"],
          badge, c["notes_html"], c["numbers_html"], nav)
 
 
