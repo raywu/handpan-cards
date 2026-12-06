@@ -17,7 +17,9 @@
     "linkCopied": "Player-Link kopiert.",
     "openPlayer": "Akkordplayer für {name} öffnen (Englisch)",
     "playerTitle": "Akkordfolge für {name}",
-    "developer": "Entwicklerwerkzeuge (Englisch)"
+    "developer": "Entwicklerwerkzeuge (Englisch)",
+    "practiceLink": "Übungslink anzeigen",
+    "practiceHelp": "Öffnet handpantheory.com in einem neuen Tab."
   },
   "ja": {
     "heading": "スケールを埋め込む",
@@ -37,7 +39,9 @@
     "linkCopied": "リンクをコピーしました。",
     "openPlayer": "{name} のコードプレーヤーを開く（英語）",
     "playerTitle": "{name} のコード進行",
-    "developer": "開発者向けツール（英語）"
+    "developer": "開発者向けツール（英語）",
+    "practiceLink": "練習リンクを表示",
+    "practiceHelp": "新しいタブで handpantheory.com を開きます。"
   },
   "zh-Hant": {
     "heading": "嵌入音階",
@@ -57,7 +61,9 @@
     "linkCopied": "已複製播放器連結。",
     "openPlayer": "開啟 {name} 和弦播放器（英文）",
     "playerTitle": "{name} 和弦進行",
-    "developer": "開發者工具（英文）"
+    "developer": "開發者工具（英文）",
+    "practiceLink": "顯示練習連結",
+    "practiceHelp": "在新分頁開啟 handpantheory.com。"
   },
   "zh-Hans": {
     "heading": "嵌入音阶",
@@ -77,7 +83,9 @@
     "linkCopied": "已复制播放器链接。",
     "openPlayer": "打开 {name} 和弦播放器（英文）",
     "playerTitle": "{name} 和弦进行",
-    "developer": "开发者工具（英文）"
+    "developer": "开发者工具（英文）",
+    "practiceLink": "显示练习链接",
+    "practiceHelp": "在新标签页打开 handpantheory.com。"
   },
   "es": {
     "heading": "Insertar una escala",
@@ -97,7 +105,9 @@
     "linkCopied": "Enlace copiado.",
     "openPlayer": "Abrir el reproductor de {name} (en inglés)",
     "playerTitle": "Progresión de acordes de {name}",
-    "developer": "Herramientas para desarrolladores (en inglés)"
+    "developer": "Herramientas para desarrolladores (en inglés)",
+    "practiceLink": "Mostrar enlace para practicar",
+    "practiceHelp": "Abre handpantheory.com en una pestaña nueva."
   },
   "fr": {
     "heading": "Intégrer une gamme",
@@ -117,7 +127,9 @@
     "linkCopied": "Lien du lecteur copié.",
     "openPlayer": "Ouvrir le lecteur de {name} (en anglais)",
     "playerTitle": "Progression d’accords de {name}",
-    "developer": "Outils pour développeurs (en anglais)"
+    "developer": "Outils pour développeurs (en anglais)",
+    "practiceLink": "Afficher un lien pour pratiquer",
+    "practiceHelp": "Ouvre handpantheory.com dans un nouvel onglet."
   },
   "it": {
     "heading": "Incorpora una scala",
@@ -137,6 +149,8 @@
     "linkCopied": "Link copiato.",
     "openPlayer": "Apri il lettore di {name} (in inglese)",
     "playerTitle": "Progressione di accordi di {name}",
-    "developer": "Strumenti per sviluppatori (in inglese)"
+    "developer": "Strumenti per sviluppatori (in inglese)",
+    "practiceLink": "Mostra il link per esercitarti",
+    "practiceHelp": "Apre handpantheory.com in una nuova scheda."
   }
 }

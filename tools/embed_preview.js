@@ -26,6 +26,7 @@
   const status = element("status");
   const heading = element("preview-title");
   const brand = element("brand");
+  const practice = element("practice");
   const embedCode = element("embed-code");
   const embedLink = element("embed-link");
   const example = { catalog: "d-kurd-10" };
@@ -71,6 +72,8 @@
     const name = output.name;
     heading.textContent = name;
     brand.value = savedRequest.brand || "credit";
+    element("practice-option").hidden = brand.value !== "none";
+    practice.checked = savedRequest.practice === "1";
     element("layout-status").hidden = !selectedCatalogPositions;
     player.title = label("playerTitle", "{name} chord progression", name);
     player.src = output.embedPlayer;
@@ -126,7 +129,17 @@
     selectedCatalogPositions = true;
     show(defaultRecord, true);
   });
-  brand.addEventListener("change", () => show({ ...savedRequest, brand: brand.value }));
+  brand.addEventListener("change", () => {
+    const record = { ...savedRequest, brand: brand.value };
+    delete record.practice;
+    show(record);
+  });
+  practice.addEventListener("change", () => {
+    const record = { ...savedRequest };
+    if (practice.checked) record.practice = "1";
+    else delete record.practice;
+    show(record);
+  });
   element("copy-code").addEventListener("click", () => copy(embedCode, "codeCopied", "Embed code copied."));
   element("copy-link").addEventListener("click", () => copy(embedLink, "linkCopied", "Player link copied."));
   window.addEventListener("hashchange", resolveInitial);

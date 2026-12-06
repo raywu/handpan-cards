@@ -33,7 +33,10 @@ main{display:grid;justify-items:center;gap:4px;padding:6px 12px;--card-width:min
 #controls{order:2}
 #credit{order:3}
 #practice-link{color:#f6f4ed;display:inline-flex;align-items:center;gap:6px;min-height:44px;padding-inline:8px;text-decoration:underline;text-underline-offset:3px}
-#practice-link svg{width:16px;height:16px}
+#practice-link svg{width:16px;height:16px;flex:none}
+#practice-link.is-neutral{max-width:100%;flex-wrap:wrap;justify-content:center;gap:2px 6px;text-decoration:none;text-align:center}
+#practice-link.is-neutral #practice-link-action{text-decoration:underline;text-underline-offset:3px}
+#practice-link-domain{color:#ded5c7;font-size:.875em;overflow-wrap:anywhere}
 #practice-link:focus-visible{outline:2px solid #f4d187;outline-offset:1px;border-radius:6px}
 .card{position:relative;width:100%;aspect-ratio:63/87;perspective:1400px}
 .hdr{display:flex;justify-content:space-between;align-items:flex-start;gap:0;padding:11px 13px 0}
@@ -75,8 +78,9 @@ main{display:grid;justify-items:center;gap:4px;padding:6px 12px;--card-width:min
 </nav>
 <p id="credit" hidden>
   <a id="practice-link" target="_blank" rel="noopener noreferrer" aria-describedby="practice-link-hint">
-    <img src="/brand/mark.svg" alt="" hidden><span>Powered by Handpan Theory</span>
+    <img src="/brand/mark.svg" alt="" hidden><span id="practice-link-action">Powered by Handpan Theory</span>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M13 4h7v7m0-7-9 9m6 0v6H5V7h6"/></svg>
+    <span id="practice-link-domain" hidden></span>
   </a>
   <span id="practice-link-hint" hidden>Opens in a new tab</span>
   <span id="credit-label" hidden><img src="/brand/mark.svg" alt="" hidden>Powered by Handpan Theory</span>
@@ -161,7 +165,7 @@ HPE.swipe = (function () {
 
   const MAX_FRAGMENT_LENGTH = 1024;
   const BRAND_OPTIONS = new Set(["credit", "co", "none"]);
-  const RECORD_KEYS = new Set(["catalog", "scale", "name", "layout", "brand"]);
+  const RECORD_KEYS = new Set(["catalog", "scale", "name", "layout", "brand", "practice"]);
   const PLAYER_PATH = "/embed/v1/player/";
   const PREVIEW_PATH = "/embed/v1/preview/";
 
@@ -195,13 +199,17 @@ HPE.swipe = (function () {
       return failure("INVALID_RECORD", "Enter a JSON object with a catalog ID or scale note line.");
     }
     if (Object.keys(record).some(key => !RECORD_KEYS.has(key))) {
-      return failure("UNKNOWN_FIELD", "Use the catalog, scale, name, layout and brand fields.");
+      return failure("UNKNOWN_FIELD", "Use the catalog, scale, name, layout, brand and practice fields.");
     }
     if (record.catalog !== undefined && record.scale !== undefined) {
       return failure("AMBIGUOUS_SCALE", "Use either a catalog ID or a scale note line.");
     }
     const brand = record.brand === undefined ? "credit" : record.brand;
     if (!BRAND_OPTIONS.has(brand)) return failure("UNSUPPORTED_ATTRIBUTION", "Choose discreet credit, co-branded credit or unbranded.");
+    const practice = record.practice;
+    if (practice !== undefined && (brand !== "none" || practice !== "1")) {
+      return failure("INVALID_PRACTICE_LINK", 'Set practice to "1" with unbranded attribution.');
+    }
     const layout = record.layout === undefined ? "standard" : record.layout;
     if (!["standard", "manual", "neotone"].includes(layout)) {
       return failure("UNSUPPORTED_LAYOUT", "Use Standard for a catalog player.");
@@ -232,6 +240,7 @@ HPE.swipe = (function () {
     const value = { catalog: tuning.id };
     if (displayName && displayName.toLowerCase() !== tuning.name.toLowerCase()) value.name = displayName;
     if (brand !== "credit") value.brand = brand;
+    if (practice !== undefined) value.practice = practice;
     if (layout !== "standard") {
       return failure("UNSUPPORTED_LAYOUT", "The player cannot preserve these note positions. You can explicitly preview the same notes in the catalog layout.", value);
     }
@@ -340,14 +349,21 @@ const EMBED_CATALOG = [
     return host;
   }
 
-  function updateCredit(brand, scale, route) {
-    credit.hidden = brand === "none";
+  function updateCredit(brand, practice, scale, route) {
+    const unbranded = brand === "none";
     const canLink = window.parent === window || new URLSearchParams(location.search).get("linkout") === "1";
-    practiceLink.hidden = !canLink;
-    creditLabel.hidden = canLink;
+    const showLink = canLink && (!unbranded || practice === "1");
+    credit.hidden = unbranded && !showLink;
+    practiceLink.hidden = !showLink;
+    creditLabel.hidden = unbranded || showLink;
+    practiceLink.classList.toggle("is-neutral", unbranded);
+    element("practice-link-action").textContent = unbranded ? "Practice this scale" : "Powered by Handpan Theory";
+    const domain = element("practice-link-domain");
+    domain.hidden = !unbranded;
+    domain.textContent = unbranded ? "handpantheory.com" : "";
     for (const mark of credit.querySelectorAll("img")) mark.hidden = brand !== "co";
     practiceLink.removeAttribute("href");
-    if (credit.hidden || !canLink) return;
+    if (!showLink) return;
     const destination = new URL(route, "https://handpantheory.com");
     destination.searchParams.set("utm_source", storefrontHost());
     destination.searchParams.set("utm_content", scale);
@@ -447,7 +463,7 @@ const EMBED_CATALOG = [
       cards = [...surface.querySelectorAll(".card")];
       steps = [...surface.querySelectorAll("[data-chord]")];
       count.hidden = controls.hidden = false;
-      updateCredit(brand, result.tuning.name, template.dataset.practice);
+      updateCredit(brand, result.value.practice, result.tuning.name, template.dataset.practice);
       showStep(0);
       if (restoreFocus) title.focus({ preventScroll: true });
     } catch (error) {

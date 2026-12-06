@@ -3,7 +3,7 @@
 
   const MAX_FRAGMENT_LENGTH = 1024;
   const BRAND_OPTIONS = new Set(["credit", "co", "none"]);
-  const RECORD_KEYS = new Set(["catalog", "scale", "name", "layout", "brand"]);
+  const RECORD_KEYS = new Set(["catalog", "scale", "name", "layout", "brand", "practice"]);
   const PLAYER_PATH = "/embed/v1/player/";
   const PREVIEW_PATH = "/embed/v1/preview/";
 
@@ -37,13 +37,17 @@
       return failure("INVALID_RECORD", "Enter a JSON object with a catalog ID or scale note line.");
     }
     if (Object.keys(record).some(key => !RECORD_KEYS.has(key))) {
-      return failure("UNKNOWN_FIELD", "Use the catalog, scale, name, layout and brand fields.");
+      return failure("UNKNOWN_FIELD", "Use the catalog, scale, name, layout, brand and practice fields.");
     }
     if (record.catalog !== undefined && record.scale !== undefined) {
       return failure("AMBIGUOUS_SCALE", "Use either a catalog ID or a scale note line.");
     }
     const brand = record.brand === undefined ? "credit" : record.brand;
     if (!BRAND_OPTIONS.has(brand)) return failure("UNSUPPORTED_ATTRIBUTION", "Choose discreet credit, co-branded credit or unbranded.");
+    const practice = record.practice;
+    if (practice !== undefined && (brand !== "none" || practice !== "1")) {
+      return failure("INVALID_PRACTICE_LINK", 'Set practice to "1" with unbranded attribution.');
+    }
     const layout = record.layout === undefined ? "standard" : record.layout;
     if (!["standard", "manual", "neotone"].includes(layout)) {
       return failure("UNSUPPORTED_LAYOUT", "Use Standard for a catalog player.");
@@ -74,6 +78,7 @@
     const value = { catalog: tuning.id };
     if (displayName && displayName.toLowerCase() !== tuning.name.toLowerCase()) value.name = displayName;
     if (brand !== "credit") value.brand = brand;
+    if (practice !== undefined) value.practice = practice;
     if (layout !== "standard") {
       return failure("UNSUPPORTED_LAYOUT", "The player cannot preserve these note positions. You can explicitly preview the same notes in the catalog layout.", value);
     }

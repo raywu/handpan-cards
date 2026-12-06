@@ -39,14 +39,21 @@
     return host;
   }
 
-  function updateCredit(brand, scale, route) {
-    credit.hidden = brand === "none";
+  function updateCredit(brand, practice, scale, route) {
+    const unbranded = brand === "none";
     const canLink = window.parent === window || new URLSearchParams(location.search).get("linkout") === "1";
-    practiceLink.hidden = !canLink;
-    creditLabel.hidden = canLink;
+    const showLink = canLink && (!unbranded || practice === "1");
+    credit.hidden = unbranded && !showLink;
+    practiceLink.hidden = !showLink;
+    creditLabel.hidden = unbranded || showLink;
+    practiceLink.classList.toggle("is-neutral", unbranded);
+    element("practice-link-action").textContent = unbranded ? "Practice this scale" : "Powered by Handpan Theory";
+    const domain = element("practice-link-domain");
+    domain.hidden = !unbranded;
+    domain.textContent = unbranded ? "handpantheory.com" : "";
     for (const mark of credit.querySelectorAll("img")) mark.hidden = brand !== "co";
     practiceLink.removeAttribute("href");
-    if (credit.hidden || !canLink) return;
+    if (!showLink) return;
     const destination = new URL(route, "https://handpantheory.com");
     destination.searchParams.set("utm_source", storefrontHost());
     destination.searchParams.set("utm_content", scale);
@@ -146,7 +153,7 @@
       cards = [...surface.querySelectorAll(".card")];
       steps = [...surface.querySelectorAll("[data-chord]")];
       count.hidden = controls.hidden = false;
-      updateCredit(brand, result.tuning.name, template.dataset.practice);
+      updateCredit(brand, result.value.practice, result.tuning.name, template.dataset.practice);
       showStep(0);
       if (restoreFocus) title.focus({ preventScroll: true });
     } catch (error) {
