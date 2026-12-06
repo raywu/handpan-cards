@@ -3,8 +3,12 @@
 diff --git a/embed/v1/preview/index.html b/embed/v1/preview/index.html
 --- a/embed/v1/preview/index.html
 +++ b/embed/v1/preview/index.html
-@@ -459,3 +459,3 @@
-     player.src = output.player;
+@@ -460,7 +460,7 @@ const EMBED_PREVIEW_COPY = {
+     element("layout-status").hidden = !selectedCatalogPositions;
+     player.title = label("playerTitle", "{name} chord progression", name);
+     player.src = output.embedPlayer;
 -    destination.href = output.player;
 +    destination.href = "/embed/v1/player/#catalog=d-kurd-9";
      destination.textContent = label("openPlayer", "Open the {name} chord player", name);
+     embedCode.value = output.embed;
+     embedLink.value = output.player;

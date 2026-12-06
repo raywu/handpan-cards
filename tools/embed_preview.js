@@ -73,7 +73,7 @@
     brand.value = savedRequest.brand || "credit";
     element("layout-status").hidden = !selectedCatalogPositions;
     player.title = label("playerTitle", "{name} chord progression", name);
-    player.src = output.player;
+    player.src = output.embedPlayer;
     destination.href = output.player;
     destination.textContent = label("openPlayer", "Open the {name} chord player", name);
     embedCode.value = output.embed;

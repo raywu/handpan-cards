@@ -6555,6 +6555,34 @@ describe("discoverability: analytics loader", () => {
     assert.strictEqual(gtagScripts(dev).length, 0);
   });
 
+  test("EMBED-GA: valid widget campaign survives analytics sanitization and stays out of app shares", () => {
+    const tagged = "https://example.test/?utm_campaign=embed_widget&utm_source=maker.example&utm_content=D+Kurd+10";
+    const hash = "#deck=d-kurd-10";
+    const app = bootGa({ boot: { href: tagged + "&other=keep" + hash } });
+    const config = app => queue(app).find(row => row[0] === "config")[2];
+    assert.deepStrictEqual(config(app), {
+      page_location: "https://example.test/", ui_lang: "en",
+      campaign_source: "maker.example", campaign_content: "D Kurd 10", campaign_name: "embed_widget",
+    });
+    assert.equal(app.get('shareHref(location.href)'), "https://example.test/?other=keep" + hash);
+    const badCases = [
+      tagged + "&utm_source=duplicate.example",
+      tagged.replace("maker.example", "maker.example%2Fprivate"),
+      tagged.replace("maker.example", "iframe.localhost"),
+      tagged.replace("D+Kurd+10", "Private+Scale+Name"),
+      tagged.replace("embed_widget", "ordinary_campaign"),
+    ];
+    for (const bad of badCases) {
+      const booted = bootGa({ boot: { href: bad + hash } });
+      assert.equal(config(booted).campaign_source, undefined);
+      assert.equal(config(booted).page_location, "https://example.test/");
+      assert.equal(booted.get('shareHref(location.href)'), bad + hash);
+    }
+    const noReferrer = bootGa({ boot: { href: tagged.replace("maker.example", "unknown").replace("D+Kurd+10", "D+Kurd+9") + hash } });
+    assert.equal(config(noReferrer).campaign_source, "unknown");
+    assert.equal(config(noReferrer).campaign_content, "D Kurd 9");
+  });
+
   test("the shipped measurement id is G-QTYWB2HSSV", async () => {
     assert.ok(INDEX_HTML().includes(GA_LITERAL));
     assert.strictEqual((INDEX_HTML().match(/G-QTYWB2HSSV/g) || []).length, 1, "the id appears once");

@@ -6,3 +6,6 @@ https://handpan-cards.pages.dev/*
   X-Robots-Tag: noindex
 https://:version.handpan-cards.pages.dev/*
   X-Robots-Tag: noindex
+
+/fonts/*
+  Access-Control-Allow-Origin: *
