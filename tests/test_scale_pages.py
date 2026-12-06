@@ -901,7 +901,7 @@ class ContrastTest(unittest.TestCase):
                 m = re.search(r"\.prog::before\{([^}]*)\}", html)
                 self.assertTrue(m)
                 rule = m.group(1)
-                self.assertIn("width:min(calc(100% + 24px),372px)", rule)
+                self.assertIn("width:min(calc(100% + 20px),448px)", rule)
                 self.assertIn("left:50%", rule)
                 self.assertIn("transform:translateX(-50%)", rule)
                 self.assertIn("top:-12px", rule)
