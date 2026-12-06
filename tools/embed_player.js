@@ -9,6 +9,8 @@
   const announcement = element("announcement");
   const message = element("message");
   const credit = element("credit");
+  const practiceLink = element("practice-link");
+  const creditLabel = element("credit-label");
   const swipe = HPE.swipe;
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   let cards = [];
@@ -16,6 +18,54 @@
   let current = 0;
   let drag;
   let motion;
+  let wheel;
+  let suppressPointerClick = false;
+  const WHEEL_COMMIT_PX = 80;
+  const WHEEL_GAP_MS = 160;
+
+  function storefrontHost() {
+    if (window.parent === window || !document.referrer) return "unknown";
+    const referrer = new URL(document.referrer);
+    if (referrer.protocol !== "https:" && referrer.protocol !== "http:") return "unknown";
+    const host = referrer.hostname.replace(/\.$/, "");
+    if (host.length > 253 || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i.test(host) ||
+        /(^|\.)(handpantheory\.com|handpan-cards(?:-dev)?\.pages\.dev)$/i.test(host) ||
+        host === location.hostname) return "unknown";
+    return host;
+  }
+
+  function updateCredit(brand, scale, route) {
+    credit.hidden = brand === "none";
+    const canLink = window.parent === window || new URLSearchParams(location.search).get("linkout") === "1";
+    practiceLink.hidden = !canLink;
+    creditLabel.hidden = canLink;
+    for (const mark of credit.querySelectorAll("img")) mark.hidden = brand !== "co";
+    practiceLink.removeAttribute("href");
+    if (credit.hidden || !canLink) return;
+    const destination = new URL(route, "https://handpantheory.com");
+    destination.searchParams.set("utm_source", storefrontHost());
+    destination.searchParams.set("utm_content", scale);
+    destination.searchParams.set("utm_campaign", "embed_widget");
+    practiceLink.href = destination.href;
+  }
+
+  function flipButton(card) {
+    return card.querySelector(".flip-card");
+  }
+
+  function setFlipped(card, flipped) {
+    card.classList.toggle("flipped", flipped);
+    flipButton(card).setAttribute("aria-pressed", String(flipped));
+    card.querySelector(".widget-answer").setAttribute("aria-hidden", String(flipped));
+    card.querySelector(".widget-name").setAttribute("aria-hidden", String(!flipped));
+  }
+
+  function clearWheel() {
+    if (!wheel) return;
+    clearTimeout(wheel.timer);
+    wheel.card.style.transform = "";
+    wheel = undefined;
+  }
 
   function clearDrag() {
     if (drag) drag.card.style.transform = "";
@@ -43,17 +93,21 @@
   function showStep(index) {
     clearDrag();
     clearMotion();
+    const restoreFlipFocus = cards[current] && document.activeElement === flipButton(cards[current]);
     current = index;
     cards.forEach((card, step) => {
       card.hidden = step !== current;
+      setFlipped(card, false);
       if (step === current) steps[step].setAttribute("aria-current", "step");
       else steps[step].removeAttribute("aria-current");
     });
+    if (restoreFlipFocus) flipButton(cards[current]).focus({ preventScroll: true });
     count.textContent = `${current + 1} / ${cards.length}`;
     announcement.textContent = `Chord ${current + 1} of ${cards.length}, ${steps[current].textContent}`;
   }
 
-  function move(direction) {
+  function move(direction, fromWheel = false) {
+    if (!fromWheel) clearWheel();
     if (cards.length > 1) showStep((current + direction + cards.length) % cards.length);
   }
 
@@ -61,6 +115,8 @@
     const restoreFocus = update && document.hasFocus();
     clearDrag();
     clearMotion();
+    clearWheel();
+    suppressPointerClick = false;
     surface.replaceChildren();
     cards = [];
     steps = [];
@@ -82,9 +138,7 @@
       cards = [...surface.querySelectorAll(".card")];
       steps = [...surface.querySelectorAll("[data-chord]")];
       count.hidden = controls.hidden = false;
-      credit.hidden = brand === "none";
-      credit.querySelector("img").hidden = brand !== "co";
-      credit.querySelector("span").textContent = brand === "co" ? "Handpan Theory" : "Chord cards by Handpan Theory";
+      updateCredit(brand, result.tuning.name, template.dataset.practice);
       showStep(0);
       if (restoreFocus) title.focus({ preventScroll: true });
     } catch (error) {
@@ -95,10 +149,12 @@
   }
 
   function startPointer(event) {
+    if (event.isPrimary && event.button === 0) suppressPointerClick = false;
     if (motion?.blocksDrag || drag || cards.length < 2 || !event.isPrimary || event.button !== 0 ||
         event.clientX <= 20 || event.clientX >= innerWidth - 20) return;
     const card = cards[current];
     if (!card.contains(event.target)) return;
+    clearWheel();
     clearMotion();
     const { pointerId: id, clientX: x, clientY: y, timeStamp: time } = event;
     drag = { id, card, x, y, samples: [{ time, x }], moved: false };
@@ -119,7 +175,7 @@
     if (drag.moved && !reducedMotion.matches) drag.card.style.transform = swipe.xf(dx);
   }
 
-  function commitDrag({ clientX: x, clientY: y }) {
+  function commitDrag({ clientX: x, clientY: y, pointerType }) {
     const { card, samples } = drag;
     const dx = x - drag.x;
     const dy = y - drag.y;
@@ -130,15 +186,67 @@
       dx, dy, vx, moved: Math.abs(dx) > swipe.SLOP_PX || Math.abs(dy) > swipe.SLOP_PX,
       reducedMotion: reducedMotion.matches,
     });
+    suppressPointerClick = release.eatClick;
     clearDrag();
-    if (release.kind === "fly") {
-      animateCard(card, swipe.xf(dx), swipe.xf(-release.dir * innerWidth), swipe.OUT_MS, swipe.OUT_EASE, () => {
-        move(release.dir);
-        animateCard(cards[current], `translate3d(${release.dir * swipe.IN_PX}px,0,0)`, "none", swipe.IN_MS, swipe.EASE);
-      });
-    } else if (release.kind === "spring") {
+    if (release.kind === "fly") fly(card, dx, release.dir, pointerType === "mouse" ? vx : null);
+    else if (release.kind === "spring") {
       animateCard(card, swipe.xf(dx), "none", swipe.BACK_MS, swipe.EASE);
     } else if (release.dir) move(release.dir);
+  }
+
+  function fly(card, dx, dir, mouseVelocity = null, fromWheel = false) {
+    const timing = mouseVelocity === null
+      ? { end: innerWidth, duration: swipe.OUT_MS, easing: swipe.OUT_EASE }
+      : swipe.outTiming(mouseVelocity, dir, dx, innerWidth);
+    animateCard(card, swipe.xf(dx), swipe.xf(-dir * timing.end), timing.duration, timing.easing, () => {
+      move(dir, fromWheel);
+      animateCard(cards[current], swipe.xf(dir * swipe.IN_PX), "none", swipe.IN_MS, swipe.EASE);
+    });
+  }
+
+  function endWheel() {
+    const ended = wheel;
+    clearWheel();
+    if (ended.axis === "x" && !ended.fired && !ended.skip && !motion?.blocksDrag && !reducedMotion.matches) {
+      animateCard(ended.card, swipe.xf(-ended.dx), "none", swipe.BACK_MS, swipe.EASE);
+    }
+  }
+
+  function trackWheel(event) {
+    if (event.ctrlKey || cards.length < 2) return;
+    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? innerHeight : 1;
+    const dx = event.deltaX * unit;
+    const dy = event.deltaY * unit;
+    if (!dx && !dy) return;
+    if (wheel && swipe.wheelTrack(wheel, Math.abs(dx)) && wheel.fired) clearWheel();
+    if (!wheel) {
+      if (!cards[current].contains(event.target)) return;
+      wheel = {
+        card: cards[current], axis: Math.abs(dx) > Math.abs(dy) ? "x" : "y",
+        dx: 0, fired: false, skip: !!drag, hi: Math.abs(dx), lo: Infinity, r: false,
+      };
+    }
+    clearTimeout(wheel.timer);
+    wheel.timer = setTimeout(endWheel, WHEEL_GAP_MS);
+    if (wheel.axis !== "x" || wheel.skip) return;
+    event.preventDefault();
+    if (wheel.fired || motion?.blocksDrag) return;
+    clearMotion();
+    wheel.card = cards[current];
+    wheel.dx += dx;
+    if (Math.abs(wheel.dx) > WHEEL_COMMIT_PX) {
+      wheel.fired = true;
+      wheel.lo = Infinity;
+      const dir = Math.sign(wheel.dx);
+      wheel.card.style.transform = "";
+      if (reducedMotion.matches) move(dir, true);
+      else fly(wheel.card, -wheel.dx, dir, null, true);
+    } else if (!reducedMotion.matches) wheel.card.style.transform = swipe.xf(-wheel.dx);
+  }
+
+  function cancelPointer() {
+    suppressPointerClick = true;
+    clearDrag();
   }
 
   function matchesPointer(event) {
@@ -147,13 +255,22 @@
 
   element("previous").addEventListener("click", () => move(-1));
   element("next").addEventListener("click", () => move(1));
-  controls.addEventListener("keydown", event => {
+  function handleArrowKey(event) {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault();
     move(event.key === "ArrowLeft" ? -1 : 1);
+  }
+  controls.addEventListener("keydown", handleArrowKey);
+  surface.addEventListener("keydown", handleArrowKey);
+  surface.addEventListener("wheel", trackWheel, { passive: false });
+  surface.addEventListener("click", event => {
+    const card = cards[current];
+    if (!card || event.target !== flipButton(card)) return;
+    if (event.detail && (suppressPointerClick || motion?.blocksDrag)) return;
+    setFlipped(card, !card.classList.contains("flipped"));
   });
   window.addEventListener("pointerdown", event => {
-    if (drag && event.pointerType === "touch" && !event.isPrimary) clearDrag();
+    if (drag && event.pointerType === "touch" && !event.isPrimary) cancelPointer();
   }, true);
   surface.addEventListener("pointerdown", startPointer);
   surface.addEventListener("pointermove", event => {
@@ -163,15 +280,16 @@
     if (matchesPointer(event)) commitDrag(event);
   });
   surface.addEventListener("pointerleave", event => {
-    if (event.pointerType !== "touch" && matchesPointer(event) && !surface.hasPointerCapture(event.pointerId)) clearDrag();
+    if (event.pointerType !== "touch" && matchesPointer(event) && !surface.hasPointerCapture(event.pointerId)) cancelPointer();
   });
   for (const type of ["pointercancel", "lostpointercapture"]) {
     surface.addEventListener(type, event => {
-      if (matchesPointer(event)) clearDrag();
+      if (matchesPointer(event)) cancelPointer();
     });
   }
   window.addEventListener("blur", () => {
-    clearDrag();
+    cancelPointer();
+    clearWheel();
     clearMotion();
   });
   window.addEventListener("hashchange", () => renderLocation(true));

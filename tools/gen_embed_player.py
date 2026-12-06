@@ -27,12 +27,17 @@ def catalog_artifacts():
         cards = []
         names = guides.chord_names(tuning)
         for index, chord in enumerate(tuning["cards"], 1):
-            _, answer = guides.card_answer(row, tuning, chord)
+            header, answer = guides.card_answer(row, tuning, chord)
+            chord_name = guides.chord_name_html(chord)
             name = html.escape(names[index - 1])
             hidden = "" if index == 1 else " hidden"
             cards.append(
                 f'<section class="card" aria-label="{name} chord"{hidden}>'
-                f'{answer}</section>'
+                f'<div class="flip-inner"><div class="widget-face widget-answer">{answer}</div>'
+                f'<div class="widget-face widget-name" aria-hidden="true">{header}'
+                f'<div class="widget-prompt"><div>{chord_name}</div></div></div></div>'
+                f'<button class="flip-card" type="button" aria-label="Flip card: {name}" '
+                f'aria-pressed="false"></button></section>'
             )
         fields = tuning["fields"].values()
         ding, = (field for field in fields if field[3] == "ding")
@@ -48,7 +53,8 @@ def catalog_artifacts():
             f'<span data-chord>{html.escape(name)}</span>' for name in names
         )
         templates.append(
-            f'<template id="{slug}" data-root="{color}">\n'
+            f'<template id="{slug}" data-root="{color}" '
+            f'data-practice="{html.escape(row["cta"])}">\n'
             + "\n".join(cards)
             + f'\n<div class="rail" role="group" aria-label="Chord progression">{rail}</div>\n'
             + "</template>"

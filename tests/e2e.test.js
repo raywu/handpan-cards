@@ -15995,9 +15995,9 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         await loadPreview("#catalog=d-kurd-10");
         const code = await value("embed-code");
         const link = await value("embed-link");
-        assert.match(code, /sandbox="allow-scripts"/);
-        assert.match(code, /referrerpolicy="no-referrer"/);
-        assert.equal(await b.eval('return document.getElementById("player").src;'), link);
+        assert.match(code, /sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"/);
+        assert.match(code, /referrerpolicy="origin"/);
+        assert.equal(await b.eval('return document.getElementById("player").src;'), link.replace("/#", "/?linkout=1#"));
         assert.equal(await b.eval('return document.getElementById("player-link").href;'), link);
         await enterRecord(catalogRecord);
         assert.equal(await value("embed-code"), code);
@@ -16202,6 +16202,57 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       } finally {
         try { await freshLoad(); }
         finally { host.close(); source.close(); }
+      }
+    });
+
+    test("EMBED: flip, horizontal wheel, and catalog practice link preserve card navigation", async () => {
+      const card = ".card:not([hidden])";
+      const flip = card + " .flip-card";
+      try {
+        await b.setViewport(380, 520, false);
+        await b.send("Page.navigate", { url: embedOrigin() + "/embed/v1/player/#catalog=d-kurd-9&brand=co" });
+        const step = index => b.waitFor('document.getElementById("count")?.textContent === "' + index + ' / 3"');
+        await step(1);
+        await b.click(flip);
+        assert.equal(await b.eval('return document.querySelector(".flipped .widget-prompt").textContent;'), "Dm");
+        assert.equal(await b.eval('return document.getElementById("count").textContent;'), "1 / 3");
+        await b.eval('document.querySelector(".card:not([hidden]) .flip-card").focus();');
+        const enter = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 };
+        await b.send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...enter });
+        await b.send("Input.dispatchKeyEvent", { type: "char", ...enter, text: "\r" });
+        await b.send("Input.dispatchKeyEvent", { type: "keyUp", ...enter });
+        await b.waitFor('!document.querySelector(".flipped")');
+        const link = await b.eval(`const link = document.querySelector("#practice-link");
+          return { href: link.href, label: link.textContent.trim(), logo: !link.querySelector("img").hidden,
+            target: link.target, rel: link.rel, icon: !!link.querySelector("svg") };`);
+        const destination = new globalThis.URL(link.href);
+        assert.equal(destination.origin, "https://handpantheory.com");
+        assert.equal(destination.hash, "#s=6/(D3)_A3_Bb3_C4_D4_E4_F4_G4_A4/D+Kurd+9/300038");
+        assert.deepEqual(Object.fromEntries(destination.searchParams), {
+          utm_source: "unknown", utm_content: "D Kurd 9", utm_campaign: "embed_widget",
+        });
+        assert.deepEqual([link.label, link.logo, link.target, link.rel, link.icon],
+          ["Powered by Handpan Theory", true, "_blank", "noopener noreferrer", true]);
+        await b.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+        const stroke = deltas => b.eval(`const card = document.querySelector(${JSON.stringify(card)});
+          return ${JSON.stringify(deltas)}.map(([deltaX, deltaY = 0, ctrlKey = false]) =>
+            card.dispatchEvent(new WheelEvent("wheel", { bubbles:true, cancelable:true, deltaX, deltaY, ctrlKey })));
+        `);
+        assert.deepEqual(await stroke([[130, 0, true], [0, 120], [130]]), [true, true, true],
+          "pinch and vertical strokes pass through");
+        await b.click(flip);
+        assert.deepEqual(await stroke([[43], [45], [37], [25], [15], [6], [2], [1]]), Array(8).fill(false));
+        await step(2);
+        assert.equal(await b.eval('return !!document.querySelector(".flipped");'), false);
+        assert.equal(await b.eval('return document.querySelector("[aria-current=step]").textContent;'), "Gm");
+        await stroke([[-22], [-90]]);
+        await step(1);
+        await b.eval('location.hash = "catalog=d-kurd-10&brand=none";');
+        await b.waitFor('document.title.startsWith("D Kurd 10")');
+        assert.equal(await b.eval('return document.getElementById("credit").hidden;'), true);
+      } finally {
+        await b.send("Emulation.setEmulatedMedia", { features: [] });
+        await freshLoad();
       }
     });
 

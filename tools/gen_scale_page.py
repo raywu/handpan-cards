@@ -723,6 +723,10 @@ def card_answer(row, data, c, z=None):
     return header, header + answer
 
 
+def chord_name_html(c):
+    return esc(c["main"]) + ("<sup>" + esc(c["sup"]) + "</sup>" if c["sup"] else "")
+
+
 def card_html(row, data, c, i, n, z=None):
     colors = data["colors"]
     css = CARD_CSS % {"root": colors["root"], "frame": colors["ga"]}
@@ -737,7 +741,7 @@ def card_html(row, data, c, i, n, z=None):
     header, answer = card_answer(row, data, c, z)
     name = c["main"] + c["sup"]
     flip = z["flip_aria"].format(name=name) if z else "Flip card: " + name
-    name_html = esc(c["main"]) + ("<sup>" + esc(c["sup"]) + "</sup>" if c["sup"] else "")
+    name_html = chord_name_html(c)
     name_size = "clamp(34px,%gvw,%dpx)" % (min(19, 120 / len(name)), 64 if len(name) > 7 else 92)
     step = z["step"].format(i=i, n=n) if z else "Chord %d of %d" % (i, n)
     nav = '<label for="p%d">%s</label><label for="p%d">%s</label>' % (
