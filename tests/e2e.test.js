@@ -16335,6 +16335,8 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
             document.documentElement.scrollHeight <= innerHeight &&
             document.getElementById("next").getBoundingClientRect().height >= 44;`);
           assert.ok(fit, `${width}px player and controls fit`);
+          const inset = await b.eval('return document.querySelector(".card:not([hidden])").getBoundingClientRect().top;');
+          assert.equal(inset, 16, `${width}px card has 16px of top padding`);
           await b.eval('location.hash = "catalog=d-kurd-9";');
           await b.waitFor('document.title.startsWith("D Kurd 9")');
           await b.eval('location.hash = "catalog=d-kurd-9&brand=%FF";');
