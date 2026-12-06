@@ -52,6 +52,8 @@ Open `index.html` from disk, or run `tools/preview.sh` to serve it at `http://lo
 - Do not edit either by hand. Both tools take `--check`, and `python3 tools/validate.py` fails if either drifts.
 - To fork, set `GA_MEASUREMENT_ID` in `index.html` to `G-XXXXXXXXXX` (this disables analytics) or your own id. Replace `CNAME`, the canonical, og and `twitter:image` URLs, both JSON-LD `url` values and the WebSite `alternateName` in `index.html`, `robots.txt` and `sitemap.xml`. Tests and mutants pin the domain and the id, so update them too.
 
+To generate widget HTML from a site template or build script, see [Generate an embed in code](docs/embedding.md).
+
 The engine is fourteen modules under `src/engine/`:
 
 - `src/engine/core.js`: note parsing and pitch classes

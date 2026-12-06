@@ -9,53 +9,43 @@
     document.documentElement.lang = locale;
     document.title = translation.heading + " · Handpan Theory";
     for (const item of document.querySelectorAll("[data-label]")) item.textContent = translation[item.dataset.label];
-    const languageNote = element("developer-language");
-    languageNote.lang = locale;
-    languageNote.hidden = false;
     const editor = new URL("/#add", location.origin);
     editor.searchParams.set("lang", locale);
     element("editor-link").href = editor.href;
   }
-  const form = element("record-form");
-  const input = element("record");
   const preview = element("preview");
   const error = element("error");
   const alternative = element("use-default");
-  const destination = element("player-link");
   const player = element("player");
   const status = element("status");
   const heading = element("preview-title");
   const brand = element("brand");
   const practice = element("practice");
   const embedCode = element("embed-code");
-  const embedLink = element("embed-link");
   const example = { catalog: "d-kurd-10" };
+  const examplePicker = element("example-picker");
+  const exampleScale = element("example-scale");
+  const exampleUrl = new URL(location.href);
+  exampleUrl.hash = "";
+  element("try-example").href = exampleUrl.href;
+  for (const tuning of EMBED_CATALOG) exampleScale.add(new Option(tuning.name, tuning.id));
   let savedRequest;
   let defaultRecord;
   let selectedCatalogPositions = false;
   let output;
-
-  function writeExample() {
-    const url = new URL("/embed/v1/player/", location.origin).href;
-    element("javascript-example").value = [
-      'const product = { catalog: "d-kurd-10" };',
-      `const player = new URL(${JSON.stringify(url)});`,
-      "player.hash = new URLSearchParams(product).toString();",
-      "console.log(player.href);",
-    ].join("\n");
-  }
 
   function showError(result) {
     output = undefined;
     defaultRecord = result.defaultRecord;
     preview.hidden = true;
     player.removeAttribute("src");
-    destination.removeAttribute("href");
-    embedCode.value = embedLink.value = "";
+    embedCode.value = "";
     status.textContent = "";
     alternative.hidden = !defaultRecord;
     error.hidden = false;
-    element("error-message").textContent = result.message;
+    element("error-message").textContent = result.defaultRecord
+      ? label("layoutError", "This player can’t match these note positions. You can preview the same notes in the catalog layout.")
+      : label("scaleError", "This scale couldn’t be loaded. Try an example or open the scale editor.");
   }
 
   function show(record, focusPreview = false) {
@@ -77,10 +67,7 @@
     element("layout-status").hidden = !selectedCatalogPositions;
     player.title = label("playerTitle", "{name} chord progression", name);
     player.src = output.embedPlayer;
-    destination.href = output.player;
-    destination.textContent = label("openPlayer", "Open the {name} chord player", name);
     embedCode.value = output.embed;
-    embedLink.value = output.player;
     status.textContent = "";
     if (focusPreview) heading.focus();
   }
@@ -90,40 +77,29 @@
     const decoded = HPEEmbed.readFragment(location.hash);
     if (!decoded.ok) return showError(decoded);
     const record = location.hash ? decoded.value : example;
-    input.value = JSON.stringify(record, null, 2);
+    examplePicker.hidden = Boolean(location.hash);
+    exampleScale.value = example.catalog;
     show(record);
   }
 
-  async function copy(field, key, message) {
+  async function copyCode() {
     const record = output;
     if (!record) return;
     try {
-      await navigator.clipboard.writeText(field.value);
-      if (output === record) status.textContent = label(key, message);
+      await navigator.clipboard.writeText(embedCode.value);
+      if (output === record) status.textContent = label("codeCopied", "Embed code copied.");
     } catch {
       if (output !== record) return;
       element("outputs").open = true;
-      field.focus();
-      field.select();
+      embedCode.focus();
+      embedCode.select();
       status.textContent = label("selectCopy", "Text selected. Copy it using your browser.");
     }
   }
 
-  form.addEventListener("submit", event => {
-    event.preventDefault();
-    selectedCatalogPositions = false;
-    try {
-      show(JSON.parse(input.value), true);
-    } catch (failure) {
-      if (!(failure instanceof SyntaxError)) throw failure;
-      showError({ message: "Check the JSON quotes and commas, or load the example." });
-    }
-  });
-  element("example").addEventListener("click", () => {
-    selectedCatalogPositions = false;
-    input.value = JSON.stringify(example, null, 2);
-    show(example);
-    input.focus();
+  exampleScale.addEventListener("change", () => {
+    const record = { ...savedRequest, catalog: exampleScale.value };
+    show(record);
   });
   alternative.addEventListener("click", () => {
     selectedCatalogPositions = true;
@@ -140,9 +116,7 @@
     else delete record.practice;
     show(record);
   });
-  element("copy-code").addEventListener("click", () => copy(embedCode, "codeCopied", "Embed code copied."));
-  element("copy-link").addEventListener("click", () => copy(embedLink, "linkCopied", "Player link copied."));
+  element("copy-code").addEventListener("click", copyCode);
   window.addEventListener("hashchange", resolveInitial);
-  writeExample();
   resolveInitial();
 })();
