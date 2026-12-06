@@ -27,81 +27,73 @@ button,summary{cursor:pointer}
 button.primary{background:var(--action);color:#fff;border-color:var(--action)}
 :focus-visible{outline:3px solid #7254bc;outline-offset:3px}
 [hidden]{display:none!important}
-#workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;margin-top:20px;align-items:start}
+.intro{max-width:58ch}
+#workspace{margin-top:24px}
+#preview{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:24px;align-items:start}
+#setup{min-width:0}
+#setup label{margin-top:12px}
+#setup select{width:min(100%,280px)}
+#setup-note{margin-top:8px;max-width:46ch}
 .actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:10px}
-#preview{min-width:0}
-#preview label{margin-top:10px}
-#preview h2{font-size:1.45rem}
-#preview select{width:min(100%,242px)}
 #practice-option label{display:flex;align-items:center;gap:8px;min-height:44px}
 #practice{accent-color:var(--action);width:18px;height:18px;margin:0}
 #practice-help{font-size:.875rem}
-#player{display:block;width:100%;height:520px;border:0;border-radius:12px;background:#211f1b;margin:14px 0 6px}
-#player-link{display:inline-flex;align-items:center;min-height:44px;overflow-wrap:anywhere}
+#player{display:block;width:100%;height:520px;border:0;border-radius:12px;background:#211f1b;margin:0}
 #status{color:var(--muted);min-height:1.55em}
+#error .actions a{display:inline-flex;align-items:center;min-height:44px}
 #error{margin-top:12px;border:1px solid #b99356;border-radius:9px;background:#f9ebd7;color:#4f3620;padding:10px}
 details{margin-top:10px;border-top:1px solid #ccc2b2;padding-top:5px}
 summary{padding-block:10px;font-weight:650;color:var(--action)}
 details label{margin-block:8px}
 .muted{color:var(--muted)}
-@media(max-width:720px){#workspace{grid-template-columns:minmax(0,1fr);gap:20px}h1{font-size:1.95rem}}
+@media(max-width:720px){#preview{grid-template-columns:minmax(0,1fr);gap:16px}h1{font-size:1.95rem}}
 </style>
 </head>
 <body>
 <main>
 <header><a href="/" aria-label="Handpan Theory"><img src="/brand/horizontal-mono-light.svg" alt=""></a></header>
-<h1 data-label="heading">Embed a scale</h1>
-<p class="muted" data-label="intro">Preview a chord player and copy it into your storefront.</p>
+<h1 data-label="heading">Embed handpan chord cards</h1>
+<p class="intro muted" data-label="intro">Let visitors see which notes to play and try a chord progression for this scale, right on your website.</p>
+<noscript><p>Enable JavaScript to preview the chord cards and get the embed code.</p></noscript>
 <div id="workspace">
   <section id="preview" aria-labelledby="preview-title" hidden>
-    <h2 id="preview-title" tabindex="-1"></h2>
-    <p id="layout-status" data-label="layout" class="muted" hidden>This preview uses the catalog’s note positions.</p>
-    <label for="brand" data-label="creditLabel">Attribution</label>
-    <select id="brand">
-      <option value="credit" data-label="credit">Discreet credit</option>
-      <option value="co" data-label="co">Co-branded</option>
-      <option value="none" data-label="none">Unbranded</option>
-    </select>
-    <div id="practice-option" hidden>
-      <label for="practice"><input type="checkbox" id="practice" aria-describedby="practice-help"><span data-label="practiceLink">Show practice link</span></label>
-      <p id="practice-help" class="muted" data-label="practiceHelp">Opens handpantheory.com in a new tab.</p>
-    </div>
-    <div class="actions">
-      <button class="primary" type="button" id="copy-code" data-label="copyCode">Copy embed code</button>
-      <button type="button" id="copy-link" data-label="copyLink">Copy player link</button>
-    </div>
-    <p id="status" role="status"></p>
-    <iframe id="player" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" referrerpolicy="origin"></iframe>
-    <a id="player-link"></a>
-    <details id="outputs">
-      <summary data-label="viewOutputs">View embed code and player link</summary>
-      <label for="embed-code" data-label="code">Embed code</label>
-      <textarea id="embed-code" readonly spellcheck="false"></textarea>
-      <label for="embed-link" data-label="link">Player link</label>
-      <textarea id="embed-link" readonly spellcheck="false" rows="2"></textarea>
-    </details>
-  </section>
-  <section aria-labelledby="record-title" lang="en">
-    <p id="developer-language" data-label="developer" hidden>Developer tools (English)</p>
-    <h2 id="record-title">Product data</h2>
-    <form id="record-form" novalidate>
-      <label for="record">Product record</label>
-      <textarea id="record" spellcheck="false" rows="5"></textarea>
-      <div class="actions">
-        <button class="primary" type="submit">Preview this scale</button>
-        <button type="button" id="example">Load example</button>
+    <div id="setup">
+      <div id="example-picker" hidden>
+        <label for="example-scale" data-label="exampleScale">Example scale</label>
+        <select id="example-scale"></select>
       </div>
-    </form>
-    <div id="error" hidden>
-      <p id="error-message" role="alert"></p>
-      <button type="button" id="use-default" hidden>Preview catalog positions</button>
-      <p><a id="editor-link" href="/#add">Open the scale editor</a></p>
+      <h2 id="preview-title" tabindex="-1"></h2>
+      <p id="layout-status" data-label="layout" class="muted" hidden>This preview uses the catalog’s note positions.</p>
+      <label for="brand" data-label="creditLabel">Attribution</label>
+      <select id="brand">
+        <option value="credit" data-label="credit">Discreet credit</option>
+        <option value="co" data-label="co">Co-branded</option>
+        <option value="none" data-label="none">Unbranded</option>
+      </select>
+      <div id="practice-option" hidden>
+        <label for="practice"><input type="checkbox" id="practice" aria-describedby="practice-help"><span data-label="practiceLink">Show practice link</span></label>
+        <p id="practice-help" class="muted" data-label="practiceHelp">Opens handpantheory.com in a new tab.</p>
+      </div>
+      <div class="actions">
+        <button class="primary" type="button" id="copy-code" data-label="copyCode">Copy embed code</button>
+      </div>
+      <p id="setup-note" class="muted" data-label="install">Paste the code into an HTML or embed block on your website. Preview the page, publish it, then check that the player works live.</p>
+      <p id="status" role="status"></p>
+      <details id="outputs">
+        <summary data-label="viewOutputs">View embed code</summary>
+        <label for="embed-code" data-label="code">Embed code</label>
+        <textarea id="embed-code" readonly spellcheck="false"></textarea>
+      </details>
     </div>
-    <details>
-      <summary>Use the player link in code</summary>
-      <label for="javascript-example">JavaScript example</label>
-      <textarea id="javascript-example" readonly spellcheck="false"></textarea>
-    </details>
+    <iframe id="player" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" referrerpolicy="origin"></iframe>
+  </section>
+  <section id="error" hidden>
+    <p id="error-message" role="alert"></p>
+    <div class="actions">
+      <button type="button" id="use-default" data-label="useDefault" hidden>Preview catalog positions</button>
+      <a id="try-example" data-label="tryExample" href="./">Try an example scale</a>
+      <a id="editor-link" data-label="openEditor" href="/#add">Open the scale editor</a>
+    </div>
   </section>
 </div>
 </main>
@@ -256,158 +248,172 @@ const EMBED_CATALOG = [
 ];
 const EMBED_PREVIEW_COPY = {
   "de": {
-    "heading": "Skala einbetten",
-    "intro": "Sieh dir den Akkordplayer an und kopiere ihn in deinen Shop.",
+    "heading": "Handpan-Akkordkarten einbetten",
+    "intro": "Zeig den Besuchern deiner Website, welche Töne sie spielen können, und lass sie eine Akkordfolge für diese Skala ausprobieren.",
     "layout": "Diese Vorschau zeigt die Tonpositionen der Katalogskala.",
     "creditLabel": "Namensnennung",
     "credit": "Dezenter Hinweis",
     "co": "Mit Handpan Theory",
     "none": "Ohne Namensnennung",
     "copyCode": "Einbettungscode kopieren",
-    "copyLink": "Player-Link kopieren",
-    "viewOutputs": "Einbettungscode und Player-Link anzeigen",
+    "viewOutputs": "Einbettungscode anzeigen",
     "code": "Einbettungscode",
-    "link": "Player-Link",
     "selectCopy": "Text markiert. Kopiere ihn in deinem Browser.",
     "codeCopied": "Einbettungscode kopiert.",
-    "linkCopied": "Player-Link kopiert.",
-    "openPlayer": "Akkordplayer für {name} öffnen (Englisch)",
     "playerTitle": "Akkordfolge für {name}",
-    "developer": "Entwicklerwerkzeuge (Englisch)",
     "practiceLink": "Übungslink anzeigen",
-    "practiceHelp": "Öffnet handpantheory.com in einem neuen Tab."
+    "practiceHelp": "Öffnet handpantheory.com in einem neuen Tab.",
+    "exampleScale": "Beispielskala",
+    "install": "Füge den Code in einen HTML- oder Einbettungsblock auf deiner Website ein. Öffne die Vorschau, veröffentliche die Seite und prüfe, ob der Player dort funktioniert.",
+    "useDefault": "Katalogpositionen ansehen",
+    "tryExample": "Beispielskala ausprobieren",
+    "openEditor": "Skaleneditor öffnen",
+    "layoutError": "Der Player kann diese Tonpositionen nicht übernehmen. Du kannst dieselben Töne in der Kataloganordnung ansehen.",
+    "scaleError": "Diese Skala konnte nicht geladen werden. Probier ein Beispiel aus oder öffne den Skaleneditor."
   },
   "ja": {
-    "heading": "スケールを埋め込む",
-    "intro": "コードプレーヤーを確認して、ショップに埋め込めます。",
+    "heading": "ハンドパンのコードカードを埋め込む",
+    "intro": "ウェブサイトを訪れた人が、どの音を鳴らせばよいかを見て、このスケールのコード進行を試せます。",
     "layout": "このプレビューではカタログの音の配置を使用しています。",
     "creditLabel": "クレジット表示",
     "credit": "控えめに表示",
     "co": "共同ブランド表示",
     "none": "表示しない",
     "copyCode": "埋め込みコードをコピー",
-    "copyLink": "プレーヤーのリンクをコピー",
-    "viewOutputs": "埋め込みコードとリンクを表示",
+    "viewOutputs": "埋め込みコードを表示",
     "code": "埋め込みコード",
-    "link": "プレーヤーのリンク",
     "selectCopy": "テキストを選択しました。ブラウザーでコピーしてください。",
     "codeCopied": "埋め込みコードをコピーしました。",
-    "linkCopied": "リンクをコピーしました。",
-    "openPlayer": "{name} のコードプレーヤーを開く（英語）",
     "playerTitle": "{name} のコード進行",
-    "developer": "開発者向けツール（英語）",
     "practiceLink": "練習リンクを表示",
-    "practiceHelp": "新しいタブで handpantheory.com を開きます。"
+    "practiceHelp": "新しいタブで handpantheory.com を開きます。",
+    "exampleScale": "サンプルスケール",
+    "install": "ウェブサイトのHTMLブロックか埋め込みブロックにコードを貼り付けます。ページをプレビューして公開し、プレーヤーが動くことを確認してください。",
+    "useDefault": "カタログの配置でプレビュー",
+    "tryExample": "サンプルスケールを試す",
+    "openEditor": "スケールエディターを開く",
+    "layoutError": "この音の配置はプレーヤーに反映できません。同じ音をカタログの配置で確認できます。",
+    "scaleError": "このスケールを読み込めませんでした。サンプルを試すか、スケールエディターを開いてください。"
   },
   "zh-Hant": {
-    "heading": "嵌入音階",
-    "intro": "先預覽和弦播放器，再複製到你的商店。",
+    "heading": "嵌入手碟和弦卡",
+    "intro": "讓網站訪客看見要彈哪些音，也能試試這個音階的和弦進行。",
     "layout": "這個預覽使用音階目錄裡的音位。",
     "creditLabel": "署名",
     "credit": "低調署名",
     "co": "聯名顯示",
     "none": "不顯示署名",
     "copyCode": "複製嵌入程式碼",
-    "copyLink": "複製播放器連結",
-    "viewOutputs": "查看嵌入程式碼與連結",
+    "viewOutputs": "查看嵌入程式碼",
     "code": "嵌入程式碼",
-    "link": "播放器連結",
     "selectCopy": "文字已選取，請用瀏覽器複製。",
     "codeCopied": "已複製嵌入程式碼。",
-    "linkCopied": "已複製播放器連結。",
-    "openPlayer": "開啟 {name} 和弦播放器（英文）",
     "playerTitle": "{name} 和弦進行",
-    "developer": "開發者工具（英文）",
     "practiceLink": "顯示練習連結",
-    "practiceHelp": "在新分頁開啟 handpantheory.com。"
+    "practiceHelp": "在新分頁開啟 handpantheory.com。",
+    "exampleScale": "範例音階",
+    "install": "把程式碼貼到網站的 HTML 或嵌入區塊。先預覽頁面，再發布，最後確認播放器可以使用。",
+    "useDefault": "預覽預設音位",
+    "tryExample": "試用範例音階",
+    "openEditor": "開啟音階編輯器",
+    "layoutError": "播放器無法保留這個音位配置。你可以用預設配置預覽相同的音。",
+    "scaleError": "無法載入這個音階。試試範例，或開啟音階編輯器。"
   },
   "zh-Hans": {
-    "heading": "嵌入音阶",
-    "intro": "先预览和弦播放器，再复制到你的店铺。",
+    "heading": "嵌入手碟和弦卡",
+    "intro": "让网站访客看到要弹哪些音，也能试试这个音阶的和弦进行。",
     "layout": "此预览使用音阶目录中的音位。",
     "creditLabel": "署名",
     "credit": "低调署名",
     "co": "联名显示",
     "none": "不显示署名",
     "copyCode": "复制嵌入代码",
-    "copyLink": "复制播放器链接",
-    "viewOutputs": "查看嵌入代码和链接",
+    "viewOutputs": "查看嵌入代码",
     "code": "嵌入代码",
-    "link": "播放器链接",
     "selectCopy": "文字已选中，请用浏览器复制。",
     "codeCopied": "已复制嵌入代码。",
-    "linkCopied": "已复制播放器链接。",
-    "openPlayer": "打开 {name} 和弦播放器（英文）",
     "playerTitle": "{name} 和弦进行",
-    "developer": "开发者工具（英文）",
     "practiceLink": "显示练习链接",
-    "practiceHelp": "在新标签页打开 handpantheory.com。"
+    "practiceHelp": "在新标签页打开 handpantheory.com。",
+    "exampleScale": "示例音阶",
+    "install": "把代码粘贴到网站的 HTML 或嵌入区块。先预览页面，再发布，最后确认播放器可以使用。",
+    "useDefault": "预览默认音位",
+    "tryExample": "试用示例音阶",
+    "openEditor": "打开音阶编辑器",
+    "layoutError": "播放器无法保留这个音位布局。你可以用默认布局预览相同的音。",
+    "scaleError": "无法加载这个音阶。试试示例，或打开音阶编辑器。"
   },
   "es": {
-    "heading": "Insertar una escala",
-    "intro": "Previsualiza el reproductor de acordes y cópialo en tu tienda.",
+    "heading": "Inserta tarjetas de acordes de handpan",
+    "intro": "Muestra a quienes visitan tu sitio web qué notas tocar y deja que prueben una progresión de acordes para esta escala.",
     "layout": "Esta vista usa las posiciones del catálogo.",
     "creditLabel": "Créditos",
     "credit": "Crédito discreto",
     "co": "Con Handpan Theory",
     "none": "Sin marca",
     "copyCode": "Copiar código de inserción",
-    "copyLink": "Copiar enlace",
-    "viewOutputs": "Ver código y enlace",
+    "viewOutputs": "Ver código de inserción",
     "code": "Código de inserción",
-    "link": "Enlace al reproductor",
     "selectCopy": "Texto seleccionado. Cópialo desde el navegador.",
     "codeCopied": "Código copiado.",
-    "linkCopied": "Enlace copiado.",
-    "openPlayer": "Abrir el reproductor de {name} (en inglés)",
     "playerTitle": "Progresión de acordes de {name}",
-    "developer": "Herramientas para desarrolladores (en inglés)",
     "practiceLink": "Mostrar enlace para practicar",
-    "practiceHelp": "Abre handpantheory.com en una pestaña nueva."
+    "practiceHelp": "Abre handpantheory.com en una pestaña nueva.",
+    "exampleScale": "Escala de ejemplo",
+    "install": "Pega el código en un bloque HTML o de contenido incrustado de tu sitio web. Abre la vista previa, publica la página y comprueba que el reproductor funciona.",
+    "useDefault": "Ver las posiciones del catálogo",
+    "tryExample": "Probar una escala de ejemplo",
+    "openEditor": "Abrir el editor de escalas",
+    "layoutError": "El reproductor no puede reproducir estas posiciones. Puedes ver las mismas notas en la disposición del catálogo.",
+    "scaleError": "No se pudo cargar esta escala. Prueba un ejemplo o abre el editor de escalas."
   },
   "fr": {
-    "heading": "Intégrer une gamme",
-    "intro": "Prévisualisez le lecteur d’accords et copiez-le dans votre boutique.",
+    "heading": "Intégrez des fiches d’accords de handpan",
+    "intro": "Sur votre site, montrez les notes à jouer et proposez une progression d’accords à essayer sur cette gamme.",
     "layout": "Cet aperçu utilise les positions du catalogue.",
     "creditLabel": "Attribution",
     "credit": "Mention discrète",
     "co": "Avec Handpan Theory",
     "none": "Sans marque",
     "copyCode": "Copier le code d’intégration",
-    "copyLink": "Copier le lien du lecteur",
-    "viewOutputs": "Afficher le code et le lien",
+    "viewOutputs": "Voir le code d’intégration",
     "code": "Code d’intégration",
-    "link": "Lien du lecteur",
     "selectCopy": "Texte sélectionné. Copiez-le dans votre navigateur.",
     "codeCopied": "Code d’intégration copié.",
-    "linkCopied": "Lien du lecteur copié.",
-    "openPlayer": "Ouvrir le lecteur de {name} (en anglais)",
     "playerTitle": "Progression d’accords de {name}",
-    "developer": "Outils pour développeurs (en anglais)",
     "practiceLink": "Afficher un lien pour pratiquer",
-    "practiceHelp": "Ouvre handpantheory.com dans un nouvel onglet."
+    "practiceHelp": "Ouvre handpantheory.com dans un nouvel onglet.",
+    "exampleScale": "Gamme d’exemple",
+    "install": "Collez le code dans un bloc HTML ou d’intégration de votre site. Prévisualisez la page, publiez-la, puis vérifiez que le lecteur fonctionne.",
+    "useDefault": "Voir les positions du catalogue",
+    "tryExample": "Essayer une gamme d’exemple",
+    "openEditor": "Ouvrir l’éditeur de gammes",
+    "layoutError": "Le lecteur ne peut pas reproduire ces positions. Vous pouvez afficher les mêmes notes dans la disposition du catalogue.",
+    "scaleError": "Impossible de charger cette gamme. Essayez un exemple ou ouvrez l’éditeur de gammes."
   },
   "it": {
-    "heading": "Incorpora una scala",
-    "intro": "Visualizza il lettore di accordi e copialo nel tuo negozio.",
+    "heading": "Incorpora le schede degli accordi per handpan",
+    "intro": "Mostra sul tuo sito quali note suonare e lascia che i visitatori provino una progressione di accordi per questa scala.",
     "layout": "L’anteprima usa le posizioni del catalogo.",
     "creditLabel": "Attribuzione",
     "credit": "Credito discreto",
     "co": "Con Handpan Theory",
     "none": "Senza marchio",
     "copyCode": "Copia il codice di incorporamento",
-    "copyLink": "Copia il link del lettore",
-    "viewOutputs": "Mostra codice e link",
+    "viewOutputs": "Mostra il codice da incorporare",
     "code": "Codice di incorporamento",
-    "link": "Link del lettore",
     "selectCopy": "Testo selezionato. Copialo dal browser.",
     "codeCopied": "Codice copiato.",
-    "linkCopied": "Link copiato.",
-    "openPlayer": "Apri il lettore di {name} (in inglese)",
     "playerTitle": "Progressione di accordi di {name}",
-    "developer": "Strumenti per sviluppatori (in inglese)",
     "practiceLink": "Mostra il link per esercitarti",
-    "practiceHelp": "Apre handpantheory.com in una nuova scheda."
+    "practiceHelp": "Apre handpantheory.com in una nuova scheda.",
+    "exampleScale": "Scala di esempio",
+    "install": "Incolla il codice in un blocco HTML o di incorporamento del tuo sito. Guarda l’anteprima, pubblica la pagina e controlla che il lettore funzioni.",
+    "useDefault": "Mostra le posizioni del catalogo",
+    "tryExample": "Prova una scala di esempio",
+    "openEditor": "Apri l’editor delle scale",
+    "layoutError": "Il lettore non può riprodurre queste posizioni. Puoi vedere le stesse note nella disposizione del catalogo.",
+    "scaleError": "Impossibile caricare questa scala. Prova un esempio o apri l’editor delle scale."
   }
 };
 (() => {
@@ -421,53 +427,43 @@ const EMBED_PREVIEW_COPY = {
     document.documentElement.lang = locale;
     document.title = translation.heading + " · Handpan Theory";
     for (const item of document.querySelectorAll("[data-label]")) item.textContent = translation[item.dataset.label];
-    const languageNote = element("developer-language");
-    languageNote.lang = locale;
-    languageNote.hidden = false;
     const editor = new URL("/#add", location.origin);
     editor.searchParams.set("lang", locale);
     element("editor-link").href = editor.href;
   }
-  const form = element("record-form");
-  const input = element("record");
   const preview = element("preview");
   const error = element("error");
   const alternative = element("use-default");
-  const destination = element("player-link");
   const player = element("player");
   const status = element("status");
   const heading = element("preview-title");
   const brand = element("brand");
   const practice = element("practice");
   const embedCode = element("embed-code");
-  const embedLink = element("embed-link");
   const example = { catalog: "d-kurd-10" };
+  const examplePicker = element("example-picker");
+  const exampleScale = element("example-scale");
+  const exampleUrl = new URL(location.href);
+  exampleUrl.hash = "";
+  element("try-example").href = exampleUrl.href;
+  for (const tuning of EMBED_CATALOG) exampleScale.add(new Option(tuning.name, tuning.id));
   let savedRequest;
   let defaultRecord;
   let selectedCatalogPositions = false;
   let output;
-
-  function writeExample() {
-    const url = new URL("/embed/v1/player/", location.origin).href;
-    element("javascript-example").value = [
-      'const product = { catalog: "d-kurd-10" };',
-      `const player = new URL(${JSON.stringify(url)});`,
-      "player.hash = new URLSearchParams(product).toString();",
-      "console.log(player.href);",
-    ].join("\n");
-  }
 
   function showError(result) {
     output = undefined;
     defaultRecord = result.defaultRecord;
     preview.hidden = true;
     player.removeAttribute("src");
-    destination.removeAttribute("href");
-    embedCode.value = embedLink.value = "";
+    embedCode.value = "";
     status.textContent = "";
     alternative.hidden = !defaultRecord;
     error.hidden = false;
-    element("error-message").textContent = result.message;
+    element("error-message").textContent = result.defaultRecord
+      ? label("layoutError", "This player can’t match these note positions. You can preview the same notes in the catalog layout.")
+      : label("scaleError", "This scale couldn’t be loaded. Try an example or open the scale editor.");
   }
 
   function show(record, focusPreview = false) {
@@ -489,10 +485,7 @@ const EMBED_PREVIEW_COPY = {
     element("layout-status").hidden = !selectedCatalogPositions;
     player.title = label("playerTitle", "{name} chord progression", name);
     player.src = output.embedPlayer;
-    destination.href = output.player;
-    destination.textContent = label("openPlayer", "Open the {name} chord player", name);
     embedCode.value = output.embed;
-    embedLink.value = output.player;
     status.textContent = "";
     if (focusPreview) heading.focus();
   }
@@ -502,40 +495,29 @@ const EMBED_PREVIEW_COPY = {
     const decoded = HPEEmbed.readFragment(location.hash);
     if (!decoded.ok) return showError(decoded);
     const record = location.hash ? decoded.value : example;
-    input.value = JSON.stringify(record, null, 2);
+    examplePicker.hidden = Boolean(location.hash);
+    exampleScale.value = example.catalog;
     show(record);
   }
 
-  async function copy(field, key, message) {
+  async function copyCode() {
     const record = output;
     if (!record) return;
     try {
-      await navigator.clipboard.writeText(field.value);
-      if (output === record) status.textContent = label(key, message);
+      await navigator.clipboard.writeText(embedCode.value);
+      if (output === record) status.textContent = label("codeCopied", "Embed code copied.");
     } catch {
       if (output !== record) return;
       element("outputs").open = true;
-      field.focus();
-      field.select();
+      embedCode.focus();
+      embedCode.select();
       status.textContent = label("selectCopy", "Text selected. Copy it using your browser.");
     }
   }
 
-  form.addEventListener("submit", event => {
-    event.preventDefault();
-    selectedCatalogPositions = false;
-    try {
-      show(JSON.parse(input.value), true);
-    } catch (failure) {
-      if (!(failure instanceof SyntaxError)) throw failure;
-      showError({ message: "Check the JSON quotes and commas, or load the example." });
-    }
-  });
-  element("example").addEventListener("click", () => {
-    selectedCatalogPositions = false;
-    input.value = JSON.stringify(example, null, 2);
-    show(example);
-    input.focus();
+  exampleScale.addEventListener("change", () => {
+    const record = { ...savedRequest, catalog: exampleScale.value };
+    show(record);
   });
   alternative.addEventListener("click", () => {
     selectedCatalogPositions = true;
@@ -552,10 +534,8 @@ const EMBED_PREVIEW_COPY = {
     else delete record.practice;
     show(record);
   });
-  element("copy-code").addEventListener("click", () => copy(embedCode, "codeCopied", "Embed code copied."));
-  element("copy-link").addEventListener("click", () => copy(embedLink, "linkCopied", "Player link copied."));
+  element("copy-code").addEventListener("click", copyCode);
   window.addEventListener("hashchange", resolveInitial);
-  writeExample();
   resolveInitial();
 })();
 </script>

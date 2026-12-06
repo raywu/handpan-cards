@@ -15956,10 +15956,14 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     }
     const value = id => b.eval(`return document.getElementById(${JSON.stringify(id)}).value;`);
     const catalogRecord = { scale: "(D3) A3 Bb3 C4 D4 E4 F4 G4 A4 C5", layout: "standard" };
-    const enterRecord = record => b.eval(`
-      document.getElementById("record").value = ${JSON.stringify(JSON.stringify(record))};
-      document.getElementById("record-form").requestSubmit();
-    `);
+    const enterRecord = async record => {
+      const fragment = new URLSearchParams(record).toString();
+      await b.eval(`location.hash = ${JSON.stringify(fragment)};`);
+      await b.waitFor(`location.hash === ${JSON.stringify("#" + fragment)}`);
+    };
+    const fallbackHref = () => b.eval(`const doc = new DOMParser().parseFromString(
+      document.getElementById("embed-code").value, "text/html");
+      return doc.querySelector("a")?.href;`);
 
     test("EMBED: app Menu and scale guide select the exact catalog widget", async () => {
       try {
@@ -15984,7 +15988,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         await b.click(selector);
         await b.waitFor('document.getElementById("preview-title")?.textContent === "D Kurd 9"');
         assert.equal(await b.eval("return document.documentElement.lang;"), "de");
-        assert.equal(await value("embed-link"), embedOrigin() + "/embed/v1/player/#catalog=d-kurd-9");
+        assert.equal(await fallbackHref(), embedOrigin() + "/embed/v1/player/#catalog=d-kurd-9");
       } finally {
         await freshLoad();
       }
@@ -15994,20 +15998,23 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       try {
         await loadPreview("#catalog=d-kurd-10");
         const code = await value("embed-code");
-        const link = await value("embed-link");
+        const link = await fallbackHref();
         assert.match(code, /sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"/);
         assert.match(code, /referrerpolicy="origin"/);
         assert.equal(await b.eval('return document.getElementById("player").src;'), link.replace("/#", "/?linkout=1#"));
-        assert.equal(await b.eval('return document.getElementById("player-link").href;'), link);
+        assert.equal(link, embedOrigin() + "/embed/v1/player/#catalog=d-kurd-10");
         await enterRecord(catalogRecord);
+        await b.waitFor('!document.getElementById("preview").hidden');
         assert.equal(await value("embed-code"), code);
         await enterRecord({ ...catalogRecord, layout: "neotone" });
+        await b.waitFor('!document.getElementById("use-default").hidden');
         assert.equal(await b.eval('return document.getElementById("preview").hidden;'), true);
         assert.equal(await value("embed-code"), "");
         await b.eval('document.getElementById("use-default").click();');
         assert.equal(await value("embed-code"), code);
         assert.equal(await b.eval('return document.getElementById("layout-status").hidden;'), false);
         await enterRecord({ scale: "(F3) C4 Eb4 F4 Ab4 Bb4 C5 Eb5 F5", layout: "standard" });
+        await b.waitFor('document.getElementById("preview").hidden');
         assert.equal(await value("embed-code"), "");
         assert.equal(await b.eval('return document.getElementById("preview").hidden;'), true);
       } finally {
@@ -16027,16 +16034,16 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         await b.waitFor('document.querySelector("#practice-option") && !document.querySelector("#practice-option").hidden',
           { label: "the Unbranded practice-link option" });
         const option = "#practice-option input";
-        assert.equal(await value("embed-link"), player + fragment);
+        assert.equal(await fallbackHref(), player + fragment);
         assert.equal(await b.eval('return document.getElementById("practice-option").textContent.includes("顯示練習連結");'), true);
         await b.click(option);
-        assert.equal(await value("embed-link"), player + fragment + "&practice=1");
+        assert.equal(await fallbackHref(), player + fragment + "&practice=1");
         assert.match(await value("embed-code"), /\?linkout=1#catalog=d-kurd-9&amp;brand=none&amp;practice=1/);
         await selectBrand("co");
         assert.equal(await b.eval('return document.getElementById("practice-option").hidden;'), true);
         await selectBrand("none");
         assert.equal(await b.eval('return document.getElementById("practice").checked;'), false);
-        assert.equal(await value("embed-link"), player + fragment);
+        assert.equal(await fallbackHref(), player + fragment);
         await loadPreview(fragment + "&practice=1");
         assert.equal(await b.eval('return document.getElementById("practice").checked;'), true);
 
@@ -16073,21 +16080,38 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       }
     });
 
-    test("EMBED: clipboard denial selects the exact code or link", async () => {
+    test("EMBED: preview has one copy action with manual selection fallback", async () => {
       try {
-        await loadPreview("#catalog=d-kurd-9");
+        await b.setViewport(380, 640, true);
+        await loadPreview("?lang=it");
+        assert.equal(await b.eval('return document.documentElement.lang;'), "it");
+        assert.equal(await b.eval(`const copy = document.getElementById("copy-code");
+          const bounds = copy.getBoundingClientRect();
+          return bounds.height >= 44 && bounds.bottom <= innerHeight &&
+            document.documentElement.scrollWidth <= innerWidth &&
+            !document.querySelector("#copy-link, #record-form, #javascript-example");`), true);
+        await b.eval(`const scale = document.getElementById("example-scale");
+          scale.value = "d-kurd-9";
+          scale.dispatchEvent(new Event("change", { bubbles: true }));`);
+        await b.waitFor('document.getElementById("preview-title").textContent === "D Kurd 9"');
+        assert.equal(await fallbackHref(), embedOrigin() + "/embed/v1/player/#catalog=d-kurd-9");
         await b.eval(`Object.defineProperty(navigator,"clipboard",{
           value:{writeText:async()=>{throw new Error("permission denied");}}
         });`);
-        for (const [button, output] of [["copy-code", "embed-code"], ["copy-link", "embed-link"]]) {
-          await b.eval(`document.getElementById(${JSON.stringify(button)}).click();`);
-          await b.waitFor(`document.activeElement.id === ${JSON.stringify(output)}`);
-          const selection = await b.eval(`const field = document.activeElement;
-            return [field.selectionStart, field.selectionEnd, field.value.length];`);
-          assert.ok(selection[2] > 0);
-          assert.deepEqual(selection.slice(0, 2), [0, selection[2]]);
-        }
+        await b.eval('document.getElementById("copy-code").click();');
+        await b.waitFor('document.activeElement.id === "embed-code"');
+        const selection = await b.eval(`const field = document.activeElement;
+          return [field.selectionStart, field.selectionEnd, field.value.length];`);
+        assert.ok(selection[2] > 0);
+        assert.deepEqual(selection.slice(0, 2), [0, selection[2]]);
+        await b.eval('location.hash = "broken";');
+        await b.waitFor('!document.getElementById("error").hidden');
+        assert.equal(await value("embed-code"), "");
+        assert.match(await b.eval('return document.getElementById("error-message").textContent;'), /Impossibile/);
+        await b.eval('document.getElementById("try-example").click();');
+        await b.waitFor('document.getElementById("preview-title").textContent === "D Kurd 10"');
       } finally {
+        await b.setViewport(900, 900, false);
         await freshLoad();
       }
     });
@@ -16130,17 +16154,25 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         new MutationObserver(report).observe(step,{childList:true});
         report();
       </script>`;
+      const previewFile = fs.readFileSync(path.join(REPO, "embed/v1/preview/index.html"), "utf8");
       const source = await listen((req, res) => {
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-        res.end(file.replace("</body>", probe + "</body>"));
+        res.end(req.url.startsWith("/embed/v1/preview/") ? previewFile : file.replace("</body>", probe + "</body>"));
       });
-      const { normalizeRecord, outputFor } = require("../tools/embed_contract.js");
-      const record = normalizeRecord({ catalog: "d-kurd-10" }, [{ id: "d-kurd-10", name: "D Kurd 10" }]);
-      assert.equal(record.ok, true);
-      const { embed } = outputFor(`http://127.0.0.1:${source.address().port}`, record);
-      const host = await listen((req, res) => {
-        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-        res.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+      let host;
+      try {
+        await b.send("Page.navigate", { url: `http://127.0.0.1:${source.address().port}/embed/v1/preview/#catalog=d-kurd-10` });
+        await b.waitFor('document.getElementById("preview-title")?.textContent === "D Kurd 10"');
+        await b.eval(`Object.defineProperty(navigator, "clipboard", {
+          value: { writeText: async value => { window.copiedEmbed = value; } }
+        });`);
+        await b.eval('document.getElementById("copy-code").click();');
+        await b.waitFor('window.copiedEmbed && document.getElementById("status").textContent === "Embed code copied."');
+        const embed = await b.eval('return window.copiedEmbed;');
+        assert.equal(embed, await value("embed-code"));
+        host = await listen((req, res) => {
+          res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+          res.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
           <style>body{margin:0}</style>
           <div style="height:245px">Tuning</div>
           <script>addEventListener("message",event=>{
@@ -16152,8 +16184,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
             else window.widgetEvidence=event.data;
           });</script>
           ${embed}<div style="height:540px">More storefront content</div>`);
-      });
-      try {
+        });
         await b.setViewport(375, 650, true);
         await b.send("Page.navigate", { url: `http://127.0.0.1:${host.address().port}/` });
         const at = text => b.waitFor(`window.widgetEvidence?.step === ${JSON.stringify(text)}`);
@@ -16259,7 +16290,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         }, "a button or a route change owns the next step, without a late swipe");
       } finally {
         try { await freshLoad(); }
-        finally { host.close(); source.close(); }
+        finally { host?.close(); source.close(); }
       }
     });
 
