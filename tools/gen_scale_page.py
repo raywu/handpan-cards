@@ -514,11 +514,11 @@ p{margin:0;max-width:66ch}
 .muted{color:var(--muted);font-size:14px}
 section.scale{border-top:2px solid var(--r);padding-top:16px;display:flex;flex-direction:column;gap:12px}
 section.plain h2,section.history h2{color:var(--fg);font-size:20px;margin:0 0 4px}
-.slot{width:min(322px,100%);display:flex;flex-direction:column;align-items:center}
+.slot{width:100%;display:flex;flex-direction:column;align-items:center}
 .ctas{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
 .open{align-self:flex-start;background:var(--act);color:#fff;border:1px solid var(--act);text-decoration:none;font-weight:700;letter-spacing:.06em;font-size:14px;border-radius:12px;padding:11px 15px}
 .open.ghost{background:var(--s);color:var(--act);border-color:var(--h)}
-.prog{isolation:isolate;--bg:#0f0e0b;--fg:#f6f4ed;--muted:#a9a39a;--s:#1a1814;--h:#3a352d;--t:#44e0d8;--r:@DARK@}.prog::before{content:"";position:absolute;top:-12px;bottom:-14px;left:50%;width:min(calc(100% + 24px),372px);transform:translateX(-50%);z-index:-1;border-radius:12px;background:var(--bg)}
+.prog{isolation:isolate;--bg:#0f0e0b;--fg:#f6f4ed;--muted:#a9a39a;--s:#1a1814;--h:#3a352d;--t:#44e0d8;--r:@DARK@}.prog::before{content:"";position:absolute;top:-12px;bottom:-14px;left:50%;width:min(calc(100% + 20px),448px);transform:translateX(-50%);z-index:-1;border-radius:12px;background:var(--bg)}
 ol{margin:0;padding-left:20px;max-width:66ch}
 dl.who{margin:8px 0 0;display:grid;grid-template-columns:max-content 1fr;gap:2px 10px}
 dl.who dt{font-weight:700}
@@ -617,20 +617,21 @@ ul.rel .practice-link:focus-visible{border-radius:12px}
 section.group h2{margin:0 0 4px}
 """
 
-CSS_EXTRA = """.prog{display:flex;flex-direction:column;align-items:center;gap:10px;position:relative;margin-bottom:28px}
-.prog>input{-webkit-appearance:none;appearance:none;position:absolute;bottom:0;left:calc(50% - 28px);width:56px;height:44px;opacity:0;margin:0;z-index:1;pointer-events:none;cursor:pointer;-webkit-tap-highlight-color:transparent;scroll-margin-top:min(336px,calc(100vh - 44px));scroll-margin-top:min(336px,calc(100svh - 44px))}
-.prog>input:checked+input{left:auto;right:calc((100% - min(322px,100%))/2);pointer-events:auto}
-.prog>input:has(+input:checked){left:calc((100% - min(322px,100%))/2);pointer-events:auto}
-#p1:checked~input:last-of-type{left:calc((100% - min(322px,100%))/2);pointer-events:auto}
-.prog:has(>input:last-of-type:checked)>#p1{left:auto;right:calc((100% - min(322px,100%))/2);pointer-events:auto}
+CSS_EXTRA = """.prog{--w:min(420px,max(288px,88vw),100%);position:relative;margin-bottom:28px}
+@media(orientation:landscape) and (max-height:520px){.prog{--w:min(322px,100%)}}
+.prog>input{-webkit-appearance:none;appearance:none;position:absolute;bottom:0;left:calc(50% - 28px);width:56px;height:44px;opacity:0;margin:0;z-index:1;pointer-events:none;cursor:pointer;-webkit-tap-highlight-color:transparent;scroll-margin-top:min(480px,calc(100vh - 44px));scroll-margin-top:min(480px,calc(100svh - 44px))}
+.prog>input:checked+input{left:auto;right:calc((100% - var(--w))/2);pointer-events:auto}
+.prog>input:has(+input:checked){left:calc((100% - var(--w))/2);pointer-events:auto}
+#p1:checked~input:last-of-type{left:calc((100% - var(--w))/2);pointer-events:auto}
+.prog:has(>input:last-of-type:checked)>#p1{left:auto;right:calc((100% - var(--w))/2);pointer-events:auto}
 .prog .nav label{pointer-events:none}
-.prog .cards{width:min(322px,100%)}
+.prog .cards{width:var(--w);margin:auto}
 .prog.sw .cards{touch-action:pan-y;-webkit-user-select:none;user-select:none}
-.rail{margin-top:4px;max-width:100%;overflow:hidden;white-space:nowrap;font:20px/1.3 Marcellus,serif;letter-spacing:.02em;color:var(--muted)}
+.rail{margin-top:6px;max-width:100%;overflow:hidden;white-space:nowrap;font:clamp(20px,5vw,28px)/1.3 Marcellus,serif;letter-spacing:.02em;color:var(--muted)}
 .rail b{font-weight:400;color:var(--fg);text-decoration:underline var(--r);text-underline-offset:3px}
-.prog .slot{display:none;gap:10px}
-.prog .step{font-weight:700;font-size:14px;letter-spacing:.06em;color:var(--muted);padding:2px 6px;border-radius:4px}
-.prog .nav{display:flex;justify-content:space-between;width:100%}
+.prog .slot{display:none;gap:8px}
+.prog .step{order:1;font-weight:700;font-size:12px;letter-spacing:.08em;color:var(--muted);padding:0 5px}
+.prog .nav{order:2;display:flex;justify-content:space-between;width:100%}
 .prog .nav label,.prog .nav span{width:56px;height:44px;box-sizing:border-box}
 .prog .nav label{cursor:pointer;font-size:0;line-height:42px;text-align:center;color:var(--fg);background:var(--s);border:1px solid var(--h);border-radius:12px}
 .nav label::before{font-size:18px;content:"\\2192"}
@@ -639,7 +640,7 @@ CSS_EXTRA = """.prog{display:flex;flex-direction:column;align-items:center;gap:1
 #p1:focus-visible~.cards .slot:nth-child(1),#p2:focus-visible~.cards .slot:nth-child(2),#p3:focus-visible~.cards .slot:nth-child(3){outline:2px solid var(--t);outline-offset:2px}
 """
 
-CARD_CSS = """:host{display:block;width:min(322px,100%%);--root:%(root)s;--tone:%(tone)s}
+CARD_CSS = """:host{display:block;width:100%%;--ui:"Nunito Sans",system-ui,sans-serif;--root:%(root)s;--tone:%(tone)s}
 .wrap{display:block;position:relative;perspective:1400px;cursor:pointer;min-height:44px}
 .flip{position:absolute;inset:0;width:100%%;height:100%%;opacity:0;margin:0;cursor:pointer;z-index:1}
 .inner{display:grid;transition:transform .45s cubic-bezier(.2,.7,.25,1);transform-style:preserve-3d}
@@ -648,25 +649,25 @@ CARD_CSS = """:host{display:block;width:min(322px,100%%);--root:%(root)s;--tone:
 @media (prefers-reduced-motion:reduce){.inner{transition:none}}
 .face{grid-area:1/1;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:12px;box-shadow:0 12px 34px rgba(0,0,0,.5), 0 2px 8px rgba(0,0,0,.4)}
 .front{transform:rotateY(180deg)}
-.front,.card{box-sizing:border-box;background:#fff;color:#242424;border:3.2px solid var(--root)}
-.front{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:12px 8px;position:relative}
-.front .fdeg{position:absolute;top:12px;left:13px;font:600 9px/1.5 "Nunito Sans",system-ui,sans-serif;letter-spacing:.12em;color:var(--root)}
+.front,.card{display:flex;flex-direction:column;box-sizing:border-box;background:#fff;color:#242424;border:3.2px solid var(--root)}
+.front{align-items:center;justify-content:center;gap:14px;padding:12px 8px;position:relative}
+.front .fdeg{position:absolute;top:12px;left:13px;font:600 9px/1.5 var(--ui);letter-spacing:.12em;color:var(--root)}
 .front .fname{font-family:Marcellus,serif;font-size:44px;line-height:1.1;color:var(--root);text-align:center}
-.card{width:100%%;border-radius:12px;padding:12px 8px 13px;font-family:"Nunito Sans",system-ui,sans-serif}
+.card{width:100%%;aspect-ratio:63/87;padding:12px 8px 13px;font-family:var(--ui)}
 .hdr{display:flex;justify-content:space-between;align-items:flex-start;padding:0 5px}
-.hdr .l{font:600 9px/1.5 "Nunito Sans",system-ui,sans-serif;letter-spacing:.12em}
+.hdr .l{font:600 9px/1.5 var(--ui);letter-spacing:.12em}
 .hdr .l .num{color:#757575;font-weight:400}
 .hdr .l .deg{color:var(--root);letter-spacing:.06em}
-.hdr .r{font:600 8px/1.3 "Nunito Sans",system-ui,sans-serif;letter-spacing:.11em;text-align:right;max-width:55%%;text-transform:uppercase}
-.diagwrap{padding:2px 6px 0}
+.hdr .r{font:600 8px/1.3 var(--ui);letter-spacing:.11em;text-align:right;max-width:55%%;text-transform:uppercase}
+.diagwrap{flex:1;display:grid;place-items:center;padding:2px 6px 0}
 .diagwrap svg{width:100%%;height:auto;display:block}
-.lines{text-align:center;padding-top:4px}
+.lines{text-align:center;padding-top:10px}
 .notesline{font-family:Bitter,serif;font-size:19px;line-height:1.25;white-space:nowrap}
 .numline{font-family:Bitter,serif;font-size:18px;line-height:1.2;white-space:nowrap}
 .notesline sub{font-size:.62em}
 .sepc{color:#75707c}"""
 
-BADGE_CSS = '\n.badge{font:600 9px/1 "Nunito Sans",system-ui,sans-serif;letter-spacing:.14em;color:#E27005;margin-bottom:6px}'
+BADGE_CSS = '\n.badge{font:600 9px/1 var(--ui);letter-spacing:.14em;color:#E27005;margin-bottom:6px}'
 SPREAD_NOTE = "Field positions are spaced evenly for reading; Neotone has not published this layout."
 NEO_TABLE_CSS = """.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 table{width:100%;border-collapse:separate;border-spacing:0;margin-top:12px}

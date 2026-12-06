@@ -13742,6 +13742,36 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       });
     }
 
+    for (const [slug, width, height, cardWidth] of [
+      ["d-kurd-9", 320, 690, 288],
+      ["d-kurd-9", 390, 844, 343.2],
+      ["d-kurd-9", 844, 390, 322],
+      ["f-low-pygmy-18", 768, 1024, 420],
+      ["f-sharp-serenity-neotone", 1280, 800, 420],
+    ]) {
+      test(`FT: ${slug} at ${width}x${height} uses the guide card proportions and groups controls below the card`, async () => {
+        await b.setViewport(width, height, width < 900);
+        await loadPage(slug);
+        const layout = await b.eval(`
+          const slot = document.querySelector(".prog .slot:nth-child(1)");
+          const rect = (selector) => slot.querySelector(selector).getBoundingClientRect().toJSON();
+          return {
+            card: rect(".cardhost"), rail: rect(".rail"), step: rect(".step"), nav: rect(".nav"),
+            scrollWidth: document.documentElement.scrollWidth, viewportWidth: innerWidth,
+          };`);
+        assert.ok(Math.abs(layout.card.width - cardWidth) < 1,
+          `expected card width ${cardWidth}px, got ${layout.card.width}px`);
+        const practiceHeight = layout.card.width * 87 / 63;
+        assert.ok(layout.card.height >= practiceHeight - 1, "card keeps at least the practice aspect ratio");
+        if (slug === "d-kurd-9") {
+          assert.ok(layout.card.height <= practiceHeight + 1, "the standard card fits the practice aspect ratio");
+        }
+        assert.ok(layout.card.bottom < layout.rail.top && layout.rail.bottom < layout.step.top &&
+          layout.step.bottom < layout.nav.top, "progression, counter and arrows follow the card in order");
+        assert.ok(layout.scrollWidth <= layout.viewportWidth + 1, "the guide fits without horizontal scrolling");
+      });
+    }
+
     test("FT: the shipped scroll margin covers the tallest nav-bottom to chord-name-top distance over every scale page at 380x780", async () => {
       await b.setViewport(380, 780, true);
       const fs = require("node:fs");
