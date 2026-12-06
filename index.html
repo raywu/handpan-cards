@@ -20693,14 +20693,29 @@ function analyticsAllowed() {
   if (navigator.webdriver) return false;
   return GA_MEASUREMENT_ID !== "G-XXXXXXXXXX";
 }
-// page_location omits the hash: a #s= payload is a free-text scale string.
+const WIDGET_CAMPAIGN_FIELDS = ["utm_source", "utm_content", "utm_campaign"];
+function widgetCampaign(url) {
+  const fields = WIDGET_CAMPAIGN_FIELDS.map(key => url.searchParams.getAll(key));
+  if (fields.some(values => values.length !== 1)) return null;
+  const [[source], [content], [campaign]] = fields;
+  if (campaign !== "embed_widget" || (content !== "D Kurd 9" && content !== "D Kurd 10")) return null;
+  const domain = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,58}[a-z0-9])$/;
+  const reserved = /(^|\.)(localhost|handpantheory\.com|handpan-cards(?:-dev)?\.pages\.dev)$/;
+  if (source !== "unknown" && (source.length > 253 || !domain.test(source) || reserved.test(source))) return null;
+  return { campaign_source: source, campaign_content: content, campaign_name: campaign };
+}
+// page_location omits the query and hash: a #s= payload is a free-text scale string.
 function loadAnalytics() {
   if (!analyticsAllowed()) return;
   const el = document.createElement("script");
   el.async = true;
   el.src = "https://www.googletagmanager.com/gtag/js?id=" + GA_MEASUREMENT_ID;
   document.head.appendChild(el);
-  gtag("config", GA_MEASUREMENT_ID, {page_location: location.origin + location.pathname, ui_lang: uiLang()});
+  gtag("config", GA_MEASUREMENT_ID, {
+    page_location: location.origin + location.pathname,
+    ui_lang: uiLang(),
+    ...widgetCampaign(new URL(location.href)),
+  });
   analyticsLoaded = true;
 }
 function track(name, params) {
@@ -20762,8 +20777,11 @@ function syncRoute() {
 let sharePending = false;
 function shareHref(href) {
   const url = new URL(href);
-  if (!guideEntryLang(url)) return href;
-  url.searchParams.delete("lang");
+  const entryLang = guideEntryLang(url);
+  const campaign = widgetCampaign(url);
+  if (!entryLang && !campaign) return href;
+  if (entryLang) url.searchParams.delete("lang");
+  if (campaign) for (const key of WIDGET_CAMPAIGN_FIELDS) url.searchParams.delete(key);
   return url.href;
 }
 function shareApplies(url) {
