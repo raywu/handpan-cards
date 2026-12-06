@@ -13742,6 +13742,102 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       });
     }
 
+    for (const [slug, width, height, cardWidth] of [
+      ["d-kurd-9", 320, 690, 288],
+      ["d-kurd-9", 390, 844, 343.2],
+      ["d-kurd-9", 844, 390, 322],
+      ["f-low-pygmy-18", 768, 1024, 420],
+      ["f-sharp-serenity-neotone", 1280, 800, 420],
+    ]) {
+      test(`FT: ${slug} at ${width}x${height} uses the guide card proportions and groups controls below the card`, async () => {
+        await b.setViewport(width, height, width < 900);
+        await loadPage(slug);
+        const layout = await b.eval(`
+          const slot = document.querySelector(".prog .slot:nth-child(1)");
+          const rect = (selector) => slot.querySelector(selector).getBoundingClientRect().toJSON();
+          return {
+            card: rect(".cardhost"), rail: rect(".rail"), step: rect(".step"), nav: rect(".nav"),
+            scrollWidth: document.documentElement.scrollWidth, viewportWidth: innerWidth,
+          };`);
+        assert.ok(Math.abs(layout.card.width - cardWidth) < 1,
+          `expected card width ${cardWidth}px, got ${layout.card.width}px`);
+        const practiceHeight = layout.card.width * 87 / 63;
+        assert.ok(layout.card.height >= practiceHeight - 1, "card keeps at least the practice aspect ratio");
+        if (slug === "d-kurd-9") {
+          assert.ok(layout.card.height <= practiceHeight + 1, "the standard card fits the practice aspect ratio");
+        }
+        assert.ok(layout.card.bottom < layout.rail.top && layout.rail.bottom < layout.step.top &&
+          layout.step.bottom < layout.nav.top, "progression, counter and arrows follow the card in order");
+        assert.ok(layout.scrollWidth <= layout.viewportWidth + 1, "the guide fits without horizontal scrolling");
+      });
+    }
+
+    test("FT: both guide faces match the app for the same chord, card box and viewport", async () => {
+      await b.setViewport(390, 780, true);
+      await loadPage("d-kurd-10");
+      const width = await b.eval('return document.querySelector(".cardhost").getBoundingClientRect().width;');
+      const measure = (face, flip, nameSelector, app) => b.eval(`
+        const face = ${face};
+        const flip = ${flip};
+        if (flip) {${app ? 'flip.style.transition = "none"; flip.classList.add("flip");' : 'flip.parentNode.querySelector(".inner").style.transition = "none"; flip.checked = true;'}}
+        const r = face.getBoundingClientRect();
+        const css = getComputedStyle(face);
+        const bounds = (selector) => {
+          const e = face.querySelector(selector);
+          if (!e) return null;
+          const p = e.getBoundingClientRect();
+          return [p.left - r.left, p.top - r.top, p.width, p.height, parseFloat(getComputedStyle(e).fontSize)];
+        };
+        const frame = ${app ? 'getComputedStyle(face, "::before").backgroundColor' : 'css.boxShadow.match(/rgb\\([^)]*\\)(?=[^,]*inset)/)?.[0]'};
+        return {
+          radius: css.borderRadius, overflow: css.overflow, frame,
+          face: [r.width, r.height],
+          headerLeft: bounds(".hdr .l"), headerRight: bounds(".hdr .r"),
+          name: flip ? bounds(${JSON.stringify(nameSelector)}) : null,
+          diagram: flip ? null : bounds("svg"),
+          notes: flip ? null : bounds(".notesline"),
+          numbers: flip ? null : bounds(".numline"),
+          content: face.querySelector(flip ? ${JSON.stringify(nameSelector)} : ".notesline").textContent,
+          title: face.querySelector(".hdr .l")?.textContent.replace(/\\s+/g, ""),
+        };
+      `);
+      await b.eval("return document.fonts.ready.then(() => true);");
+      const sr = 'document.querySelector(".cardhost").shadowRoot';
+      const guideAnswer = await measure(sr + '.querySelector(".back")', "null", ".fname", false);
+      const guideName = await measure(sr + '.querySelector(".front")', sr + '.querySelector(".flip")', ".fname", false);
+      await b.send("Page.navigate", { url: URL });
+      await b.waitFor('typeof faceHTML === "function" && !!document.querySelector("#front .hdr")');
+      await b.eval(`
+        const d = DECKS.find(d => d.id === "kurd");
+        const scene = document.querySelector(".scene");
+        scene.style.cssText = "width:${width}px;height:${width * 87 / 63}px;max-width:none";
+        document.documentElement.style.setProperty("--ga", d.colors.ga);
+        document.querySelector("#card").classList.remove("flip");
+        document.querySelector("#front").innerHTML = faceHTML(d, d.chords[0], 1, "answer", false);
+        document.querySelector("#back").innerHTML = faceHTML(d, d.chords[0], 1, "backS", false);
+        // This harness blocks web fonts. Use the guide's existing fallback on
+        // the comparison headers so the test measures layout, not font availability.
+        document.querySelectorAll("#card .hdr > div").forEach(el => {
+          el.style.fontFamily = '"Nunito Sans", system-ui, sans-serif';
+        });
+        return document.fonts.ready.then(() => true);
+      `);
+      const appAnswer = await measure('document.querySelector("#front")', "null", ".bigname", true);
+      const appName = await measure('document.querySelector("#back")', 'document.querySelector("#card")', ".bigname", true);
+      for (const [actual, expected] of [[guideAnswer, appAnswer], [guideName, appName]]) {
+        for (const key of ["radius", "overflow", "frame", "title", "content"]) {
+          assert.strictEqual(actual[key], expected[key], key);
+        }
+        for (const key of ["face", "headerLeft", "headerRight", "diagram", "notes", "numbers", "name"]) {
+          if (expected[key] === null) continue;
+          for (const [i, value] of expected[key].entries()) {
+            assert.ok(Math.abs(actual[key][i] - value) < 1,
+              `${key} component ${i}: guide ${actual[key][i]}, app ${value}`);
+          }
+        }
+      }
+    });
+
     test("FT: the shipped scroll margin covers the tallest nav-bottom to chord-name-top distance over every scale page at 380x780", async () => {
       await b.setViewport(380, 780, true);
       const fs = require("node:fs");
