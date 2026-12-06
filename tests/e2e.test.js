@@ -16051,7 +16051,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
               viewport: innerHeight, overflow: document.documentElement.scrollWidth > innerWidth,
               logo: !link.querySelector("img").hidden, target: link.target, rel: link.rel };
           });`);
-          assert.match(link.text, /^Practice this scale\s+handpantheory\.com$/);
+          assert.equal(link.text, "Practice this scale");
           assert.ok(link.height >= 44 && link.bottom <= link.viewport && !link.overflow);
           assert.deepEqual([link.logo, link.target, link.rel], [false, "_blank", "noopener noreferrer"]);
           const url = new globalThis.URL(link.href);

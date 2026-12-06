@@ -46,11 +46,7 @@
     credit.hidden = unbranded && !showLink;
     practiceLink.hidden = !showLink;
     creditLabel.hidden = unbranded || showLink;
-    practiceLink.classList.toggle("is-neutral", unbranded);
     element("practice-link-action").textContent = unbranded ? "Practice this scale" : "Powered by Handpan Theory";
-    const domain = element("practice-link-domain");
-    domain.hidden = !unbranded;
-    domain.textContent = unbranded ? "handpantheory.com" : "";
     for (const mark of credit.querySelectorAll("img")) mark.hidden = brand !== "co";
     practiceLink.removeAttribute("href");
     if (!showLink) return;

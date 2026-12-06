@@ -34,9 +34,6 @@ main{display:grid;justify-items:center;gap:4px;padding:6px 12px;--card-width:min
 #credit{order:3}
 #practice-link{color:#f6f4ed;display:inline-flex;align-items:center;gap:6px;min-height:44px;padding-inline:8px;text-decoration:underline;text-underline-offset:3px}
 #practice-link svg{width:16px;height:16px;flex:none}
-#practice-link.is-neutral{max-width:100%;flex-wrap:wrap;justify-content:center;gap:2px 6px;text-decoration:none;text-align:center}
-#practice-link.is-neutral #practice-link-action{text-decoration:underline;text-underline-offset:3px}
-#practice-link-domain{color:#ded5c7;font-size:.875em;overflow-wrap:anywhere}
 #practice-link:focus-visible{outline:2px solid #f4d187;outline-offset:1px;border-radius:6px}
 .card{position:relative;width:100%;aspect-ratio:63/87;perspective:1400px}
 .hdr{display:flex;justify-content:space-between;align-items:flex-start;gap:0;padding:11px 13px 0}
@@ -80,7 +77,6 @@ main{display:grid;justify-items:center;gap:4px;padding:6px 12px;--card-width:min
   <a id="practice-link" target="_blank" rel="noopener noreferrer" aria-describedby="practice-link-hint">
     <img src="/brand/mark.svg" alt="" hidden><span id="practice-link-action">Powered by Handpan Theory</span>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M13 4h7v7m0-7-9 9m6 0v6H5V7h6"/></svg>
-    <span id="practice-link-domain" hidden></span>
   </a>
   <span id="practice-link-hint" hidden>Opens in a new tab</span>
   <span id="credit-label" hidden><img src="/brand/mark.svg" alt="" hidden>Powered by Handpan Theory</span>
@@ -356,11 +352,7 @@ const EMBED_CATALOG = [
     credit.hidden = unbranded && !showLink;
     practiceLink.hidden = !showLink;
     creditLabel.hidden = unbranded || showLink;
-    practiceLink.classList.toggle("is-neutral", unbranded);
     element("practice-link-action").textContent = unbranded ? "Practice this scale" : "Powered by Handpan Theory";
-    const domain = element("practice-link-domain");
-    domain.hidden = !unbranded;
-    domain.textContent = unbranded ? "handpantheory.com" : "";
     for (const mark of credit.querySelectorAll("img")) mark.hidden = brand !== "co";
     practiceLink.removeAttribute("href");
     if (!showLink) return;
