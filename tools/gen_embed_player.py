@@ -31,13 +31,17 @@ def catalog_artifacts():
             chord_name = guides.chord_name_html(chord)
             name = html.escape(names[index - 1])
             hidden = "" if index == 1 else " hidden"
+            card_id = f"{slug}-card-{index}"
+            notes = html.escape(chord["notes"])
             cards.append(
                 f'<section class="card" aria-label="{name} chord"{hidden}>'
+                f'<span id="{card_id}-notes" class="sr">{notes}</span>'
                 f'<div class="flip-inner"><div class="widget-face widget-answer">{answer}</div>'
                 f'<div class="widget-face widget-name" aria-hidden="true">{header}'
-                f'<div class="widget-prompt"><div>{chord_name}</div></div></div></div>'
+                f'<div class="widget-prompt"><div id="{card_id}-name">{chord_name}</div></div></div></div>'
                 f'<button class="flip-card" type="button" aria-label="Flip card: {name}" '
-                f'aria-pressed="false"></button></section>'
+                f'aria-pressed="false" aria-describedby="{card_id}-notes" '
+                f'data-notes="{card_id}-notes" data-name="{card_id}-name"></button></section>'
             )
         fields = tuning["fields"].values()
         ding, = (field for field in fields if field[3] == "ding")

@@ -16213,6 +16213,14 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         await b.send("Page.navigate", { url: embedOrigin() + "/embed/v1/player/#catalog=d-kurd-9&brand=co" });
         const step = index => b.waitFor('document.getElementById("count")?.textContent === "' + index + ' / 3"');
         await step(1);
+        const baseline = await b.eval(`const card = document.querySelector(${JSON.stringify(card)}).getBoundingClientRect();
+          const rail = document.querySelector(".rail");
+          const active = rail.querySelector("[aria-current=step]");
+          return { ratio:card.width/card.height, rail:getComputedStyle(rail).justifyContent,
+            underline:getComputedStyle(active).textDecorationLine };`);
+        assert.ok(Math.abs(baseline.ratio - 63/87) < .001);
+        assert.equal(baseline.rail, "center");
+        assert.equal(baseline.underline, "underline");
         await b.click(flip);
         assert.equal(await b.eval('return document.querySelector(".flipped .widget-prompt").textContent;'), "Dm");
         assert.equal(await b.eval('return document.getElementById("count").textContent;'), "1 / 3");

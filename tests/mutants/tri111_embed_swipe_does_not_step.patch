@@ -3,8 +3,12 @@
 diff --git a/embed/v1/player/index.html b/embed/v1/player/index.html
 --- a/embed/v1/player/index.html
 +++ b/embed/v1/player/index.html
-@@ -406,3 +406,3 @@ const EMBED_CATALOG = [
-       animateCard(card, swipe.xf(dx), swipe.xf(-release.dir * innerWidth), swipe.OUT_MS, swipe.OUT_EASE, () => {
--        move(release.dir);
-+        move(0);
-         animateCard(cards[current], `translate3d(${release.dir * swipe.IN_PX}px,0,0)`, "none", swipe.IN_MS, swipe.EASE);
+@@ -516,7 +516,7 @@
+       ? { end: innerWidth, duration: swipe.OUT_MS, easing: swipe.OUT_EASE }
+       : swipe.outTiming(mouseVelocity, dir, dx, innerWidth);
+     animateCard(card, swipe.xf(dx), swipe.xf(-dir * timing.end), timing.duration, timing.easing, () => {
+-      move(dir, fromWheel);
++      if (fromWheel) move(dir, fromWheel);
+       animateCard(cards[current], swipe.xf(dir * swipe.IN_PX), "none", swipe.IN_MS, swipe.EASE);
+     });
+   }
