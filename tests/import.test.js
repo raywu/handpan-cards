@@ -1173,7 +1173,6 @@ describe("IH: compose", () => {
   const compose = (f) => plain(importer.compose(Object.assign({ ding: "", top: "", inner: "", bottom: "" }, f)));
   const RIM8 = "A Bb C D E F G A";
   const lineOf = (s) => core.formatSeed(core.parseSeed(s).value.fields);
-  const unclean = (r, f) => assert.ok(!r.ok && r.errors[f] !== null, f + " carries an error");
 
   test("IH: compose infers rim and inner octaves exactly as parseSeed does for the same line", () => {
     const r = compose({ ding: "D3", top: RIM8, inner: "C D" });

@@ -34,10 +34,6 @@ function fieldIds(spec) {
   return Object.keys(spec).filter((k) => k !== "_geom");
 }
 
-function zoneIds(spec, zones) {
-  return fieldIds(spec).filter((k) => zones.indexOf(spec[k][3]) >= 0);
-}
-
 test("R, cy, title, credit, legend_lines and colours carry through unchanged", () => {
   const deck = deckById("hijaz");
   const built = HPE.pdfdeck.fromBuiltin(deck, deck.print);
