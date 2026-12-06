@@ -242,7 +242,7 @@ class ZhPageTest(unittest.TestCase):
                             markup = markup.replace('class="badge"', 'class="badge" lang="en"')
                         self.assertEqual(rendered.count(markup), 1)
                     if script == "zh-Hans":
-                        self.assertEqual(rendered.count('<div class="r" lang="en">'), 3)
+                        self.assertEqual(rendered.count('<div class="r" lang="en">'), 6)
 
     def test_zh_pages_link_the_published_101_for_their_language(self):
         with tempfile.TemporaryDirectory() as tmp:
