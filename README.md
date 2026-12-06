@@ -29,6 +29,10 @@ The [scale guide hub](https://handpantheory.com/scales/) includes chord charts, 
 - Select **Standard** or **Neotone** for your instrument. The outlines suggest where to place notes. Use the **Layout** tab for layout controls, then choose **Save scale**.
 - Tap the pencil on the selected scale to edit it. Use the header’s Share or Copy link button to share a link that opens the scale and its layout.
 
+## Embedding a chord player
+
+Use **Embed this scale** on the D Kurd 9 or D Kurd 10 guide to copy an iframe for your site. If you copied an earlier snippet, replace it with freshly copied code to enable the **Powered by Handpan Theory** link. The new snippet lets the link open the exact scale in a new tab and shares only your storefront origin with the iframe.
+
 ## Printing
 
 DOWNLOAD PDF in the menu builds the chord cards for the shown scale in the browser. Pick Letter or A4. The cards are poker size, 3x3 per sheet. Print at 100% and check the calibration bar with a ruler. The PDF uses the current **Color-code notes** setting.
