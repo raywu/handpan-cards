@@ -511,7 +511,7 @@ class ScalePagesTest(unittest.TestCase):
                     self.assertIn(colors["root"], body)
                     self.assertIn(colors["tone"], body)
                     self.assertRegex(body, r"background:\s*#fff")
-                    self.assertRegex(body, r"\.front,\.card\{[^}]*border:\s*3\.2px solid var\(--root\)")
+                    self.assertRegex(body, r"\.face\{[^}]*inset 0 0 0 3\.2px var\(--ga\)")
                     self.assertNotIn("<script", body)
 
     def test_card_palette_matches_the_row(self):
@@ -708,6 +708,9 @@ class StepperTest(unittest.TestCase):
                     self.assertIn('aria-label="Flip card: ', body)
                     front = re.search(r'<div class="face front">(.*?)</div></div><div class="face back">', body, re.S).group(1)
                     self.assertNotIn("hint", front)
+                    self.assertEqual(body.count('<div class="hdr">'), 2)
+                    self.assertEqual(front.split('<div class="hdr">')[1].split('<div class="prompt"')[0],
+                                     body.split('<div class="hdr">')[2].split('<div class="diagwrap"')[0])
                     self.assertNotIn("<svg", front)
                     back = body.split('class="face back"')[1]
                     self.assertIn("<svg", back)
@@ -811,6 +814,13 @@ class SwipeScriptTest(unittest.TestCase):
         html = re.sub(r"<style>[^<]*</style>(?=<label class=\"wrap\">)", "<style></style>", html)
         html = re.sub(r"<header>.*?(?=<h1>)", "<header>", html, count=1, flags=re.S)
         html = html.replace('<div class="hint">Tap to reveal the notes</div>', "")
+        # Normalize the duplicated header and its prompt on the flipped face.
+        # The answer header, diagram, fallback controls and article remain pinned.
+        html = re.sub(r'(<div class="face front">)<div class="hdr">.*?</div></div><div class="prompt" style="font-size:[^"]+">(<div class="fname">.*?</div>)</div>',
+                      r'\1\2', html)
+        html = re.sub(r'(<div class="face front">)<div class="fdeg">[^<]*</div>', r'\1', html)
+        html = re.sub(r'(<div class="face back">)<div class="card">(.*?</div></div>)</div>(</div></div></label>)',
+                      r'\1\2\3', html)
         html = re.sub(r'<div class="nav">.*?</div></div>', '<div class="nav"></div></div>', html)
         return re.sub(r"scroll-margin-top:min\(\d+px,", "scroll-margin-top:min(Npx,", html)
 
@@ -838,7 +848,7 @@ class SwipeScriptTest(unittest.TestCase):
                       "box-shadow:0 12px 34px rgba(0,0,0,.5), 0 2px 8px rgba(0,0,0,.4)", "padding:3.2px"):
             self.assertIn(value, app)
         for value in ("perspective:1400px", "transition:transform .45s cubic-bezier(.2,.7,.25,1)", "border-radius:12px",
-                      "box-shadow:0 12px 34px rgba(0,0,0,.5), 0 2px 8px rgba(0,0,0,.4)", "border:3.2px solid var(--root)"):
+                      "box-shadow:0 12px 34px rgba(0,0,0,.5), 0 2px 8px rgba(0,0,0,.4)", "inset 0 0 0 3.2px var(--ga)"):
             self.assertIn(value, css)
 
     def test_the_answer_face_is_the_default_and_the_name_face_the_flip(self):
