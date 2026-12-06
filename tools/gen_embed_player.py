@@ -5,7 +5,6 @@ import argparse
 import html
 import json
 from pathlib import Path
-import re
 import sys
 
 import gen_scale_page as guides
@@ -14,7 +13,6 @@ import gen_scale_page as guides
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "embed/v1"
 CATALOG = ("d-kurd-9", "d-kurd-10")
-CARD = re.compile(r'<div class="card">(.*?)</div></div></div></label>\s*</template>', re.S)
 
 
 def catalog_artifacts():
@@ -29,14 +27,12 @@ def catalog_artifacts():
         cards = []
         names = guides.chord_names(tuning)
         for index, chord in enumerate(tuning["cards"], 1):
-            compiled = CARD.findall(guides.card_html(row, tuning, chord, index, len(names)))
-            if len(compiled) != 1:
-                raise ValueError(f"Unrecognized card markup for {slug} chord {index}")
+            _, answer = guides.card_answer(row, tuning, chord)
             name = html.escape(names[index - 1])
             hidden = "" if index == 1 else " hidden"
             cards.append(
                 f'<section class="card" aria-label="{name} chord"{hidden}>'
-                f'{compiled[0]}</section>'
+                f'{answer}</section>'
             )
         fields = tuning["fields"].values()
         ding, = (field for field in fields if field[3] == "ding")
