@@ -31,7 +31,7 @@ The [scale guide hub](https://handpantheory.com/scales/) includes chord charts, 
 
 ## Embedding a chord player
 
-Use **Embed this scale** on the D Kurd 9 or D Kurd 10 guide to copy an iframe for your site. If you copied an earlier snippet, replace it with freshly copied code to enable the **Powered by Handpan Theory** link. The new snippet lets the link open the exact scale in a new tab and shares only your storefront origin with the iframe.
+Use **Embed this scale** on the D Kurd 9 or D Kurd 10 guide to copy an iframe for your site. If you copied an earlier snippet, replace it with freshly copied code to enable the **Powered by Handpan Theory** link. For an Unbranded player, turn on **Show practice link** to offer the same handoff without a logo. In a developer record, use `"brand": "none", "practice": "1"`. The new snippet lets the link open the exact scale in a new tab and shares only your storefront origin with the iframe.
 
 ## Printing
 

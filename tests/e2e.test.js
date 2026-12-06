@@ -16015,6 +16015,64 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       }
     });
 
+    test("EMBED: Unbranded practice link is opt-in and keeps the exact catalog scale", async () => {
+      const fragment = "#catalog=d-kurd-9&brand=none";
+      const player = embedOrigin() + "/embed/v1/player/";
+      try {
+        await loadPreview("?lang=zh-Hant" + fragment);
+        const selectBrand = brand => b.eval(`const select = document.getElementById("brand");
+          select.value = ${JSON.stringify(brand)};
+          select.dispatchEvent(new Event("change", { bubbles: true }));
+        `);
+        await b.waitFor('document.querySelector("#practice-option") && !document.querySelector("#practice-option").hidden',
+          { label: "the Unbranded practice-link option" });
+        const option = "#practice-option input";
+        assert.equal(await value("embed-link"), player + fragment);
+        assert.equal(await b.eval('return document.getElementById("practice-option").textContent.includes("顯示練習連結");'), true);
+        await b.click(option);
+        assert.equal(await value("embed-link"), player + fragment + "&practice=1");
+        assert.match(await value("embed-code"), /\?linkout=1#catalog=d-kurd-9&amp;brand=none&amp;practice=1/);
+        await selectBrand("co");
+        assert.equal(await b.eval('return document.getElementById("practice-option").hidden;'), true);
+        await selectBrand("none");
+        assert.equal(await b.eval('return document.getElementById("practice").checked;'), false);
+        assert.equal(await value("embed-link"), player + fragment);
+        await loadPreview(fragment + "&practice=1");
+        assert.equal(await b.eval('return document.getElementById("practice").checked;'), true);
+
+        for (const width of [320, 380, 680]) {
+          await b.setViewport(width, 520, width < 600);
+          await b.send("Page.navigate", { url: player + "?qa=" + width + fragment + "&practice=1" });
+          await b.waitFor('document.getElementById("count")?.textContent === "1 / 3"');
+          const link = await b.eval(`return document.fonts.ready.then(() => {
+            const link = document.querySelector("#practice-link");
+            const bounds = link.getBoundingClientRect();
+            return { href: link.href, text: link.innerText.trim(), height: bounds.height, bottom: bounds.bottom,
+              viewport: innerHeight, overflow: document.documentElement.scrollWidth > innerWidth,
+              logo: !link.querySelector("img").hidden, target: link.target, rel: link.rel };
+          });`);
+          assert.match(link.text, /^Practice this scale\s+handpantheory\.com$/);
+          assert.ok(link.height >= 44 && link.bottom <= link.viewport && !link.overflow);
+          assert.deepEqual([link.logo, link.target, link.rel], [false, "_blank", "noopener noreferrer"]);
+          const url = new globalThis.URL(link.href);
+          assert.equal(url.origin, "https://handpantheory.com");
+          assert.equal(url.hash, "#s=6/(D3)_A3_Bb3_C4_D4_E4_F4_G4_A4/D+Kurd+9/300038");
+          assert.deepEqual(Object.fromEntries(url.searchParams), {
+            utm_source: "unknown", utm_content: "D Kurd 9", utm_campaign: "embed_widget",
+          });
+        }
+        await b.eval('location.hash = "catalog=d-kurd-9&brand=none";');
+        await b.waitFor('document.getElementById("credit").hidden');
+        for (const hash of [fragment + "&practice=no", fragment + "&practice=1&practice=1", "#catalog=d-kurd-9&brand=co&practice=1"]) {
+          await b.send("Page.navigate", { url: player + hash });
+          await b.waitFor('!document.getElementById("message").hidden');
+          assert.equal(await b.eval('return document.getElementById("credit").hidden;'), true);
+        }
+      } finally {
+        await freshLoad();
+      }
+    });
+
     test("EMBED: clipboard denial selects the exact code or link", async () => {
       try {
         await loadPreview("#catalog=d-kurd-9");

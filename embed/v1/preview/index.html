@@ -33,6 +33,9 @@ button.primary{background:var(--action);color:#fff;border-color:var(--action)}
 #preview label{margin-top:10px}
 #preview h2{font-size:1.45rem}
 #preview select{width:min(100%,242px)}
+#practice-option label{display:flex;align-items:center;gap:8px;min-height:44px}
+#practice{accent-color:var(--action);width:18px;height:18px;margin:0}
+#practice-help{font-size:.875rem}
 #player{display:block;width:100%;height:520px;border:0;border-radius:12px;background:#211f1b;margin:14px 0 6px}
 #player-link{display:inline-flex;align-items:center;min-height:44px;overflow-wrap:anywhere}
 #status{color:var(--muted);min-height:1.55em}
@@ -59,6 +62,10 @@ details label{margin-block:8px}
       <option value="co" data-label="co">Co-branded</option>
       <option value="none" data-label="none">Unbranded</option>
     </select>
+    <div id="practice-option" hidden>
+      <label for="practice"><input type="checkbox" id="practice" aria-describedby="practice-help"><span data-label="practiceLink">Show practice link</span></label>
+      <p id="practice-help" class="muted" data-label="practiceHelp">Opens handpantheory.com in a new tab.</p>
+    </div>
     <div class="actions">
       <button class="primary" type="button" id="copy-code" data-label="copyCode">Copy embed code</button>
       <button type="button" id="copy-link" data-label="copyLink">Copy player link</button>
@@ -104,7 +111,7 @@ details label{margin-block:8px}
 
   const MAX_FRAGMENT_LENGTH = 1024;
   const BRAND_OPTIONS = new Set(["credit", "co", "none"]);
-  const RECORD_KEYS = new Set(["catalog", "scale", "name", "layout", "brand"]);
+  const RECORD_KEYS = new Set(["catalog", "scale", "name", "layout", "brand", "practice"]);
   const PLAYER_PATH = "/embed/v1/player/";
   const PREVIEW_PATH = "/embed/v1/preview/";
 
@@ -138,13 +145,17 @@ details label{margin-block:8px}
       return failure("INVALID_RECORD", "Enter a JSON object with a catalog ID or scale note line.");
     }
     if (Object.keys(record).some(key => !RECORD_KEYS.has(key))) {
-      return failure("UNKNOWN_FIELD", "Use the catalog, scale, name, layout and brand fields.");
+      return failure("UNKNOWN_FIELD", "Use the catalog, scale, name, layout, brand and practice fields.");
     }
     if (record.catalog !== undefined && record.scale !== undefined) {
       return failure("AMBIGUOUS_SCALE", "Use either a catalog ID or a scale note line.");
     }
     const brand = record.brand === undefined ? "credit" : record.brand;
     if (!BRAND_OPTIONS.has(brand)) return failure("UNSUPPORTED_ATTRIBUTION", "Choose discreet credit, co-branded credit or unbranded.");
+    const practice = record.practice;
+    if (practice !== undefined && (brand !== "none" || practice !== "1")) {
+      return failure("INVALID_PRACTICE_LINK", 'Set practice to "1" with unbranded attribution.');
+    }
     const layout = record.layout === undefined ? "standard" : record.layout;
     if (!["standard", "manual", "neotone"].includes(layout)) {
       return failure("UNSUPPORTED_LAYOUT", "Use Standard for a catalog player.");
@@ -175,6 +186,7 @@ details label{margin-block:8px}
     const value = { catalog: tuning.id };
     if (displayName && displayName.toLowerCase() !== tuning.name.toLowerCase()) value.name = displayName;
     if (brand !== "credit") value.brand = brand;
+    if (practice !== undefined) value.practice = practice;
     if (layout !== "standard") {
       return failure("UNSUPPORTED_LAYOUT", "The player cannot preserve these note positions. You can explicitly preview the same notes in the catalog layout.", value);
     }
@@ -261,7 +273,9 @@ const EMBED_PREVIEW_COPY = {
     "linkCopied": "Player-Link kopiert.",
     "openPlayer": "Akkordplayer für {name} öffnen (Englisch)",
     "playerTitle": "Akkordfolge für {name}",
-    "developer": "Entwicklerwerkzeuge (Englisch)"
+    "developer": "Entwicklerwerkzeuge (Englisch)",
+    "practiceLink": "Übungslink anzeigen",
+    "practiceHelp": "Öffnet handpantheory.com in einem neuen Tab."
   },
   "ja": {
     "heading": "スケールを埋め込む",
@@ -281,7 +295,9 @@ const EMBED_PREVIEW_COPY = {
     "linkCopied": "リンクをコピーしました。",
     "openPlayer": "{name} のコードプレーヤーを開く（英語）",
     "playerTitle": "{name} のコード進行",
-    "developer": "開発者向けツール（英語）"
+    "developer": "開発者向けツール（英語）",
+    "practiceLink": "練習リンクを表示",
+    "practiceHelp": "新しいタブで handpantheory.com を開きます。"
   },
   "zh-Hant": {
     "heading": "嵌入音階",
@@ -301,7 +317,9 @@ const EMBED_PREVIEW_COPY = {
     "linkCopied": "已複製播放器連結。",
     "openPlayer": "開啟 {name} 和弦播放器（英文）",
     "playerTitle": "{name} 和弦進行",
-    "developer": "開發者工具（英文）"
+    "developer": "開發者工具（英文）",
+    "practiceLink": "顯示練習連結",
+    "practiceHelp": "在新分頁開啟 handpantheory.com。"
   },
   "zh-Hans": {
     "heading": "嵌入音阶",
@@ -321,7 +339,9 @@ const EMBED_PREVIEW_COPY = {
     "linkCopied": "已复制播放器链接。",
     "openPlayer": "打开 {name} 和弦播放器（英文）",
     "playerTitle": "{name} 和弦进行",
-    "developer": "开发者工具（英文）"
+    "developer": "开发者工具（英文）",
+    "practiceLink": "显示练习链接",
+    "practiceHelp": "在新标签页打开 handpantheory.com。"
   },
   "es": {
     "heading": "Insertar una escala",
@@ -341,7 +361,9 @@ const EMBED_PREVIEW_COPY = {
     "linkCopied": "Enlace copiado.",
     "openPlayer": "Abrir el reproductor de {name} (en inglés)",
     "playerTitle": "Progresión de acordes de {name}",
-    "developer": "Herramientas para desarrolladores (en inglés)"
+    "developer": "Herramientas para desarrolladores (en inglés)",
+    "practiceLink": "Mostrar enlace para practicar",
+    "practiceHelp": "Abre handpantheory.com en una pestaña nueva."
   },
   "fr": {
     "heading": "Intégrer une gamme",
@@ -361,7 +383,9 @@ const EMBED_PREVIEW_COPY = {
     "linkCopied": "Lien du lecteur copié.",
     "openPlayer": "Ouvrir le lecteur de {name} (en anglais)",
     "playerTitle": "Progression d’accords de {name}",
-    "developer": "Outils pour développeurs (en anglais)"
+    "developer": "Outils pour développeurs (en anglais)",
+    "practiceLink": "Afficher un lien pour pratiquer",
+    "practiceHelp": "Ouvre handpantheory.com dans un nouvel onglet."
   },
   "it": {
     "heading": "Incorpora una scala",
@@ -381,7 +405,9 @@ const EMBED_PREVIEW_COPY = {
     "linkCopied": "Link copiato.",
     "openPlayer": "Apri il lettore di {name} (in inglese)",
     "playerTitle": "Progressione di accordi di {name}",
-    "developer": "Strumenti per sviluppatori (in inglese)"
+    "developer": "Strumenti per sviluppatori (in inglese)",
+    "practiceLink": "Mostra il link per esercitarti",
+    "practiceHelp": "Apre handpantheory.com in una nuova scheda."
   }
 };
 (() => {
@@ -412,6 +438,7 @@ const EMBED_PREVIEW_COPY = {
   const status = element("status");
   const heading = element("preview-title");
   const brand = element("brand");
+  const practice = element("practice");
   const embedCode = element("embed-code");
   const embedLink = element("embed-link");
   const example = { catalog: "d-kurd-10" };
@@ -457,6 +484,8 @@ const EMBED_PREVIEW_COPY = {
     const name = output.name;
     heading.textContent = name;
     brand.value = savedRequest.brand || "credit";
+    element("practice-option").hidden = brand.value !== "none";
+    practice.checked = savedRequest.practice === "1";
     element("layout-status").hidden = !selectedCatalogPositions;
     player.title = label("playerTitle", "{name} chord progression", name);
     player.src = output.embedPlayer;
@@ -512,7 +541,17 @@ const EMBED_PREVIEW_COPY = {
     selectedCatalogPositions = true;
     show(defaultRecord, true);
   });
-  brand.addEventListener("change", () => show({ ...savedRequest, brand: brand.value }));
+  brand.addEventListener("change", () => {
+    const record = { ...savedRequest, brand: brand.value };
+    delete record.practice;
+    show(record);
+  });
+  practice.addEventListener("change", () => {
+    const record = { ...savedRequest };
+    if (practice.checked) record.practice = "1";
+    else delete record.practice;
+    show(record);
+  });
   element("copy-code").addEventListener("click", () => copy(embedCode, "codeCopied", "Embed code copied."));
   element("copy-link").addEventListener("click", () => copy(embedLink, "linkCopied", "Player link copied."));
   window.addEventListener("hashchange", resolveInitial);
