@@ -21,7 +21,7 @@ CUSTOM_SCALE_LOCALES = {
 }
 CUSTOM_SCALE_DIRS = tuple(CUSTOM_SCALE_LOCALES.values())
 CUSTOM_SCALE_PAGES = {path + "/index.html" for path in CUSTOM_SCALE_DIRS}
-EXAMPLE_SCALE_FRAGMENT = "s=6/(D3)_A3_C4_D4_F4_G4_A4_C5/Example+D3+handpan/2717d0"
+EXAMPLE_SCALE_FRAGMENT = "s=6/(D3)_A3_Bb3_C4_D4_E4_F4_G4_A4_C5/D+Kurd+10/palette-7/6d15e5"
 
 
 def read(name):
@@ -303,6 +303,14 @@ class SiteFilesTest(unittest.TestCase):
                                  "entry": ["custom-scale-guide"], "lang": [locale],
                              }}
                 self.assertTrue({"add", EXAMPLE_SCALE_FRAGMENT} <= fragments, fragments)
+                share = [link.get("href") for link in tags["a"] if "guide-listing-link" in link.get("class", "").split()]
+                self.assertEqual(share, [SITE + "#" + EXAMPLE_SCALE_FRAGMENT])
+                players = [tag for tag in tags["div"] if tag.get("class") == "prog"]
+                self.assertEqual(len(players), 1)
+                self.assertTrue(players[0].get("aria-label"))
+                steps = [tag for tag in tags["input"] if tag.get("name") == "step"]
+                self.assertEqual([step.get("id") for step in steps], ["p1", "p2", "p3"])
+                self.assertIn("checked", steps[0])
 
     def test_custom_scale_guides_match_the_checked_generator(self):
         subprocess.run([sys.executable, os.path.join(ROOT, "tools", "gen_scale_page.py"),
