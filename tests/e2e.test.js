@@ -16496,9 +16496,19 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         assert.equal(before.name,"Guide recipient test");
         assert.equal(before.anchor,"between");
         assert.ok(before.chords > 0);
-        await b.eval('Object.defineProperty(navigator,"clipboard",{value:{writeText:async v=>{window.guideShare=v}}});');
+        await b.send("Page.bringToFront");
+        await b.eval(`Object.defineProperty(navigator, "share", {value: undefined});
+          Object.defineProperty(navigator, "clipboard", {
+            value: {writeText: async text => { window.guideShare = text; }}
+          });`);
+        await b.waitFor(`(() => {
+          const button = document.getElementById("share-copy");
+          const box = button.getBoundingClientRect();
+          return !document.hidden && !button.disabled && !button.closest("[inert]") &&
+            button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+        })()`, {label: "the saved scale Copy link button to receive input"});
         await b.click("#share-copy");
-        await b.waitFor('Boolean(window.guideShare)');
+        await b.waitFor('Boolean(window.guideShare)', {label: "the real Copy link action to write the saved scale URL"});
         const shared = await b.eval("return window.guideShare;");
         const copy = new globalThis.URL(shared);
         assert.equal(copy.search,"");
