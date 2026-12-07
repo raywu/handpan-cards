@@ -53,13 +53,7 @@ CUSTOM_SCALE_ROUTES = {
     "zh-Hant": ("/zh-hant/custom-scale/", "繁體中文"),
     "zh-Hans": ("/zh-hans/custom-scale/", "简体中文"),
 }
-CUSTOM_SCALE_EXAMPLE = {
-    "slug": "custom-scale-example",
-    "typed": "Example D3 handpan",
-    "seed": "(D3) A3 C4 D4 F4 G4 A4 C5",
-    "palette": 0,
-    "pick": [1],
-}
+CUSTOM_SCALE_EXAMPLE_SLUG = "d-kurd-10"
 COHORT_NAMES = {"ja": "Japanese", "de": "German"}
 SITE_DIR = ROOT
 CHINESE_SCRIPTS = ("zh-Hant", "zh-Hans")
@@ -543,6 +537,9 @@ def notes_line(fields, bottom_label="Bottom shell", ding_label="ding", punct=(",
     return line
 
 
+PROGRESSION_FRAME = """.prog{isolation:isolate;--bg:#0f0e0b;--fg:#f6f4ed;--muted:#a9a39a;--s:#1a1814;--h:#3a352d;--t:#44e0d8;--r:@DARK@}.prog::before{content:"";position:absolute;top:-12px;bottom:-14px;left:50%;width:min(calc(100% + 20px),448px);transform:translateX(-50%);z-index:-1;border-radius:12px;background:var(--bg)}"""
+
+
 CSS_HEAD = """:root{color-scheme:light;--bg:#f6f4ed;--fg:#242424;--muted:#5e5850;--s:#ffffff;--h:#8a847b;--t:#242424;--act:#6756b5;--r:@LIGHT@}
 body{background:var(--bg);color:var(--fg);font-family:"Nunito Sans",system-ui,sans-serif;font-size:16px;line-height:1.5;margin:0;padding:20px 16px 48px}
 main{max-width:1080px;margin:0 auto;display:flex;flex-direction:column;gap:28px}
@@ -556,7 +553,7 @@ section.plain h2,section.history h2{color:var(--fg);font-size:20px;margin:0 0 4p
 .ctas{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
 .open{align-self:flex-start;background:var(--act);color:#fff;border:1px solid var(--act);text-decoration:none;font-weight:700;letter-spacing:.06em;font-size:14px;border-radius:12px;padding:11px 15px}
 .open.ghost{background:var(--s);color:var(--act);border-color:var(--h)}
-.prog{isolation:isolate;--bg:#0f0e0b;--fg:#f6f4ed;--muted:#a9a39a;--s:#1a1814;--h:#3a352d;--t:#44e0d8;--r:@DARK@}.prog::before{content:"";position:absolute;top:-12px;bottom:-14px;left:50%;width:min(calc(100% + 20px),448px);transform:translateX(-50%);z-index:-1;border-radius:12px;background:var(--bg)}
+""" + PROGRESSION_FRAME + """
 ol{margin:0;padding-left:20px;max-width:66ch}
 dl.who{margin:8px 0 0;display:grid;grid-template-columns:max-content 1fr;gap:2px 10px}
 dl.who dt{font-weight:700}
@@ -656,18 +653,13 @@ section.group h2{margin:0 0 4px}
 """
 
 CUSTOM_SCALE_CSS = """main{gap:clamp(26px,5vw,58px)}
-.guide-hero{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:clamp(20px,5vw,62px);align-items:center}
 .guide-intro h1{font-size:clamp(32px,6vw,58px);text-wrap:balance}
 .guide-lead{margin:16px 0 22px;color:var(--muted);font-size:1.125rem}
 .guide-cta{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;box-sizing:border-box;padding:8px 17px;border:1px solid var(--act);border-radius:12px;background:var(--act);color:#fff;text-align:center;text-decoration:none}
 .guide-cta:hover{background:#534494;border-color:#534494}
-.guide-figure{margin:0;padding:clamp(16px,3vw,30px);background:#ebe6db;border-radius:16px}
-.example-card{width:min(100%,230px);box-sizing:border-box;margin:0 auto;padding:12px 14px 14px;background:#fff;border:3px solid var(--example-accent);border-radius:12px}
-.example-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:8px;font-size:.75rem;font-weight:700}
-.example-head strong{font-size:1rem}
-.example-diagram svg{display:block;width:100%;height:auto}
-.example-notes{text-align:center;margin-top:6px;font-weight:700}
-figcaption{margin:.85rem auto 0;max-width:36ch;color:var(--muted);text-align:center}
+.guide-player{max-width:500px;margin-top:24px}
+.guide-player .prog{margin:24px 6px 30px}
+.guide-player .slot{width:100%;flex-direction:column;align-items:center}
 .guide-section{border-top:1px solid #cfc8ba;padding-top:22px}
 .guide-section h2{margin:0 0 9px}
 .guide-section p,.guide-section ol,.guide-listing{max-width:68ch}
@@ -675,18 +667,17 @@ figcaption{margin:.85rem auto 0;max-width:36ch;color:var(--muted);text-align:cen
 .guide-section li+li{margin-top:.65em}
 .guide-listing{margin:0;padding:12px 16px;background:#ebe6db;border-radius:12px;overflow-wrap:anywhere}
 .guide-listing-heading{margin-top:14px;margin-bottom:6px;font-weight:700}
-.guide-example-link{display:inline-flex;align-items:center;min-width:44px;min-height:44px;margin-top:5px}
+.guide-example-link,.guide-listing-link{display:inline-flex;align-items:center;min-width:44px;min-height:44px;margin-top:5px}
 .guide-languages{border-top:1px solid #cfc8ba;padding-top:13px}
 .guide-languages ul{display:flex;flex-wrap:wrap;gap:0 13px;list-style:none;margin:0;padding:0}
 .guide-languages a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px}
 .guide-languages [aria-current=page]{color:var(--fg);text-decoration:none}
-@media(max-width:700px){.guide-hero{grid-template-columns:minmax(0,1fr)}.guide-figure{max-width:420px}.guide-lead{margin:12px 0 18px}}
+@media(max-width:700px){.guide-lead{margin:12px 0 18px}}
 """
 
 
-def custom_scale_page(lang, copy, data):
+def custom_scale_page(lang, copy, row, data):
     path, _ = CUSTOM_SCALE_ROUTES[lang]
-    card, = data["cards"]
     title = copy["heading"] + " | Handpan Theory"
     url = SITE + path[1:]
     alternates = [(code, SITE + route[1:]) for code, (route, _) in CUSTOM_SCALE_ROUTES.items()]
@@ -696,42 +687,49 @@ def custom_scale_page(lang, copy, data):
     structured = {"@context": "https://schema.org", "@type": "WebPage", "url": url,
                   "name": copy["heading"], "description": copy["description"], "inLanguage": lang}
     out.append('<script type="application/ld+json">' + json.dumps(structured).replace("<", "\\u003c") + '</script>\n')
-    css = INDEX_CSS_HEAD + CUSTOM_SCALE_CSS
+    css = INDEX_CSS_HEAD + CUSTOM_SCALE_CSS + PROGRESSION_FRAME.replace("@DARK@", row["accent_dark"]) + "\n" + CSS_EXTRA
     out.append("<style>\n" + (zh_css(css, lang) if lang in SCRIPTS else css) + "</style>\n")
     entry = f"/?lang={lang}&amp;entry=custom-scale-guide"
-    example_notes = card["notes"].replace(" ", " · ")
-    caption = copy["caption"].format(notes=example_notes, chord=card["main"] + card["sup"])
+    share_href = html.escape(SITE + "#s=" + data["share"])
+    player_labels = {**copy, "card_copy_lang": "en"} if lang != "en" else copy
+    practice_href = f'{entry}#s={html.escape(data["share"])}'
     out.extend((
         '</head>\n<body>\n<main>\n',
         '<header>' + localized_lockup(lang, copy["home"]) + '</header>\n',
         '<section class="guide-hero" aria-labelledby="guide-title"><div class="guide-intro">\n',
         f'<h1 id="guide-title">{esc(copy["heading"])}</h1>\n<p class="guide-lead">{esc(copy["lead"])}</p>\n',
-        f'<a class="guide-cta" href="{entry}#add">{esc(copy["add"])}</a></div>\n',
-        f'<figure class="guide-figure"><div class="example-card" lang="en" aria-hidden="true" '
-        f'style="--example-accent:{data["colors"]["ga"]}">\n',
-        f'<div class="example-head"><span>{esc(data["name"])}</span><strong>{esc(card["main"] + card["sup"])}</strong></div>\n',
-        f'<div class="example-diagram">{card["svg"]}</div>\n<p class="example-notes">{esc(example_notes)}</p></div>\n',
-        f'<figcaption>{esc(caption)}</figcaption></figure></section>\n',
+        f'<a class="guide-cta" href="{entry}#add">{esc(copy["add"])}</a></div></section>\n',
         f'<section class="guide-section" aria-labelledby="guide-practice"><h2 id="guide-practice">{esc(copy["practice"])}</h2>\n<ol>\n',
         "".join(f'<li>{esc(copy[step])}</li>\n' for step in ("enter", "arrange", "play")),
-        '</ol></section>\n',
+        '</ol>\n<div class="guide-player">\n',
+        f'<h3>{esc(copy["player_heading"])}</h3><p>{esc(copy["player_hint"])}</p>\n',
+        progression_html(row, data, player_labels),
+        f'<a class="guide-example-link" href="{practice_href}">{esc(copy["open_sample"])}</a></div></section>\n',
         f'<section class="guide-section" aria-labelledby="guide-sell"><h2 id="guide-sell">{esc(copy["sell"])}</h2>\n',
         f'<p>{esc(copy["share"])}</p>\n<p class="guide-listing-heading">{esc(copy["listing_heading"])}</p>\n',
-        f'<blockquote class="guide-listing">{esc(copy["listing"].format(seed=data["seed"]))}</blockquote>\n',
-        f'<a class="guide-example-link" href="{entry}#s={html.escape(data["share"])}">{esc(copy["open_sample"])}</a></section>\n',
+        f'<blockquote class="guide-listing">{esc(copy["listing"])}<br>\n',
+        f'<a class="guide-listing-link" href="{share_href}">{esc(copy["listing_link"])}</a></blockquote></section>\n',
         f'<nav class="guide-languages" aria-label="{html.escape(copy["languages"])}"><ul>\n',
     ))
     for code, (href, endonym) in CUSTOM_SCALE_ROUTES.items():
         current = ' aria-current="page"' if code == lang else ""
         out.append(f'<li><a href="{href}" hreflang="{code}" lang="{code}"{current}>{esc(endonym)}</a></li>\n')
-    out.append('</ul></nav>\n</main>\n</body>\n</html>\n')
+    out.append('</ul></nav>\n<script>' + ZH_SWIPE_JS + '</script>\n</main>\n</body>\n</html>\n')
     return "".join(out)
 
 
 def custom_scale_pages():
     copy = custom_scale_copy()
-    data = engine([CUSTOM_SCALE_EXAMPLE])["rows"][CUSTOM_SCALE_EXAMPLE["slug"]]
-    return {route[1:] + "index.html": custom_scale_page(lang, copy[lang], data)
+    row = next(row for row in load_rows() if row["slug"] == CUSTOM_SCALE_EXAMPLE_SLUG)
+    reference = engine([row])["rows"][row["slug"]]
+    fields = sorted(reference["fields"].items(), key=lambda field: int(field[0]))
+    notes = [pitch + str(octave) for _, (pitch, octave, *_) in fields]
+    seed = f"({notes[0]}) " + " ".join(notes[1:])
+    snapshot = dict(row, slug="custom-scale-example", deck=None, typed=row["name"], seed=seed)
+    data = engine([snapshot])["rows"][snapshot["slug"]]
+    if any(data[key] != reference[key] for key in ("fields", "count", "colors", "cards")):
+        raise SystemExit("gen_scale_page: custom guide snapshot differs from the D Kurd 10 player")
+    return {route[1:] + "index.html": custom_scale_page(lang, copy[lang], row, data)
             for lang, (route, _) in CUSTOM_SCALE_ROUTES.items()}
 
 

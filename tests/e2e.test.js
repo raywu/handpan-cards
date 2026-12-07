@@ -16524,24 +16524,46 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     });
 
     test("CUSTOM-GUIDE: localized example opens its pinned layout without claiming chart FTUE", async () => {
+      const browserLanguage = await b.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: 'Object.defineProperty(navigator, "languages", {get:()=>["en-US","en"]});',
+      });
       try {
         // Reset the recipient without booting Practice and claiming its ordinary tutorial.
         await resetPracticeProfile(null);
         await openGuide("zh-Hant");
-        const expected = "#s=6/(D3)_A3_C4_D4_F4_G4_A4_C5/Example+D3+handpan/2717d0";
-        const sample = await b.eval(`const a=document.querySelector(".guide-example-link");
-          a.scrollIntoView({block:"center"}); return {hash:a.hash, notes:document.querySelector("figcaption").innerText};`);
-        assert.equal(sample.hash,expected);
-        assert.match(sample.notes,/D4.*F4.*A4/);
-        await b.click(".guide-example-link");
-        await b.waitFor('selectedDeck().name === "Example D3 handpan"');
+        const expected = "#s=6/(D3)_A3_Bb3_C4_D4_E4_F4_G4_A4_C5/D+Kurd+10/palette-7/6d15e5";
+        const sample = await b.eval(`const a=document.querySelector(".guide-player .guide-example-link");
+          const guide=document.querySelector(".prog");
+          const listing=document.querySelector(".guide-listing-link");
+          guide.scrollIntoView({block:"center"});
+          return {hash:a.hash, locale:a.search, listing:listing.href,
+            step:guide.querySelector("input:checked").id,
+            notes:guide.querySelector(".cardhost").shadowRoot.querySelector(".notesline").innerText};`);
+        assert.deepEqual(sample,{hash:expected,locale:"?lang=zh-Hant&entry=custom-scale-guide",
+          listing:"https://handpantheory.com/"+expected,step:"p1",notes:"D4 - F4 - A4"});
+        await b.setViewport(380,760,true);
+        await b.swipe(".slot:nth-child(1) .cardhost",-125);
+        await b.waitFor('document.querySelector(".prog input:checked").id === "p2"');
+        await b.swipe(".slot:nth-child(2) .cardhost",125);
+        await b.waitFor('document.querySelector(".prog input:checked").id === "p1"');
+        await b.eval('document.querySelector(".guide-player .guide-example-link").scrollIntoView({block:"center"});');
+        await b.click(".guide-player .guide-example-link");
+        await b.waitFor('selectedDeck().name === "D Kurd 10"');
         await b.eval('return savedReady.then(() => true);');
         const result = await b.eval(`return { lang:document.documentElement.lang, hash:location.hash,
           seed:HPE.core.formatSeed(selectedDeck().fields), chords:selectedDeck().chords.length,
           tutorial:${coachIsVisible} };`);
-        assert.deepEqual(result,{lang:"zh-Hant",hash:expected,seed:"(D3) A3 C4 D4 F4 G4 A4 C5",chords:14,tutorial:false});
+        assert.deepEqual(result,{lang:"zh-Hant",hash:expected,seed:"(D3) A3 Bb3 C4 D4 E4 F4 G4 A4 C5",chords:49,tutorial:false});
         assert.equal((await stored())?.walkthroughShown,undefined);
+
+        await resetPracticeProfile(null);
+        await navigate(origin() + "/" + expected);
+        await b.waitFor('selectedDeck().name === "D Kurd 10"');
+        const recipient = await b.eval(`return {lang:document.documentElement.lang,
+          search:location.search, cards:selectedDeck().chords.length, tutorial:${coachIsVisible}};`);
+        assert.deepEqual(recipient,{lang:"en",search:"",cards:49,tutorial:false});
       } finally {
+        await b.send("Page.removeScriptToEvaluateOnNewDocument", {identifier:browserLanguage.identifier});
         await freshLoad();
       }
     });
