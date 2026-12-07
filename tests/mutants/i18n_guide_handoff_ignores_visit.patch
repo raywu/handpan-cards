@@ -3,10 +3,10 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -11788,7 +11788,7 @@ function guideEntryLang(url) {
- // Practice history preserves the search string while changing the scale hash.
- const ftueEntryHash = location.hash;
- const visitLang = guideEntryLang(new URL(location.href));
+@@ -11803,7 +11803,7 @@ const ftueEntryHash = location.hash;
+ const entryUrl = new URL(location.href);
+ const customGuideEntry = customScaleGuideEntry(entryUrl);
+ const visitLang = customGuideEntry ? customGuideEntry.lang : guideEntryLang(entryUrl);
 -const autoLang = () => visitLang || detectLang(browserLanguages());
 +const autoLang = () => detectLang(browserLanguages());
  /** A valid saved choice takes precedence over this visit's Automatic language. */

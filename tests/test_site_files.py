@@ -1,4 +1,5 @@
 import glob
+from html.parser import HTMLParser
 import os
 import re
 import shutil
@@ -6,11 +7,21 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from urllib.parse import parse_qs, urlsplit
 import xml.etree.ElementTree as ET
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SITE = "https://handpantheory.com/"
 NS = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
+# The reviewed TRI-113 publication inventory, independent of publisher and generator.
+CUSTOM_SCALE_LOCALES = {
+    "en": "custom-scale", "de": "de/custom-scale", "fr": "fr/custom-scale",
+    "it": "it/custom-scale", "es": "es/custom-scale", "ja": "ja/custom-scale",
+    "zh-Hant": "zh-hant/custom-scale", "zh-Hans": "zh-hans/custom-scale",
+}
+CUSTOM_SCALE_DIRS = tuple(CUSTOM_SCALE_LOCALES.values())
+CUSTOM_SCALE_PAGES = {path + "/index.html" for path in CUSTOM_SCALE_DIRS}
+EXAMPLE_SCALE_FRAGMENT = "s=6/(D3)_A3_C4_D4_F4_G4_A4_C5/Example+D3+handpan/2717d0"
 
 
 def read(name):
@@ -99,6 +110,17 @@ class ProvenanceGuardTest(unittest.TestCase):
         self.assertEqual(line_hits("probe.txt", "x" + "A1b2" * 75 + "montserrat"), [])
 
 
+class GuideHTML(HTMLParser):
+    def __init__(self, html):
+        super().__init__()
+        self.tags = {}
+        self.feed(html)
+        self.close()
+
+    def handle_starttag(self, tag, attrs):
+        self.tags.setdefault(tag, []).append(dict(attrs))
+
+
 class SiteFilesTest(unittest.TestCase):
     def test_robots_allows_everything(self):
         lines = [l.strip() for l in read("robots.txt").splitlines()]
@@ -132,7 +154,8 @@ class SiteFilesTest(unittest.TestCase):
                 hubs.add(SITE + prefix + "scales/")
         articles = {SITE + prefix + "handpan-101/" for prefix in ("", "zh-hant/", "zh-hans/", "ja/", "de/")
                     if os.path.isfile(os.path.join(ROOT, prefix + "handpan-101", "index.html"))}
-        self.assertEqual(locs, {SITE} | pages | hubs | articles)
+        custom_guides = {SITE + path + "/" for path in CUSTOM_SCALE_DIRS}
+        self.assertEqual(locs, {SITE} | pages | hubs | articles | custom_guides)
 
     def test_no_lastmod_and_nojekyll_is_empty(self):
         self.assertEqual(list(sitemap_tree().iter(NS + "lastmod")), [])
@@ -209,6 +232,7 @@ class SiteFilesTest(unittest.TestCase):
                 for f in tracked_files():
                     if f.startswith(d + "/"):
                         expected.add(f)
+            expected |= CUSTOM_SCALE_PAGES
             self.assertEqual(built, expected)
             for rel in expected:
                 with open(os.path.join(out, rel), "rb") as a, open(os.path.join(ROOT, rel), "rb") as b:
@@ -242,6 +266,47 @@ class SiteFilesTest(unittest.TestCase):
         self.assertEqual(listed, locs)
         self.assertIn(SITE + "handpan-101/", listed)
         self.assertIn(SITE + "scales/", listed)
+
+    def test_custom_scale_guides_appear_once_in_both_discovery_files(self):
+        expected = sorted(SITE + path + "/" for path in CUSTOM_SCALE_DIRS)
+        sitemap = [element.text.strip() for element in sitemap_tree().iter(NS + "loc")]
+        listed = re.findall(r"\((https://[^)\s]+)\)", read("llms.txt"))
+        for entries in (sitemap, listed):
+            self.assertEqual(sorted(url for url in entries if "/custom-scale/" in url), expected)
+
+    def test_custom_scale_guides_keep_reciprocal_metadata_and_playable_entry_links(self):
+        urls = {locale: SITE + path + "/" for locale, path in CUSTOM_SCALE_LOCALES.items()}
+        alternates = {**urls, "x-default": urls["en"]}
+        for locale, path in CUSTOM_SCALE_LOCALES.items():
+            with self.subTest(locale=locale):
+                tags = GuideHTML(read(path + "/index.html")).tags
+                self.assertEqual([tag.get("lang") for tag in tags["html"]], [locale])
+                for tag in ("title", "h1", "main"):
+                    self.assertEqual(len(tags[tag]), 1, tag)
+                descriptions = [tag.get("content", "").strip() for tag in tags["meta"]
+                                if tag.get("name") == "description"]
+                self.assertEqual(len(descriptions), 1)
+                self.assertTrue(descriptions[0])
+                links = tags["link"]
+                canonical = [link.get("href") for link in links if link.get("rel") == "canonical"]
+                self.assertEqual(canonical, [urls[locale]])
+                nearby = [(link.get("hreflang"), link.get("href")) for link in links
+                          if link.get("rel") == "alternate" and "hreflang" in link]
+                self.assertCountEqual(nearby, alternates.items())
+                destinations = {link.get("href") for link in tags["a"]}
+                for other_lang, href in urls.items():
+                    if other_lang != locale:
+                        self.assertTrue({href, urlsplit(href).path} & destinations, href)
+                entries = [urlsplit(href) for href in destinations if href and href.startswith("/?")]
+                fragments = {entry.fragment for entry in entries
+                             if entry.path == "/" and parse_qs(entry.query) == {
+                                 "entry": ["custom-scale-guide"], "lang": [locale],
+                             }}
+                self.assertTrue({"add", EXAMPLE_SCALE_FRAGMENT} <= fragments, fragments)
+
+    def test_custom_scale_guides_match_the_checked_generator(self):
+        subprocess.run([sys.executable, os.path.join(ROOT, "tools", "gen_scale_page.py"),
+                        "--custom-scale", "--check"], cwd=ROOT, check=True)
 
     def test_qa_seed_page_is_dev_only_noindex_and_never_published(self):
         page = read("qa-seed.html")
@@ -302,9 +367,12 @@ def fake_site(root, optional):
             open(path, "w").write(rel)
 
 
-def publish_fake(optional):
+def publish_fake(optional, *, sitemap=None):
     with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as out:
         fake_site(root, optional)
+        if sitemap is not None:
+            with open(os.path.join(root, "sitemap.xml"), "w", encoding="utf-8") as file:
+                file.write(sitemap)
         out = os.path.join(out, "o")
         r = subprocess.run(["sh", os.path.join(root, "tools", "publish.sh"), out], capture_output=True)
         built = set()
@@ -332,6 +400,46 @@ class OptionalPublishTest(unittest.TestCase):
                 code, built = publish_fake([*directories, english_guide, *(path for path in german if path != missing)])
                 self.assertNotEqual(code, 0)
                 self.assertEqual(built, set())
+
+    def custom_guide_source_tree(self):
+        return [
+            "scales/test-scale/", "scales/test-scale/index.html",
+            "de/", "de/handpan-101/", "de/handpan-101/index.html",
+            "de/scales/", "de/scales/index.html",
+            "de/scales/test-scale/", "de/scales/test-scale/index.html",
+            "ja/", "ja/handpan-101/", "ja/handpan-101/index.html",
+            "ja/scales/", "ja/scales/index.html",
+            "ja/scales/test-scale/", "ja/scales/test-scale/index.html",
+            "zh-hant/", "zh-hans/",
+        ]
+
+    def test_publish_copies_exactly_the_eight_custom_scale_guides(self):
+        previous_tree = self.custom_guide_source_tree()
+        code, previous = publish_fake(previous_tree)
+        self.assertEqual(code, 0)
+        directories = [path + "/" for path in CUSTOM_SCALE_DIRS]
+        code, built = publish_fake([
+            *previous_tree, "es/", "fr/", "it/", *directories, *sorted(CUSTOM_SCALE_PAGES),
+            "fr/scales/", "es/handpan-101/", "it/private-notes.txt",
+        ])
+        self.assertEqual(code, 0)
+        self.assertEqual(built, previous | CUSTOM_SCALE_PAGES)
+
+    def test_publish_refuses_a_partial_custom_scale_family_before_copying(self):
+        source = [
+            *self.custom_guide_source_tree(), "es/", "fr/", "it/",
+            *(path + "/" for path in CUSTOM_SCALE_DIRS),
+        ]
+        for missing in sorted(CUSTOM_SCALE_PAGES):
+            with self.subTest(missing=missing):
+                code, built = publish_fake([*source, *sorted(CUSTOM_SCALE_PAGES - {missing})])
+                self.assertNotEqual(code, 0)
+                self.assertEqual(built, set())
+
+    def test_publish_refuses_advertised_custom_scale_guides_without_artifacts(self):
+        code, built = publish_fake([], sitemap=f"<loc>{SITE}custom-scale/</loc>")
+        self.assertNotEqual(code, 0)
+        self.assertEqual(built, set())
 
     def test_publish_requires_both_widget_pages_and_copies_only_those_pages(self):
         directories = ["embed/", "embed/v1/", "embed/v1/player/", "embed/v1/preview/"]

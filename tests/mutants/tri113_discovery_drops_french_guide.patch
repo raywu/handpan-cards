@@ -1,0 +1,16 @@
+# suite: python3 -m unittest tests.test_site_files.SiteFilesTest.test_custom_scale_guides_appear_once_in_both_discovery_files
+# kills: SiteFilesTest.test_custom_scale_guides_appear_once_in_both_discovery_files
+# Drop the French custom-scale guide from the search inventory while retaining its llms link.
+diff --git a/sitemap.xml b/sitemap.xml
+--- a/sitemap.xml
++++ b/sitemap.xml
+@@ -309,9 +309,6 @@
+   <url>
+     <loc>https://handpantheory.com/de/custom-scale/</loc>
+   </url>
+-  <url>
+-    <loc>https://handpantheory.com/fr/custom-scale/</loc>
+-  </url>
+   <url>
+     <loc>https://handpantheory.com/it/custom-scale/</loc>
+   </url>
