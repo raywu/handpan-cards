@@ -1,6 +1,6 @@
 # Generate a chord card embed in code
 
-For a single page, open **Embed this scale** from the scale guide or the app’s scale export screen. Copy the HTML and paste it into an HTML or embed block. Preview the page before publishing and check the installed player once live. If your website removes the iframe, confirm you are using an HTML or embed block and ask your site administrator whether it allows iframes.
+For a single page, open **Embed this scale** from the scale guide or the app’s **Menu → Scales** section. Copy the HTML and paste it into an HTML or embed block. Preview the page before publishing and check the installed player once live. If your website removes the iframe, confirm you are using an HTML or embed block and ask your site administrator whether it allows iframes.
 
 Use the repository’s Node CLI for repeatable website builds. Give it the widget’s host origin as an argument and one JSON tuning record on standard input.
 

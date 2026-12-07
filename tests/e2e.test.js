@@ -487,7 +487,7 @@ function run() {
     hint: "C3 and C4 share a color across scales.",
   };
   const PRACTICE_DISPLAY_MAX = 166;
-  const PRACTICE_DISPLAY_FOLLOWS = new Set(["deck-restore", "backup-open",
+  const PRACTICE_DISPLAY_FOLLOWS = new Set(["deck-restore", "scale-embed", "backup-open",
     "print-download", "print-paper", "res-explore", "res-handpan-101", "about-open", "lang-select", "ftue-replay"]);
   async function checkCompactPracticeFold(label, originallyAllowed) {
     const m = await b.eval(`
@@ -7710,10 +7710,10 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           const head = ["settings-trigger", "deck-add", "modeA", "modeB", "tier-basic", "tier-intermediate", "tier-advanced", "seq-source-link", "pitch-color-toggle"];
           for (const [w, h] of [[844, 390], [800, 340]]) {
             const ids = await stopsAt(w, h);
-            assert.deepStrictEqual(shape(ids), [...head, "print-download", "print-paper", "deck-restore", "backup-open", "res", "about-open", "ftue-replay", "lang-select", "menu-support"], `${w}x${h}: ${JSON.stringify(ids)}`);
+            assert.deepStrictEqual(shape(ids), [...head, "print-download", "print-paper", "deck-restore", "scale-embed", "backup-open", "res", "about-open", "ftue-replay", "lang-select", "menu-support"], `${w}x${h}: ${JSON.stringify(ids)}`);
           }
           const dom = await stopsAt(380, 780);
-          assert.deepStrictEqual(shape(dom), [...head, "deck-restore", "backup-open", "print-download", "print-paper", "res", "about-open", "ftue-replay", "lang-select", "menu-support"], `380x780: ${JSON.stringify(dom)}`);
+          assert.deepStrictEqual(shape(dom), [...head, "deck-restore", "scale-embed", "backup-open", "print-download", "print-paper", "res", "about-open", "ftue-replay", "lang-select", "menu-support"], `380x780: ${JSON.stringify(dom)}`);
         } finally {
           await rb.setViewport(900, 900, false);
           await rb.goto(URL);
@@ -8029,12 +8029,12 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     // D2 re-plan step 4 (owner's five-button design, §4.2a): five mutually
     // exclusive practice buttons. There is no #modeS and no disabled state.
     const FLASH_STOPS = ["settings-trigger", "deck-add", "modeA", "modeB", "tier-basic", "tier-intermediate",
-      "tier-advanced", "pitch-color-toggle", "backup-open", "print-download", "print-paper", ...RES_IDS,
+      "tier-advanced", "pitch-color-toggle", "scale-embed", "backup-open", "print-download", "print-paper", ...RES_IDS,
       "about-open", "ftue-replay", "lang-select", "menu-support"];
     const PROG_STOPS = [...FLASH_STOPS.slice(0, 7), "seq-source-link", ...FLASH_STOPS.slice(7)];
     const landscapeGridOrder = (stops) => {
       const withoutPrint = stops.filter(id => id !== "print-download" && id !== "print-paper");
-      withoutPrint.splice(withoutPrint.indexOf("backup-open"), 0, "print-download", "print-paper");
+      withoutPrint.splice(withoutPrint.indexOf("scale-embed"), 0, "print-download", "print-paper");
       return withoutPrint;
     };
     const MODAL_VIEWPORTS = [[320, 568, true], [768, 1024, true], [568, 320, true], [683, 330, true], [844, 390, true]];
@@ -11978,15 +11978,15 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           if (w === 740 && h === 431 && !reset) {
             const columns = await b.eval(`
               const x = id => document.getElementById(id).getBoundingClientRect().left;
-              return { practice: x("pitch-color-toggle"), backup: x("backup-open"),
+              return { practice: x("pitch-color-toggle"), embed: x("scale-embed"), backup: x("backup-open"),
                 print: x("print-download"), resources: x("res-explore") };
             `);
-            assert.ok(Math.abs(columns.practice - columns.backup) <= 1 &&
+            assert.ok(Math.abs(columns.practice - columns.embed) <= 1 && columns.backup > columns.embed &&
               Math.abs(columns.print - columns.resources) <= 1 && columns.print > columns.backup,
             label + ": Practice and Scales stay left while Print and Resources stay right");
           }
 
-          const scales = [...(reset ? ["deck-restore"] : []), "backup-open"];
+          const scales = [...(reset ? ["deck-restore"] : []), "scale-embed", "backup-open"];
           const print = ["print-download", "print-paper"];
           const printOnLeft = w >= 740 && (h <= 430 || (mode === "S" && reset));
           const order = ["settings-trigger", ...(account ? ["sync-open"] : []), "deck-add",
@@ -15978,15 +15978,11 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         await freshLoad();
         await b.setViewport(380, 800, true);
         await openSettingsPanel();
-        await revealMenuControl(b, "backup-open", "Export scale links");
-        await b.click("#backup-open");
-        await b.waitFor('!document.getElementById("export").hidden');
-        assert.equal(await b.eval('return document.activeElement.id;'), "export-close");
-        await b.key("Tab", "Tab", 9);
-        assert.equal(await b.eval('return document.activeElement.id;'), "scale-embed");
+        await revealMenuControl(b, "scale-embed", "Embed this scale");
+        assert.equal(await b.eval('return document.querySelectorAll("#settings-panel #scale-embed").length;'), 1);
+        assert.equal(await b.eval('return !!document.querySelector("#export #scale-embed");'), false);
         const link = await b.eval('return document.getElementById("scale-embed").getAttribute("href");');
         assert.equal(link, "/embed/v1/preview/#catalog=d-kurd-10");
-        await b.eval('document.getElementById("scale-embed").scrollIntoView({block:"center"});');
         await b.click("#scale-embed");
         await b.waitFor('document.getElementById("preview-title")?.textContent === "D Kurd 10"');
         await b.send("Page.navigate", { url: embedOrigin() + "/de/scales/d-kurd-9/" });
