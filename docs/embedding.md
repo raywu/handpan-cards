@@ -11,7 +11,7 @@ printf '%s\n' '{"catalog":"d-kurd-10","brand":"co"}' |
 
 Use the production origin on public websites. Use the DEV origin for testing.
 
-- On success, the JSON result has `ok: true`. Insert its `embed` field as HTML. It includes the iframe, its permissions and a fallback link. Keep these together so the standalone link opens the same scale.
-- For integrations that create their own iframe, `embedPlayer` is the iframe URL and `player` is the standalone destination. Match the iframe settings in the generated HTML.
+- On success, the JSON result has `ok: true`. Insert its `embed` field as HTML. It contains one iframe using the same player as the onboarding preview.
+- For integrations that create their own iframe, `embedPlayer` is the iframe URL and `player` is the standalone destination. Match the iframe settings in the generated HTML. If your website blocks iframes, you can add a regular link to `player` manually so visitors can open the same tuning in its own page. Recopy the embed code to replace snippets created when the link was included.
 - Read supported IDs from `embed/v1/catalog.json`. Keep different tunings separate even when their names are similar. Set `brand` to `credit`, `co`, or `none`. The optional `practice` value of `"1"` is available with `"brand":"none"`.
 - If input is invalid or cannot preserve the specified layout, the CLI exits nonzero with `ok: false`, a `code` and a `message`. Ask the editor to verify the tuning before applying a suggested catalog layout.

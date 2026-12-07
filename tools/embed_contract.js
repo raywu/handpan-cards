@@ -114,7 +114,6 @@
     const frame = new URL(player);
     frame.searchParams.set("linkout", "1");
     const embedPlayer = frame.href;
-    const safePlayer = escapeSnippet(player);
     const safeName = escapeSnippet(name);
     const embed = [
       "<iframe",
@@ -123,7 +122,6 @@
       '  loading="lazy" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" referrerpolicy="origin"',
       '  style="display:block;width:100%;height:520px;border:0">',
       "</iframe>",
-      `<a href="${safePlayer}">Open the ${safeName} chord player</a>`,
     ].join("\n");
     return { player, embedPlayer, preview, name, embed };
   }

@@ -15961,9 +15961,16 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       await b.eval(`location.hash = ${JSON.stringify(fragment)};`);
       await b.waitFor(`location.hash === ${JSON.stringify("#" + fragment)}`);
     };
-    const fallbackHref = () => b.eval(`const doc = new DOMParser().parseFromString(
-      document.getElementById("embed-code").value, "text/html");
-      return doc.querySelector("a")?.href;`);
+    const installedFrame = async () => {
+      const result = await b.eval(`const doc = new DOMParser().parseFromString(
+        document.getElementById("embed-code").value, "text/html");
+        const iframe = doc.querySelector("iframe");
+        return {elements: Array.from(doc.body.children, element => element.localName),
+          src: iframe?.src, sandbox: iframe?.getAttribute("sandbox"), referrer: iframe?.referrerPolicy};
+      `);
+      assert.deepEqual(result.elements, ["iframe"], "the copied HTML must add only the widget");
+      return result;
+    };
 
     test("EMBED: app Menu and scale guide select the exact catalog widget", async () => {
       try {
@@ -15988,21 +15995,23 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         await b.click(selector);
         await b.waitFor('document.getElementById("preview-title")?.textContent === "D Kurd 9"');
         assert.equal(await b.eval("return document.documentElement.lang;"), "de");
-        assert.equal(await fallbackHref(), embedOrigin() + "/embed/v1/player/#catalog=d-kurd-9");
+        assert.equal((await installedFrame()).src, embedOrigin() + "/embed/v1/player/?linkout=1#catalog=d-kurd-9");
       } finally {
         await freshLoad();
       }
     });
 
-    test("EMBED: equivalent product data and explicit catalog fallback produce the same iframe and link", async () => {
+    test("EMBED: equivalent product data and explicit catalog fallback produce the same iframe", async () => {
       try {
         await loadPreview("#catalog=d-kurd-10");
         const code = await value("embed-code");
-        const link = await fallbackHref();
+        const frame = await installedFrame();
         assert.match(code, /sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"/);
         assert.match(code, /referrerpolicy="origin"/);
-        assert.equal(await b.eval('return document.getElementById("player").src;'), link.replace("/#", "/?linkout=1#"));
-        assert.equal(link, embedOrigin() + "/embed/v1/player/#catalog=d-kurd-10");
+        assert.equal(frame.src, embedOrigin() + "/embed/v1/player/?linkout=1#catalog=d-kurd-10");
+        assert.deepEqual(await b.eval(`const preview = document.getElementById("player");
+          return {src: preview.src, sandbox: preview.getAttribute("sandbox"), referrer: preview.referrerPolicy};`),
+        {src: frame.src, sandbox: frame.sandbox, referrer: frame.referrer});
         await enterRecord(catalogRecord);
         await b.waitFor('!document.getElementById("preview").hidden');
         assert.equal(await value("embed-code"), code);
@@ -16034,16 +16043,16 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         await b.waitFor('document.querySelector("#practice-option") && !document.querySelector("#practice-option").hidden',
           { label: "the Unbranded practice-link option" });
         const option = "#practice-option input";
-        assert.equal(await fallbackHref(), player + fragment);
+        assert.equal((await installedFrame()).src, player + "?linkout=1" + fragment);
         assert.equal(await b.eval('return document.getElementById("practice-option").textContent.includes("顯示練習連結");'), true);
         await b.click(option);
-        assert.equal(await fallbackHref(), player + fragment + "&practice=1");
+        assert.equal((await installedFrame()).src, player + "?linkout=1" + fragment + "&practice=1");
         assert.match(await value("embed-code"), /\?linkout=1#catalog=d-kurd-9&amp;brand=none&amp;practice=1/);
         await selectBrand("co");
         assert.equal(await b.eval('return document.getElementById("practice-option").hidden;'), true);
         await selectBrand("none");
         assert.equal(await b.eval('return document.getElementById("practice").checked;'), false);
-        assert.equal(await fallbackHref(), player + fragment);
+        assert.equal((await installedFrame()).src, player + "?linkout=1" + fragment);
         await loadPreview(fragment + "&practice=1");
         assert.equal(await b.eval('return document.getElementById("practice").checked;'), true);
 
@@ -16094,7 +16103,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           scale.value = "d-kurd-9";
           scale.dispatchEvent(new Event("change", { bubbles: true }));`);
         await b.waitFor('document.getElementById("preview-title").textContent === "D Kurd 9"');
-        assert.equal(await fallbackHref(), embedOrigin() + "/embed/v1/player/#catalog=d-kurd-9");
+        assert.equal((await installedFrame()).src, embedOrigin() + "/embed/v1/player/?linkout=1#catalog=d-kurd-9");
         await b.eval(`Object.defineProperty(navigator,"clipboard",{
           value:{writeText:async()=>{throw new Error("permission denied");}}
         });`);
@@ -16183,12 +16192,14 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
             else if(event.data.endedAt) window.widgetEndedAt = event.data.endedAt;
             else window.widgetEvidence=event.data;
           });</script>
-          ${embed}<div style="height:540px">More storefront content</div>`);
+          <div id="installed-widget">${embed}</div><div style="height:540px">More storefront content</div>`);
         });
         await b.setViewport(375, 650, true);
         await b.send("Page.navigate", { url: `http://127.0.0.1:${host.address().port}/` });
         const at = text => b.waitFor(`window.widgetEvidence?.step === ${JSON.stringify(text)}`);
         await at("Chord 1 of 3, Dm");
+        assert.deepEqual(await b.eval(`return Array.from(
+          document.querySelector("#installed-widget").children, element => element.localName);`), ["iframe"]);
         const origin = await b.eval(`const frame = document.querySelector("iframe");
           frame.scrollIntoView({block:"center"});
           return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => {
