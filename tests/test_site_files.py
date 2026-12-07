@@ -311,6 +311,9 @@ class SiteFilesTest(unittest.TestCase):
                 steps = [tag for tag in tags["input"] if tag.get("name") == "step"]
                 self.assertEqual([step.get("id") for step in steps], ["p1", "p2", "p3"])
                 self.assertIn("checked", steps[0])
+                subtitles = [tag for tag in tags["div"] if tag.get("class") == "r"]
+                self.assertEqual(len(subtitles), 6)
+                self.assertEqual({tag.get("lang") for tag in subtitles}, {None if locale == "en" else "en"})
 
     def test_custom_scale_guides_match_the_checked_generator(self):
         subprocess.run([sys.executable, os.path.join(ROOT, "tools", "gen_scale_page.py"),

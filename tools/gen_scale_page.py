@@ -691,6 +691,7 @@ def custom_scale_page(lang, copy, row, data):
     out.append("<style>\n" + (zh_css(css, lang) if lang in SCRIPTS else css) + "</style>\n")
     entry = f"/?lang={lang}&amp;entry=custom-scale-guide"
     share_href = html.escape(SITE + "#s=" + data["share"])
+    player_labels = {**copy, "card_copy_lang": "en"} if lang != "en" else copy
     practice_href = f'{entry}#s={html.escape(data["share"])}'
     out.extend((
         '</head>\n<body>\n<main>\n',
@@ -702,7 +703,7 @@ def custom_scale_page(lang, copy, row, data):
         "".join(f'<li>{esc(copy[step])}</li>\n' for step in ("enter", "arrange", "play")),
         '</ol>\n<div class="guide-player">\n',
         f'<h3>{esc(copy["player_heading"])}</h3><p>{esc(copy["player_hint"])}</p>\n',
-        progression_html(row, data, copy),
+        progression_html(row, data, player_labels),
         f'<a class="guide-example-link" href="{practice_href}">{esc(copy["open_sample"])}</a></div></section>\n',
         f'<section class="guide-section" aria-labelledby="guide-sell"><h2 id="guide-sell">{esc(copy["sell"])}</h2>\n',
         f'<p>{esc(copy["share"])}</p>\n<p class="guide-listing-heading">{esc(copy["listing_heading"])}</p>\n',
