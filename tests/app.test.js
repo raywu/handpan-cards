@@ -9138,6 +9138,106 @@ describe("I18N", () => {
     }
   });
 
+  const customGuideShare = "#s=6/(D3)_A3_Bb3_C4_D4_E4_F4_G4_A4/D+Kurd+9/300038";
+  for (const lang of ["en", "es", "de", "fr", "it", "ja", "zh-Hant", "zh-Hans"]) {
+    test(`CUSTOM-GUIDE: Add uses the ${lang} guide locale in Automatic`, async () => {
+      const languages = [lang === "en" ? "fr" : "en"];
+      const url = `https://example.test/?lang=${lang}&entry=custom-scale-guide`;
+      const app = await durableBoot({ languages, href: url + "#add" });
+      assert.strictEqual(app.sheetOpen(), true);
+      assert.strictEqual(app.get("document.documentElement.lang"), lang);
+      assert.strictEqual(app.els["lang-select"].value, "auto");
+      assert.strictEqual(JSON.parse(app.store.hpfc || "{}").lang, undefined);
+
+      const example = boot({ languages, href: url + customGuideShare });
+      assert.strictEqual(example.get("document.documentElement.lang"), lang);
+    });
+  }
+
+  test("CUSTOM-GUIDE: saved language wins until the editor visitor selects Automatic", async () => {
+    const app = await durableBoot({ languages: ["en"], storage: { hpfc: JSON.stringify({ lang: "ja" }) },
+      href: "https://example.test/?lang=fr&entry=custom-scale-guide#add" });
+    assert.strictEqual(app.get("document.documentElement.lang"), "ja");
+    app.run("setLang(null)");
+    assert.strictEqual(app.get("document.documentElement.lang"), "fr");
+    assert.strictEqual(JSON.parse(app.store.hpfc || "{}").lang, undefined);
+  });
+
+  test("CUSTOM-GUIDE: malformed reserved hints use browser language and leave shared URLs intact", () => {
+    const cases = [
+      ["/", "lang=de&entry=custom-scale-guide&entry=custom-scale-guide", customGuideShare],
+      ["/", "lang=fr&entry=custom-scale-guide&entry=unrelated", customGuideShare],
+      ["/", "lang=de&lang=fr&entry=custom-scale-guide", customGuideShare],
+      ["/", "lang=pt&entry=custom-scale-guide", customGuideShare],
+      ["/", "entry=custom-scale-guide", customGuideShare],
+      ["/", "lang=de&entry=custom-scale-guide", "#deck=d-kurd-10"],
+      ["/", "lang=de&entry=custom-scale-guide", "#s="],
+      ["/index.html", "lang=de&entry=custom-scale-guide", customGuideShare],
+    ];
+    for (const [path, params, hash] of cases) {
+      const url = `https://example.test${path}?${params}&campaign=guide${hash}`;
+      const app = boot({ languages: ["ja"], href: url });
+      assert.strictEqual(app.get("document.documentElement.lang"), "ja", url);
+      assert.strictEqual(app.get(`shareHref(${JSON.stringify(url)})`), url);
+    }
+  });
+
+  test("CUSTOM-GUIDE: copy strips the validated hint and preserves the remaining share URL", async () => {
+    const search = "?keep=one&lang=es&entry=custom-scale-guide&keep=two";
+    const app = await durableBoot({ languages: ["en"], href: "https://example.test/" + search + customGuideShare });
+    assert.strictEqual(app.location.hash, customGuideShare);
+    const copied = [];
+    app.sandbox.navigator.clipboard = { writeText: async (url) => { copied.push(url); } };
+    app.els["share-copy"].click();
+    await settle();
+    assert.deepStrictEqual(copied, ["https://example.test/?keep=one&keep=two" + customGuideShare]);
+    assert.strictEqual(app.location.search, search);
+    assert.strictEqual(app.location.hash, customGuideShare);
+
+    const chartUrl = "https://example.test/?lang=de&entry=other" + customGuideShare;
+    const chart = boot({ languages: ["en"], href: chartUrl });
+    assert.strictEqual(chart.get("document.documentElement.lang"), "de");
+    assert.strictEqual(chart.get(`shareHref(${JSON.stringify(chartUrl)})`),
+      "https://example.test/?entry=other" + customGuideShare);
+
+    const plainUrl = "https://example.test/?campaign=guide" + customGuideShare;
+    assert.strictEqual(app.get(`shareHref(${JSON.stringify(plainUrl)})`), plainUrl);
+
+    const widgetQuery = "&utm_campaign=embed_widget&utm_source=maker.example&utm_content=D+Kurd+9";
+    const comboUrl = "https://example.test/" + search + widgetQuery + customGuideShare;
+    assert.strictEqual(app.get(`shareHref(${JSON.stringify(comboUrl)})`),
+      "https://example.test/?keep=one&keep=two" + customGuideShare);
+
+    const duplicateMarker = search + "&entry=custom-scale-guide";
+    const malformed = "https://example.test/" + duplicateMarker + widgetQuery + customGuideShare;
+    assert.strictEqual(app.get(`shareHref(${JSON.stringify(malformed)})`),
+      "https://example.test/" + duplicateMarker + customGuideShare,
+      "a valid widget campaign can be removed without trusting the malformed guide hint");
+
+    const invalidWidget = widgetQuery + "&utm_source=second.example";
+    const tagged = "https://example.test/" + search + invalidWidget + customGuideShare;
+    assert.strictEqual(app.get(`shareHref(${JSON.stringify(tagged)})`),
+      "https://example.test/?keep=one&keep=two" + invalidWidget + customGuideShare,
+      "a valid guide hint can be removed without trusting the malformed widget campaign");
+  });
+
+  test("CUSTOM-GUIDE: importing an example leaves chart-only first-time entry intact", async () => {
+    for (const [search, lang, showTour] of [
+      ["?lang=de&entry=custom-scale-guide", "de", false],
+      ["?lang=de&entry=custom-scale-guide&entry=custom-scale-guide", "ja", false],
+      ["?lang=de&entry=other", "de", true],
+      ["", "ja", false],
+    ]) {
+      const app = await durableBoot({ languages: ["ja"],
+        href: "https://example.test/" + search + customGuideShare });
+      await settle();
+      assert.strictEqual(app.get("document.documentElement.lang"), lang, search);
+      assert.strictEqual(app.get("selection.kind"), "saved", search);
+      assert.strictEqual(app.get("ftueStep === 'read'"), showTour, search);
+      assert.strictEqual(JSON.parse(app.store.hpfc || "{}").walkthroughShown, showTour ? true : undefined, search);
+    }
+  });
+
   test("I18N: About follows Automatic Simplified Chinese, explicit Traditional Chinese, and English", () => {
     const html = INDEX_HTML().replace(/^const LOCALIZED_CHART_ROUTES = .*;$/m,
       'const LOCALIZED_CHART_ROUTES = {"zh-Hans":{"/scales/":"/zh-hans/scales/"}};');

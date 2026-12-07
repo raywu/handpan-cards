@@ -11789,9 +11789,21 @@ function guideEntryLang(url) {
   const [lang] = languages;
   return LANGS.includes(lang) && Object.prototype.hasOwnProperty.call(LOCALIZED_CHART_ROUTES, lang) ? lang : null;
 }
+// A reserved marker stays separate from chart entry even when its hint is invalid.
+function customScaleGuideEntry(url) {
+  const marker = "custom-scale-guide";
+  const entries = url.searchParams.getAll("entry");
+  if (!entries.includes(marker)) return null;
+  const languages = url.searchParams.getAll("lang");
+  const [lang] = languages;
+  const supportedRoute = url.pathname === "/" && (url.hash === "#add" || /^#s=.+/.test(url.hash));
+  return { lang: entries.length === 1 && languages.length === 1 && LANGS.includes(lang) && supportedRoute ? lang : null };
+}
 // Practice history preserves the search string while changing the scale hash.
 const ftueEntryHash = location.hash;
-const visitLang = guideEntryLang(new URL(location.href));
+const entryUrl = new URL(location.href);
+const customGuideEntry = customScaleGuideEntry(entryUrl);
+const visitLang = customGuideEntry ? customGuideEntry.lang : guideEntryLang(entryUrl);
 const autoLang = () => visitLang || detectLang(browserLanguages());
 /** A valid saved choice takes precedence over this visit's Automatic language. */
 function uiLang() {
@@ -20777,10 +20789,12 @@ function syncRoute() {
 let sharePending = false;
 function shareHref(href) {
   const url = new URL(href);
-  const entryLang = guideEntryLang(url);
+  const customEntry = customScaleGuideEntry(url);
+  const entryLang = customEntry ? customEntry.lang : guideEntryLang(url);
   const campaign = widgetCampaign(url);
   if (!entryLang && !campaign) return href;
   if (entryLang) url.searchParams.delete("lang");
+  if (customEntry?.lang) url.searchParams.delete("entry");
   if (campaign) for (const key of WIDGET_CAMPAIGN_FIELDS) url.searchParams.delete(key);
   return url.href;
 }
@@ -21811,7 +21825,7 @@ function ftueStartIfEligible(boot) {
   const hash = ftueEntryHash;
   const recognizedPractice = !hash ||
     (hash.startsWith(DECK_ROUTE) && boot.routed === selection.id && selection.kind === "builtin") ||
-    (hash.startsWith(SHARE_PREFIX) && visitLang && boot.imported === selection.id && selection.kind === "saved");
+    (hash.startsWith(SHARE_PREFIX) && !customGuideEntry && visitLang && boot.imported === selection.id && selection.kind === "saved");
   if (!recognizedPractice) return;
   let claimed = false;
   const written = updateSettings(next => {

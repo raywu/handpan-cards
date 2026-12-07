@@ -4,7 +4,7 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -11712,7 +11712,7 @@ const visitLang = guideEntryLang(new URL(location.href));
+@@ -11806,7 +11806,7 @@ const visitLang = customGuideEntry ? customGuideEntry.lang : guideEntryLang(entr
  const autoLang = () => visitLang || detectLang(browserLanguages());
  /** A valid saved choice takes precedence over this visit's Automatic language. */
  function uiLang() {

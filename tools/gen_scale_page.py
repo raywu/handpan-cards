@@ -6,6 +6,7 @@
     python3 tools/gen_scale_page.py <slug> --stdout   print the page
     python3 tools/gen_scale_page.py <slug> <slug>...  several pages in one engine run (any flag above)
     python3 tools/gen_scale_page.py --hub             write scales/index.html (--check, --stdout too)
+    python3 tools/gen_scale_page.py --custom-scale    write the eight custom scale guides (--check too)
     python3 tools/gen_scale_page.py --fixture         write tests/fixtures/scale_pages_v1.json
     python3 tools/gen_scale_page.py --fixture --check exit 1 if the fixture drifted
     python3 tools/gen_scale_page.py --neotone         write scales/neotone/ (--check too; --stdout prints it)
@@ -41,6 +42,24 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TABLE = os.path.join(ROOT, "tools", "scale_pages.json")
 FIXTURE = os.path.join(ROOT, "tests", "fixtures", "scale_pages_v1.json")
 ZH_TABLE = os.path.join(ROOT, "tools", "scale_page_zh.json")
+CUSTOM_SCALE_COPY = Path(ROOT) / "tools" / "custom_scale_guide_copy.json"
+CUSTOM_SCALE_ROUTES = {
+    "en": ("/custom-scale/", "English"),
+    "de": ("/de/custom-scale/", "Deutsch"),
+    "fr": ("/fr/custom-scale/", "Français"),
+    "it": ("/it/custom-scale/", "Italiano"),
+    "es": ("/es/custom-scale/", "Español"),
+    "ja": ("/ja/custom-scale/", "日本語"),
+    "zh-Hant": ("/zh-hant/custom-scale/", "繁體中文"),
+    "zh-Hans": ("/zh-hans/custom-scale/", "简体中文"),
+}
+CUSTOM_SCALE_EXAMPLE = {
+    "slug": "custom-scale-example",
+    "typed": "Example D3 handpan",
+    "seed": "(D3) A3 C4 D4 F4 G4 A4 C5",
+    "palette": 0,
+    "pick": [1],
+}
 COHORT_NAMES = {"ja": "Japanese", "de": "German"}
 SITE_DIR = ROOT
 CHINESE_SCRIPTS = ("zh-Hant", "zh-Hans")
@@ -437,6 +456,23 @@ def zh_css(css, script):
     return css
 
 
+@functools.lru_cache(maxsize=1)
+def custom_scale_copy():
+    copy = json.loads(CUSTOM_SCALE_COPY.read_text(encoding="utf-8"))
+    if set(copy) != set(CUSTOM_SCALE_ROUTES):
+        raise SystemExit("gen_scale_page: the custom scale guide requires all eight locale copies")
+    fields = set(copy["en"])
+    for lang, text in copy.items():
+        if set(text) != fields or any(not isinstance(value, str) or not value.strip() for value in text.values()):
+            raise SystemExit(f"gen_scale_page: incomplete custom scale guide copy for {lang}")
+    return copy
+
+
+def custom_scale_hub_link(script):
+    href, _ = CUSTOM_SCALE_ROUTES[script]
+    return '<p><a href="%s">%s</a></p>\n' % (href, esc(custom_scale_copy()[script]["hub_link"]))
+
+
 def hub_page(rows=None, script="en", avail=None):
     rows = rows or load_rows()
     avail = avail if avail is not None else discover(rows)
@@ -453,6 +489,7 @@ def hub_page(rows=None, script="en", avail=None):
     out.append("</head>\n<body>\n<main>\n")
     out.append('<header><p>%s</p>\n<h1>%s</h1>\n' % (LOCKUP, title))
     out.append('<p style="margin-top:8px">%s</p>\n</header>\n' % HUB_INTRO)
+    out.append(custom_scale_hub_link(script))
     out.extend(hub_sections(rows, script))
     out.append('<p class="muted">Handpan Theory is free in your browser. Your scales stay on your device.</p>\n'
                "</main>\n</body>\n</html>\n")
@@ -480,6 +517,7 @@ def hub_page_zh(rows, script, scripts, avail):
     out.append('<header><p>%s</p>\n<h1>%s</h1>\n' % (localized_lockup(script, z["home_aria"]), esc(title)))
     out.append('<p style="margin-top:8px">%s</p>\n<p class="muted" style="margin-top:6px">%s</p>\n</header>\n'
                % (esc(z["hub_intro"]), esc(z["not_steel"])))
+    out.append(custom_scale_hub_link(script))
     out.extend(hub_sections(rows, script, avail))
     out.append('<p class="muted">%s</p>\n</main>\n</body>\n</html>\n' % esc(z["footer"]))
     return "".join(out)
@@ -616,6 +654,86 @@ ul.rel .practice-link:active{background:var(--bg)}
 ul.rel .practice-link:focus-visible{border-radius:12px}
 section.group h2{margin:0 0 4px}
 """
+
+CUSTOM_SCALE_CSS = """main{gap:clamp(26px,5vw,58px)}
+.guide-hero{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:clamp(20px,5vw,62px);align-items:center}
+.guide-intro h1{font-size:clamp(32px,6vw,58px);text-wrap:balance}
+.guide-lead{margin:16px 0 22px;color:var(--muted);font-size:1.125rem}
+.guide-cta{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;box-sizing:border-box;padding:8px 17px;border:1px solid var(--act);border-radius:12px;background:var(--act);color:#fff;text-align:center;text-decoration:none}
+.guide-cta:hover{background:#534494;border-color:#534494}
+.guide-figure{margin:0;padding:clamp(16px,3vw,30px);background:#ebe6db;border-radius:16px}
+.example-card{width:min(100%,230px);box-sizing:border-box;margin:0 auto;padding:12px 14px 14px;background:#fff;border:3px solid var(--example-accent);border-radius:12px}
+.example-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:8px;font-size:.75rem;font-weight:700}
+.example-head strong{font-size:1rem}
+.example-diagram svg{display:block;width:100%;height:auto}
+.example-notes{text-align:center;margin-top:6px;font-weight:700}
+figcaption{margin:.85rem auto 0;max-width:36ch;color:var(--muted);text-align:center}
+.guide-section{border-top:1px solid #cfc8ba;padding-top:22px}
+.guide-section h2{margin:0 0 9px}
+.guide-section p,.guide-section ol,.guide-listing{max-width:68ch}
+.guide-section ol{margin:0;padding-inline-start:1.35em}
+.guide-section li+li{margin-top:.65em}
+.guide-listing{margin:0;padding:12px 16px;background:#ebe6db;border-radius:12px;overflow-wrap:anywhere}
+.guide-listing-heading{margin-top:14px;margin-bottom:6px;font-weight:700}
+.guide-example-link{display:inline-flex;align-items:center;min-width:44px;min-height:44px;margin-top:5px}
+.guide-languages{border-top:1px solid #cfc8ba;padding-top:13px}
+.guide-languages ul{display:flex;flex-wrap:wrap;gap:0 13px;list-style:none;margin:0;padding:0}
+.guide-languages a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px}
+.guide-languages [aria-current=page]{color:var(--fg);text-decoration:none}
+@media(max-width:700px){.guide-hero{grid-template-columns:minmax(0,1fr)}.guide-figure{max-width:420px}.guide-lead{margin:12px 0 18px}}
+"""
+
+
+def custom_scale_page(lang, copy, data):
+    path, _ = CUSTOM_SCALE_ROUTES[lang]
+    card, = data["cards"]
+    title = copy["heading"] + " | Handpan Theory"
+    url = SITE + path[1:]
+    alternates = [(code, SITE + route[1:]) for code, (route, _) in CUSTOM_SCALE_ROUTES.items()]
+    alternates.append(("x-default", SITE + CUSTOM_SCALE_ROUTES["en"][0][1:]))
+    alt_html = "".join(f'<link rel="alternate" hreflang="{code}" href="{href}">\n' for code, href in alternates)
+    out = head(title, copy["description"], copy["description"], url, BG_LIGHT, script=lang, alternates=alt_html)
+    structured = {"@context": "https://schema.org", "@type": "WebPage", "url": url,
+                  "name": copy["heading"], "description": copy["description"], "inLanguage": lang}
+    out.append('<script type="application/ld+json">' + json.dumps(structured).replace("<", "\\u003c") + '</script>\n')
+    css = INDEX_CSS_HEAD + CUSTOM_SCALE_CSS
+    out.append("<style>\n" + (zh_css(css, lang) if lang in SCRIPTS else css) + "</style>\n")
+    entry = f"/?lang={lang}&amp;entry=custom-scale-guide"
+    example_notes = card["notes"].replace(" ", " · ")
+    caption = copy["caption"].format(notes=example_notes, chord=card["main"] + card["sup"])
+    out.extend((
+        '</head>\n<body>\n<main>\n',
+        '<header>' + localized_lockup(lang, copy["home"]) + '</header>\n',
+        '<section class="guide-hero" aria-labelledby="guide-title"><div class="guide-intro">\n',
+        f'<h1 id="guide-title">{esc(copy["heading"])}</h1>\n<p class="guide-lead">{esc(copy["lead"])}</p>\n',
+        f'<a class="guide-cta" href="{entry}#add">{esc(copy["add"])}</a></div>\n',
+        f'<figure class="guide-figure"><div class="example-card" lang="en" aria-hidden="true" '
+        f'style="--example-accent:{data["colors"]["ga"]}">\n',
+        f'<div class="example-head"><span>{esc(data["name"])}</span><strong>{esc(card["main"] + card["sup"])}</strong></div>\n',
+        f'<div class="example-diagram">{card["svg"]}</div>\n<p class="example-notes">{esc(example_notes)}</p></div>\n',
+        f'<figcaption>{esc(caption)}</figcaption></figure></section>\n',
+        f'<section class="guide-section" aria-labelledby="guide-practice"><h2 id="guide-practice">{esc(copy["practice"])}</h2>\n<ol>\n',
+        "".join(f'<li>{esc(copy[step])}</li>\n' for step in ("enter", "arrange", "play")),
+        '</ol></section>\n',
+        f'<section class="guide-section" aria-labelledby="guide-sell"><h2 id="guide-sell">{esc(copy["sell"])}</h2>\n',
+        f'<p>{esc(copy["share"])}</p>\n<p class="guide-listing-heading">{esc(copy["listing_heading"])}</p>\n',
+        f'<blockquote class="guide-listing">{esc(copy["listing"].format(seed=data["seed"]))}</blockquote>\n',
+        f'<a class="guide-example-link" href="{entry}#s={html.escape(data["share"])}">{esc(copy["open_sample"])}</a></section>\n',
+        f'<nav class="guide-languages" aria-label="{html.escape(copy["languages"])}"><ul>\n',
+    ))
+    for code, (href, endonym) in CUSTOM_SCALE_ROUTES.items():
+        current = ' aria-current="page"' if code == lang else ""
+        out.append(f'<li><a href="{href}" hreflang="{code}" lang="{code}"{current}>{esc(endonym)}</a></li>\n')
+    out.append('</ul></nav>\n</main>\n</body>\n</html>\n')
+    return "".join(out)
+
+
+def custom_scale_pages():
+    copy = custom_scale_copy()
+    data = engine([CUSTOM_SCALE_EXAMPLE])["rows"][CUSTOM_SCALE_EXAMPLE["slug"]]
+    return {route[1:] + "index.html": custom_scale_page(lang, copy[lang], data)
+            for lang, (route, _) in CUSTOM_SCALE_ROUTES.items()}
+
 
 CSS_EXTRA = """.prog{--w:min(420px,max(288px,88vw),100%);position:relative;margin-bottom:28px}
 @media(orientation:landscape) and (max-height:520px){.prog{--w:min(322px,100%)}}
@@ -1310,6 +1428,11 @@ def lang_of(argv):
 
 
 def main(argv):
+    if "--custom-scale" in argv:
+        if any(arg not in ("--custom-scale", "--check") for arg in argv):
+            raise SystemExit("gen_scale_page: --custom-scale accepts only --check")
+        return max(emit(Path(SITE_DIR) / path, content, "--check" in argv, False)
+                   for path, content in custom_scale_pages().items())
     if "--sync-app-locales" in argv:
         if any(arg not in ("--sync-app-locales", "--check") for arg in argv):
             raise SystemExit("gen_scale_page: --sync-app-locales accepts only --check")

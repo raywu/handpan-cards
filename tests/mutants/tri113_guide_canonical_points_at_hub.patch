@@ -1,0 +1,15 @@
+# suite: python3 -m unittest tests.test_site_files.SiteFilesTest.test_custom_scale_guides_keep_reciprocal_metadata_and_playable_entry_links
+# kills: SiteFilesTest.test_custom_scale_guides_keep_reciprocal_metadata_and_playable_entry_links
+# Route the custom guide's canonical to the general scale hub.
+diff --git a/custom-scale/index.html b/custom-scale/index.html
+--- a/custom-scale/index.html
++++ b/custom-scale/index.html
+@@ -5,7 +5,7 @@
+ <meta name="viewport" content="width=device-width, initial-scale=1">
+ <title>Practice chords on your own handpan | Handpan Theory</title>
+ <meta name="description" content="Map the notes and layout of your handpan, practice the chords it can play, and share the same scale with a friend or a prospective buyer.">
+-<link rel="canonical" href="https://handpantheory.com/custom-scale/">
++<link rel="canonical" href="https://handpantheory.com/scales/">
+ <link rel="alternate" hreflang="en" href="https://handpantheory.com/custom-scale/">
+ <link rel="alternate" hreflang="de" href="https://handpantheory.com/de/custom-scale/">
+ <link rel="alternate" hreflang="fr" href="https://handpantheory.com/fr/custom-scale/">

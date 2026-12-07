@@ -16437,6 +16437,116 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     assert.strictEqual((await stored())?.walkthroughShown, undefined, "an unhinted share does not claim first entry");
   });
 
+  describe("CUSTOM-GUIDE: published guide handoffs", () => {
+    const origin = () => new globalThis.URL(URL).origin;
+    const guidePath = locale => locale === "en" ? "/custom-scale/" : "/" + locale.toLowerCase() + "/custom-scale/";
+    async function openGuide(locale) {
+      const route = guidePath(locale);
+      await b.send("Page.navigate", { url: origin() + route });
+      await b.waitFor(`location.pathname === ${JSON.stringify(route)} && !!document.querySelector(".guide-cta")`);
+    }
+
+    test("CUSTOM-GUIDE: eight localized Add links preserve Automatic and saved language", async () => {
+      const englishBrowser = await b.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: 'Object.defineProperty(navigator, "languages", {get:()=>["fr-FR","fr"]});',
+      });
+      try {
+        for (const locale of ["en", "de", "es", "fr", "it", "ja", "zh-Hans", "zh-Hant"]) {
+          const preferences = locale === "it" ? { walkthroughShown: true, lang: "ja" } : { walkthroughShown: true };
+          if (await b.eval('return location.pathname !== "/";')) await navigate(URL);
+          await resetPracticeProfile(preferences);
+          await b.setViewport(380, 640, true);
+          await openGuide(locale);
+          const guide = await b.eval(`const action = document.querySelector(".guide-cta");
+            const r = action.getBoundingClientRect();
+            return { lang:document.documentElement.lang, query:action.search, hash:action.hash,
+              fits:r.height >= 44 && r.bottom <= innerHeight && document.documentElement.scrollWidth <= innerWidth,
+              languages:document.querySelectorAll(".guide-languages a").length }; `);
+          assert.deepEqual(guide,{lang:locale,query:"?lang=" + locale + "&entry=custom-scale-guide",hash:"#add",fits:true,languages:8});
+          await b.click(".guide-cta");
+          await editorOpen();
+          assert.equal(await b.eval("return document.documentElement.lang;"), preferences.lang || locale);
+        }
+        await openGuide("en");
+        await b.eval(`document.querySelector('.guide-languages a[hreflang="de"]').scrollIntoView({block:"center"});`);
+        await b.click('.guide-languages a[hreflang="de"]');
+        await b.waitFor('location.pathname === "/de/custom-scale/"');
+        await b.eval("history.back();");
+        await b.waitFor('location.pathname === "/custom-scale/"');
+      } finally {
+        await b.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: englishBrowser.identifier });
+        await freshLoad();
+      }
+    });
+
+    test("CUSTOM-GUIDE: create, adjust and copy a real scale to a clean recipient", async () => {
+      try {
+        await freshLoad();
+        await openGuide("en");
+        await b.click(".guide-cta");
+        await editorOpen();
+        await typeScale("(D3) A3 Bb3 C4 D4 F4 G4 A4");
+        await typeName("Guide recipient test");
+        await b.click("#editor-tab-layout");
+        await b.click("#editor-anchor-between");
+        await clickGenerate();
+        await editorClosed();
+        const before = await b.eval(`const d=selectedDeck();
+          return {name:d.name, fields:d.fields, anchor:d.options.anchor, chords:d.chords.length};`);
+        assert.equal(before.name,"Guide recipient test");
+        assert.equal(before.anchor,"between");
+        assert.ok(before.chords > 0);
+        await b.send("Page.bringToFront");
+        await b.eval(`Object.defineProperty(navigator, "share", {value: undefined});
+          Object.defineProperty(navigator, "clipboard", {
+            value: {writeText: async text => { window.guideShare = text; }}
+          });`);
+        await b.waitFor(`(() => {
+          const button = document.getElementById("share-copy");
+          const box = button.getBoundingClientRect();
+          return !document.hidden && !button.disabled && !button.closest("[inert]") &&
+            button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+        })()`, {label: "the saved scale Copy link button to receive input"});
+        await b.click("#share-copy");
+        await b.waitFor('Boolean(window.guideShare)', {label: "the real Copy link action to write the saved scale URL"});
+        const shared = await b.eval("return window.guideShare;");
+        const copy = new globalThis.URL(shared);
+        assert.equal(copy.search,"");
+        assert.match(copy.hash,/^#s=/);
+        await freshLoad({preferences:null, target:shared});
+        await b.waitFor('selectedDeck().name === "Guide recipient test"');
+        assert.deepEqual(await b.eval(`const d=selectedDeck();
+          return {name:d.name, fields:d.fields, anchor:d.options.anchor, chords:d.chords.length};`),before);
+        assert.ok(await b.eval('return Boolean(document.querySelector("#front .diagwrap svg, #back .diagwrap svg"));'));
+      } finally {
+        await freshLoad();
+      }
+    });
+
+    test("CUSTOM-GUIDE: localized example opens its pinned layout without claiming chart FTUE", async () => {
+      try {
+        // Reset the recipient without booting Practice and claiming its ordinary tutorial.
+        await resetPracticeProfile(null);
+        await openGuide("zh-Hant");
+        const expected = "#s=6/(D3)_A3_C4_D4_F4_G4_A4_C5/Example+D3+handpan/2717d0";
+        const sample = await b.eval(`const a=document.querySelector(".guide-example-link");
+          a.scrollIntoView({block:"center"}); return {hash:a.hash, notes:document.querySelector("figcaption").innerText};`);
+        assert.equal(sample.hash,expected);
+        assert.match(sample.notes,/D4.*F4.*A4/);
+        await b.click(".guide-example-link");
+        await b.waitFor('selectedDeck().name === "Example D3 handpan"');
+        await b.eval('return savedReady.then(() => true);');
+        const result = await b.eval(`return { lang:document.documentElement.lang, hash:location.hash,
+          seed:HPE.core.formatSeed(selectedDeck().fields), chords:selectedDeck().chords.length,
+          tutorial:${coachIsVisible} };`);
+        assert.deepEqual(result,{lang:"zh-Hant",hash:expected,seed:"(D3) A3 C4 D4 F4 G4 A4 C5",chords:14,tutorial:false});
+        assert.equal((await stored())?.walkthroughShown,undefined);
+      } finally {
+        await freshLoad();
+      }
+    });
+  });
+
   test("FTUE: direct Add and previously used practice preferences never claim a new visitor", async () => {
     // A different search forces a fresh document even if another journey left
     // the same base URL with a hash. This exercises cold #add route handling.
