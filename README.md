@@ -29,6 +29,10 @@ The [scale guide hub](https://handpantheory.com/scales/) includes chord charts, 
 - Select **Standard** or **Neotone** for your instrument. The outlines suggest where to place notes. Use the **Layout** tab for layout controls, then choose **Save scale**.
 - Tap the pencil on the selected scale to edit it. Use the header’s Share or Copy link button to share a link that opens the scale and its layout.
 
+## Embedding a chord player
+
+Use **Embed this scale** on the D Kurd 9 or D Kurd 10 guide to copy an iframe for your site. If you copied an earlier snippet, replace it with freshly copied code to enable the **Powered by Handpan Theory** link. For an Unbranded player, turn on **Show practice link** to offer the same handoff without a logo. In a developer record, use `"brand": "none", "practice": "1"`. The new snippet lets the link open the exact scale in a new tab and shares only your storefront origin with the iframe.
+
 ## Printing
 
 DOWNLOAD PDF in the menu builds the chord cards for the shown scale in the browser. Pick Letter or A4. The cards are poker size, 3x3 per sheet. Print at 100% and check the calibration bar with a ruler. The PDF uses the current **Color-code notes** setting.
@@ -47,6 +51,8 @@ Open `index.html` from disk, or run `tools/preview.sh` to serve it at `http://lo
 - The `const DECKS` line is rewritten from `data/decks.json` by `python3 tools/sync_decks.py`.
 - Do not edit either by hand. Both tools take `--check`, and `python3 tools/validate.py` fails if either drifts.
 - To fork, set `GA_MEASUREMENT_ID` in `index.html` to `G-XXXXXXXXXX` (this disables analytics) or your own id. Replace `CNAME`, the canonical, og and `twitter:image` URLs, both JSON-LD `url` values and the WebSite `alternateName` in `index.html`, `robots.txt` and `sitemap.xml`. Tests and mutants pin the domain and the id, so update them too.
+
+To generate widget HTML from a site template or build script, see [Generate an embed in code](docs/embedding.md).
 
 The engine is fourteen modules under `src/engine/`:
 

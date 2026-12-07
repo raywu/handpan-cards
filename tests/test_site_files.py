@@ -3,6 +3,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
@@ -140,10 +141,13 @@ class SiteFilesTest(unittest.TestCase):
         self.assertEqual(os.path.getsize(path), 0)
 
     def header_rules(self):
-        lines = [l for l in read("_headers").splitlines() if l.strip()]
+        lines = [l for l in headers_without_widget_font_cors().splitlines() if l.strip()]
         rules = [l for l in lines if not l[0].isspace()]
         headers = [l.strip() for l in lines if l[0].isspace()]
         return rules, headers
+
+    def test_widget_fonts_can_load_in_an_opaque_origin_iframe(self):
+        self.assertEqual(read("_headers").count(WIDGET_FONT_CORS), 1)
 
     def test_headers_noindex_is_scoped_to_the_dev_and_preview_hosts(self):
         rules, headers = self.header_rules()
@@ -198,7 +202,7 @@ class SiteFilesTest(unittest.TestCase):
                 for n in names:
                     built.add(os.path.relpath(os.path.join(base, n), out))
             expected = set(allow_files)
-            for f in ("indexnow-key.txt",):
+            for f in ("indexnow-key.txt", "embed/v1/player/index.html", "embed/v1/preview/index.html"):
                 if f in tracked_files():
                     expected.add(f)
             for d in allow_dirs + ["zh-hant", "zh-hans", "ja", "de", "fonts"]:
@@ -329,6 +333,21 @@ class OptionalPublishTest(unittest.TestCase):
                 self.assertNotEqual(code, 0)
                 self.assertEqual(built, set())
 
+    def test_publish_requires_both_widget_pages_and_copies_only_those_pages(self):
+        directories = ["embed/", "embed/v1/", "embed/v1/player/", "embed/v1/preview/"]
+        pages = ["embed/v1/player/index.html", "embed/v1/preview/index.html"]
+        for page in pages:
+            with self.subTest(only=page):
+                code, built = publish_fake([*directories, page])
+                self.assertNotEqual(code, 0)
+                self.assertEqual(built, set())
+        code, built = publish_fake([*directories, *pages, "embed/v1/catalog.json"])
+        self.assertEqual(code, 0)
+        self.assertEqual({entry for entry in built if entry.startswith("embed/")}, set(pages))
+
+    def test_generated_widget_matches_sources(self):
+        subprocess.run([sys.executable, os.path.join(ROOT, "tools", "gen_embed_player.py"), "--check"], cwd=ROOT, check=True)
+
     def test_publish_copies_the_zh_fonts_and_key_paths_only_when_present(self):
         code, built = publish_fake([])
         self.assertEqual(code, 0)
@@ -347,6 +366,13 @@ class OptionalPublishTest(unittest.TestCase):
             self.assertTrue(next(iter(extra)).startswith(opt.rstrip("/")), opt)
 
 
+WIDGET_FONT_CORS = "/fonts/*\n  Access-Control-Allow-Origin: *\n"
+
+
+def headers_without_widget_font_cors():
+    return read("_headers").replace(WIDGET_FONT_CORS, "", 1)
+
+
 def redirect_sources():
     return [l.split()[0] for l in read("_redirects").splitlines() if l.strip() and not l.startswith("#")]
 
@@ -362,7 +388,7 @@ class ZhPathsUnrulesTest(unittest.TestCase):
                 self.assertIsNone(rx.match(p), "%s matches %s" % (src, p))
 
     def test_no_headers_rule_matches_zh_fonts_or_the_key_file_on_any_host(self):
-        for line in read("_headers").splitlines():
+        for line in headers_without_widget_font_cors().splitlines():
             if line.strip() and not line[0].isspace():
                 self.assertTrue(line.startswith("https://"), "path rule would hit " + line)
                 path = "/" + line[len("https://"):].split("/", 1)[1]

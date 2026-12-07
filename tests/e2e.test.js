@@ -7586,7 +7586,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
             await rb.eval(`for (const id of ["backup-share", "backup-copy", "backup-download"]) document.getElementById(id).disabled = false; return true;`);
             const m = await rb.eval(`
               const ids = exportStops().map(e => e.id);
-              const want = ["export-close", ...[...document.getElementById("backup-panel").querySelectorAll("textarea, button")]
+              const want = ["export-close", ...[...document.getElementById("backup-panel").querySelectorAll("textarea, button, a[href]")]
                 .filter(e => !e.disabled && e.getClientRects().length > 0).map(e => e.id)];
               return { ids, want };`);
             assert.ok(m.want.includes("backup-text") && m.want.includes("backup-copy") && m.want.includes("backup-download"), `${w}x${h}: the export controls render`);
@@ -15945,6 +15945,452 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     await coachQuiet();
     assert.strictEqual((await stored()).mode, "B", "an explicit Flash Cards change wins over Replay restoration");
     assert.strictEqual(await b.eval(`return document.getElementById("modeB").getAttribute("aria-pressed")`), "true");
+  });
+
+  describe("EMBED: widget handoffs", () => {
+    const embedOrigin = () => new globalThis.URL(URL).origin;
+    async function loadPreview(suffix = "") {
+      await b.send("Page.navigate", { url: embedOrigin() + "/embed/v1/preview/" + suffix });
+      await b.waitFor('document.querySelector("#preview") && !document.querySelector("#preview").hidden',
+        { label: "catalog embed preview" });
+    }
+    const value = id => b.eval(`return document.getElementById(${JSON.stringify(id)}).value;`);
+    const catalogRecord = { scale: "(D3) A3 Bb3 C4 D4 E4 F4 G4 A4 C5", layout: "standard" };
+    const enterRecord = async record => {
+      const fragment = new URLSearchParams(record).toString();
+      await b.eval(`location.hash = ${JSON.stringify(fragment)};`);
+      await b.waitFor(`location.hash === ${JSON.stringify("#" + fragment)}`);
+    };
+    const installedFrame = async () => {
+      const result = await b.eval(`const doc = new DOMParser().parseFromString(
+        document.getElementById("embed-code").value, "text/html");
+        const iframe = doc.querySelector("iframe");
+        return {elements: Array.from(doc.body.children, element => element.localName),
+          src: iframe?.src, sandbox: iframe?.getAttribute("sandbox"), referrer: iframe?.referrerPolicy,
+          radius: iframe?.style.borderRadius};
+      `);
+      assert.deepEqual(result.elements, ["iframe"], "the copied HTML must add only the widget");
+      return result;
+    };
+
+    test("EMBED: app Menu and scale guide select the exact catalog widget", async () => {
+      try {
+        await freshLoad();
+        await b.setViewport(380, 800, true);
+        await openSettingsPanel();
+        await revealMenuControl(b, "backup-open", "Export scale links");
+        await b.click("#backup-open");
+        await b.waitFor('!document.getElementById("export").hidden');
+        assert.equal(await b.eval('return document.activeElement.id;'), "export-close");
+        await b.key("Tab", "Tab", 9);
+        assert.equal(await b.eval('return document.activeElement.id;'), "scale-embed");
+        const link = await b.eval('return document.getElementById("scale-embed").getAttribute("href");');
+        assert.equal(link, "/embed/v1/preview/#catalog=d-kurd-10");
+        await b.eval('document.getElementById("scale-embed").scrollIntoView({block:"center"});');
+        await b.click("#scale-embed");
+        await b.waitFor('document.getElementById("preview-title")?.textContent === "D Kurd 10"');
+        await b.send("Page.navigate", { url: embedOrigin() + "/de/scales/d-kurd-9/" });
+        await b.waitFor('!!document.querySelector("a[href*=\'embed/v1/preview/\']")');
+        const selector = "a[href*='embed/v1/preview/']";
+        await b.eval(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({block:"center"});`);
+        await b.click(selector);
+        await b.waitFor('document.getElementById("preview-title")?.textContent === "D Kurd 9"');
+        assert.equal(await b.eval("return document.documentElement.lang;"), "de");
+        assert.equal((await installedFrame()).src, embedOrigin() + "/embed/v1/player/?linkout=1#catalog=d-kurd-9");
+      } finally {
+        await freshLoad();
+      }
+    });
+
+    test("EMBED: equivalent product data and explicit catalog fallback produce the same iframe", async () => {
+      try {
+        await loadPreview("#catalog=d-kurd-10");
+        const code = await value("embed-code");
+        const frame = await installedFrame();
+        assert.match(code, /sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"/);
+        assert.match(code, /referrerpolicy="origin"/);
+        assert.equal(frame.src, embedOrigin() + "/embed/v1/player/?linkout=1#catalog=d-kurd-10");
+        assert.deepEqual(await b.eval(`const preview = document.getElementById("player");
+          return {src: preview.src, sandbox: preview.getAttribute("sandbox"), referrer: preview.referrerPolicy,
+            radius: getComputedStyle(preview).borderRadius};`),
+        {src: frame.src, sandbox: frame.sandbox, referrer: frame.referrer, radius: frame.radius});
+        await enterRecord(catalogRecord);
+        await b.waitFor('!document.getElementById("preview").hidden');
+        assert.equal(await value("embed-code"), code);
+        await enterRecord({ ...catalogRecord, layout: "neotone" });
+        await b.waitFor('!document.getElementById("use-default").hidden');
+        assert.equal(await b.eval('return document.getElementById("preview").hidden;'), true);
+        assert.equal(await value("embed-code"), "");
+        await b.eval('document.getElementById("use-default").click();');
+        assert.equal(await value("embed-code"), code);
+        assert.equal(await b.eval('return document.getElementById("layout-status").hidden;'), false);
+        await enterRecord({ scale: "(F3) C4 Eb4 F4 Ab4 Bb4 C5 Eb5 F5", layout: "standard" });
+        await b.waitFor('document.getElementById("preview").hidden');
+        assert.equal(await value("embed-code"), "");
+        assert.equal(await b.eval('return document.getElementById("preview").hidden;'), true);
+      } finally {
+        await freshLoad();
+      }
+    });
+
+    test("EMBED: Unbranded practice link is opt-in and keeps the exact catalog scale", async () => {
+      const fragment = "#catalog=d-kurd-9&brand=none";
+      const player = embedOrigin() + "/embed/v1/player/";
+      try {
+        await loadPreview("?lang=zh-Hant" + fragment);
+        const selectBrand = brand => b.eval(`const select = document.getElementById("brand");
+          select.value = ${JSON.stringify(brand)};
+          select.dispatchEvent(new Event("change", { bubbles: true }));
+        `);
+        await b.waitFor('document.querySelector("#practice-option") && !document.querySelector("#practice-option").hidden',
+          { label: "the Unbranded practice-link option" });
+        const option = "#practice-option input";
+        assert.equal((await installedFrame()).src, player + "?linkout=1" + fragment);
+        assert.equal(await b.eval('return document.getElementById("practice-option").textContent.includes("顯示練習連結");'), true);
+        await b.click(option);
+        assert.equal((await installedFrame()).src, player + "?linkout=1" + fragment + "&practice=1");
+        assert.match(await value("embed-code"), /\?linkout=1#catalog=d-kurd-9&amp;brand=none&amp;practice=1/);
+        await selectBrand("co");
+        assert.equal(await b.eval('return document.getElementById("practice-option").hidden;'), true);
+        await selectBrand("none");
+        assert.equal(await b.eval('return document.getElementById("practice").checked;'), false);
+        assert.equal((await installedFrame()).src, player + "?linkout=1" + fragment);
+        await loadPreview(fragment + "&practice=1");
+        assert.equal(await b.eval('return document.getElementById("practice").checked;'), true);
+
+        for (const width of [320, 380, 680]) {
+          await b.setViewport(width, 520, width < 600);
+          await b.send("Page.navigate", { url: player + "?qa=" + width + fragment + "&practice=1" });
+          await b.waitFor('document.getElementById("count")?.textContent === "1 / 3"');
+          const link = await b.eval(`return document.fonts.ready.then(() => {
+            const link = document.querySelector("#practice-link");
+            const bounds = link.getBoundingClientRect();
+            return { href: link.href, text: link.innerText.trim(), height: bounds.height, bottom: bounds.bottom,
+              viewport: innerHeight, overflow: document.documentElement.scrollWidth > innerWidth,
+              logo: !link.querySelector("img").hidden, target: link.target, rel: link.rel };
+          });`);
+          assert.equal(link.text, "Practice this scale");
+          assert.ok(link.height >= 44 && link.bottom <= link.viewport && !link.overflow);
+          assert.deepEqual([link.logo, link.target, link.rel], [false, "_blank", "noopener noreferrer"]);
+          const url = new globalThis.URL(link.href);
+          assert.equal(url.origin, "https://handpantheory.com");
+          assert.equal(url.hash, "#s=6/(D3)_A3_Bb3_C4_D4_E4_F4_G4_A4/D+Kurd+9/300038");
+          assert.deepEqual(Object.fromEntries(url.searchParams), {
+            utm_source: "unknown", utm_content: "D Kurd 9", utm_campaign: "embed_widget",
+          });
+        }
+        await b.eval('location.hash = "catalog=d-kurd-9&brand=none";');
+        await b.waitFor('document.getElementById("credit").hidden');
+        for (const hash of [fragment + "&practice=no", fragment + "&practice=1&practice=1", "#catalog=d-kurd-9&brand=co&practice=1"]) {
+          await b.send("Page.navigate", { url: player + hash });
+          await b.waitFor('!document.getElementById("message").hidden');
+          assert.equal(await b.eval('return document.getElementById("credit").hidden;'), true);
+        }
+      } finally {
+        await freshLoad();
+      }
+    });
+
+    test("EMBED: preview has one copy action with manual selection fallback", async () => {
+      try {
+        await b.setViewport(380, 640, true);
+        await loadPreview("?lang=it");
+        assert.equal(await b.eval('return document.documentElement.lang;'), "it");
+        assert.equal(await b.eval(`const copy = document.getElementById("copy-code");
+          const bounds = copy.getBoundingClientRect();
+          return bounds.height >= 44 && bounds.bottom <= innerHeight &&
+            document.documentElement.scrollWidth <= innerWidth &&
+            !document.querySelector("#copy-link, #record-form, #javascript-example");`), true);
+        await b.eval(`const scale = document.getElementById("example-scale");
+          scale.value = "d-kurd-9";
+          scale.dispatchEvent(new Event("change", { bubbles: true }));`);
+        await b.waitFor('document.getElementById("preview-title").textContent === "D Kurd 9"');
+        assert.equal((await installedFrame()).src, embedOrigin() + "/embed/v1/player/?linkout=1#catalog=d-kurd-9");
+        await b.eval(`Object.defineProperty(navigator,"clipboard",{
+          value:{writeText:async()=>{throw new Error("permission denied");}}
+        });`);
+        await b.eval('document.getElementById("copy-code").click();');
+        await b.waitFor('document.activeElement.id === "embed-code"');
+        const selection = await b.eval(`const field = document.activeElement;
+          return [field.selectionStart, field.selectionEnd, field.value.length];`);
+        assert.ok(selection[2] > 0);
+        assert.deepEqual(selection.slice(0, 2), [0, selection[2]]);
+        await b.eval('location.hash = "broken";');
+        await b.waitFor('!document.getElementById("error").hidden');
+        assert.equal(await value("embed-code"), "");
+        assert.match(await b.eval('return document.getElementById("error-message").textContent;'), /Impossibile/);
+        await b.eval('document.getElementById("try-example").click();');
+        await b.waitFor('document.getElementById("preview-title").textContent === "D Kurd 10"');
+      } finally {
+        await b.setViewport(900, 900, false);
+        await freshLoad();
+      }
+    });
+
+    test("EMBED: cross-origin scrolled frame recovers after an interrupted swipe", async () => {
+      const listen = handler => new Promise(resolve => {
+        const fixture = http.createServer(handler);
+        fixture.listen(0, "127.0.0.1", () => resolve(fixture));
+      });
+      const file = fs.readFileSync(path.join(REPO, "embed/v1/player/index.html"), "utf8");
+      const probe = `<script>
+        const step = document.getElementById("announcement");
+        // Test-only control for a browser-owned, canceled pointer stream.
+        let cancelNextTouchPointerMove = false;
+        addEventListener("message", event => {
+          if (event.source !== parent || event.data !== "arm-widget-pointer-cancel") return;
+          cancelNextTouchPointerMove = true;
+          parent.postMessage({cancelArmed:true}, "*");
+        });
+        document.addEventListener("pointermove", event => {
+          if (event.pointerType !== "touch" || !cancelNextTouchPointerMove) return;
+          cancelNextTouchPointerMove = false;
+          event.target.dispatchEvent(new PointerEvent("pointercancel", {
+            bubbles: true, pointerId: event.pointerId, pointerType: "touch",
+          }));
+          parent.postMessage({modeledCancel:true}, "*");
+        }, true);
+        const report = () => {
+          const card = document.querySelector(".card:not([hidden])").getBoundingClientRect();
+          parent.postMessage({step:step.textContent,x:card.x+card.width/2,y:card.y+card.height/2,
+            height:document.documentElement.scrollHeight}, "*");
+        };
+        document.addEventListener("pointermove", () => requestAnimationFrame(() => {
+          const card = document.querySelector(".card:not([hidden])").getBoundingClientRect();
+          parent.postMessage({dragX:card.x+card.width/2}, "*");
+        }));
+        document.addEventListener("touchend", () => requestAnimationFrame(() => {
+          parent.postMessage({endedAt:step.textContent}, "*");
+        }), {passive:true});
+        new MutationObserver(report).observe(step,{childList:true});
+        report();
+      </script>`;
+      const previewFile = fs.readFileSync(path.join(REPO, "embed/v1/preview/index.html"), "utf8");
+      const source = await listen((req, res) => {
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+        res.end(req.url.startsWith("/embed/v1/preview/") ? previewFile : file.replace("</body>", probe + "</body>"));
+      });
+      let host;
+      try {
+        await b.send("Page.navigate", { url: `http://127.0.0.1:${source.address().port}/embed/v1/preview/#catalog=d-kurd-10` });
+        await b.waitFor('document.getElementById("preview-title")?.textContent === "D Kurd 10"');
+        await b.eval(`Object.defineProperty(navigator, "clipboard", {
+          value: { writeText: async value => { window.copiedEmbed = value; } }
+        });`);
+        await b.eval('document.getElementById("copy-code").click();');
+        await b.waitFor('window.copiedEmbed && document.getElementById("status").textContent === "Embed code copied."');
+        const embed = await b.eval('return window.copiedEmbed;');
+        assert.equal(embed, await value("embed-code"));
+        host = await listen((req, res) => {
+          res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+          res.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+          <style>body{margin:0}</style>
+          <div style="height:245px">Tuning</div>
+          <script>addEventListener("message",event=>{
+            if(event.origin!=="null" || event.source!==document.querySelector("iframe").contentWindow) return;
+            if(event.data.cancelArmed) window.widgetCancelArmed = true;
+            else if(event.data.modeledCancel) window.widgetModeledCancel = true;
+            else if(typeof event.data.dragX === "number") window.widgetDragX = event.data.dragX;
+            else if(event.data.endedAt) window.widgetEndedAt = event.data.endedAt;
+            else window.widgetEvidence=event.data;
+          });</script>
+          <div id="installed-widget">${embed}</div><div style="height:540px">More storefront content</div>`);
+        });
+        await b.setViewport(375, 650, true);
+        await b.send("Page.navigate", { url: `http://127.0.0.1:${host.address().port}/` });
+        const at = text => b.waitFor(`window.widgetEvidence?.step === ${JSON.stringify(text)}`);
+        await at("Chord 1 of 3, Dm");
+        assert.deepEqual(await b.eval(`return Array.from(
+          document.querySelector("#installed-widget").children, element => element.localName);`), ["iframe"]);
+        const origin = await b.eval(`const frame = document.querySelector("iframe");
+          frame.scrollIntoView({block:"center"});
+          return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => {
+            const r=frame.getBoundingClientRect();
+            resolve({x:r.left+widgetEvidence.x,y:r.top+widgetEvidence.y,scrolled:scrollY,
+              fits:widgetEvidence.height<=frame.clientHeight});
+          })));`);
+        assert.ok(origin.scrolled > 0 && origin.fits, JSON.stringify(origin));
+        const finger = (dx = 0, dy = 0, id = 1) => ({ x: origin.x + dx, y: origin.y + dy, id });
+        const touch = (type, touchPoints) => b.send("Input.dispatchTouchEvent", { type, touchPoints });
+        const swipe = async (dx, dy = 0) => {
+          await touch("touchStart", [finger()]);
+          await touch("touchMove", [finger(dx / 2, dy / 2)]);
+          await touch("touchMove", [finger(dx, dy)]);
+          await touch("touchEnd", []);
+        };
+        const startingCardX = await b.eval("return widgetEvidence.x;");
+        await touch("touchStart", [finger()]);
+        await touch("touchMove", [finger(-36, 6)]);
+        await b.waitFor('typeof widgetDragX === "number"');
+        const dragDistance = startingCardX - await b.eval("return widgetDragX;");
+        assert.ok(Math.abs(dragDistance - 36) <= 2, "card follows the finger by the full 36 px, moved " + dragDistance);
+        await touch("touchMove", [finger(-72, 12)]);
+        await touch("touchEnd", []);
+        await at("Chord 2 of 3, Gm");
+        await swipe(72);
+        await at("Chord 1 of 3, Dm");
+
+        await b.eval(`window.widgetEndedAt = null;
+          document.querySelector("iframe").contentWindow.postMessage("arm-widget-pointer-cancel", "*"); return true;`);
+        await b.waitFor("window.widgetCancelArmed === true");
+        await swipe(-72, 12);
+        await b.waitFor("window.widgetModeledCancel === true && !!window.widgetEndedAt");
+        assert.equal(await b.eval("return widgetEndedAt;"), "Chord 1 of 3, Dm", "canceled gesture must not step");
+        await touch("touchStart", [finger()]);
+        await touch("touchMove", [finger(-40)]);
+        await touch("touchStart", [finger(-40), finger(35, 20, 2)]);
+        await touch("touchMove", [finger(-68), finger(55, 35, 2)]);
+        await touch("touchEnd", []);
+        await at("Chord 1 of 3, Dm");
+        await swipe(-72);
+        await at("Chord 2 of 3, Gm");
+        await touch("touchStart", [finger()]);
+        await touch("touchMove", [finger(2, -25)]);
+        await touch("touchMove", [finger(8, -65)]);
+        await touch("touchEnd", []);
+        await b.waitFor("scrollY > " + origin.scrolled, { label: "the storefront to scroll from the card" });
+        await at("Chord 2 of 3, Gm");
+        // A fresh frame gives zoom its own contact sequence and stable geometry.
+        await b.send("Page.navigate", { url: `http://127.0.0.1:${host.address().port}/?pinch` });
+        await at("Chord 1 of 3, Dm");
+        const pinch = await b.eval(`
+          const frame = document.querySelector("iframe");
+          frame.scrollIntoView({block:"center"});
+          return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => {
+            const r=frame.getBoundingClientRect(), x=r.left+widgetEvidence.x, y=r.top+widgetEvidence.y;
+            resolve({x,y,scale:visualViewport.scale,
+              hits:[x-24,x+24].every(start=>start>0 && start<innerWidth && document.elementFromPoint(start,y)===frame)});
+          })));
+        `);
+        assert.ok(pinch.hits, JSON.stringify(pinch));
+        const pinchPoints = spread => [
+          { x: pinch.x - spread, y: pinch.y, id: 1 },
+          { x: pinch.x + spread, y: pinch.y, id: 2 },
+        ];
+        await touch("touchStart", pinchPoints(24));
+        for (const spread of [42, 60, 76]) await touch("touchMove", pinchPoints(spread));
+        await touch("touchEnd", []);
+        await b.waitFor("visualViewport.scale > " + pinch.scale, { label: "the storefront to zoom from the card" });
+        await at("Chord 1 of 3, Dm");
+
+        await b.send("Page.navigate", { url: embedOrigin() + "/embed/v1/player/#catalog=d-kurd-10" });
+        await b.waitFor('document.querySelector("#announcement")?.textContent === "Chord 1 of 3, Dm"');
+        const interrupted = await b.eval(`return (async () => {
+          const step = () => document.querySelector("#announcement").textContent;
+          function pendingPrevious() {
+            const card = document.querySelector(".card:not([hidden])");
+            const box = card.getBoundingClientRect();
+            const y = box.top + box.height / 2, x = box.left + box.width / 2;
+            for (const [type, offset] of [["pointerdown", 0], ["pointermove", 40], ["pointerup", 70]]) {
+              card.dispatchEvent(new PointerEvent(type, { bubbles:true, isPrimary:true, pointerId:7,
+                pointerType:"touch", clientX:x+offset, clientY:y }));
+            }
+            return card.getAnimations().map(animation => animation.finished);
+          }
+          const afterButton = pendingPrevious();
+          document.querySelector("#next").click();
+          await Promise.allSettled(afterButton);
+          const button = step();
+          const afterRoute = pendingPrevious();
+          location.hash = "catalog=d-kurd-9";
+          await new Promise(resolve => addEventListener("hashchange", resolve, {once:true}));
+          await Promise.allSettled(afterRoute);
+          return {button, route:step(), title:document.title, started:[afterButton.length,afterRoute.length]};
+        })();`);
+        assert.deepEqual(interrupted, {
+          button:"Chord 2 of 3, Gm", route:"Chord 1 of 3, Dm",
+          title:"D Kurd 9 chord progression", started:[1, 1],
+        }, "a button or a route change owns the next step, without a late swipe");
+      } finally {
+        try { await freshLoad(); }
+        finally { host?.close(); source.close(); }
+      }
+    });
+
+    test("EMBED: flip, horizontal wheel, and catalog practice link preserve card navigation", async () => {
+      const card = ".card:not([hidden])";
+      const flip = card + " .flip-card";
+      try {
+        await b.setViewport(380, 520, false);
+        await b.send("Page.navigate", { url: embedOrigin() + "/embed/v1/player/#catalog=d-kurd-9&brand=co" });
+        const step = index => b.waitFor('document.getElementById("count")?.textContent === "' + index + ' / 3"');
+        await step(1);
+        const baseline = await b.eval(`const card = document.querySelector(${JSON.stringify(card)}).getBoundingClientRect();
+          const rail = document.querySelector(".rail");
+          const active = rail.querySelector("[aria-current=step]");
+          return { ratio:card.width/card.height, rail:getComputedStyle(rail).justifyContent,
+            underline:getComputedStyle(active).textDecorationLine };`);
+        assert.ok(Math.abs(baseline.ratio - 63/87) < .001);
+        assert.equal(baseline.rail, "center");
+        assert.equal(baseline.underline, "underline");
+        await b.click(flip);
+        assert.equal(await b.eval('return document.querySelector(".flipped .widget-prompt").textContent;'), "Dm");
+        assert.equal(await b.eval('return document.getElementById("count").textContent;'), "1 / 3");
+        await b.eval('document.querySelector(".card:not([hidden]) .flip-card").focus();');
+        const enter = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 };
+        await b.send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...enter });
+        await b.send("Input.dispatchKeyEvent", { type: "char", ...enter, text: "\r" });
+        await b.send("Input.dispatchKeyEvent", { type: "keyUp", ...enter });
+        await b.waitFor('!document.querySelector(".flipped")');
+        const link = await b.eval(`const link = document.querySelector("#practice-link");
+          return { href: link.href, label: link.textContent.trim(), logo: !link.querySelector("img").hidden,
+            target: link.target, rel: link.rel, icon: !!link.querySelector("svg") };`);
+        const destination = new globalThis.URL(link.href);
+        assert.equal(destination.origin, "https://handpantheory.com");
+        assert.equal(destination.hash, "#s=6/(D3)_A3_Bb3_C4_D4_E4_F4_G4_A4/D+Kurd+9/300038");
+        assert.deepEqual(Object.fromEntries(destination.searchParams), {
+          utm_source: "unknown", utm_content: "D Kurd 9", utm_campaign: "embed_widget",
+        });
+        assert.deepEqual([link.label, link.logo, link.target, link.rel, link.icon],
+          ["Powered by Handpan Theory", true, "_blank", "noopener noreferrer", true]);
+        await b.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+        const stroke = deltas => b.eval(`const card = document.querySelector(${JSON.stringify(card)});
+          return ${JSON.stringify(deltas)}.map(([deltaX, deltaY = 0, ctrlKey = false]) =>
+            card.dispatchEvent(new WheelEvent("wheel", { bubbles:true, cancelable:true, deltaX, deltaY, ctrlKey })));
+        `);
+        assert.deepEqual(await stroke([[130, 0, true], [0, 120], [130]]), [true, true, true],
+          "pinch and vertical strokes pass through");
+        await b.click(flip);
+        assert.deepEqual(await stroke([[43], [45], [37], [25], [15], [6], [2], [1]]), Array(8).fill(false));
+        await step(2);
+        assert.equal(await b.eval('return !!document.querySelector(".flipped");'), false);
+        assert.equal(await b.eval('return document.querySelector("[aria-current=step]").textContent;'), "Gm");
+        await stroke([[-22], [-90]]);
+        await step(1);
+        await b.eval('location.hash = "catalog=d-kurd-10&brand=none";');
+        await b.waitFor('document.title.startsWith("D Kurd 10")');
+        assert.equal(await b.eval('return document.getElementById("credit").hidden;'), true);
+      } finally {
+        await b.send("Emulation.setEmulatedMedia", { features: [] });
+        await freshLoad();
+      }
+    });
+
+    test("EMBED: keyboard, link replacement and narrow standalone fit", async () => {
+      try {
+        for (const width of [320, 380, 680]) {
+          await b.setViewport(width, 520, width < 600);
+          await b.send("Page.navigate", { url: embedOrigin() + "/embed/v1/player/?qa=" + width + "#catalog=d-kurd-10" });
+          await b.waitFor('document.getElementById("announcement")?.textContent === "Chord 1 of 3, Dm"');
+          await b.eval('document.getElementById("next").focus();');
+          await b.key("ArrowRight", "ArrowRight", 39);
+          await b.waitFor('document.getElementById("announcement").textContent === "Chord 2 of 3, Gm"');
+          const fit = await b.eval(`return document.documentElement.scrollWidth <= innerWidth &&
+            document.documentElement.scrollHeight <= innerHeight &&
+            document.getElementById("next").getBoundingClientRect().height >= 44;`);
+          assert.ok(fit, `${width}px player and controls fit`);
+          const inset = await b.eval('return document.querySelector(".card:not([hidden])").getBoundingClientRect().top;');
+          assert.equal(inset, 16, `${width}px card has 16px of top padding`);
+          await b.eval('location.hash = "catalog=d-kurd-9";');
+          await b.waitFor('document.title.startsWith("D Kurd 9")');
+          await b.eval('location.hash = "catalog=d-kurd-9&brand=%FF";');
+          await b.waitFor('!document.getElementById("message").hidden');
+          assert.equal(await b.eval('return document.querySelector("#touch-surface").children.length;'), 0);
+        }
+      } finally {
+        await freshLoad();
+      }
+    });
   });
 
   test("FTUE: published guide Practice links hand off locale and scale while an explicit language wins", async () => {

@@ -1,0 +1,14 @@
+# kills: EMBED: equivalent product data and explicit catalog fallback produce the same iframe
+# suite: node --test --test-name-pattern equivalent.product.data.and.explicit.catalog.fallback.produce.the.same.iframe tests/e2e.test.js
+diff --git a/embed/v1/preview/index.html b/embed/v1/preview/index.html
+--- a/embed/v1/preview/index.html
++++ b/embed/v1/preview/index.html
+@@ -483,7 +483,7 @@
+     element("layout-status").hidden = !selectedCatalogPositions;
+     player.title = label("playerTitle", "{name} chord progression", name);
+     player.src = output.embedPlayer;
+-    embedCode.value = output.embed;
++    embedCode.value = selectedCatalogPositions ? output.embed.replace("d-kurd-10", "d-kurd-9") : output.embed;
+     status.textContent = "";
+     if (focusPreview) heading.focus();
+   }

@@ -1,0 +1,14 @@
+# kills: EMBED: cross-origin scrolled frame recovers after an interrupted swipe
+# suite: node --test --test-name-pattern cross-origin.scrolled.frame.recovers.after.an.interrupted.swipe tests/e2e.test.js
+diff --git a/embed/v1/player/index.html b/embed/v1/player/index.html
+--- a/embed/v1/player/index.html
++++ b/embed/v1/player/index.html
+@@ -516,7 +516,7 @@
+       ? { end: innerWidth, duration: swipe.OUT_MS, easing: swipe.OUT_EASE }
+       : swipe.outTiming(mouseVelocity, dir, dx, innerWidth);
+     animateCard(card, swipe.xf(dx), swipe.xf(-dir * timing.end), timing.duration, timing.easing, () => {
+-      move(dir, fromWheel);
++      if (fromWheel) move(dir, fromWheel);
+       animateCard(cards[current], swipe.xf(dir * swipe.IN_PX), "none", swipe.IN_MS, swipe.EASE);
+     });
+   }

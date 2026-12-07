@@ -45,6 +45,7 @@ COHORT_NAMES = {"ja": "Japanese", "de": "German"}
 SITE_DIR = ROOT
 CHINESE_SCRIPTS = ("zh-Hant", "zh-Hans")
 SCRIPTS = (*CHINESE_SCRIPTS, *COHORT_NAMES)
+EMBED_CATALOG_SLUGS = frozenset(("d-kurd-9", "d-kurd-10"))
 NEOTONE_ROW = os.path.join(ROOT, "tools", "neotone_page.json")
 NEOTONE_FIXTURE = os.path.join(ROOT, "tests", "fixtures", "neotone_page_v1.json")
 NEOTONE_SLUG = "neotone"
@@ -379,6 +380,14 @@ def prefix(script):
     return "" if script == "en" else locale_labels(script)["dir"] + "/"
 
 
+def embed_scale_link(slug, script="en"):
+    if slug not in EMBED_CATALOG_SLUGS:
+        return ""
+    label = "Embed this scale" if script == "en" else locale_labels(script)["cta_embed"]
+    query = "" if script == "en" else f"?lang={script}"
+    return '<p><a href="/embed/v1/preview/%s#catalog=%s">%s</a></p>\n' % (query, slug, esc(label))
+
+
 def hreflang(rel, scripts):
     if not scripts:
         return ""
@@ -690,17 +699,8 @@ th[scope=row]{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0
 NEO_TEXT_CSS = '\ntext{font-family:"Nunito Sans",sans-serif;text-anchor:middle}'
 
 
-def card_html(row, data, c, i, n, z=None):
-    colors = data["colors"]
-    css = CARD_CSS % {"root": colors["root"], "frame": colors["ga"]}
-    if "profile" in row:
-        css += NEO_TEXT_CSS
-        c = dict(c, svg=c["svg"].replace(' text-anchor="middle"', "").replace(' font-family="Nunito Sans, sans-serif"', ""))
-    if c["bottom"]:
-        css += BADGE_CSS
-    # The stylesheet repeats for each card. Omit separators between closed rules
-    # in the emitted HTML to leave space for reciprocal language links.
-    css = css.replace("}\n", "}")
+def card_answer(row, data, c, z=None):
+    """Render the card header and complete answer body without a player wrapper."""
     deg = '&nbsp;<span class="deg">%s</span>' % esc(c["degree"]) if c["degree"] else ""
     # The selected language can mark the English-only card copy for pronunciation.
     card_copy_lang = z.get("card_copy_lang") if z else None
@@ -712,13 +712,37 @@ def card_html(row, data, c, i, n, z=None):
     label = z["diagram_aria"].format(name=name, notes=c["notes"]) if z else name + " chord card"
     if not z and row["kind"] != "frozen":
         label += ": " + c["notes"]
-    flip = z["flip_aria"].format(name=name) if z else "Flip card: " + name
-    name_html = esc(c["main"]) + ("<sup>" + esc(c["sup"]) + "</sup>" if c["sup"] else "")
-    name_size = "clamp(34px,%gvw,%dpx)" % (min(19, 120 / len(name)), 64 if len(name) > 7 else 92)
     header = ('<div class="hdr"><div class="l">%s<br><span class="num">#%d</span>%s</div>'
               '<div class="r"%s>%s</div></div>') % (
         esc(data["name"]), c["n"], deg, card_copy_attr, esc(c["subtitle"])
     )
+    answer = (
+        '<div class="diagwrap" role="img" aria-label="%s">%s</div>'
+        '<div class="lines">%s<div class="notesline">%s</div><div class="numline">%s</div></div>'
+    ) % (html.escape(label), c["svg"], badge, c["notes_html"], c["numbers_html"])
+    return header, header + answer
+
+
+def chord_name_html(c):
+    return esc(c["main"]) + ("<sup>" + esc(c["sup"]) + "</sup>" if c["sup"] else "")
+
+
+def card_html(row, data, c, i, n, z=None):
+    colors = data["colors"]
+    css = CARD_CSS % {"root": colors["root"], "frame": colors["ga"]}
+    if "profile" in row:
+        css += NEO_TEXT_CSS
+        c = dict(c, svg=c["svg"].replace(' text-anchor="middle"', "").replace(' font-family="Nunito Sans, sans-serif"', ""))
+    if c["bottom"]:
+        css += BADGE_CSS
+    # The stylesheet repeats for each card. Omit separators between closed rules
+    # in the emitted HTML to leave space for reciprocal language links.
+    css = css.replace("}\n", "}")
+    header, answer = card_answer(row, data, c, z)
+    name = c["main"] + c["sup"]
+    flip = z["flip_aria"].format(name=name) if z else "Flip card: " + name
+    name_html = chord_name_html(c)
+    name_size = "clamp(34px,%gvw,%dpx)" % (min(19, 120 / len(name)), 64 if len(name) > 7 else 92)
     step = z["step"].format(i=i, n=n) if z else "Chord %d of %d" % (i, n)
     nav = '<label for="p%d">%s</label><label for="p%d">%s</label>' % (
         i - 1 or n, z["prev"] if z else "PREV", i % n + 1, z["next"] if z else "NEXT")
@@ -727,12 +751,10 @@ def card_html(row, data, c, i, n, z=None):
         '<div class="cardhost"><template shadowrootmode="open"><style>%s</style>'
         '<label class="wrap"><input type="checkbox" class="flip" aria-label="%s">'
         '<div class="inner"><div class="face front">%s<div class="prompt" style="font-size:%s"><div class="fname">%s</div></div></div>'
-        '<div class="face back">%s<div class="diagwrap" role="img" aria-label="%s">%s</div>'
-        '<div class="lines">%s<div class="notesline">%s</div><div class="numline">%s</div></div></div>'
+        '<div class="face back">%s</div>'
         '</div></label></template></div>\n'
         '<div class="nav">%s</div></div>\n'
-    ) % (step, css, html.escape(flip), header, name_size, name_html, header, html.escape(label), c["svg"],
-         badge, c["notes_html"], c["numbers_html"], nav)
+    ) % (step, css, html.escape(flip), header, name_size, name_html, answer, nav)
 
 
 def chord_names(data):
@@ -963,6 +985,7 @@ def render(row, data, rows_by_slug, copy, alt=None, script="en", avail=None):
     out.append('<div class="ctas"><a class="open" href="%s">PRACTICE %s</a>'
                '<a class="open ghost" href="/#add">ADD YOUR OWN SCALE</a></div>\n'
                % (cta, esc((data["name"] if neo else name).upper())))
+    out.append(embed_scale_link(row["slug"]))
     if single:
         out.append("</section>\n")
         out.append(neotone_table(
@@ -1096,6 +1119,7 @@ def render_zh(row, data, rows_by_slug, copy, alt, script, avail):
     out.append('<div class="ctas"><a class="open" href="%s">%s</a><a class="open ghost" href="%s">%s</a></div>\n'
                % (html.escape(localized_app_href(row["cta"], script)), esc(z["cta"].format(name=practice_name)),
                   localized_app_href("/#add", script), esc(z["cta_add"])))
+    out.append(embed_scale_link(row["slug"], script))
     if neo:
         out.append("</section>\n")
         if single:

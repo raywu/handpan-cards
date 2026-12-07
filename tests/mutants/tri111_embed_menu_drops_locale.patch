@@ -1,0 +1,15 @@
+# kills: EMBED: Menu carries German and Traditional Chinese into the preview
+# suite: node --test --test-name-pattern ^EMBED:.Menu.carries tests/app.test.js
+# Dropping the active app language opens the catalog preview in English.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -19698,7 +19698,7 @@ function paintScaleEmbed(view) {
+   if (catalog) {
+     const lang = uiLang();
+     const query = lang === "en" ? "" : "?lang=" + encodeURIComponent(lang);
+-    link.setAttribute("href", "/embed/v1/preview/" + query + "#catalog=" + encodeURIComponent(catalog));
++    link.setAttribute("href", "/embed/v1/preview/" + "#catalog=" + encodeURIComponent(catalog));
+   } else {
+     if (document.activeElement === link) document.getElementById("export-close").focus();
+     link.removeAttribute("href");
