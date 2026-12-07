@@ -4,7 +4,7 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -1718,217 +1718,4 @@
+@@ -1720,216 +1720,4 @@
    <p id="saved-status" role="status" hidden></p>
    <button type="button" id="saved-temporary-use" class="mode" hidden>USE THIS TAB TEMPORARILY</button>
 -</header>
@@ -186,7 +186,6 @@ diff --git a/index.html b/index.html
 -  <!-- Safari storage lane B: a read-only text list of the saved scales' #s= links.
 -       Restore is the user tapping each link; there is no paste box. -->
 -  <div id="backup-panel">
--    <a class="mode" id="scale-embed" hidden>Embed this scale</a>
 -    <p class="panel-note" id="backup-intro">A list of links you keep yourself.</p>
 -    <p class="panel-note" id="backup-signin" hidden>To save scales automatically, sign in.</p>
 -    <p class="panel-note" id="backup-session" hidden>Saved scales are not being kept in this browser right now. They disappear when you close this tab, so export them now.</p>
@@ -222,7 +221,7 @@ diff --git a/index.html b/index.html
 -     the static sidebar is correctly plain, non-modal markup. -->
  <div id="settings-scrim" hidden></div>
  <div id="settings-panel" aria-labelledby="settings-title" aria-owns="menu-support-footer" hidden>
-@@ -2033,3 +1821,216 @@
+@@ -2037,4 +1825,216 @@
  </a></aside>
 
 +</header>
@@ -404,7 +403,6 @@ diff --git a/index.html b/index.html
 +  <!-- Safari storage lane B: a read-only text list of the saved scales' #s= links.
 +       Restore is the user tapping each link; there is no paste box. -->
 +  <div id="backup-panel">
-+    <a class="mode" id="scale-embed" hidden>Embed this scale</a>
 +    <p class="panel-note" id="backup-intro">A list of links you keep yourself.</p>
 +    <p class="panel-note" id="backup-signin" hidden>To save scales automatically, sign in.</p>
 +    <p class="panel-note" id="backup-session" hidden>Saved scales are not being kept in this browser right now. They disappear when you close this tab, so export them now.</p>

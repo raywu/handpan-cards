@@ -440,7 +440,7 @@ test("EMBED: Menu opens the exact catalog scale and hides the link for a differe
   assert.strictEqual(app.get("deck().name"), "D Kurd 9");
   assert.strictEqual(link.hidden, true);
   assert.strictEqual(href(), null);
-  assert.strictEqual(app.sandbox.document.activeElement, app.els["export-close"]);
+  assert.strictEqual(app.sandbox.document.activeElement, app.els["backup-open"]);
   app.run("buildChips()");
   assert.strictEqual(app.get("JSON.stringify(savedState)"), snapshot, "updating the Menu leaves the saved collection untouched");
 
@@ -6005,8 +6005,8 @@ test("editable defaults: #deck-restore stays in Scales and joins the panel stops
   await hideViaSheet(app, "amara", "D AMARA 9");
   assert.ok(!app.els["deck-restore"].hidden, "the reset button stays hidden with a deck deleted");
   const ids = stops();
-  assert.strictEqual(ids[ids.indexOf("deck-restore") + 1], "backup-open",
-    "panelStops() keeps Reset and Export together in Scales");
+  assert.deepStrictEqual(Array.from(ids.slice(ids.indexOf("deck-restore") + 1, ids.indexOf("deck-restore") + 3)),
+    ["scale-embed", "backup-open"], "panelStops() keeps Embed and Export in the Scales section");
 });
 
 /* ------------------------------- 28. seeded decks: SAVE / DELETE, not FORK / HIDE */
@@ -13127,7 +13127,7 @@ describe("backup: back up saved scales", () => {
 
   test("markup: the opener follows the reset button, the panel starts hidden, the list is read-only", () => {
     const html = fsx.readFileSync(path.join(ROOT, "index.html"), "utf8");
-    assert.match(html, /id="deck-restore"[^>]*>RESET SEEDED SCALES<\/button>\s*<div class="modebar">\s*<button[^>]*id="backup-open"[^>]*aria-haspopup="dialog"[^>]*>Export scale links<\/button>/,
+    assert.match(html, /id="deck-restore"[^>]*>RESET SEEDED SCALES<\/button>\s*<div class="modebar">\s*<a[^>]*id="scale-embed"[^>]*>Embed this scale<\/a>\s*<button[^>]*id="backup-open"[^>]*aria-haspopup="dialog"[^>]*>Export scale links<\/button>/,
       "the opener is not right after the reset button, with its label");
     assert.match(html, /<section id="export"[^>]*\bhidden\b[\s\S]*?<div[^>]*id="backup-panel"(?![^>]*\bhidden\b)[^>]*>/, "the panel sits inside the hidden export page and is not hidden itself");
     assert.match(html, /<textarea[^>]*id="backup-text"[^>]*\breadonly\b/, "the list box is not read-only");
