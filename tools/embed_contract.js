@@ -120,7 +120,7 @@
       `  src="${escapeSnippet(embedPlayer)}"`,
       `  title="${safeName} chord progression"`,
       '  loading="lazy" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" referrerpolicy="origin"',
-      '  style="display:block;width:100%;height:520px;border:0">',
+      '  style="display:block;width:100%;height:520px;border:0;border-radius:12px">',
       "</iframe>",
     ].join("\n");
     return { player, embedPlayer, preview, name, embed };

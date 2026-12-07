@@ -15966,7 +15966,8 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         document.getElementById("embed-code").value, "text/html");
         const iframe = doc.querySelector("iframe");
         return {elements: Array.from(doc.body.children, element => element.localName),
-          src: iframe?.src, sandbox: iframe?.getAttribute("sandbox"), referrer: iframe?.referrerPolicy};
+          src: iframe?.src, sandbox: iframe?.getAttribute("sandbox"), referrer: iframe?.referrerPolicy,
+          radius: iframe?.style.borderRadius};
       `);
       assert.deepEqual(result.elements, ["iframe"], "the copied HTML must add only the widget");
       return result;
@@ -16010,8 +16011,9 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         assert.match(code, /referrerpolicy="origin"/);
         assert.equal(frame.src, embedOrigin() + "/embed/v1/player/?linkout=1#catalog=d-kurd-10");
         assert.deepEqual(await b.eval(`const preview = document.getElementById("player");
-          return {src: preview.src, sandbox: preview.getAttribute("sandbox"), referrer: preview.referrerPolicy};`),
-        {src: frame.src, sandbox: frame.sandbox, referrer: frame.referrer});
+          return {src: preview.src, sandbox: preview.getAttribute("sandbox"), referrer: preview.referrerPolicy,
+            radius: getComputedStyle(preview).borderRadius};`),
+        {src: frame.src, sandbox: frame.sandbox, referrer: frame.referrer, radius: frame.radius});
         await enterRecord(catalogRecord);
         await b.waitFor('!document.getElementById("preview").hidden');
         assert.equal(await value("embed-code"), code);
