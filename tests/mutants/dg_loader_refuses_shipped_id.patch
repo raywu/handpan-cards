@@ -4,12 +4,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -15033,7 +15033,7 @@ function analyticsAllowed() {
+@@ -20691,7 +20691,7 @@ function analyticsAllowed() {
    if (["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)) return false;
    if (location.hostname.endsWith(".pages.dev")) return false;
    if (navigator.webdriver) return false;
 -  return GA_MEASUREMENT_ID !== "G-XXXXXXXXXX";
 +  return GA_MEASUREMENT_ID !== "G-XXXXXXXXXX" && GA_MEASUREMENT_ID !== "G-QTYWB2HSSV";
  }
- // page_location omits the hash: a #s= payload is a free-text scale string.
- function loadAnalytics() {
+ const WIDGET_CAMPAIGN_FIELDS = ["utm_source", "utm_content", "utm_campaign"];
+ function widgetCampaign(url) {

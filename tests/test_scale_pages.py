@@ -838,6 +838,11 @@ class SwipeScriptTest(unittest.TestCase):
                 if alternates:
                     head, close, body = page.partition("</head>")
                     page = head.replace(alternates, "", 1) + close + body
+                if slug in ("d-kurd-9", "d-kurd-10"):
+                    embed = f'<p><a href="/embed/v1/preview/#catalog={slug}">Embed this scale</a></p>\n'
+                    self.assertEqual(page.count(embed), 1)
+                    self.assertRegex(page, r'<div class="ctas">[^\n]+</div>\n' + re.escape(embed))
+                    page = page.replace(embed, "", 1)
                 self.assertEqual(self.without_card_css(page.replace(s, "", 1)),
                                  self.without_card_css(read("%s/%s.html" % (self.FIXTURE_DIR, slug))))
 

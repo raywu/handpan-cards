@@ -1,0 +1,13 @@
+# kills: EMBED-GA: valid widget campaign survives analytics sanitization and stays out of app shares
+# suite: node --test --test-name-pattern ^EMBED-GA: tests/app.test.js
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -20714,7 +20714,6 @@
+   gtag("config", GA_MEASUREMENT_ID, {
+     page_location: location.origin + location.pathname,
+     ui_lang: uiLang(),
+-    ...widgetCampaign(new URL(location.href)),
+   });
+   analyticsLoaded = true;
+ }

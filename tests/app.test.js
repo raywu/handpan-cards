@@ -419,6 +419,51 @@ test("the deck picker lists Kurd 10, Amara 10, Amara 9, Hijaz, Pygmy in that ord
     ["D KURD 10", "D AMARA 10", "D AMARA 9", "C# HIJAZ 9", "F3 LOW PYGMY 18"]);
 });
 
+test("EMBED: Menu opens the exact catalog scale and hides the link for a different arrangement", async () => {
+  const app = boot();
+  const link = app.els["scale-embed"];
+  const previewHref = slug => `/embed/v1/preview/#catalog=${slug}`;
+  const href = () => link.getAttribute("href");
+  assert.strictEqual(link.hidden, false);
+  assert.strictEqual(href(), previewHref("d-kurd-10"));
+
+  const guide = require("../tools/scale_pages.json").find(row => row.slug === "d-kurd-9");
+  assert.ok((await app.get(`openShare(${JSON.stringify(guide.cta.split("#s=")[1])})`)).ok);
+  assert.strictEqual(link.hidden, false);
+  assert.strictEqual(href(), previewHref("d-kurd-9"));
+
+  const mirrored = await app.get(`generateDeck(${JSON.stringify(guide.seed)}, { name: "D Kurd 9", mirror: true })`);
+  assert.ok(mirrored.ok);
+  link.focus();
+  app.run(`selectDeck({ kind: "saved", id: ${JSON.stringify(mirrored.instanceId)} }, false)`);
+  const snapshot = app.get("JSON.stringify(savedState)");
+  assert.strictEqual(app.get("deck().name"), "D Kurd 9");
+  assert.strictEqual(link.hidden, true);
+  assert.strictEqual(href(), null);
+  assert.strictEqual(app.sandbox.document.activeElement, app.els["export-close"]);
+  app.run("buildChips()");
+  assert.strictEqual(app.get("JSON.stringify(savedState)"), snapshot, "updating the Menu leaves the saved collection untouched");
+
+  app.clickChip("D AMARA 9");
+  assert.strictEqual(link.hidden, true);
+  assert.strictEqual(href(), null);
+});
+
+test("EMBED: Menu carries German and Traditional Chinese into the preview", () => {
+  const app = boot({ languages: ["de-DE"], href: "https://example.test/?campaign=guide" });
+  const picker = app.els["lang-select"];
+  const link = app.els["scale-embed"];
+  const choose = code => {
+    picker.value = code;
+    picker.dispatchEvent({ type: "change" });
+  };
+  assert.strictEqual(link.getAttribute("href"), "/embed/v1/preview/?lang=de#catalog=d-kurd-10");
+  choose("zh-Hant");
+  assert.strictEqual(link.getAttribute("href"), "/embed/v1/preview/?lang=zh-Hant#catalog=d-kurd-10");
+  choose("en");
+  assert.strictEqual(link.getAttribute("href"), "/embed/v1/preview/#catalog=d-kurd-10");
+});
+
 /* ------------------------------------------------------------- 5. step() */
 
 test("step() wraps forward and backward and clears the flip", async () => {
@@ -6510,6 +6555,34 @@ describe("discoverability: analytics loader", () => {
     assert.strictEqual(gtagScripts(dev).length, 0);
   });
 
+  test("EMBED-GA: valid widget campaign survives analytics sanitization and stays out of app shares", () => {
+    const tagged = "https://example.test/?utm_campaign=embed_widget&utm_source=maker.example&utm_content=D+Kurd+10";
+    const hash = "#deck=d-kurd-10";
+    const app = bootGa({ boot: { href: tagged + "&other=keep" + hash } });
+    const config = app => queue(app).find(row => row[0] === "config")[2];
+    assert.deepStrictEqual(config(app), {
+      page_location: "https://example.test/", ui_lang: "en",
+      campaign_source: "maker.example", campaign_content: "D Kurd 10", campaign_name: "embed_widget",
+    });
+    assert.equal(app.get('shareHref(location.href)'), "https://example.test/?other=keep" + hash);
+    const badCases = [
+      tagged + "&utm_source=duplicate.example",
+      tagged.replace("maker.example", "maker.example%2Fprivate"),
+      tagged.replace("maker.example", "iframe.localhost"),
+      tagged.replace("D+Kurd+10", "Private+Scale+Name"),
+      tagged.replace("embed_widget", "ordinary_campaign"),
+    ];
+    for (const bad of badCases) {
+      const booted = bootGa({ boot: { href: bad + hash } });
+      assert.equal(config(booted).campaign_source, undefined);
+      assert.equal(config(booted).page_location, "https://example.test/");
+      assert.equal(booted.get('shareHref(location.href)'), bad + hash);
+    }
+    const noReferrer = bootGa({ boot: { href: tagged.replace("maker.example", "unknown").replace("D+Kurd+10", "D+Kurd+9") + hash } });
+    assert.equal(config(noReferrer).campaign_source, "unknown");
+    assert.equal(config(noReferrer).campaign_content, "D Kurd 9");
+  });
+
   test("the shipped measurement id is G-QTYWB2HSSV", async () => {
     assert.ok(INDEX_HTML().includes(GA_LITERAL));
     assert.strictEqual((INDEX_HTML().match(/G-QTYWB2HSSV/g) || []).length, 1, "the id appears once");
@@ -9256,6 +9329,7 @@ describe("I18N", () => {
     ];
     const removedLegacyKeys = legacySheetKeys.filter(key => !restoredFieldKeys.includes(key));
     const supportKeys = ["support.label", "support.aria"];
+    const embedKeys = ["panel.embed_scale"];
     const pitchDisplayKeys = ["heading", "pitch_colors", "scope", "on", "off"].map(key => "practice_display." + key);
     const fullscreenKeys = ["practice_fullscreen.enter", "practice_fullscreen.exit"];
     const aboutResourceKeys = [
@@ -9270,12 +9344,12 @@ describe("I18N", () => {
       "scaleTitle", "completeTitle", "flip", "diagram", "try", "first", "rail", "add",
       "example", "resume", "saved", "choose",
     ].map(key => "ftue." + key);
-    const postBaselineKeys = [...savedKeys, ...addedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys];
+    const postBaselineKeys = [...savedKeys, ...addedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys, ...embedKeys];
     assert.strictEqual(Object.keys(en).length,
       contract.keyCount + postBaselineKeys.length - retiredKeys.length - removedLegacyKeys.length,
       "frozen base plus approved additions and restorations, less retired keys");
     for (const key of restoredFieldKeys) assert.ok(Object.hasOwn(en, key), key + " is a restored field message");
-    for (const key of [...savedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys])
+    for (const key of [...savedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys, ...embedKeys])
       assert.strictEqual(typeof en[key], "string", key + " is a required scalar message");
     const baseKeys = Object.keys(en).filter(key => !postBaselineKeys.includes(key)).concat(retiredKeys,
       removedLegacyKeys.filter(key => !postBaselineKeys.includes(key)));
