@@ -72,7 +72,7 @@ function page(wire = "", writeText) {
   };
 }
 
-test("authoring uses the pinned current registry pair, locale and one iframe in all credit choices", async () => {
+test("authoring uses the pinned current registry pair, locale and one iframe for each supported branding choice", async () => {
   const copied = [];
   const view = page(registryWire(), text => copied.push(text));
   const { element } = view;
@@ -80,8 +80,9 @@ test("authoring uses the pinned current registry pair, locale and one iframe in 
   assert.equal(element("preview-title").textContent, "D KURD 10");
   assert.equal(element("publish-disclosure").hidden, true);
   assert.match(element("label-copyCode").textContent, /Einbettungscode/);
+  assert.equal(element("brand").value, "co");
   element("brand").focus();
-  for (const brand of ["credit", "co", "none"]) {
+  for (const brand of ["co", "none"]) {
     view.changeBrand(brand);
     assert.equal(view.root.activeElement, element("brand"));
     const url = new URL(element("player").src);
@@ -89,8 +90,9 @@ test("authoring uses the pinned current registry pair, locale and one iframe in 
     assert.equal(url.searchParams.get("lang"), "de");
     assert.equal(url.hash, "#id=builtin.kurd&rev=" + current["builtin.kurd"]);
     assert.match(element("embed-code").value, /^<iframe\n[^]*\n<\/iframe>$/);
-    assert.doesNotMatch(element("embed-code").value, /(?:<a\s|linkout|utm_)/);
+    assert.doesNotMatch(element("embed-code").value, /(?:<a\s|utm_)/);
     assert.equal(url.searchParams.get("practice"), brand === "none" ? "1" : null);
+    assert.equal(url.searchParams.get("linkout"), brand === "co" ? "1" : null);
     await view.clickCopy();
     assert.equal(copied.at(-1), element("embed-code").value);
   }

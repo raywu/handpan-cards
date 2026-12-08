@@ -13,7 +13,7 @@
   const status = element("status");
   const outputs = element("outputs");
   const maxSnippetBytes = 32 * 1024;
-  const brands = new Set(["credit", "co", "none"]);
+  const brands = new Set(["co", "none"]);
   const locale = location.search.length <= 45 ? new URLSearchParams(location.search).get("lang") : null;
   const labels = Object.hasOwn(EMBED_PREVIEW_COPY, locale) ? EMBED_PREVIEW_COPY[locale] : {};
   const copyFor = (key, fallback = "", name = "") => (labels[key] || fallback).replace("{name}", () => name);
@@ -46,7 +46,8 @@
     if (!brands.has(attribution) || location.protocol !== "https:") return null;
     const route = `${location.origin}/embed/v1/scale/`;
     const query = `?source=${tuning.source}&brand=${attribution}&lang=${tuning.lang}` +
-      (includePractice ? "&practice=1" : "");
+      (includePractice ? "&practice=1" : "") +
+      (attribution === "co" && tuning.practicePath ? "&linkout=1" : "");
     // Preserve the native fragment bytes instead of round-tripping through form encoding.
     const src = route + query + tuning.hash;
     const title = copyFor("playerTitle", "{name} chord progression", tuning.name);
@@ -133,7 +134,7 @@
     const source = isRegistry ? "registry" : "snapshot";
     selected = { requestSearch, requestHash, source, lang, name: deck.name, hash, practicePath };
     heading.textContent = selected.name;
-    brand.value = initialBrand;
+    brand.value = initialBrand === "credit" ? "co" : initialBrand;
     practice.checked = initialBrand === "none" && Boolean(practicePath);
     element("publish-disclosure").hidden = source !== "snapshot";
     element("error").hidden = true;

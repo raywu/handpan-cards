@@ -2068,7 +2068,7 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
     for (const pair of search.slice(1).split("&")) {
       const [key, value, extra] = pair.split("=");
       if (extra !== undefined || !value || fields.has(key) ||
-          !["source", "brand", "lang", "practice"].includes(key)) {
+          !["source", "brand", "lang", "practice", "linkout"].includes(key)) {
         return failure("INVALID_SNAPSHOT_QUERY");
       }
       fields.set(key, value);
@@ -2077,11 +2077,13 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
     const brand = fields.get("brand") ?? "credit";
     const lang = fields.get("lang") ?? "en";
     const practice = fields.get("practice");
+    const linkout = fields.get("linkout");
     if (source !== "snapshot" || !BRANDS.has(brand) || !LOCALES.has(lang) ||
-        (practice !== undefined && (practice !== "1" || brand !== "none"))) {
+        (practice !== undefined && (practice !== "1" || brand !== "none")) ||
+        (linkout !== undefined && (linkout !== "1" || brand !== "co"))) {
       return failure("INVALID_SNAPSHOT_QUERY");
     }
-    return { ok: true, value: { source, brand, lang, ...(practice && { practice: true }) } };
+    return { ok: true, value: { source, brand, lang, ...(practice && { practice: true }), ...(linkout && { linkout: true }) } };
   }
 
   function readProjection(encoded) {

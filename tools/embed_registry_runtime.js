@@ -48,7 +48,7 @@
     if (!match || match[0] !== hash || !idFits(match[1]) || !revisionFits(match[2])) {
       return failure("INVALID_REGISTRY_FRAGMENT");
     }
-    return { ok: true, value: { id: match[1], revision: match[2], lang: query.value.lang, brand: query.value.brand, ...(query.value.practice && { practice: true }) } };
+    return { ok: true, value: { id: match[1], revision: match[2], lang: query.value.lang, brand: query.value.brand, ...(query.value.practice && { practice: true }), ...(query.value.linkout && { linkout: true }) } };
   }
 
   function object(value) {
@@ -164,13 +164,13 @@
 
       // The generator has checked the canonical digest of every packaged body.
       // This boundary only accepts the pinned ID/revision pair.
-      const { id, revision, lang, brand, practice } = request.value;
+      const { id, revision, lang, brand, practice, linkout } = request.value;
       const key = pairKey(id, revision);
       const record = cache.get(key);
       if (!record) return failure("UNKNOWN_REGISTRY_REVISION");
       const path = practiceRoutes[key];
       const practicePath = typeof path === "string" && /^\/scales\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(path) ? path : undefined;
-      return { ok: true, value: { ...record, lang, brand, ...(practice && { practice }), ...(practicePath && { practicePath }) } };
+      return { ok: true, value: { ...record, lang, brand, ...(practice && { practice }), ...(linkout && { linkout }), ...(practicePath && { practicePath }) } };
     };
   }
 

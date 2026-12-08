@@ -75,13 +75,24 @@ def generate(registry_archive=None, *, authoring_credit=False, practice_routes=N
         mark = read("brand/mark.svg").replace('role="img" aria-label="Handpan Theory"', 'aria-hidden="true"')
         mark = mark.replace("<title>Handpan Theory</title>", "")
         attribution = '<p id="attribution" hidden></p>\n<template id="attribution-logo">' + mark + '</template>\n'
-        attribution += ('<a id="snapshot-practice" target="_blank" rel="noopener noreferrer" hidden></a>\n')
+        legacy_link = template.split('<a id="practice-link"', 1)[1].split("</a>", 1)[0]
+        glyph = "<svg" + legacy_link.split("<svg", 1)[1].rstrip()
+        attribution += (
+            '<a id="snapshot-practice" target="_blank" rel="noopener noreferrer" '
+            'aria-describedby="snapshot-practice-hint" hidden></a>\n'
+            '<span id="snapshot-practice-hint" hidden></span>\n'
+            '<template id="snapshot-external-icon">' + glyph + '</template>\n'
+        )
         template = template.replace("</style>", (
-            "#snapshot-practice{order:3;display:flex;align-items:center;min-height:44px;color:#ded5c7}\n"
+            "#snapshot-practice{order:3}\n"
             "#snapshot-practice[hidden]{display:none}\n"
+            "#snapshot-practice svg:first-child:not(:last-child){width:19px;height:19px}\n"
             "#attribution{order:3;display:flex;align-items:center;gap:8px;min-height:44px;color:#ded5c7;font-size:.875rem}\n"
             "#attribution svg{width:19px;height:19px;flex:none}\n</style>"
         ))
+        template = template.replace("#practice-link{", "#snapshot-practice{")
+        template = template.replace("#practice-link svg", "#snapshot-practice svg")
+        template = template.replace("#practice-link:focus-visible", "#snapshot-practice:focus-visible")
     template = replace_range(template, '<p id="credit" hidden>', '<p id="announcement"', attribution)
     template = replace_range(template, '<noscript>', '</main>', "<noscript><p>Enable JavaScript to open this scale.</p></noscript>\n")
     template = template.replace("</style>", (
