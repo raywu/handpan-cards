@@ -74,6 +74,26 @@ def preflight():
         raise ValueError("mixed or damaged widget cohort; regenerate the two pages together")
 
 
+def practice_routes(archive, current):
+    active = {record["id"]: record for record in archive["records"]
+              if current.get(record["id"]) == record["revision"]}
+    guides = {key: record for key, record in active.items() if key.startswith("guide.")}
+    routes = {}
+    for key, record in active.items():
+        candidates = [key] if key in guides else [
+            guide for guide, candidate in guides.items()
+            if candidate["body"]["drawing"] == record["body"]["drawing"]
+        ]
+        if len(candidates) != 1:
+            continue
+        slug = candidates[0].removeprefix("guide.")
+        path = f"/scales/{slug}/"
+        page = ROOT / path.lstrip("/") / "index.html"
+        if page.is_file():
+            routes[key + "@" + record["revision"]] = path
+    return routes
+
+
 def expected_files(args):
     from gen_embed_registry import read
     from gen_embed_scale_author import authoring_page
@@ -87,11 +107,12 @@ def expected_files(args):
                                   cwd=ROOT, text=True, capture_output=True, check=False)
     if verification.returncode:
         raise ValueError(verification.stderr.strip())
-    player = generate_player(ARCHIVE, authoring_credit=True)
+    current = read(CURRENT)["current"]
+    routes = practice_routes(read(ARCHIVE), current)
+    player = generate_player(ARCHIVE, authoring_credit=True, practice_routes=routes)
     if player.count('<meta name="robots" content="noindex">') != 1:
         raise ValueError("player must carry exactly one noindex directive")
-    current = read(CURRENT)["current"]
-    pages = {PLAYER: player.encode(), PREVIEW: authoring_page(ARCHIVE, current["builtin.kurd"]).encode()}
+    pages = {PLAYER: player.encode(), PREVIEW: authoring_page(ARCHIVE, current["builtin.kurd"], routes).encode()}
     return {**pages, MANIFEST: json_bytes(manifest(pages))}
 
 

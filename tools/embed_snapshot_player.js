@@ -4,7 +4,7 @@
   };
   const { headerHTML, nameHTML, linesHTML, pan } = HPE.cardRender;
   const registry = globalThis.HPEEmbedRegistryRuntime;
-  const resolveRegistry = registry?.createResolver(() => element("registry-data").textContent);
+  const resolveRegistry = registry?.createResolver(() => element("registry-data").textContent, EMBED_PRACTICE_ROUTES);
 
   const openErrors = {
     de: "Diese Skala lässt sich nicht öffnen.",
@@ -17,6 +17,33 @@
     "zh-Hant": "無法開啟此音階。",
   };
 
+  const practiceLabels = {
+    de: "Diese Skala üben", en: "Practice this scale", es: "Practicar esta escala",
+    fr: "Pratiquer cette gamme", it: "Esercitati con questa scala", ja: "このスケールを練習",
+    "zh-Hans": "练习这个音阶", "zh-Hant": "練習這個音階",
+  };
+  const newTabLabels = {
+    de: "Öffnet in einem neuen Tab", en: "Opens in a new tab", es: "Abre en una pestaña nueva",
+    fr: "Ouvre dans un nouvel onglet", it: "Si apre in una nuova scheda", ja: "新しいタブで開きます",
+    "zh-Hans": "在新标签页打开", "zh-Hant": "在新分頁開啟",
+  };
+
+  function showPractice(tuning) {
+    const link = element("snapshot-practice");
+    if (!link) return;
+    link.hidden = true;
+    link.removeAttribute("href");
+    link.textContent = "";
+    if (!tuning?.practice || tuning.brand !== "none" || !tuning.practicePath || location.protocol !== "https:") return;
+    const url = new URL(tuning.practicePath, location.origin);
+    if (url.pathname === "/" && tuning.lang !== "en") url.searchParams.set("lang", tuning.lang);
+    link.href = url.href;
+    link.lang = tuning.lang;
+    link.textContent = practiceLabels[tuning.lang];
+    link.setAttribute("aria-label", practiceLabels[tuning.lang] + " (" + newTabLabels[tuning.lang] + ")");
+    link.hidden = false;
+  }
+
   function starterCards(deck) {
     // Main's Basic progression picker, with a fixed draw for repeatable embeds.
     // Its refusal does not mean the tuning has no playable individual cards.
@@ -28,9 +55,9 @@
     if (registry?.isRegistrySource(search)) return resolveRegistry(search, hash);
     const snapshot = HPEEmbedSnapshotResolve.resolveSnapshot(search, hash, snapshotCallbacks);
     if (!snapshot.ok) return snapshot;
-    const { deck, lang, brand } = snapshot.value;
+    const { deck } = snapshot.value;
     const picks = starterCards(deck).map(index => ({ number: index + 1, chord: deck.chords[index] }));
-    return { ok: true, value: { deck, lang, brand, picks } };
+    return { ok: true, value: { ...snapshot.value, picks } };
   }
 
   function makeNode(tag, className, text) {
@@ -111,6 +138,7 @@
     suppressPointerClick = false;
     surface.replaceChildren();
     showAttribution();
+    showPractice();
     surface.style.removeProperty("--root");
     cards = [];
     steps = [];
@@ -134,6 +162,7 @@
       controls.hidden = cards.length < 2;
       showStep(0);
       showAttribution(result.value.brand);
+      showPractice(result.value);
       if (restoreFocus) title.focus({ preventScroll: true });
     } catch {
       const search = location.search;

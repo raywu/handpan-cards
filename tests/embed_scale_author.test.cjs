@@ -89,10 +89,52 @@ test("authoring uses the pinned current registry pair, locale and one iframe in 
     assert.equal(url.searchParams.get("lang"), "de");
     assert.equal(url.hash, "#id=builtin.kurd&rev=" + current["builtin.kurd"]);
     assert.match(element("embed-code").value, /^<iframe\n[^]*\n<\/iframe>$/);
-    assert.doesNotMatch(element("embed-code").value, /(?:<a\s|linkout|utm_|practice=)/);
+    assert.doesNotMatch(element("embed-code").value, /(?:<a\s|linkout|utm_)/);
+    assert.equal(url.searchParams.get("practice"), brand === "none" ? "1" : null);
     await view.clickCopy();
     assert.equal(copied.at(-1), element("embed-code").value);
   }
+});
+
+test("eligible Unbranded embeds include practice by default and honor opt-out", async () => {
+  const copied = [];
+  const view = page(registryWire(), text => copied.push(text));
+  const { element } = view;
+  const practiceFlag = () => new URL(element("player").src).searchParams.get("practice");
+  assert.equal(element("practice-option").hidden, true);
+  view.changeBrand("none");
+  assert.equal(element("practice-option").hidden, false);
+  assert.equal(element("practice").checked, true);
+  assert.equal(practiceFlag(), "1");
+  await view.clickCopy();
+  assert.match(copied.at(-1), /&amp;practice=1/);
+  assert.doesNotMatch(copied.at(-1), /utm_|linkout/);
+
+  element("practice").checked = false;
+  element("practice").events.get("change")();
+  assert.equal(practiceFlag(), null);
+  await view.clickCopy();
+  assert.doesNotMatch(copied.at(-1), /practice=/);
+
+  view.changeBrand("co");
+  assert.equal(practiceFlag(), null);
+  view.changeBrand("none");
+  assert.equal(practiceFlag(), "1");
+  view.changeWire(registryWire("builtin.amara"));
+  assert.equal(practiceFlag(), null);
+  view.changeWire(snapshotWire(standard, { brand: "none" }));
+  assert.equal(element("practice").checked, true);
+  assert.equal(practiceFlag(), "1");
+
+  const { cases } = require("./fixtures/widget_snapshot_projection_v1.json");
+  const { entries } = require("./fixtures/share_links_v1/v6.json");
+  const drawing = cases.find(item => item.id === "historic-pygmy-underside").projection;
+  const share = entries.find(entry => entry.id === "pygmy-angles-one-moved").link;
+  view.changeWire("?source=snapshot&brand=none#s=" + share + "&p=" +
+    Buffer.from(JSON.stringify(drawing)).toString("base64url"));
+  assert.equal(element("practice").disabled, true);
+  assert.equal(element("practice").checked, false);
+  assert.equal(practiceFlag(), null);
 });
 
 test("saved authoring preserves Unicode and the exact fragment, with a localized disclosure and bounded maximum", async () => {

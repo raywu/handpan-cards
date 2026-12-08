@@ -63,6 +63,20 @@ test("snapshot serializer replays archived Standard geometry and an omitted view
   assert.equal(api.draw(replayWithFallback), api.draw(noExtent));
 });
 
+test("practice requires the native share to reopen the exact published layout", () => {
+  const api = adapter(boot());
+  const current = checked(api.json(`buildGenerated(${JSON.stringify(standardNotes)})`));
+  const { wire } = roundTrip(current, {}, api);
+  const hash = checked(readSnapshotFragment(wire.hash)).share;
+  const accepted = checked(resolveSnapshot("?source=snapshot&brand=none&practice=1", wire.hash, api));
+  assert.equal(accepted.practice, true);
+  assert.equal(accepted.practicePath, "/#s=" + hash);
+
+  const stale = checked(resolveSnapshot("?source=snapshot&brand=none&practice=1", pack(oldWire, oldDrawing), api));
+  assert.equal(stale.practicePath, undefined);
+  assert.deepEqual(resolveSnapshot("?source=snapshot&brand=credit&practice=1", wire.hash, api), failed("INVALID_SNAPSHOT_QUERY"));
+});
+
 test("snapshot serializer preserves placed Neotone lenses and pinned Cyclops label maps", () => {
   const api = adapter(boot());
   const fixed = checked(api.json(`(() => {

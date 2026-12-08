@@ -78,7 +78,7 @@ FLOORS = {
     "tests/embed_snapshot_player.test.js": 1,
     "tests/embed_snapshot_projection.test.js": 10,
     "tests/embed_snapshot_resolve.test.js": 7,
-    "tests/embed_snapshot_serialize.test.js": 7,
+    "tests/embed_snapshot_serialize.test.js": 8,
     "tests/storage_corpus.test.js": 25,
     "tests/preview.test.js": 2,
     "tests/pdf.test.js": 16,
