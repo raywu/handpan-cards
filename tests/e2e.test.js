@@ -11526,14 +11526,16 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         `#deck-restore sits outside the panel's box: ${JSON.stringify(box)}`);
 
       await b.eval(`document.getElementById("backup-open").focus(); return true;`);
-      for (const type of ["keyDown", "keyUp"]) {
-        await b.send("Input.dispatchKeyEvent", {
-          type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9,
-          nativeVirtualKeyCode: 9, modifiers: 8,
-        });
+      for (const expected of ["scale-embed", "deck-restore"]) {
+        for (const type of ["keyDown", "keyUp"]) {
+          await b.send("Input.dispatchKeyEvent", {
+            type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9,
+            nativeVirtualKeyCode: 9, modifiers: 8,
+          });
+        }
+        assert.strictEqual(await b.eval(`return document.activeElement.id;`), expected,
+          "Shift+Tab from Back up should reach Embed this scale, then Reset Seeded Scales");
       }
-      assert.strictEqual(await b.eval(`return document.activeElement.id;`), "deck-restore",
-        "Shift+Tab from Export scale links should reach Reset Seeded Scales");
 
       await b.click("#deck-restore");
       await b.waitFor(`document.getElementById("deck-restore").hasAttribute("data-armed")`,
