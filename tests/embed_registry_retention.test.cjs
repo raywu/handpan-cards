@@ -253,3 +253,21 @@ test("registry playback preserves explicit placement without changing legacy lin
   }
   assert.equal(Object.hasOwn(resolve(query, hash).value, "placement"), false);
 });
+
+test("registry exposes bounded presentation settings while retaining the pinned record", () => {
+  const runtime = require("../tools/embed_registry_runtime.js");
+  const resolve = runtime.createResolver(() => JSON.stringify(original));
+  const hash = "#id=builtin.kurd&rev=" + current.current["builtin.kurd"];
+  const search = "?source=registry&brand=none&lang=zh-Hant&practice=1&placement=above";
+  const classic = resolve(search, hash);
+  const styled = resolve(search + "&palette=10&notes=pitch", hash);
+  assert.equal(styled.ok, true, styled.code);
+  assert.equal(styled.value.palette, 10);
+  assert.equal(styled.value.pitchColors, true);
+  assert.deepEqual(styled.value.deck.colors, classic.value.deck.colors);
+  assert.deepEqual(styled.value.picks, classic.value.picks);
+  assert.deepEqual(resolve(search, hash), classic);
+  assert.equal(Object.hasOwn(classic.value, "palette"), false);
+  assert.equal(Object.hasOwn(classic.value, "pitchColors"), false);
+  assert.equal(resolve(search + "&palette=10&notes=pitchx", hash).ok, false);
+});

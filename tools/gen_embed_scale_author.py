@@ -27,26 +27,64 @@ def authoring_page(archive, version, practice_routes):
         '      </select>\n'
         '      <p id="practice-help" class="muted" hidden></p>\n'
     ))
+    controls = (
+        '      <div id="palette-choices" role="group" aria-labelledby="palette-heading">\n'
+        '        <p id="palette-heading" data-label="paletteHeading">Chord colors</p>\n'
+        '        <button id="palette-default" type="button" data-label="scaleDefault">Scale default</button>\n'
+        '      </div>\n'
+        '      <p id="palette-selection" aria-hidden="true"></p>\n'
+        '      <button id="pitch-toggle" type="button" aria-labelledby="pitch-label">\n'
+        '        <span id="pitch-label" data-label="pitchLabel">Color-code notes</span>\n'
+        '        <span id="pitch-state" aria-hidden="true"></span>\n'
+        '      </button>\n'
+        '      <button id="preview-retry" type="button" data-label="previewRetry" hidden>Retry preview</button>\n'
+    )
+    template = template.replace('      <div class="actions">', controls + '      <div class="actions">', 1)
     template = template.replace('      <div class="actions">',
                                 '      <p id="publish-disclosure" class="muted" data-label="disclosure" hidden>Anyone who views the widget can see this scale’s name, notes, and layout.</p>\n'
                                 '      <div class="actions">')
+    copy_start = template.index('      <div class="actions">')
+    setup_end = template.index('    </div>\n    <iframe id="player"', copy_start)
+    player_end = template.index('    </iframe>', setup_end) if '    </iframe>' in template else template.index('</iframe>', setup_end)
+    player_end += len('</iframe>\n')
+    copy_area = template[copy_start:setup_end]
+    template = (template[:copy_start] + template[setup_end:player_end]
+                + '    <div id="copy-area">\n' + copy_area + '    </div>\n' + template[player_end:])
     template = template.replace('      <button class="primary"', '      <button disabled class="primary"')
     template = template.replace('<p id="error-message" role="alert">', '<p id="error-message" role="alert" tabindex="-1">')
     template = template.replace('      <button type="button" id="use-default" data-label="useDefault" hidden>Preview catalog positions</button>\n', '')
     template = template.replace('href="/#add">Open the scale editor</a>', 'href="/">Back to your scale</a>')
     template = replace_range(template, '#practice-option label{', '#practice-help{')
-    template = template.replace('</style>', '#publish-disclosure{margin-top:12px;max-width:46ch}\n'
+    template = template.replace('</style>',
+                                '#palette-choices{display:flex;flex-wrap:wrap;gap:8px;align-items:center}\n'
+                                '#palette-heading{flex-basis:100%;margin:12px 0 0}\n'
+                                '#palette-choices button,#pitch-toggle,#preview-retry{min-height:44px;min-width:44px}\n'
+                                '.palette-choice{background:linear-gradient(90deg,var(--palette-root) 50%,var(--palette-tone) 50%)}\n'
+                                '#palette-choices [aria-pressed=true],#pitch-toggle[aria-pressed=true]{box-shadow:inset 0 0 0 3px #fff,0 0 0 2px var(--action)}\n'
+                                '#palette-selection{min-height:1.3em;margin:5px 0}\n'
+                                '#pitch-state{margin-inline-start:8px;font-weight:700}\n'
+                                '@media(min-width:721px){#player{grid-column:2;grid-row:1/span 2}#copy-area{grid-column:1}}\n'
+                                '#publish-disclosure{margin-top:12px;max-width:46ch}\n'
                                 'button.primary:disabled,button.primary[aria-disabled=true]{opacity:.65;cursor:default}\n</style>')
     template = template.replace('@EMBED_CONTRACT@', '\n\n'.join(
         [read(f"src/engine/{name}.js") for name in ENGINE]
         + [read(f"tools/{name}.js") for name in (*SNAPSHOT, "embed_registry_runtime")]
     ))
     translations = json.loads(read("tools/embed_preview_locales.json"))
+    translations.setdefault("en", {"heading": heading})
     for lang, extra in json.loads(read("tools/embed_scale_author_locales.json")).items():
         translations[lang].update(extra)
     for lang, extra in json.loads(read("tools/embed_practice_locales.json")).items():
         if lang in translations:
             translations[lang].update(extra)
+    for lang in translations:
+        main_copy = json.loads(read(f"data/i18n/{lang}.json"))
+        translations[lang].update(
+            paletteNumber=main_copy["editor.palette_n"].replace("{n}", "{name}"),
+            pitchLabel=main_copy["practice_display.pitch_colors"],
+            pitchOn=main_copy["practice_display.on"],
+            pitchOff=main_copy["practice_display.off"],
+        )
     example = "/embed/v1/scale-preview/?source=registry#id=builtin.kurd&rev=" + version
     template = template.replace('@CATALOG_DATA@', "const EMBED_EXAMPLE = " + json.dumps(example) + ";\nconst EMBED_PRACTICE_ROUTES = " + json.dumps(practice_routes) + ";")
     template = template.replace('@PREVIEW_COPY@', "const EMBED_PREVIEW_COPY = " + json.dumps(translations, ensure_ascii=True) + ";")

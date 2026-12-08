@@ -73,6 +73,16 @@ test("snapshot resolution restores historical Pygmy labels without storing or se
   assert.deepEqual({ store: structuredClone(app.store), operations: app.idb.operations, address: app.location.href }, before);
 });
 
+test("snapshot color controls reach playback without replacing the scale's saved colors", () => {
+  const callbacks = useApp(boot());
+  const raw = fragment(historic, fixture("historic-pygmy-underside"));
+  const classic = checked(resolveSnapshot(query, raw, callbacks));
+  const styled = checked(resolveSnapshot(query + "&palette=3&notes=pitch", raw, callbacks));
+  assert.equal(styled.palette, 3);
+  assert.equal(styled.pitchColors, true);
+  assert.deepEqual(styled.deck, classic.deck);
+});
+
 test("snapshot resolution rekeys fixed Neotone lenses and pinned Cyclops labels with the chord", () => {
   const app = boot();
   const callbacks = useApp(app);

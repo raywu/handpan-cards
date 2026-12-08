@@ -16114,7 +16114,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       }
     });
 
-    test("EMBED: copied all-scale placements fit in sandboxed HTTPS frames", async () => {
+    async function withSandboxedScaleEmbed(run) {
       const https = require("node:https");
       const os = require("node:os");
       const { execFileSync } = require("node:child_process");
@@ -16157,7 +16157,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         const preview = playerOrigin + "/embed/v1/scale-preview/?source=registry&brand=none&lang=zh-Hant" +
           "#id=builtin.kurd&rev=" + registry["builtin.kurd"];
 
-        async function installedLayout(src) {
+        async function inPlayer(src, runInPlayer) {
           let target;
           for (let attempt = 0; attempt < 60 && !target; attempt++) {
             const { targetInfos } = await b.send("Target.getTargets", {}, false);
@@ -16170,19 +16170,42 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           try {
             b.sessionId = sessionId;
             await b.waitFor('innerWidth > 0 && Boolean(document.querySelector(".card:not([hidden])"))');
-            return await b.eval(`
-              const bounds = selector => document.querySelector(selector).getBoundingClientRect().toJSON();
-              return {width:innerWidth,height:innerHeight,group:bounds("#practice-mode"),
-                card:bounds(".card:not([hidden])"),controls:bounds("#controls"),
-                footer:bounds("#snapshot-practice"),href:document.querySelector("#snapshot-practice").href,
-                lang:document.documentElement.lang};
-            `);
+            return await runInPlayer();
           } finally {
             b.sessionId = parent;
             await b.send("Target.detachFromTarget", { sessionId }, false);
           }
         }
 
+        await run({
+          preview, playerOrigin, inPlayer,
+          async paste(code) {
+            snippet = code;
+            await b.send("Page.navigate", { url: hostOrigin });
+            await b.waitFor('window.widgetReady === true');
+          },
+        });
+      } finally {
+        await b.send("Security.setIgnoreCertificateErrors", { ignore: false });
+        await b.setViewport(900, 900, false);
+        await freshLoad();
+        if (publisher) await new Promise(resolve => publisher.close(resolve));
+        if (host) await new Promise(resolve => host.close(resolve));
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    }
+
+    test("EMBED: copied all-scale placements fit in sandboxed HTTPS frames", async () => {
+      await withSandboxedScaleEmbed(async ({ preview, playerOrigin, inPlayer, paste }) => {
+        const installedLayout = src => inPlayer(src, async () => {
+          return await b.eval(`
+            const bounds = selector => document.querySelector(selector).getBoundingClientRect().toJSON();
+            return {width:innerWidth,height:innerHeight,group:bounds("#practice-mode"),
+              card:bounds(".card:not([hidden])"),controls:bounds("#controls"),
+              footer:bounds("#snapshot-practice"),href:document.querySelector("#snapshot-practice").href,
+              lang:document.documentElement.lang};
+          `);
+        });
         for (const width of [320, 380, 579, 640]) {
           for (const placement of ["above", "below"]) {
             await b.setViewport(width, 900, width < 400);
@@ -16191,13 +16214,12 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
             assert.equal(await b.eval('return document.getElementById("position").value;'), "above");
             await b.eval(`const position = document.getElementById("position");
               position.value = ${JSON.stringify(placement)}; position.dispatchEvent(new Event("change"));`);
+            await b.waitFor('Boolean(document.getElementById("embed-code")?.value)');
             const frame = await installedFrame();
             assert.match(frame.src, new RegExp("placement=" + placement));
             assert.match(frame.src, /practice=1/);
             const previewBounds = await installedLayout(frame.src);
-            snippet = await value("embed-code");
-            await b.send("Page.navigate", { url: hostOrigin });
-            await b.waitFor('window.widgetReady === true');
+            await paste(await value("embed-code"));
             const pasted = await installedLayout(frame.src);
             assert.equal(pasted.width, width);
             assert.equal(pasted.lang, "zh-Hant");
@@ -16210,14 +16232,226 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
             assert.equal(previewBounds.lang, pasted.lang);
           }
         }
-      } finally {
-        await b.send("Security.setIgnoreCertificateErrors", { ignore: false });
-        await b.setViewport(900, 900, false);
-        await freshLoad();
-        if (publisher) await new Promise(resolve => publisher.close(resolve));
-        if (host) await new Promise(resolve => host.close(resolve));
-        fs.rmSync(dir, { recursive: true, force: true });
-      }
+      });
+    });
+
+    test("EMBED: all-scale color survives copying to another origin", async () => {
+      await withSandboxedScaleEmbed(async ({ preview, inPlayer, paste }) => {
+        const route = preview.replace("#", "&palette=10&notes=pitch#");
+        await b.setViewport(380, 900, true);
+        await b.send("Page.navigate", { url: route });
+        await b.waitFor('!document.getElementById("copy-code")?.disabled && Boolean(document.getElementById("embed-code")?.value)');
+        const frame = await installedFrame();
+        assert.match(frame.src, /palette=10&notes=pitch/);
+        const paint = () => b.eval(`
+          const card = document.querySelector(".card:not([hidden])");
+          const notes = [...card.querySelectorAll(".lines [data-pitch-field]")];
+          return { frame: getComputedStyle(card).getPropertyValue("--root").trim(),
+            diagram: Array.from(card.querySelectorAll("svg [data-pitch-field]"), field => field.getAttribute("fill")),
+            bands: notes.map(note => {
+              const style = getComputedStyle(note);
+              const band = style.boxShadow.match(/^(rgb\\([^)]+\\)) 0px (-[\\d.]+)px/);
+              return band ? [band[1], Math.round(-parseFloat(band[2]) / parseFloat(style.fontSize) * 100)] : null;
+            }),
+            underlines: notes.filter(note => note.classList.contains("pitch-root-mark")).map(note => getComputedStyle(note).textDecorationLine) };
+        `);
+        const settings = await inPlayer(frame.src, paint);
+        assert.ok(settings.frame && settings.diagram.some(Boolean) && settings.bands.length > 0);
+        assert.ok(settings.bands.every(band => band?.[1] === 29));
+        assert.ok(settings.underlines.includes("underline"));
+        await paste(await value("embed-code"));
+        assert.deepEqual(await inPlayer(frame.src, paint), settings);
+        assert.equal(await b.eval('return document.querySelector("iframe").hasAttribute("name");'), false);
+      });
+    });
+
+    test("EMBED: all-scale color updates the live preview without resetting the face or step", async () => {
+      await withSandboxedScaleEmbed(async ({ preview, inPlayer }) => {
+        await b.setViewport(380, 900, true);
+        await b.send("Page.navigate", { url: preview });
+        await b.waitFor('Boolean(document.getElementById("embed-code")?.value)');
+        const initial = await installedFrame();
+        const active = ".card:not([hidden])";
+        const state = () => b.eval(`
+          const card = document.querySelector(${JSON.stringify(active)});
+          const flip = card.querySelector(".flip-card");
+          return { id: flip.dataset.name, count: document.getElementById("count").textContent,
+            sameButton: window.originalFlip === flip, flipped: card.classList.contains("flipped"),
+            focus: document.activeElement === flip, announcement: document.getElementById("announcement").textContent };
+        `);
+        const before = await inPlayer(initial.src, async () => {
+          await b.eval(`document.getElementById("next").click();
+            window.originalFlip = document.querySelector(${JSON.stringify(active + " .flip-card")});
+            window.originalFlip.focus({ preventScroll: true });
+            window.originalFlip.click();`);
+          return await state();
+        });
+        assert.equal(before.flipped, true);
+        await b.eval('window.originalPreview = document.getElementById("player"); document.getElementById("pitch-toggle").click();');
+        await b.waitFor('document.getElementById("embed-code").value.includes("notes=pitch")');
+        assert.equal(await b.eval('return window.originalPreview === document.getElementById("player");'), true);
+        const colored = await inPlayer(initial.src, async () => ({
+          state: await state(),
+          pitch: await b.eval(`return Boolean(document.querySelector(${JSON.stringify(active + " svg [data-pitch-field]")}));`),
+        }));
+        assert.deepEqual(colored, { state: before, pitch: true });
+        const paletteButtons = await b.eval('return document.querySelectorAll("#palette-choices .palette-choice").length;');
+        assert.equal(paletteButtons, 10);
+        for (let index = 0; index < paletteButtons; index++) {
+          await b.eval(`document.querySelectorAll("#palette-choices .palette-choice")[${index}].click();`);
+          await b.waitFor(`document.getElementById("embed-code").value.includes("palette=${index + 1}&amp;notes=pitch")`);
+        }
+        await b.eval('document.getElementById("pitch-toggle").click();');
+        await b.waitFor('document.getElementById("embed-code").value.includes("palette=10") && !document.getElementById("embed-code").value.includes("notes=pitch")');
+        await b.eval('document.getElementById("palette-default").click();');
+        await b.waitFor('Boolean(document.getElementById("embed-code").value) && !document.getElementById("embed-code").value.includes("palette=")');
+        assert.deepEqual(await inPlayer(initial.src, state), before);
+        const progression = await inPlayer(initial.src, async () => {
+          await b.eval(`document.getElementById("mode-progression").click();
+            document.getElementById("next").click();
+            window.originalFlip = document.querySelector(${JSON.stringify(active + " .flip-card")});
+            window.originalFlip.focus({ preventScroll: true });
+            window.originalFlip.click();`);
+          assert.equal(await b.eval('return document.getElementById("mode-progression").getAttribute("aria-pressed");'), "true");
+          return await state();
+        });
+        assert.equal(progression.flipped, true, JSON.stringify(progression));
+        assert.equal(progression.sameButton, true, JSON.stringify(progression));
+        await b.eval('document.getElementById("pitch-toggle").focus();');
+        for (let step = 0; step < 8; step++) {
+          await b.key("Tab", "Tab", 9);
+          if ((await inPlayer(initial.src, state)).focus) break;
+        }
+        const focusedProgression = await inPlayer(initial.src, state);
+        assert.equal(focusedProgression.focus, true);
+        await b.eval('document.querySelectorAll(".palette-choice")[2].click(); document.getElementById("pitch-toggle").click();');
+        await b.waitFor('document.getElementById("embed-code").value.includes("palette=3&amp;notes=pitch")');
+        assert.deepEqual(await inPlayer(initial.src, state), focusedProgression);
+      });
+    });
+
+    test("EMBED: all-scale color preserves saved snapshot paint and readable explicit colors", async () => {
+      const app = require("../tools/sandbox.js").boot();
+      const json = expression => JSON.parse(app.get(`JSON.stringify(${expression})`));
+      const { serializeSnapshot } = require("../tools/embed_snapshot_serialize.js");
+      const deck = json('buildGenerated("(D3) A3 Bb3 C4 D4 E4 F4 G4 A4 C5", { name: "Snapshot contrast fixture", palette: 7 })');
+      const encoded = serializeSnapshot(deck, { lang: "de" }, {
+        decodeShare: wire => json(`HPE.share.decode(${JSON.stringify(wire)})`),
+        encodeShare: seed => json(`HPE.share.encode(${JSON.stringify(seed)})`),
+        materialize: seed => json(`HPE.select.materialize(HPE.core.formatSeed(${JSON.stringify(seed.fields)}), ${JSON.stringify(seed.options)})`),
+      });
+      assert.equal(encoded.ok, true, encoded.code);
+      const { search, hash } = encoded.value;
+      const paint = () => b.eval(`
+        const card = document.querySelector(".card:not([hidden])");
+        const selectors = [".notesline span", ".numline span"];
+        const linear = channel => channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4;
+        const luminance = color => color.match(/[\\d.]+/g).slice(0, 3)
+          .map(value => linear(Number(value) / 255))
+          .reduce((total, value, index) => total + value * [.2126, .7152, .0722][index], 0);
+        const background = luminance(getComputedStyle(card.querySelector(".widget-answer")).backgroundColor);
+        return { root: getComputedStyle(card).getPropertyValue("--root").trim(),
+          notes: selectors.map(selector => [...card.querySelectorAll(selector)].map(span => {
+            const style = getComputedStyle(span);
+            const ink = luminance(style.color);
+            return { contrast: (Math.max(ink, background) + .05) / (Math.min(ink, background) + .05),
+              band: style.getPropertyValue("--palette-band"), visible: style.boxShadow !== "none" };
+          })),
+          pitch: card.querySelectorAll("svg [data-pitch-field]").length };
+      `);
+      await withSandboxedScaleEmbed(async ({ playerOrigin, inPlayer, paste }) => {
+        for (const width of [320, 380, 640]) {
+          const placement = width === 380 ? "above" : "below";
+          await b.setViewport(width, 900, width < 400);
+          await b.send("Page.navigate", { url: playerOrigin + "/embed/v1/scale-preview/" + search + "&placement=" + placement + hash });
+          await b.waitFor('Boolean(document.getElementById("embed-code")?.value)');
+          const initial = await installedFrame();
+          assert.equal(new globalThis.URL(initial.src).hash, hash);
+          const defaultPaint = await inPlayer(initial.src, paint);
+          assert.equal(defaultPaint.root, deck.value.colors.root);
+          assert.equal(defaultPaint.pitch, 0);
+          const setup = await b.eval(`
+            const controls = [...document.querySelectorAll("#palette-choices button,#pitch-toggle")];
+            return { language: document.documentElement.lang,
+              names: controls.slice(1, -1).map(button => button.getAttribute("aria-label")),
+              targets: controls.map(node => node.getBoundingClientRect().height),
+              overflow: document.documentElement.scrollWidth > innerWidth,
+              previewBeforeCopy: !!(document.getElementById("player").compareDocumentPosition(document.getElementById("copy-code")) & Node.DOCUMENT_POSITION_FOLLOWING) };
+          `);
+          assert.equal(setup.language, "de");
+          assert.equal(new Set(setup.names).size, 10);
+          assert.ok(setup.targets.every(height => height >= 44));
+          assert.equal(setup.overflow, false);
+          assert.equal(setup.previewBeforeCopy, true);
+          await b.eval('document.querySelectorAll(".palette-choice")[4].click();');
+          await b.waitFor('document.getElementById("embed-code").value.includes("palette=5")');
+          const explicit = await inPlayer(initial.src, paint);
+          assert.notEqual(explicit.root, defaultPaint.root);
+          for (const line of explicit.notes) {
+            assert.ok(line.length > 0 && line.every(note => note.contrast >= 4.5));
+            assert.ok(line.some(note => note.band === explicit.root && note.visible));
+          }
+          await b.eval('document.getElementById("pitch-toggle").click();');
+          await b.waitFor('document.getElementById("embed-code").value.includes("notes=pitch")');
+          assert.ok((await inPlayer(initial.src, paint)).pitch > 0);
+          await b.eval('document.getElementById("pitch-toggle").click();');
+          await b.waitFor('Boolean(document.getElementById("embed-code").value) && !document.getElementById("embed-code").value.includes("notes=pitch")');
+          assert.deepEqual(await inPlayer(initial.src, paint), explicit);
+          const output = await installedFrame();
+          assert.equal(new globalThis.URL(output.src).hash, hash);
+          await paste(await value("embed-code"));
+          assert.deepEqual(await inPlayer(output.src, paint), explicit);
+        }
+      });
+    });
+
+    test("EMBED: all-scale color is localized and keyboard-reachable at 200 percent browser zoom", async () => {
+      await withSandboxedScaleEmbed(async ({ preview, inPlayer }) => {
+        await b.setViewport(760, 900, false);
+        await b.send("Page.navigate", { url: "chrome://settings/appearance" });
+        await b.waitFor('typeof chrome.settingsPrivate?.setDefaultZoom === "function"');
+        await b.eval('return chrome.settingsPrivate.setDefaultZoom(2);');
+        try {
+          for (const lang of ["en", "de", "es", "fr", "it", "ja", "zh-Hans", "zh-Hant"]) {
+            const url = preview.replace("lang=zh-Hant", "lang=" + lang);
+            await b.send("Page.navigate", { url });
+            await b.waitFor('Boolean(document.getElementById("embed-code")?.value)');
+            const setup = await b.eval(`
+              const controls = [...document.querySelectorAll("#palette-choices button,#pitch-toggle")];
+              return { dpr:devicePixelRatio, viewportScale:visualViewport.scale, width:innerWidth,
+                content:document.documentElement.scrollWidth, language:document.documentElement.lang,
+                paletteNames: controls.slice(1, -1).map(button => button.getAttribute("aria-label")),
+                heights:controls.map(node => node.getBoundingClientRect().height),
+                off:document.getElementById("pitch-state").textContent };
+            `);
+            const translations = require("../data/i18n/" + lang + ".json");
+            assert.equal(setup.dpr, 2, lang);
+            assert.equal(setup.viewportScale, 1, lang);
+            assert.ok(setup.content <= setup.width, lang);
+            assert.equal(setup.language, lang);
+            assert.ok(setup.heights.every(height => height >= 44), lang);
+            assert.deepEqual(setup.paletteNames, Array.from({length: 10}, (_, index) =>
+              translations["editor.palette_n"].replace("{n}", String(index + 1))), lang);
+            assert.equal(setup.off, translations["practice_display.off"], lang);
+            if (lang !== "de" && lang !== "zh-Hant") continue;
+            const frame = await installedFrame();
+            await b.eval('document.getElementById("pitch-toggle").focus();');
+            assert.equal(await b.eval('return document.activeElement.id;'), "pitch-toggle", lang);
+            await b.key("Tab", "Tab", 9);
+            await b.waitFor('document.activeElement.id === "player"', { label: `${lang} focus entering the preview` });
+            assert.equal(await inPlayer(frame.src, () => b.eval('return document.activeElement.id;')), "mode-flashcards", lang);
+            for (let step = 0; step < 12; step++) {
+              await b.key("Tab", "Tab", 9);
+              if (await b.eval('return document.activeElement.id === "copy-code";')) break;
+            }
+            assert.equal(await b.eval('return document.activeElement.id;'), "copy-code", lang);
+          }
+        } finally {
+          await b.send("Page.navigate", { url: "chrome://settings/appearance" });
+          await b.waitFor('typeof chrome.settingsPrivate?.setDefaultZoom === "function"');
+          await b.eval('return chrome.settingsPrivate.setDefaultZoom(1);');
+        }
+      });
     });
 
     test("EMBED: app Menu opens its exact registry scale and the guide keeps the catalog widget", async () => {

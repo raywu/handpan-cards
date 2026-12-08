@@ -35,6 +35,61 @@
   let mode = "flashcards";
   let practiceCopy = EMBED_PRACTICE_COPY.en;
   let practiceEnabled = false;
+  let palette = null;
+  let pitchColors = false;
+  let previewPort;
+  let paintCards = [];
+  let sourceDeck;
+  let colorRoute;
+
+  function closeColorPort() {
+    previewPort?.close();
+    previewPort = undefined;
+  }
+
+  function onPreviewHello(event) {
+    const { data } = event;
+    if (!sourceDeck || previewPort || event.source !== window.parent || event.origin !== location.origin ||
+        !data || typeof data !== "object" || Object.keys(data).length !== 1 ||
+        data.type !== "handpan-author-preview-v1" || event.ports.length !== 1) return;
+    const [port] = event.ports;
+    let lastSeq = 0;
+    previewPort = port;
+    port.onmessage = ({ data: next }) => {
+      if (port !== previewPort || !next || typeof next !== "object" || Object.keys(next).length !== 4 ||
+          next.type !== "colors" || !Number.isSafeInteger(next.seq) || next.seq <= lastSeq ||
+          !(next.palette === null || Number.isInteger(next.palette) &&
+            next.palette >= 1 && next.palette <= HPE.select.PALETTES.length) ||
+          typeof next.pitchColors !== "boolean") return;
+      try {
+        const deck = displayDeck(sourceDeck, next.palette);
+        const changes = paintCards.map(({ answer, chord, lang }) => ({
+          diagram: answer.querySelector(".diagwrap"),
+          lines: answer.querySelector(".lines"),
+          svg: chordDiagram(deck, chord, next.pitchColors),
+          voicing: chordLines(deck, chord, lang, next.palette, next.pitchColors),
+        }));
+        for (const { diagram, lines, svg, voicing } of changes) {
+          diagram.innerHTML = svg;
+          lines.outerHTML = voicing;
+        }
+        surface.style.setProperty("--root", deck.colors.root);
+      } catch {
+        return;
+      }
+      palette = next.palette;
+      pitchColors = next.pitchColors;
+      lastSeq = next.seq;
+      port.postMessage({ type: "applied", seq: lastSeq, palette, pitchColors });
+    };
+    port.postMessage({ type: "ready" });
+  }
+
+  if (registry && window.name === "handpan-author-preview-v1" && window.parent !== window &&
+      location.pathname === "/embed/v1/scale/") {
+    window.addEventListener("message", onPreviewHello);
+    window.addEventListener("pagehide", closeColorPort);
+  }
 
   function isFlashcards() {
     return practiceEnabled && mode === "flashcards";
@@ -149,6 +204,30 @@
     return node;
   }
 
+  function displayDeck(deck, palette) {
+    return palette === null ? deck :
+      { ...deck, colors: { ...deck.colors, ...HPE.select.PALETTES[palette - 1] } };
+  }
+
+  function chordDiagram(deck, chord, pitchColors) {
+    return pitchColors ? pan(deck, chord, { pitchColors }) : pan(deck, chord);
+  }
+
+  function whiteContrast(color) {
+    const linear = [1, 3, 5].map(offset => {
+      const channel = Number.parseInt(color.slice(offset, offset + 2), 16) / 255;
+      return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+    });
+    return 1.05 / (0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2] + 0.05);
+  }
+
+  function chordLines(deck, chord, lang, palette, pitchColors) {
+    const markup = linesHTML(deck, chord, pitchColors, lang);
+    if (palette === null || pitchColors) return markup;
+    return markup.replace(/style="color:(#[0-9a-f]{6})"/gi, (style, color) =>
+      whiteContrast(color) < 4.5 ? `data-palette-band style="--palette-band:${color}"` : style);
+  }
+
   function buildCard(deck, chord, number, step, total, lang) {
     const name = chord.main + chord.sup;
     const id = "snapshot-card-" + (step + 1);
@@ -166,8 +245,9 @@
     const inner = makeNode("div", "flip-inner");
     const answer = makeNode("div", "widget-face widget-answer");
     const header = headerHTML(deck, chord, number, false, lang);
-    answer.innerHTML = header + '<div class="diagwrap">' + pan(deck, chord) + '</div>'
-      + linesHTML(deck, chord, false, lang);
+    answer.innerHTML = header + '<div class="diagwrap">' + chordDiagram(deck, chord, pitchColors) + '</div>'
+      + chordLines(deck, chord, lang, palette, pitchColors);
+    paintCards.push({ answer, chord, lang });
     if (isFlashcards()) answer.querySelector(".hdr .r").hidden = true;
 
     const reverse = makeNode("div", "widget-face widget-name");
@@ -231,6 +311,8 @@
     clearMotion();
     clearWheel();
     suppressPointerClick = false;
+    sourceDeck = undefined;
+    paintCards = [];
     surface.replaceChildren();
     showFooter();
     surface.style.removeProperty("--root");
@@ -243,7 +325,12 @@
     delete document.documentElement.dataset.widgetPlacement;
     modeGroup.hidden = modeNotice.hidden = true;
     practiceEnabled = false;
-    if (update) mode = "flashcards";
+    const route = location.search + location.hash;
+    const routeChanged = colorRoute !== route;
+    if (update || routeChanged) {
+      closeColorPort();
+      if (update) mode = "flashcards";
+    }
     controls.setAttribute("aria-label", "Progression controls");
     element("previous").setAttribute("aria-label", "Previous chord");
     element("next").setAttribute("aria-label", "Next chord");
@@ -252,9 +339,14 @@
     try {
       const result = readLocation(location.search, location.hash);
       if (!result.ok) throw new Error(result.code);
-      const { deck } = result.value;
-      positionPracticeMode(result.value);
-      const rendered = buildCards(result.value);
+      const tuning = result.value;
+      if (routeChanged) {
+        palette = tuning.palette ?? null;
+        pitchColors = Boolean(tuning.pitchColors);
+      }
+      const deck = displayDeck(tuning.deck, palette);
+      positionPracticeMode(tuning);
+      const rendered = buildCards({ ...tuning, deck });
       title.textContent = document.title = practiceEnabled
         ? practiceCopy.practiceWidgetTitle.replace("{name}", () => deck.name)
         : deck.name + " chord progression";
@@ -265,7 +357,9 @@
       count.hidden = false;
       controls.hidden = cards.length < 2;
       showStep(0);
-      showFooter(result.value);
+      showFooter(tuning);
+      sourceDeck = tuning.deck;
+      colorRoute = route;
       if (restoreFocus) title.focus({ preventScroll: true });
     } catch {
       modeGroup.hidden = modeNotice.hidden = true;

@@ -49,6 +49,35 @@ test("new widget placement is bounded and optional on old links", () => {
   assert.equal(Object.hasOwn(readSnapshotQuery("?source=snapshot").value, "placement"), false);
 });
 
+test("snapshot color options are bounded and optional on old links", () => {
+  const base = "?source=snapshot&brand=none&lang=zh-Hant&practice=1&placement=above";
+  for (let palette = 1; palette <= 10; palette++) {
+    assert.deepEqual(readSnapshotQuery(base + "&palette=" + palette + "&notes=pitch"), {
+      ok: true, value: { source: "snapshot", brand: "none", lang: "zh-Hant",
+        practice: true, placement: "above", palette, pitchColors: true },
+    });
+  }
+  assert.deepEqual(readSnapshotQuery("?source=snapshot&palette=3"), {
+    ok: true, value: { source: "snapshot", brand: "credit", lang: "en", palette: 3 },
+  });
+  assert.deepEqual(readSnapshotQuery("?source=snapshot&notes=pitch"), {
+    ok: true, value: { source: "snapshot", brand: "credit", lang: "en", pitchColors: true },
+  });
+  assert.deepEqual(readSnapshotQuery("?source=snapshot"), {
+    ok: true, value: { source: "snapshot", brand: "credit", lang: "en" },
+  });
+  for (const suffix of [
+    "palette=0", "palette=11", "palette=01", "palette=%31", "palette=+1", "Palette=1",
+    "palette=-1", "palette=1.0", "palette=", "palette=1&palette=2", "palette=1&palette=1",
+    "notes=off", "notes=Pitch", "notes=%70itch", "notes=pitch&notes=pitch", "note=pitch",
+    "palette=10&notes=pitchx",
+  ]) {
+    assert.deepEqual(readSnapshotQuery("?source=snapshot&" + suffix),
+      error("INVALID_SNAPSHOT_QUERY"), suffix);
+  }
+  assert.deepEqual(readSnapshotQuery(base + "&palette=10&notes=pitchx"), error("INVALID_SNAPSHOT_QUERY"));
+});
+
 test("snapshot framing preserves every existing frozen app share byte-for-byte", () => {
   const files = fs.readdirSync(fixtureDir).filter(name => /^v[1-9][0-9]*\.json$/.test(name));
   assert.ok(files.length >= 8);

@@ -1,0 +1,11 @@
+# kills: registry exposes bounded presentation settings while retaining the pinned record
+# suite: node --test --test-name-pattern=registry.exposes.bounded.presentation.settings.while.retaining.the.pinned.record tests/embed_registry_retention.test.cjs
+
+diff --git a/tools/embed_registry_runtime.js b/tools/embed_registry_runtime.js
+--- a/tools/embed_registry_runtime.js
++++ b/tools/embed_registry_runtime.js
+@@ -178,3 +178,3 @@
+         ...(linkout && { linkout }), ...(practicePath && { practicePath }), ...(placement && { placement }),
+-        ...(palette && { palette }), ...(pitchColors && { pitchColors }),
++        ...(pitchColors && { pitchColors }),
+       } };

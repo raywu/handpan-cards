@@ -34,21 +34,50 @@ function snapshotWire(deck = standard, controls = { lang: "zh-Hant" }) {
   return outcome.value.search + outcome.value.hash;
 }
 
-function page(wire = "", writeText) {
+function page(wire = "", writeText, { manualPreview = false } = {}) {
   const nodes = new Map();
   const events = new Map();
+  const previewMessages = [];
+  const timers = new Set();
+  class PreviewChannel {
+    constructor() {
+      this.port1 = { close() { this.closed = true; } };
+      this.port2 = { deliver: data => this.port1.onmessage?.({ data }) };
+      this.port1.postMessage = data => {
+        previewMessages.push({ data, port: this.port2 });
+        if (!manualPreview) this.port2.deliver({ ...data, type: "applied" });
+      };
+    }
+  }
   const root = { activeElement: null, documentElement: { lang: "en" }, referrer: "" };
   function element(id) {
-    if (!nodes.has(id)) nodes.set(id, {
+    if (!nodes.has(id)) nodes.set(id, newNode(id));
+    return nodes.get(id);
+  }
+  function newNode(id) {
+    return {
       id, value: "", textContent: "", attrs: {}, events: new Map(),
+      className: "", style: { setProperty() {} }, children: [],
       contains(node) { return this === node || (id === "preview" && ["brand", "copy-code", "embed-code"].includes(node?.id)); },
       focus() { root.activeElement = this; },
       select() { this.selected = this.value; },
       addEventListener(type, action) { this.events.set(type, action); },
       setAttribute(name, value) { this.attrs[name] = value; },
       removeAttribute(name) { delete this.attrs[name]; delete this[name]; },
-    });
-    return nodes.get(id);
+      append(node) { this.children.push(node); },
+      cloneNode() { return newNode(id); },
+      replaceWith(frame) {
+        nodes.set(id, frame);
+        frame.events.get("load")();
+      },
+      contentWindow: {
+        postMessage(hello, origin, [port]) {
+          assert.equal(hello.type, "handpan-author-preview-v1");
+          assert.equal(origin, "*");
+          port.deliver({ type: "ready" });
+        },
+      },
+    };
   }
   const placementLabels = { positionLabel: "Controls position", positionAbove: "Above card", positionBelow: "Below card" };
   for (const name of ["heading", "copyCode", "disclosure", "creditLabel", ...Object.keys(placementLabels)]) {
@@ -58,22 +87,77 @@ function page(wire = "", writeText) {
   }
   element("registry-data").textContent = data;
   root.getElementById = element;
+  root.createElement = () => newNode("");
   root.querySelectorAll = () => [...nodes.values()].filter(node => node.dataset);
   const options = {
     atob, btoa, URL, URLSearchParams, TextEncoder, TextDecoder, document: root,
+    MessageChannel: PreviewChannel,
+    setTimeout(callback) { timers.add(callback); return callback; },
+    clearTimeout(callback) { timers.delete(callback); },
     location: new URL(preview + wire, origin), navigator: { clipboard: { writeText } },
     window: { addEventListener(type, action) { events.set(type, action); } },
   };
   const context = vm.createContext(options);
   scripts.forEach(script => script.runInContext(context));
   return {
-    root, element,
+    root, element, previewMessages,
+    expirePreview() { for (const callback of [...timers]) callback(); },
     setLocationBeforeHashEvent(next) { options.location = new URL(preview + next, origin); },
     changeWire(next) { options.location = new URL(preview + next, origin); events.get("hashchange")(); },
     changeBrand(value) { element("brand").value = value; element("brand").events.get("change")(); },
     clickCopy() { return element("copy-code").events.get("click")(); },
   };
 }
+
+test("author copy waits for the preview to apply prefilled colors", async () => {
+  const writes = [];
+  const wire = registryWire("builtin.kurd", "en");
+  const [search, hash] = wire.split("#");
+  const view = page(search + "&palette=10&notes=pitch#" + hash, text => writes.push(text),
+    { manualPreview: true });
+  const frame = view.element("player");
+  assert.equal(view.element("copy-code").disabled, true);
+  assert.equal(view.element("embed-code").value, "");
+  const src = new URL(frame.src);
+  assert.equal(src.searchParams.get("palette"), "10");
+  assert.equal(src.searchParams.get("notes"), "pitch");
+  assert.equal(src.hash, "#" + hash);
+  await view.clickCopy();
+  assert.deepEqual(writes, []);
+  const first = view.previewMessages.at(-1);
+  view.element("pitch-toggle").events.get("click")();
+  const latest = view.previewMessages.at(-1);
+  assert.equal(view.element("player"), frame, "editing colors keeps the original document");
+  first.port.deliver({ ...first.data, type: "applied" });
+  assert.equal(view.element("copy-code").disabled, true);
+  latest.port.deliver({ ...latest.data, type: "applied" });
+  assert.equal(view.element("copy-code").disabled, false);
+  await view.clickCopy();
+  assert.match(writes[0], /&amp;palette=10/);
+  assert.doesNotMatch(writes[0], /notes=pitch|name="handpan-author-preview/);
+});
+
+test("author retry retires the timed-out preview and restores focus after acknowledgement", () => {
+  const view = page(registryWire(), () => {}, { manualPreview: true });
+  const { element } = view;
+  const original = element("player");
+  const timedOut = view.previewMessages.at(-1);
+  view.expirePreview();
+  const retry = element("preview-retry");
+  assert.equal(retry.hidden, false);
+  assert.equal(element("copy-code").disabled, true);
+  assert.equal(element("embed-code").value, "");
+  retry.focus();
+  retry.events.get("click")();
+  assert.notEqual(element("player"), original);
+  timedOut.port.deliver({ ...timedOut.data, type: "applied" });
+  assert.equal(element("copy-code").disabled, true);
+  const fresh = view.previewMessages.at(-1);
+  fresh.port.deliver({ ...fresh.data, type: "applied" });
+  assert.equal(element("copy-code").disabled, false);
+  assert.equal(retry.hidden, true);
+  assert.equal(view.root.activeElement, element("pitch-toggle"));
+});
 
 test("authoring uses the pinned current registry pair, locale and one iframe for each supported branding choice", async () => {
   const copied = [];

@@ -99,6 +99,11 @@ def generate(registry_archive=None, *, authoring_credit=False, practice_routes=N
         '.flashcard-hint{display:grid;align-content:center}\n'
         '#practice-mode-notice{max-width:var(--card-width);margin-top:0;min-height:0}\n</style>'
     ))
+    if registry_archive is not None:
+        main = read("index.html")
+        pitch_css = main.split(".pitch-root-mark {", 1)[1].split("#fullscreen-bar", 1)[0]
+        template = template.replace("</style>", ".pitch-root-mark {" + pitch_css
+                                    + ".lines [data-palette-band]{color:#242424;box-shadow:inset 0 -.29em var(--palette-band)}\n</style>")
     attribution = ""
     if authoring_credit:
         mark = read("brand/mark.svg").replace('role="img" aria-label="Handpan Theory"', 'aria-hidden="true"')

@@ -1,9 +1,100 @@
 {
-  "de": {"practiceUnavailable":"Für diese genaue Tonanordnung ist kein Übungslink verfügbar.","heading":"Akkordkarten zur Website hinzufügen","disclosure":"Wer das Widget öffnet, sieht den Namen, die Töne und die Anordnung dieser Skala.","unplayable":"Auf dieser Skala lassen sich noch keine Akkorde spielen. Geh zurück zu deiner Skala und bearbeite sie.","unavailable":"Dieses Widget lässt sich nicht öffnen. Geh zurück zu deiner Skala oder probier das Beispiel aus.","openEditor":"Zurück zu deiner Skala"},
-  "es": {"practiceUnavailable":"No hay un enlace para practicar con esta disposición exacta.","heading":"Añade tarjetas de acordes a tu sitio web","disclosure":"Quien vea el widget podrá ver el nombre, las notas y la disposición de esta escala.","unplayable":"Esta escala todavía no tiene acordes que puedas tocar. Vuelve a tu escala para editarla.","unavailable":"No se pudo abrir este widget. Vuelve a tu escala o prueba el ejemplo.","openEditor":"Volver a tu escala"},
-  "fr": {"practiceUnavailable":"Aucun lien de pratique n’est disponible pour cette disposition exacte.","heading":"Ajoutez les fiches d’accords à votre site","disclosure":"Toute personne qui consulte le widget verra le nom, les notes et la disposition de cette gamme.","unplayable":"Cette gamme n’a pas encore d’accords jouables. Revenez à votre gamme pour la modifier.","unavailable":"Impossible d’ouvrir ce widget. Revenez à votre gamme ou essayez l’exemple.","openEditor":"Revenir à votre gamme"},
-  "it": {"practiceUnavailable":"Non è disponibile un link per esercitarti con questa disposizione esatta.","heading":"Aggiungi le schede degli accordi al tuo sito","disclosure":"Chi vede il widget può vedere il nome, le note e la disposizione di questa scala.","unplayable":"Questa scala non ha ancora accordi da suonare. Torna alla tua scala per modificarla.","unavailable":"Non è stato possibile aprire il widget. Torna alla tua scala o prova l’esempio.","openEditor":"Torna alla tua scala"},
-  "ja": {"practiceUnavailable":"この音の配置に対応する練習リンクはありません。","heading":"コードカードをウェブサイトに追加","disclosure":"ウィジェットを見る人には、このスケールの名前と音、音の配置が表示されます。","unplayable":"このスケールには、まだ演奏できるコードがありません。スケールに戻って編集してください。","unavailable":"このウィジェットを開けませんでした。スケールに戻るか、サンプルをお試しください。","openEditor":"スケールに戻る"},
-  "zh-Hans": {"practiceUnavailable":"这个音位布局没有可用的练习链接。","heading":"将和弦卡添加到网站","disclosure":"任何查看小工具的人都能看到这个音阶的名称、音符和音位。","unplayable":"这个音阶还没有可弹的和弦。请返回音阶进行编辑。","unavailable":"无法打开这个小工具。请返回音阶，或试试示例。","openEditor":"返回你的音阶"},
-  "zh-Hant": {"practiceUnavailable":"這個音位配置沒有可用的練習連結。","heading":"將和弦卡加到網站","disclosure":"任何看到小工具的人，都能看到這個音階的名稱、音符和音位。","unplayable":"這個音階還沒有可以彈的和弦。請回到你的音階進行編輯。","unavailable":"這個小工具無法開啟。請回到你的音階，或試試範例。","openEditor":"回到你的音階"}
+  "de": {
+    "practiceUnavailable": "Für diese genaue Tonanordnung ist kein Übungslink verfügbar.",
+    "heading": "Akkordkarten zur Website hinzufügen",
+    "disclosure": "Wer das Widget öffnet, sieht den Namen, die Töne und die Anordnung dieser Skala.",
+    "unplayable": "Auf dieser Skala lassen sich noch keine Akkorde spielen. Geh zurück zu deiner Skala und bearbeite sie.",
+    "unavailable": "Dieses Widget lässt sich nicht öffnen. Geh zurück zu deiner Skala oder probier das Beispiel aus.",
+    "openEditor": "Zurück zu deiner Skala",
+    "paletteHeading": "Akkordfarben",
+    "scaleDefault": "Skalenstandard",
+    "previewPending": "Vorschau wird aktualisiert…",
+    "previewFailed": "Die Vorschau antwortet nicht.",
+    "previewRetry": "Vorschau erneut laden"
+  },
+  "es": {
+    "practiceUnavailable": "No hay un enlace para practicar con esta disposición exacta.",
+    "heading": "Añade tarjetas de acordes a tu sitio web",
+    "disclosure": "Quien vea el widget podrá ver el nombre, las notas y la disposición de esta escala.",
+    "unplayable": "Esta escala todavía no tiene acordes que puedas tocar. Vuelve a tu escala para editarla.",
+    "unavailable": "No se pudo abrir este widget. Vuelve a tu escala o prueba el ejemplo.",
+    "openEditor": "Volver a tu escala",
+    "paletteHeading": "Colores de acordes",
+    "scaleDefault": "Colores de la escala",
+    "previewPending": "Actualizando la vista previa…",
+    "previewFailed": "La vista previa no responde.",
+    "previewRetry": "Reintentar la vista previa"
+  },
+  "fr": {
+    "practiceUnavailable": "Aucun lien de pratique n’est disponible pour cette disposition exacte.",
+    "heading": "Ajoutez les fiches d’accords à votre site",
+    "disclosure": "Toute personne qui consulte le widget verra le nom, les notes et la disposition de cette gamme.",
+    "unplayable": "Cette gamme n’a pas encore d’accords jouables. Revenez à votre gamme pour la modifier.",
+    "unavailable": "Impossible d’ouvrir ce widget. Revenez à votre gamme ou essayez l’exemple.",
+    "openEditor": "Revenir à votre gamme",
+    "paletteHeading": "Couleurs des accords",
+    "scaleDefault": "Couleurs de la gamme",
+    "previewPending": "Mise à jour de l’aperçu…",
+    "previewFailed": "L’aperçu ne répond pas.",
+    "previewRetry": "Relancer l’aperçu"
+  },
+  "it": {
+    "practiceUnavailable": "Non è disponibile un link per esercitarti con questa disposizione esatta.",
+    "heading": "Aggiungi le schede degli accordi al tuo sito",
+    "disclosure": "Chi vede il widget può vedere il nome, le note e la disposizione di questa scala.",
+    "unplayable": "Questa scala non ha ancora accordi da suonare. Torna alla tua scala per modificarla.",
+    "unavailable": "Non è stato possibile aprire il widget. Torna alla tua scala o prova l’esempio.",
+    "openEditor": "Torna alla tua scala",
+    "paletteHeading": "Colori degli accordi",
+    "scaleDefault": "Colori della scala",
+    "previewPending": "Aggiornamento dell’anteprima…",
+    "previewFailed": "L’anteprima non risponde.",
+    "previewRetry": "Riprova l’anteprima"
+  },
+  "ja": {
+    "practiceUnavailable": "この音の配置に対応する練習リンクはありません。",
+    "heading": "コードカードをウェブサイトに追加",
+    "disclosure": "ウィジェットを見る人には、このスケールの名前と音、音の配置が表示されます。",
+    "unplayable": "このスケールには、まだ演奏できるコードがありません。スケールに戻って編集してください。",
+    "unavailable": "このウィジェットを開けませんでした。スケールに戻るか、サンプルをお試しください。",
+    "openEditor": "スケールに戻る",
+    "paletteHeading": "コードの色",
+    "scaleDefault": "スケールの既定色",
+    "previewPending": "プレビューを更新中…",
+    "previewFailed": "プレビューが応答しません。",
+    "previewRetry": "プレビューを再試行"
+  },
+  "zh-Hans": {
+    "practiceUnavailable": "这个音位布局没有可用的练习链接。",
+    "heading": "将和弦卡添加到网站",
+    "disclosure": "任何查看小工具的人都能看到这个音阶的名称、音符和音位。",
+    "unplayable": "这个音阶还没有可弹的和弦。请返回音阶进行编辑。",
+    "unavailable": "无法打开这个小工具。请返回音阶，或试试示例。",
+    "openEditor": "返回你的音阶",
+    "paletteHeading": "和弦配色",
+    "scaleDefault": "音阶默认配色",
+    "previewPending": "正在更新预览…",
+    "previewFailed": "预览没有响应。",
+    "previewRetry": "重试预览"
+  },
+  "zh-Hant": {
+    "practiceUnavailable": "這個音位配置沒有可用的練習連結。",
+    "heading": "將和弦卡加到網站",
+    "disclosure": "任何看到小工具的人，都能看到這個音階的名稱、音符和音位。",
+    "unplayable": "這個音階還沒有可以彈的和弦。請回到你的音階進行編輯。",
+    "unavailable": "這個小工具無法開啟。請回到你的音階，或試試範例。",
+    "openEditor": "回到你的音階",
+    "paletteHeading": "和弦配色",
+    "scaleDefault": "音階預設配色",
+    "previewPending": "正在更新預覽…",
+    "previewFailed": "預覽沒有回應。",
+    "previewRetry": "重試預覽"
+  },
+  "en": {
+    "paletteHeading": "Chord colors",
+    "scaleDefault": "Scale default",
+    "previewPending": "Updating the preview…",
+    "previewFailed": "The preview didn’t respond.",
+    "previewRetry": "Retry preview"
+  }
 }
