@@ -44,7 +44,8 @@
     const url = new URL(tuning.practicePath, location.origin);
     if (url.pathname === "/" && tuning.lang !== "en") url.searchParams.set("lang", tuning.lang);
     link.href = url.href;
-    link.lang = hint.lang = tuning.lang;
+    link.lang = coBranded ? "en" : tuning.lang;
+    hint.lang = tuning.lang;
     hint.textContent = newTabLabels[tuning.lang];
     if (coBranded) link.append(element("attribution-logo").content.cloneNode(true));
     link.append(document.createTextNode(coBranded ? "Powered by Handpan Theory" : practiceLabels[tuning.lang]),

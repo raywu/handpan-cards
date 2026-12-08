@@ -72,7 +72,7 @@ test("footer gates copied branding links and clears links when the exact destina
     location: { origin: "https://example.test", protocol: "https:" },
     URL, window,
   });
-  const co = { brand: "co", lang: "en", practicePath: "/scales/d-kurd-10/" };
+  const co = { brand: "co", lang: "de", practicePath: "/scales/d-kurd-10/" };
   render(co);
   assert.equal(link.hidden, true);
   assert.deepEqual(credit.children, [logo, "Powered by Handpan Theory"]);
@@ -81,10 +81,13 @@ test("footer gates copied branding links and clears links when the exact destina
   assert.equal(credit.hidden, true);
   assert.deepEqual(link.children, [logo, "Powered by Handpan Theory", glyph]);
   assert.equal(link.href, "https://example.test/scales/d-kurd-10/");
-  assert.equal(hint.textContent, "Opens in a new tab");
+  assert.equal(link.lang, "en");
+  assert.equal(hint.lang, "de");
+  assert.equal(hint.textContent, "Öffnet in einem neuen Tab");
 
   render({ ...co, brand: "none", practice: true });
-  assert.deepEqual(link.children, ["Practice this scale", glyph]);
+  assert.equal(link.lang, "de");
+  assert.deepEqual(link.children, ["Diese Skala üben", glyph]);
   render({ ...co, linkout: true, practicePath: undefined });
   assert.equal(link.hidden, true);
   assert.equal(link.href, undefined);
