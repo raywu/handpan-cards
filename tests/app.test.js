@@ -623,12 +623,15 @@ test("EMBED: file and plain HTTP apps explain HTTPS without preparing or navigat
     const app = boot({ href });
     const start = app.location.href;
     const button = app.els["scale-embed"];
-    assert.strictEqual(button.disabled, true, href);
-    assert.strictEqual(app.els["scale-embed-status"].textContent, "Open Handpan Theory over HTTPS to embed this scale.");
-    app.run('HPEEmbedHandoff.prepareEmbedHandoff = () => { throw Error("unexpected embed preparation"); }');
+    const status = app.els["scale-embed-status"];
+    assert.strictEqual(button.disabled, false, href);
+    assert.strictEqual(status.hidden, true, href);
+    app.run("let prepareCalled = false; HPEEmbedHandoff.prepareEmbedHandoff = () => { prepareCalled = true; };");
     await app.get("openScaleEmbed()");
+    assert.strictEqual(app.get("prepareCalled"), false, href);
     assert.strictEqual(app.location.href, start);
-    assert.strictEqual(app.els["scale-embed-status"].textContent, "Open Handpan Theory over HTTPS to embed this scale.");
+    assert.strictEqual(status.hidden, false, href);
+    assert.strictEqual(status.textContent, "Open Handpan Theory over HTTPS to embed this scale.");
   }
 });
 
