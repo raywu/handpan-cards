@@ -1,0 +1,15 @@
+# kills: CUSTOM-GUIDE: Add uses the es guide locale in Automatic
+# suite: node --test --test-name-pattern=CUSTOM-GUIDE:.Add.uses.the.es.guide.locale.in.Automatic tests/app.test.js
+# A valid reserved handoff drops its visit locale.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -11796,7 +11796,7 @@ function customScaleGuideEntry(url) {
+   const languages = url.searchParams.getAll("lang");
+   const [lang] = languages;
+   const supportedRoute = url.pathname === "/" && (url.hash === "#add" || /^#s=.+/.test(url.hash));
+-  return { lang: entries.length === 1 && languages.length === 1 && LANGS.includes(lang) && supportedRoute ? lang : null };
++  return { lang: null };
+ }
+ // Practice history preserves the search string while changing the scale hash.
+ const ftueEntryHash = location.hash;

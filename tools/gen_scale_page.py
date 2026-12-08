@@ -6,6 +6,7 @@
     python3 tools/gen_scale_page.py <slug> --stdout   print the page
     python3 tools/gen_scale_page.py <slug> <slug>...  several pages in one engine run (any flag above)
     python3 tools/gen_scale_page.py --hub             write scales/index.html (--check, --stdout too)
+    python3 tools/gen_scale_page.py --custom-scale    write the eight custom scale guides (--check too)
     python3 tools/gen_scale_page.py --fixture         write tests/fixtures/scale_pages_v1.json
     python3 tools/gen_scale_page.py --fixture --check exit 1 if the fixture drifted
     python3 tools/gen_scale_page.py --neotone         write scales/neotone/ (--check too; --stdout prints it)
@@ -41,6 +42,18 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TABLE = os.path.join(ROOT, "tools", "scale_pages.json")
 FIXTURE = os.path.join(ROOT, "tests", "fixtures", "scale_pages_v1.json")
 ZH_TABLE = os.path.join(ROOT, "tools", "scale_page_zh.json")
+CUSTOM_SCALE_COPY = Path(ROOT) / "tools" / "custom_scale_guide_copy.json"
+CUSTOM_SCALE_ROUTES = {
+    "en": ("/custom-scale/", "English"),
+    "de": ("/de/custom-scale/", "Deutsch"),
+    "fr": ("/fr/custom-scale/", "Français"),
+    "it": ("/it/custom-scale/", "Italiano"),
+    "es": ("/es/custom-scale/", "Español"),
+    "ja": ("/ja/custom-scale/", "日本語"),
+    "zh-Hant": ("/zh-hant/custom-scale/", "繁體中文"),
+    "zh-Hans": ("/zh-hans/custom-scale/", "简体中文"),
+}
+CUSTOM_SCALE_EXAMPLE_SLUG = "d-kurd-10"
 COHORT_NAMES = {"ja": "Japanese", "de": "German"}
 SITE_DIR = ROOT
 CHINESE_SCRIPTS = ("zh-Hant", "zh-Hans")
@@ -437,6 +450,23 @@ def zh_css(css, script):
     return css
 
 
+@functools.lru_cache(maxsize=1)
+def custom_scale_copy():
+    copy = json.loads(CUSTOM_SCALE_COPY.read_text(encoding="utf-8"))
+    if set(copy) != set(CUSTOM_SCALE_ROUTES):
+        raise SystemExit("gen_scale_page: the custom scale guide requires all eight locale copies")
+    fields = set(copy["en"])
+    for lang, text in copy.items():
+        if set(text) != fields or any(not isinstance(value, str) or not value.strip() for value in text.values()):
+            raise SystemExit(f"gen_scale_page: incomplete custom scale guide copy for {lang}")
+    return copy
+
+
+def custom_scale_hub_link(script):
+    href, _ = CUSTOM_SCALE_ROUTES[script]
+    return '<p><a href="%s">%s</a></p>\n' % (href, esc(custom_scale_copy()[script]["hub_link"]))
+
+
 def hub_page(rows=None, script="en", avail=None):
     rows = rows or load_rows()
     avail = avail if avail is not None else discover(rows)
@@ -453,6 +483,7 @@ def hub_page(rows=None, script="en", avail=None):
     out.append("</head>\n<body>\n<main>\n")
     out.append('<header><p>%s</p>\n<h1>%s</h1>\n' % (LOCKUP, title))
     out.append('<p style="margin-top:8px">%s</p>\n</header>\n' % HUB_INTRO)
+    out.append(custom_scale_hub_link(script))
     out.extend(hub_sections(rows, script))
     out.append('<p class="muted">Handpan Theory is free in your browser. Your scales stay on your device.</p>\n'
                "</main>\n</body>\n</html>\n")
@@ -480,6 +511,7 @@ def hub_page_zh(rows, script, scripts, avail):
     out.append('<header><p>%s</p>\n<h1>%s</h1>\n' % (localized_lockup(script, z["home_aria"]), esc(title)))
     out.append('<p style="margin-top:8px">%s</p>\n<p class="muted" style="margin-top:6px">%s</p>\n</header>\n'
                % (esc(z["hub_intro"]), esc(z["not_steel"])))
+    out.append(custom_scale_hub_link(script))
     out.extend(hub_sections(rows, script, avail))
     out.append('<p class="muted">%s</p>\n</main>\n</body>\n</html>\n' % esc(z["footer"]))
     return "".join(out)
@@ -505,6 +537,9 @@ def notes_line(fields, bottom_label="Bottom shell", ding_label="ding", punct=(",
     return line
 
 
+PROGRESSION_FRAME = """.prog{isolation:isolate;--bg:#0f0e0b;--fg:#f6f4ed;--muted:#a9a39a;--s:#1a1814;--h:#3a352d;--t:#44e0d8;--r:@DARK@}.prog::before{content:"";position:absolute;top:-12px;bottom:-14px;left:50%;width:min(calc(100% + 20px),448px);transform:translateX(-50%);z-index:-1;border-radius:12px;background:var(--bg)}"""
+
+
 CSS_HEAD = """:root{color-scheme:light;--bg:#f6f4ed;--fg:#242424;--muted:#5e5850;--s:#ffffff;--h:#8a847b;--t:#242424;--act:#6756b5;--r:@LIGHT@}
 body{background:var(--bg);color:var(--fg);font-family:"Nunito Sans",system-ui,sans-serif;font-size:16px;line-height:1.5;margin:0;padding:20px 16px 48px}
 main{max-width:1080px;margin:0 auto;display:flex;flex-direction:column;gap:28px}
@@ -518,7 +553,7 @@ section.plain h2,section.history h2{color:var(--fg);font-size:20px;margin:0 0 4p
 .ctas{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
 .open{align-self:flex-start;background:var(--act);color:#fff;border:1px solid var(--act);text-decoration:none;font-weight:700;letter-spacing:.06em;font-size:14px;border-radius:12px;padding:11px 15px}
 .open.ghost{background:var(--s);color:var(--act);border-color:var(--h)}
-.prog{isolation:isolate;--bg:#0f0e0b;--fg:#f6f4ed;--muted:#a9a39a;--s:#1a1814;--h:#3a352d;--t:#44e0d8;--r:@DARK@}.prog::before{content:"";position:absolute;top:-12px;bottom:-14px;left:50%;width:min(calc(100% + 20px),448px);transform:translateX(-50%);z-index:-1;border-radius:12px;background:var(--bg)}
+""" + PROGRESSION_FRAME + """
 ol{margin:0;padding-left:20px;max-width:66ch}
 dl.who{margin:8px 0 0;display:grid;grid-template-columns:max-content 1fr;gap:2px 10px}
 dl.who dt{font-weight:700}
@@ -616,6 +651,88 @@ ul.rel .practice-link:active{background:var(--bg)}
 ul.rel .practice-link:focus-visible{border-radius:12px}
 section.group h2{margin:0 0 4px}
 """
+
+CUSTOM_SCALE_CSS = """main{gap:clamp(26px,5vw,58px)}
+.guide-intro h1{font-size:clamp(32px,6vw,58px);text-wrap:balance}
+.guide-lead{margin:16px 0 22px;color:var(--muted);font-size:1.125rem}
+.guide-cta{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;box-sizing:border-box;padding:8px 17px;border:1px solid var(--act);border-radius:12px;background:var(--act);color:#fff;text-align:center;text-decoration:none}
+.guide-cta:hover{background:#534494;border-color:#534494}
+.guide-player{max-width:500px;margin-top:24px}
+.guide-player .prog{margin:24px 6px 30px}
+.guide-player .slot{width:100%;flex-direction:column;align-items:center}
+.guide-section{border-top:1px solid #cfc8ba;padding-top:22px}
+.guide-section h2{margin:0 0 9px}
+.guide-section p,.guide-section ol,.guide-listing{max-width:68ch}
+.guide-section ol{margin:0;padding-inline-start:1.35em}
+.guide-section li+li{margin-top:.65em}
+.guide-listing{margin:0;padding:12px 16px;background:#ebe6db;border-radius:12px;overflow-wrap:anywhere}
+.guide-listing-heading{margin-top:14px;margin-bottom:6px;font-weight:700}
+.guide-example-link{display:inline-flex;align-items:center;min-width:44px;min-height:44px;margin-top:5px}
+.guide-listing-link{display:block;inline-size:fit-content;max-inline-size:100%;min-height:44px;margin-top:5px;overflow-wrap:anywhere}
+.guide-languages{border-top:1px solid #cfc8ba;padding-top:13px}
+.guide-languages ul{display:flex;flex-wrap:wrap;gap:0 13px;list-style:none;margin:0;padding:0}
+.guide-languages a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px}
+.guide-languages [aria-current=page]{color:var(--fg);text-decoration:none}
+@media(max-width:700px){.guide-lead{margin:12px 0 18px}}
+"""
+
+
+def custom_scale_page(lang, copy, row, data):
+    path, _ = CUSTOM_SCALE_ROUTES[lang]
+    title = copy["heading"] + " | Handpan Theory"
+    url = SITE + path[1:]
+    alternates = [(code, SITE + route[1:]) for code, (route, _) in CUSTOM_SCALE_ROUTES.items()]
+    alternates.append(("x-default", SITE + CUSTOM_SCALE_ROUTES["en"][0][1:]))
+    alt_html = "".join(f'<link rel="alternate" hreflang="{code}" href="{href}">\n' for code, href in alternates)
+    out = head(title, copy["description"], copy["description"], url, BG_LIGHT, script=lang, alternates=alt_html)
+    structured = {"@context": "https://schema.org", "@type": "WebPage", "url": url,
+                  "name": copy["heading"], "description": copy["description"], "inLanguage": lang}
+    out.append('<script type="application/ld+json">' + json.dumps(structured).replace("<", "\\u003c") + '</script>\n')
+    css = INDEX_CSS_HEAD + CUSTOM_SCALE_CSS + PROGRESSION_FRAME.replace("@DARK@", row["accent_dark"]) + "\n" + CSS_EXTRA
+    out.append("<style>\n" + (zh_css(css, lang) if lang in SCRIPTS else css) + "</style>\n")
+    entry = f"/?lang={lang}&amp;entry=custom-scale-guide"
+    share_href = html.escape(SITE + "#s=" + data["share"])
+    player_labels = {**copy, "card_copy_lang": "en"} if lang != "en" else copy
+    practice_href = f'{entry}#s={html.escape(data["share"])}'
+    out.extend((
+        '</head>\n<body>\n<main>\n',
+        '<header>' + localized_lockup(lang, copy["home"]) + '</header>\n',
+        '<section class="guide-hero" aria-labelledby="guide-title"><div class="guide-intro">\n',
+        f'<h1 id="guide-title">{esc(copy["heading"])}</h1>\n<p class="guide-lead">{esc(copy["lead"])}</p>\n',
+        f'<a class="guide-cta" href="{entry}#add">{esc(copy["add"])}</a></div></section>\n',
+        f'<section class="guide-section" aria-labelledby="guide-practice"><h2 id="guide-practice">{esc(copy["practice"])}</h2>\n<ol>\n',
+        "".join(f'<li>{esc(copy[step])}</li>\n' for step in ("enter", "arrange", "play")),
+        '</ol>\n<div class="guide-player">\n',
+        f'<h3>{esc(copy["player_heading"])}</h3><p>{esc(copy["player_hint"])}</p>\n',
+        progression_html(row, data, player_labels),
+        f'<a class="guide-example-link" href="{practice_href}">{esc(copy["open_sample"])}</a></div></section>\n',
+        f'<section class="guide-section" aria-labelledby="guide-sell"><h2 id="guide-sell">{esc(copy["sell"])}</h2>\n',
+        f'<p>{esc(copy["share"])}</p>\n<p class="guide-listing-heading">{esc(copy["listing_heading"])}</p>\n',
+        f'<blockquote class="guide-listing">{esc(copy["listing"])}<br>\n',
+        f'<a class="guide-listing-link" href="{share_href}">{share_href}</a></blockquote></section>\n',
+        f'<nav class="guide-languages" aria-label="{html.escape(copy["languages"])}"><ul>\n',
+    ))
+    for code, (href, endonym) in CUSTOM_SCALE_ROUTES.items():
+        current = ' aria-current="page"' if code == lang else ""
+        out.append(f'<li><a href="{href}" hreflang="{code}" lang="{code}"{current}>{esc(endonym)}</a></li>\n')
+    out.append('</ul></nav>\n<script>' + ZH_SWIPE_JS + '</script>\n</main>\n</body>\n</html>\n')
+    return "".join(out)
+
+
+def custom_scale_pages():
+    copy = custom_scale_copy()
+    row = next(row for row in load_rows() if row["slug"] == CUSTOM_SCALE_EXAMPLE_SLUG)
+    reference = engine([row])["rows"][row["slug"]]
+    fields = sorted(reference["fields"].items(), key=lambda field: int(field[0]))
+    notes = [pitch + str(octave) for _, (pitch, octave, *_) in fields]
+    seed = f"({notes[0]}) " + " ".join(notes[1:])
+    snapshot = dict(row, slug="custom-scale-example", deck=None, typed=row["name"], seed=seed)
+    data = engine([snapshot])["rows"][snapshot["slug"]]
+    if any(data[key] != reference[key] for key in ("fields", "count", "colors", "cards")):
+        raise SystemExit("gen_scale_page: custom guide snapshot differs from the D Kurd 10 player")
+    return {route[1:] + "index.html": custom_scale_page(lang, copy[lang], row, data)
+            for lang, (route, _) in CUSTOM_SCALE_ROUTES.items()}
+
 
 CSS_EXTRA = """.prog{--w:min(420px,max(288px,88vw),100%);position:relative;margin-bottom:28px}
 @media(orientation:landscape) and (max-height:520px){.prog{--w:min(322px,100%)}}
@@ -1310,6 +1427,11 @@ def lang_of(argv):
 
 
 def main(argv):
+    if "--custom-scale" in argv:
+        if any(arg not in ("--custom-scale", "--check") for arg in argv):
+            raise SystemExit("gen_scale_page: --custom-scale accepts only --check")
+        return max(emit(Path(SITE_DIR) / path, content, "--check" in argv, False)
+                   for path, content in custom_scale_pages().items())
     if "--sync-app-locales" in argv:
         if any(arg not in ("--sync-app-locales", "--check") for arg in argv):
             raise SystemExit("gen_scale_page: --sync-app-locales accepts only --check")

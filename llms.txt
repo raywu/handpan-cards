@@ -118,3 +118,14 @@
 - [F# Akebono 9 – Akkorde für Handpan](https://handpantheory.com/de/scales/f-sharp-akebono-9/)
 - [Neotone: Akkordkarten für digitale Handpans](https://handpantheory.com/de/scales/neotone/)
 - [F# Serenity Neotone: Akkordkarten und Akkordfolgen](https://handpantheory.com/de/scales/f-sharp-serenity-neotone/)
+
+## Practice with a custom handpan scale
+
+- [Practice chords on your own handpan](https://handpantheory.com/custom-scale/)
+- [Akkorde auf deiner eigenen Handpan üben](https://handpantheory.com/de/custom-scale/)
+- [Jouer des accords sur votre handpan](https://handpantheory.com/fr/custom-scale/)
+- [Esercitati con gli accordi sul tuo handpan](https://handpantheory.com/it/custom-scale/)
+- [Practica acordes en tu propio handpan](https://handpantheory.com/es/custom-scale/)
+- [自分のハンドパンでコードを練習する](https://handpantheory.com/ja/custom-scale/)
+- [用自己的手碟練習和弦](https://handpantheory.com/zh-hant/custom-scale/)
+- [用自己的手碟练习和弦](https://handpantheory.com/zh-hans/custom-scale/)

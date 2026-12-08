@@ -20,6 +20,27 @@ for cohort in ja de; do
         done
     fi
 done
+# Publish the custom-scale guide family together, including its discovery links.
+set -- custom-scale de/custom-scale fr/custom-scale it/custom-scale es/custom-scale \
+  ja/custom-scale zh-hant/custom-scale zh-hans/custom-scale
+publish_custom_guides=false
+for guide_dir do
+  if [ -e "$guide_dir" ] || [ -L "$guide_dir" ]; then
+    publish_custom_guides=true
+    break
+  fi
+done
+if grep -Fq '/custom-scale/' sitemap.xml llms.txt; then
+  publish_custom_guides=true
+fi
+if [ "$publish_custom_guides" = true ]; then
+  for guide_dir do
+    if [ ! -f "$guide_dir/index.html" ]; then
+      echo "publish.sh: incomplete custom-scale guide family, missing $guide_dir/index.html" >&2
+      exit 1
+    fi
+  done
+fi
 if [ -d embed/v1 ]; then
     for page in player/index.html preview/index.html; do
         if [ ! -f "embed/v1/$page" ]; then
@@ -35,12 +56,32 @@ done
 for d in scales handpan-101 brand; do
   cp -R "$d" "$out/$d"
 done
-# Localized trees include the generated scales hub and detail-page progression widgets.
-for d in zh-hant zh-hans ja de fonts; do
-  if [ -d "$d" ]; then
-    cp -R "$d" "$out/$d"
+# Keep the existing localized trees. The new guide family admits only index.html.
+for d in zh-hant zh-hans ja de; do
+  if [ ! -d "$d" ]; then
+    continue
   fi
+  if [ "$publish_custom_guides" = false ]; then
+    cp -R "$d" "$out/$d"
+    continue
+  fi
+  mkdir -p "$out/$d"
+  for entry in "$d"/* "$d"/.[!.]* "$d"/..?*; do
+    [ "$entry" != "$d/custom-scale" ] || continue
+    if [ -e "$entry" ] || [ -L "$entry" ]; then
+      cp -R "$entry" "$out/$d/"
+    fi
+  done
 done
+if [ -d fonts ]; then
+  cp -R fonts "$out/fonts"
+fi
+if [ "$publish_custom_guides" = true ]; then
+  for guide_dir do
+    mkdir -p "$out/$guide_dir"
+    cp "$guide_dir/index.html" "$out/$guide_dir/index.html"
+  done
+fi
 if [ -d embed/v1 ]; then
   for page in player preview; do
     mkdir -p "$out/embed/v1/$page"

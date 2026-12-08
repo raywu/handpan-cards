@@ -1,0 +1,14 @@
+# suite: python3 -m unittest tests.test_site_files.OptionalPublishTest.test_publish_refuses_a_partial_custom_scale_family_before_copying
+# kills: OptionalPublishTest.test_publish_refuses_a_partial_custom_scale_family_before_copying
+# Allow a partially advertised family to start publishing when French is missing.
+diff --git a/tools/publish.sh b/tools/publish.sh
+--- a/tools/publish.sh
++++ b/tools/publish.sh
+@@ -34,6 +34,7 @@ if grep -Fq '/custom-scale/' sitemap.xml llms.txt; then
+ fi
+ if [ "$publish_custom_guides" = true ]; then
+   for guide_dir do
++    [ "$guide_dir" != fr/custom-scale ] || continue
+     if [ ! -f "$guide_dir/index.html" ]; then
+       echo "publish.sh: incomplete custom-scale guide family, missing $guide_dir/index.html" >&2
+       exit 1
