@@ -84,7 +84,7 @@ FLOORS = {
     "tests/pdf.test.js": 16,
     "tests/pdfcards.test.js": 82,
     "tests/coverage_merge.test.js": 18,
-    "tests/mutation_harness.test.js": 54,
+    "tests/mutation_harness.test.js": 55,
     "tests/pdf_builtin.test.js": 13,
     "tests/sequence.test.js": 59,
     "tests/swipe.test.js": 21,

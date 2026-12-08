@@ -1367,7 +1367,7 @@ function resolveSelection(root, suite, kills) {
     const pattern = words[idx].includes("=")
       ? words[idx].split("=").slice(1).join("=")
       : words[idx + 1];
-    const jsFiles = words.filter((w) => w.endsWith(".test.js"));
+    const jsFiles = words.filter((w) => /\.test\.(?:js|cjs)$/.test(w));
     let re;
     try {
       re = new RegExp(pattern);
@@ -1461,6 +1461,17 @@ test("a --test-name-pattern that selects nothing is flagged", (t) => {
   const violations = headerLintViolations(dir, mutantsDir);
   assert.deepStrictEqual(violations.map((v) => v.name), ["x_missing.patch"]);
   assert.deepStrictEqual(violations[0].selected, []);
+});
+
+test("a CommonJS --test-name-pattern can select a mutant's named test", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "headerlint-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, "tests"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "tests", "x.test.cjs"), "test('registered placement', () => {});\n");
+  const mutantsDir = path.join(dir, "tests", "mutants");
+  writeFixturePatch(mutantsDir, "x_commonjs.patch", "registered placement",
+    "node --test --test-name-pattern ^registered.placement$ tests/x.test.cjs");
+  assert.deepStrictEqual(headerLintViolations(dir, mutantsDir), []);
 });
 
 test("a template-literal-parameterized test name whose kills line names the instantiation is not flagged", (t) => {
