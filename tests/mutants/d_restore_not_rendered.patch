@@ -6,12 +6,10 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -14089,7 +14089,7 @@ function buildChips() {
-     b.onclick=()=>savedEqual(view.selection,selection)?openEditSheet(d,b):selectDeck(view.selection);
+@@ -14910,5 +14910,5 @@
      nav.appendChild(b);if(on)active=b;
    });
 -  restoreBtn.hidden=!(hiddenDecks().length || Object.keys(replacements()).length);
 +  restoreBtn.hidden=true;
-   paintScaleEmbed(views.find(view => savedEqual(view.selection, selection)));
+   paintScaleEmbed();
    if(active&&active.scrollIntoView)active.scrollIntoView({block:"nearest",inline:"nearest"});
- }

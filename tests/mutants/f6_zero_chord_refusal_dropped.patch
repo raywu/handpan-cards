@@ -8,20 +8,20 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -9841,16 +9841,6 @@ function buildGenerated(text, options, guard) {
-   if (vetoed) return vetoed;
-   const built = HPE.select.build(seed.value);
-   if (!built.ok) return built;
--  // D7 (Q23): a pan whose only fifth involves the ding builds `ok` with
--  // `chords: []` (the ding never voices). Refusing here - before registerDeck
--  // - is app-side UI copy, not an engine reason: the section 2 code enum is
--  // closed and has no code for "no chords", so this carries none, the same
--  // choice runGenerate already makes for "that scale is taken". Refusing
--  // before registerDeck means nothing is saved and the current selection is
--  // untouched; openShare shows this same `reason` on a zero-chord share link.
--  if (!built.value.chords.length) {
--    return { ok: false, reason: "This pan has no playable chords - try a different scale." };
--  }
-   // select.build resolves the palette, mirror and parent onto deck.options but
-   // consumes the NAME (section 13 makes it the deck's name and drops it from
-   // the options). The name is a seed option that has to travel - into the share
+@@ -9298,16 +9298,6 @@ var HPE = (typeof HPE !== "undefined") ? HPE : {};
+     if (vetoed) return vetoed;
+     const built = HPE.select.build(seed.value);
+     if (!built.ok) return built;
+-    // D7 (Q23): a pan whose only fifth involves the ding builds `ok` with
+-    // `chords: []` (the ding never voices). Refusing here - before registerDeck
+-    // - is app-side UI copy, not an engine reason: the section 2 code enum is
+-    // closed and has no code for "no chords", so this carries none, the same
+-    // choice runGenerate already makes for "that scale is taken". Refusing
+-    // before registerDeck means nothing is saved and the current selection is
+-    // untouched; openShare shows this same `reason` on a zero-chord share link.
+-    if (!built.value.chords.length) {
+-      return { ok: false, reason: "This pan has no playable chords - try a different scale." };
+-    }
+     // select.build resolves the palette, mirror and parent onto deck.options but
+     // consumes the NAME (section 13 makes it the deck's name and drops it from
+     // the options). The name is a seed option that has to travel - into the share

@@ -3,12 +3,10 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -13437,7 +13437,7 @@ function headerHTML(d, ch, n, uiSub) {
- function nameHTML(ch, big) {
+@@ -6015,5 +6015,5 @@
    const len = (ch.main + ch.sup).length;
    const size = big ? `clamp(34px, ${Math.min(19, 120/len)}vw, ${len > 7 ? 64 : 92}px)` : "inherit";
--  return `<div class="bigname"${ISLAND()} style="font-size:${size}">${esc(ch.main)}${ch.sup ? `<sup>${esc(ch.sup)}</sup>` : ""}</div>`;
-+  return `<div class="bigname"${ISLAND()} style="font-size:${size}">${esc(ch.main)}${ch.sup ? `<sup>${esc(ch.sup)}` : ""}</div>`;
+-  return `<div class="bigname"${englishIsland(lang)} style="font-size:${size}">${esc(ch.main)}${ch.sup ? `<sup>${esc(ch.sup)}</sup>` : ""}</div>`;
++  return `<div class="bigname"${englishIsland(lang)} style="font-size:${size}">${esc(ch.main)}${ch.sup ? `<sup>${esc(ch.sup)}` : ""}</div>`;
  }
- function linesHTML(d, ch, pitchColors) {
-   const C = d.colors, rpc = pc(d, ch.roots[0]);
+ function linesHTML(d, ch, pitchColors, lang) {

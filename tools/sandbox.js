@@ -34,7 +34,7 @@ const ELEMENT_IDS = ["app", "ftue", "ftue-heading", "ftue-progress", "ftue-copy"
   "scale-sheet",
   "fullscreen-enter", "fullscreen-exit", "fullscreen-bar",
   "deck-add", "deck-restore",
-  "backup-open", "scale-embed", "backup-panel", "backup-intro", "backup-session", "backup-restore", "backup-text", "backup-share", "backup-copy",
+  "backup-open", "scale-embed", "scale-embed-status", "backup-panel", "backup-intro", "backup-session", "backup-restore", "backup-text", "backup-share", "backup-copy",
   "backup-download", "backup-status", "backup-last", "backup-signin",
   "account", "account-close", "export", "export-close",
   // The footer lip (plan 2026-10-19-sheet-tabs 3.7).
@@ -926,8 +926,8 @@ function boot(opts = {}) {
       _l: {},
     },
     location, history,
-    URL: SandboxURL, Blob: SandboxBlob,
-    TextEncoder, btoa, atob,
+    URL: SandboxURL, URLSearchParams, Blob: SandboxBlob,
+    TextEncoder, TextDecoder, btoa, atob,
     setTimeout(fn, ms, ...args) {
       const id = nextTimer++;
       timers.set(id, { fn, ms: ms || 0, due: now + (ms || 0), args, seq: id });

@@ -4,11 +4,11 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -11597,7 +11597,6 @@ function buildGenerated(text, options, guard) {
-       built.value.options.guided = JSON.parse(JSON.stringify(guided));
-     } else if (moved.value.geom.innerLabels) built.value.geom.innerLabels = moved.value.geom.innerLabels;
-     if (wanted !== null) built.value.options.seats = JSON.parse(JSON.stringify(wanted));
--    if (bottomAngles !== null) built.value.options.angles = JSON.parse(JSON.stringify(bottomAngles));
-   }
-   if (seed.value.options.parent == null) built.value.options.parent = null;
-   // Local replacement provenance is explicit; an inventory sibling has no
+@@ -9376,7 +9376,6 @@ var HPE = (typeof HPE !== "undefined") ? HPE : {};
+         built.value.options.guided = JSON.parse(JSON.stringify(guided));
+       } else if (moved.value.geom.innerLabels) built.value.geom.innerLabels = moved.value.geom.innerLabels;
+       if (wanted !== null) built.value.options.seats = JSON.parse(JSON.stringify(wanted));
+-      if (bottomAngles !== null) built.value.options.angles = JSON.parse(JSON.stringify(bottomAngles));
+     }
+     if (seed.value.options.parent == null) built.value.options.parent = null;
+     return built;

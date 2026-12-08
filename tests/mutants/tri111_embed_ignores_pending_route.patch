@@ -1,0 +1,13 @@
+# kills: EMBED: saved action refuses unacknowledged navigation and protected or draft views
+# suite: node --test --test-name-pattern ^EMBED:.saved.action tests/app.test.js
+# A different raw location can be present before the app handles hashchange.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -20557,5 +20557,5 @@
+   return after.state === "ready" && before.collectionId === after.collectionId &&
+     before.authorityEpoch === after.authorityEpoch && before.navigationGeneration === after.navigationGeneration &&
+-    before.route === after.route && after.route === lastAcknowledgedRouteHash && before.lang === after.lang &&
++    before.lang === after.lang &&
+     savedEqual(before.selection, after.selection) && before.saved?.revision === after.saved?.revision;
+ }

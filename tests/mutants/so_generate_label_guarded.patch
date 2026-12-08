@@ -4,12 +4,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -11589,7 +11589,7 @@ function buildGenerated(text, options, guard) {
-     for (const id of Object.keys(moved.value.fields)) {
-       if (built.value.fields[id]) {
-         built.value.fields[id][4] = moved.value.fields[id][4];
--        built.value.fields[id][5] = moved.value.fields[id][5];
-+        if (wanted !== null) built.value.fields[id][5] = moved.value.fields[id][5];
+@@ -9368,7 +9368,7 @@ var HPE = (typeof HPE !== "undefined") ? HPE : {};
+       for (const id of Object.keys(moved.value.fields)) {
+         if (built.value.fields[id]) {
+           built.value.fields[id][4] = moved.value.fields[id][4];
+-          built.value.fields[id][5] = moved.value.fields[id][5];
++          if (wanted !== null) built.value.fields[id][5] = moved.value.fields[id][5];
+         }
        }
-     }
-     if (guided !== null) {
+       if (guided !== null) {

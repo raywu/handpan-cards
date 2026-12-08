@@ -1,4 +1,6 @@
 import glob
+import json
+from pathlib import Path
 from html.parser import HTMLParser
 import os
 import re
@@ -164,7 +166,7 @@ class SiteFilesTest(unittest.TestCase):
         self.assertEqual(os.path.getsize(path), 0)
 
     def header_rules(self):
-        lines = [l for l in headers_without_widget_font_cors().splitlines() if l.strip()]
+        lines = [l for l in headers_with_host_rules_only().splitlines() if l.strip()]
         rules = [l for l in lines if not l[0].isspace()]
         headers = [l.strip() for l in lines if l[0].isspace()]
         return rules, headers
@@ -225,8 +227,9 @@ class SiteFilesTest(unittest.TestCase):
                 for n in names:
                     built.add(os.path.relpath(os.path.join(base, n), out))
             expected = set(allow_files)
-            for f in ("indexnow-key.txt", "embed/v1/player/index.html", "embed/v1/preview/index.html"):
-                if f in tracked_files():
+            for f in ("indexnow-key.txt", "embed/v1/player/index.html", "embed/v1/preview/index.html",
+                      *EMBED_SCALE_PAGES):
+                if os.path.isfile(os.path.join(ROOT, f)):
                     expected.add(f)
             for d in allow_dirs + ["zh-hant", "zh-hans", "ja", "de", "fonts"]:
                 for f in tracked_files():
@@ -470,6 +473,127 @@ class OptionalPublishTest(unittest.TestCase):
     def test_generated_widget_matches_sources(self):
         subprocess.run([sys.executable, os.path.join(ROOT, "tools", "gen_embed_player.py"), "--check"], cwd=ROOT, check=True)
 
+    def test_scale_cohort_route_policy_is_exact_and_legacy_scopes_are_preserved(self):
+        blocks = {block.splitlines()[0]: block.splitlines()[1:]
+                  for block in read("_headers").strip().split("\n\n")}
+        common = ["  ! X-Robots-Tag", "  X-Robots-Tag: noindex", "  Referrer-Policy: no-referrer"]
+        for route, policy in {
+            "/embed/v1/scale/": ["  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; "
+                                  "style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors https:"],
+            "/embed/v1/scale-preview/": ["  X-Frame-Options: DENY",
+                                          "  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+                                          "img-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"],
+        }.items():
+            with self.subTest(route=route):
+                self.assertEqual(blocks[route], common + policy)
+                self.assertNotIn(route, read("sitemap.xml"))
+        for page in EMBED_SCALE_PAGES:
+            self.assertEqual(read(page).count('<meta name="robots" content="noindex">'), 1)
+        preview = read(EMBED_SCALE_PAGES[1])
+        routes, _ = json.JSONDecoder().raw_decode(preview.partition("const EMBED_PRACTICE_ROUTES = ")[2])
+        published = json.loads(read("data/embed-registry/current.v1.json"))["current"]
+        self.assertEqual(set(routes), {f"{key}@{revision}" for key, revision in published.items()})
+        self.assertEqual(routes[f'builtin.kurd@{published["builtin.kurd"]}'], "/scales/d-kurd-10/")
+        for destination in routes.values():
+            self.assertIn('class="prog"', read(destination.strip("/") + "/index.html"))
+        self.assertIn("<title>Add chord cards to your website · Handpan Theory</title>", preview)
+        self.assertIn('<h1 data-label="heading">Add chord cards to your website</h1>', preview)
+        source_copy = preview.partition("const EMBED_PREVIEW_COPY = ")[2]
+        headings, _ = json.JSONDecoder().raw_decode(source_copy)
+        self.assertEqual(headings["zh-Hant"]["heading"], "將和弦卡加到網站")
+        self.assertEqual(headings["zh-Hans"]["heading"], "将和弦卡添加到网站")
+        self.assertEqual(headings["zh-Hant"]["copyCode"], "複製嵌入程式碼")
+        self.assertEqual(headings["zh-Hans"]["copyCode"], "复制嵌入代码")
+        current = json.loads(read("data/embed-registry/current.v1.json"))["current"]["builtin.kurd"]
+        self.assertIn(f'/embed/v1/scale-preview/?source=registry#id=builtin.kurd&rev={current}', preview)
+        self.assertIn('sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"', preview)
+        self.assertIn('referrerpolicy="origin"', preview)
+
+    def test_scale_cohort_publish_is_complete_or_writes_nothing(self):
+        receipt = "embed/v1/scale-cohort.v1.json"
+        old = ("embed/v1/player/index.html", "embed/v1/preview/index.html")
+        inputs = (*old, *EMBED_SCALE_PAGES, receipt, "data/embed-registry/archive.v1.json",
+                  "data/embed-registry/current.v1.json", "_headers", "tools/gen_embed_scale_cohort.py")
+        cases = (None, "old-only", "headers-only", "one-header-only", "manifest-only", *EMBED_SCALE_PAGES,
+                 receipt, "preview-drift", "archive-drift", "policy-drift")
+        candidate_headers = (Path(ROOT) / "_headers").read_bytes()
+        additive_rules = {b"/embed/v1/scale/", b"/embed/v1/scale-preview/"}
+        original_headers = b"\n\n".join(
+            block for block in candidate_headers.split(b"\n\n")
+            if block.splitlines() and block.splitlines()[0] not in additive_rules
+        ) + b"\n"
+        for scenario in cases:
+            with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as place:
+                source = Path(place) / "source"
+                source.mkdir()
+                fake_site(source, [])
+                selected = list(inputs)
+                if scenario in ("old-only", "headers-only", "one-header-only"):
+                    selected = [f for f in inputs if f not in (*EMBED_SCALE_PAGES, receipt)]
+                elif scenario == "manifest-only":
+                    selected = [f for f in inputs if f not in EMBED_SCALE_PAGES]
+                elif scenario in inputs:
+                    selected.remove(scenario)
+                for rel in selected:
+                    target = source / rel
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy(Path(ROOT) / rel, target)
+                if scenario == "old-only":
+                    (source / "_headers").write_bytes(original_headers)
+                if scenario == "one-header-only":
+                    target = source / "_headers"
+                    blocks = target.read_bytes().split(b"\n\n")
+                    target.write_bytes(b"\n\n".join(block for block in blocks
+                                                     if not block.startswith(b"/embed/v1/scale/\n")))
+                if scenario == "preview-drift":
+                    target = source / EMBED_SCALE_PAGES[1]
+                    target.write_bytes(target.read_bytes().replace(b'D Kurd 10', b'D Kurd 9', 1))
+                if scenario == "archive-drift":
+                    target = source / "data/embed-registry/archive.v1.json"
+                    target.write_bytes(target.read_bytes() + b" ")
+                if scenario == "policy-drift":
+                    target = source / "_headers"
+                    target.write_bytes(target.read_bytes().replace(b"X-Frame-Options: DENY", b"X-Frame-Options: SAMEORIGIN"))
+                (source / "embed/v1/ignored.html").write_text("not on the allowlist")
+                destination = Path(place) / "published"
+                result = subprocess.run(["sh", source / "tools/publish.sh", destination], capture_output=True)
+                if scenario in (None, "old-only"):
+                    self.assertEqual(result.returncode, 0, result.stderr.decode())
+                    expected = old if scenario == "old-only" else (*old, *EMBED_SCALE_PAGES)
+                    assets = {name.relative_to(destination).as_posix() for name in (destination / "embed").rglob("*")
+                              if name.is_file()}
+                    self.assertEqual(assets, set(expected))
+                    for name in expected:
+                        self.assertEqual((destination / name).read_bytes(), (Path(ROOT) / name).read_bytes())
+                    self.assertFalse((destination / "data").exists())
+                    if scenario == "old-only":
+                        self.assertEqual((destination / "_headers").read_bytes(), original_headers)
+                else:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertFalse(destination.exists())
+
+    def test_scale_cohort_generation_requires_trusted_prior_and_preserves_legacy_bytes(self):
+        legacy = ("embed/v1/catalog.json", "embed/v1/player/index.html", "embed/v1/preview/index.html")
+        previous = {file: subprocess.check_output(["git", "show", "HEAD:" + file], cwd=ROOT) for file in legacy}
+        cmd = [sys.executable, "tools/gen_embed_scale_cohort.py", "--check"]
+        result = subprocess.run(cmd, cwd=ROOT, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b"supply the trusted --prior archive", result.stderr)
+        subprocess.run([*cmd, "--adopt"], cwd=ROOT, check=True)
+        with tempfile.TemporaryDirectory() as temp:
+            baseline = Path(temp) / "trusted.json"
+            archive = json.loads(read("data/embed-registry/archive.v1.json"))
+            baseline.write_text(json.dumps(archive))
+            subprocess.run([*cmd, "--prior", baseline], cwd=ROOT, check=True)
+            historic = json.loads(read("tests/fixtures/embed_registry_retention_v1.json"))["historic"]
+            archive["records"].extend(historic)
+            baseline.write_text(json.dumps(archive))
+            missing = subprocess.run([*cmd, "--prior", baseline], cwd=ROOT, capture_output=True)
+            self.assertNotEqual(missing.returncode, 0)
+            self.assertIn(b"previously published revision missing", missing.stderr)
+        for file, content in previous.items():
+            self.assertEqual((Path(ROOT) / file).read_bytes(), content)
+
     def test_publish_copies_the_zh_fonts_and_key_paths_only_when_present(self):
         code, built = publish_fake([])
         self.assertEqual(code, 0)
@@ -491,8 +615,14 @@ class OptionalPublishTest(unittest.TestCase):
 WIDGET_FONT_CORS = "/fonts/*\n  Access-Control-Allow-Origin: *\n"
 
 
-def headers_without_widget_font_cors():
-    return read("_headers").replace(WIDGET_FONT_CORS, "", 1)
+EMBED_SCALE_PAGES = ("embed/v1/scale/index.html", "embed/v1/scale-preview/index.html")
+
+
+def headers_with_host_rules_only():
+    blocks = read("_headers").replace(WIDGET_FONT_CORS, "", 1).split("\n\n")
+    return "\n\n".join(block for block in blocks if block.strip().splitlines()[:1] not in [
+        ["/embed/v1/scale/"], ["/embed/v1/scale-preview/"],
+    ])
 
 
 def redirect_sources():
@@ -510,7 +640,7 @@ class ZhPathsUnrulesTest(unittest.TestCase):
                 self.assertIsNone(rx.match(p), "%s matches %s" % (src, p))
 
     def test_no_headers_rule_matches_zh_fonts_or_the_key_file_on_any_host(self):
-        for line in headers_without_widget_font_cors().splitlines():
+        for line in headers_with_host_rules_only().splitlines():
             if line.strip() and not line[0].isspace():
                 self.assertTrue(line.startswith("https://"), "path rule would hit " + line)
                 path = "/" + line[len("https://"):].split("/", 1)[1]

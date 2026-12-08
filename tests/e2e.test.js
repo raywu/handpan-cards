@@ -11526,14 +11526,16 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         `#deck-restore sits outside the panel's box: ${JSON.stringify(box)}`);
 
       await b.eval(`document.getElementById("backup-open").focus(); return true;`);
-      for (const type of ["keyDown", "keyUp"]) {
-        await b.send("Input.dispatchKeyEvent", {
-          type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9,
-          nativeVirtualKeyCode: 9, modifiers: 8,
-        });
+      for (const expected of ["scale-embed", "deck-restore"]) {
+        for (const type of ["keyDown", "keyUp"]) {
+          await b.send("Input.dispatchKeyEvent", {
+            type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9,
+            nativeVirtualKeyCode: 9, modifiers: 8,
+          });
+        }
+        assert.strictEqual(await b.eval(`return document.activeElement.id;`), expected,
+          "Shift+Tab from Back up should reach Add to website, then Reset Seeded Scales");
       }
-      assert.strictEqual(await b.eval(`return document.activeElement.id;`), "deck-restore",
-        "Shift+Tab from Export scale links should reach Reset Seeded Scales");
 
       await b.click("#deck-restore");
       await b.waitFor(`document.getElementById("deck-restore").hasAttribute("data-armed")`,
@@ -15267,8 +15269,15 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       const html = fs.readFileSync(path.join(REPO, "index.html"), "utf8");
       assert.ok(!/<meta[^>]+name=["']referrer["']/i.test(html), "no referrer meta");
       const headers = fs.readFileSync(path.join(REPO, "_headers"), "utf8");
-      for (const m of headers.matchAll(/Referrer-Policy:\s*(\S+)/gi))
-        assert.ok(["strict-origin-when-cross-origin", "no-referrer-when-downgrade", "origin-when-cross-origin", "unsafe-url"].includes(m[1].toLowerCase()), m[1]);
+      const embedRoutes = new Set(["/embed/v1/scale/", "/embed/v1/scale-preview/"]);
+      for (const block of headers.trim().split(/\n\s*\n/)) {
+        const [route] = block.split("\n");
+        for (const [, value] of block.matchAll(/Referrer-Policy:\s*(\S+)/gi)) {
+          const policy = value.toLowerCase();
+          if (embedRoutes.has(route) && policy === "no-referrer") continue;
+          assert.ok(["strict-origin-when-cross-origin", "no-referrer-when-downgrade", "origin-when-cross-origin", "unsafe-url"].includes(policy), route + ": " + value);
+        }
+      }
     });
 
     test("move: re-flip after a rollback imports only records saved on the old host meanwhile, no duplicates", async () => {
@@ -15973,18 +15982,31 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       return result;
     };
 
-    test("EMBED: app Menu and scale guide select the exact catalog widget", async () => {
+    test("EMBED: app Menu opens its exact registry scale and the guide keeps the catalog widget", async () => {
       try {
         await freshLoad();
         await b.setViewport(380, 800, true);
         await openSettingsPanel();
-        await revealMenuControl(b, "scale-embed", "Embed this scale");
+        await revealMenuControl(b, "scale-embed", "Add to website");
         assert.equal(await b.eval('return document.querySelectorAll("#settings-panel #scale-embed").length;'), 1);
         assert.equal(await b.eval('return !!document.querySelector("#export #scale-embed");'), false);
-        const link = await b.eval('return document.getElementById("scale-embed").getAttribute("href");');
-        assert.equal(link, "/embed/v1/preview/#catalog=d-kurd-10");
-        await b.click("#scale-embed");
-        await b.waitFor('document.getElementById("preview-title")?.textContent === "D Kurd 10"');
+        assert.equal(await b.eval('return document.getElementById("scale-embed").tagName;'), "BUTTON");
+        const secure = await b.eval('return location.protocol === "https:";');
+        assert.equal(await b.eval('return document.getElementById("scale-embed").disabled;'), false);
+        assert.equal(await b.eval('return document.getElementById("scale-embed-status").hidden;'), true);
+        if (secure) {
+          await b.click("#scale-embed");
+          await b.waitFor('location.pathname === "/embed/v1/scale-preview/" && document.getElementById("preview-title")?.textContent === "D KURD 10"');
+          const current = require("../data/embed-registry/current.v1.json").current;
+          assert.equal(await b.eval("return location.search;"), "?source=registry");
+          assert.equal(await b.eval("return location.hash;"), "#id=builtin.kurd&rev=" + current["builtin.kurd"]);
+        } else {
+          const pageBefore = await b.eval("return location.href;");
+          await b.click("#scale-embed");
+          await b.waitFor('!document.getElementById("scale-embed-status").hidden');
+          assert.match(await b.eval('return document.getElementById("scale-embed-status").textContent;'), /HTTPS/);
+          assert.equal(await b.eval("return location.href;"), pageBefore);
+        }
         await b.send("Page.navigate", { url: embedOrigin() + "/de/scales/d-kurd-9/" });
         await b.waitFor('!!document.querySelector("a[href*=\'embed/v1/preview/\']")');
         const selector = "a[href*='embed/v1/preview/']";

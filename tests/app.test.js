@@ -419,49 +419,220 @@ test("the deck picker lists Kurd 10, Amara 10, Amara 9, Hijaz, Pygmy in that ord
     ["D KURD 10", "D AMARA 10", "D AMARA 9", "C# HIJAZ 9", "F3 LOW PYGMY 18"]);
 });
 
-test("EMBED: Menu opens the exact catalog scale and hides the link for a different arrangement", async () => {
+const embedCurrent = require("../data/embed-registry/current.v1.json").current;
+const embedPreviewPath = "/embed/v1/scale-preview/";
+async function clickEmbedMenu(app) {
+  const use = () => app.get("openScaleEmbed()");
+  const pending = use();
+  app.advance(0);
+  await pending;
+  return new URL(app.location.href);
+}
+
+test("EMBED: Menu opens the exact preset or saved scale without using its title or slot", async () => {
   const app = boot();
-  const link = app.els["scale-embed"];
-  const previewHref = slug => `/embed/v1/preview/#catalog=${slug}`;
-  const href = () => link.getAttribute("href");
-  assert.strictEqual(link.hidden, false);
-  assert.strictEqual(href(), previewHref("d-kurd-10"));
+  const button = app.els["scale-embed"];
+  assert.strictEqual(button.disabled, false);
+  assert.strictEqual(button.getAttribute("href"), null, "only the explicit action prepares an embed");
+  const original = app.location.href;
+  const preset = await clickEmbedMenu(app);
+  assert.strictEqual(preset.pathname, embedPreviewPath);
+  assert.strictEqual(preset.search, "?source=registry");
+  assert.strictEqual(preset.hash, "#id=builtin.kurd&rev=" + embedCurrent["builtin.kurd"]);
+  app.location.href = original;
 
   const guide = require("../tools/scale_pages.json").find(row => row.slug === "d-kurd-9");
   assert.ok((await app.get(`openShare(${JSON.stringify(guide.cta.split("#s=")[1])})`)).ok);
-  assert.strictEqual(link.hidden, false);
-  assert.strictEqual(href(), previewHref("d-kurd-9"));
-
   const mirrored = await app.get(`generateDeck(${JSON.stringify(guide.seed)}, { name: "D Kurd 9", mirror: true })`);
   assert.ok(mirrored.ok);
-  link.focus();
   app.run(`selectDeck({ kind: "saved", id: ${JSON.stringify(mirrored.instanceId)} }, false)`);
-  const snapshot = app.get("JSON.stringify(savedState)");
+  const state = app.get("JSON.stringify(savedState)");
+  const expected = app.get("pan(deck(), deck().chords[0])");
   assert.strictEqual(app.get("deck().name"), "D Kurd 9");
-  assert.strictEqual(link.hidden, true);
-  assert.strictEqual(href(), null);
-  assert.strictEqual(app.sandbox.document.activeElement, app.els["backup-open"]);
-  app.run("buildChips()");
-  assert.strictEqual(app.get("JSON.stringify(savedState)"), snapshot, "updating the Menu leaves the saved collection untouched");
+  const link = await clickEmbedMenu(app);
+  assert.strictEqual(link.pathname, embedPreviewPath);
+  assert.strictEqual(link.search, "?source=snapshot");
+  assert.match(link.hash, /^#s=.+&p=.+$/);
+  assert.ok(!link.href.includes(mirrored.instanceId), "the saved handle stays in the app");
+  assert.ok(!link.href.includes(app.get("savedState.collectionId")), "collection identity stays in the app");
+  const resolved = app.get(`HPEEmbedSnapshotResolve.resolveSnapshot(${JSON.stringify(link.search)}, ${JSON.stringify(link.hash)}, embedSnapshotCallbacks)`);
+  assert.ok(resolved.ok, resolved.code);
+  const actual = app.get(`pan(${JSON.stringify(resolved.value.deck)}, ${JSON.stringify(resolved.value.deck.chords[0])})`);
+  assert.strictEqual(actual, expected, "same-titled saved tuning keeps its own mirrored drawing");
+  assert.strictEqual(app.get("JSON.stringify(savedState)"), state, "opening an embed leaves the saved collection untouched");
 
-  app.clickChip("D AMARA 9");
-  assert.strictEqual(link.hidden, true);
-  assert.strictEqual(href(), null);
+  app.location.href = original;
+  const replacement = app.get(`(() => {
+    const built = buildGenerated("(D3) A3 C4 D4 F4 G4 A4 C5", {name:"D KURD 10", mirror:true});
+    return commitSavedSession({
+      type:"replace-builtin", collectionId:savedState.collectionId, seedId:"kurd",
+      expectedSlotStateRevision:savedState.slotStateRevision, expectedOwnerId:null,
+      candidate:{record:scaleRecord(seedOf(built.value)),deck:built.value}
+    });
+  })()`);
+  assert.ok(replacement.ok);
+  app.run('selectDeck({kind:"builtin",id:"kurd"},false)');
+  assert.strictEqual(app.get("selection.kind"), "saved", "preset slot is occupied by the saved record");
+  const replacementLink = await clickEmbedMenu(app);
+  assert.strictEqual(replacementLink.search, "?source=snapshot", "the saved slot owner never gets a stock revision");
+  assert.ok(!replacementLink.href.includes(replacement.instanceId));
 });
 
-test("EMBED: Menu carries German and Traditional Chinese into the preview", () => {
+test("EMBED: Menu carries German and Traditional Chinese into the preview", async () => {
   const app = boot({ languages: ["de-DE"], href: "https://example.test/?campaign=guide" });
   const picker = app.els["lang-select"];
-  const link = app.els["scale-embed"];
-  const choose = code => {
-    picker.value = code;
-    picker.dispatchEvent({ type: "change" });
-  };
-  assert.strictEqual(link.getAttribute("href"), "/embed/v1/preview/?lang=de#catalog=d-kurd-10");
-  choose("zh-Hant");
-  assert.strictEqual(link.getAttribute("href"), "/embed/v1/preview/?lang=zh-Hant#catalog=d-kurd-10");
-  choose("en");
-  assert.strictEqual(link.getAttribute("href"), "/embed/v1/preview/#catalog=d-kurd-10");
+  for (const [choice, search] of [[null, "?source=registry&lang=de"],
+    ["zh-Hant", "?source=registry&lang=zh-Hant"], ["en", "?source=registry"]]) {
+    if (choice) {
+      picker.value = choice;
+      picker.dispatchEvent({ type: "change" });
+    }
+    const current = app.location.href;
+    const preferences = JSON.stringify(app.store);
+    const target = await clickEmbedMenu(app);
+    assert.strictEqual(target.pathname, embedPreviewPath);
+    assert.strictEqual(target.search, search);
+    assert.strictEqual(target.hash, "#id=builtin.kurd&rev=" + embedCurrent["builtin.kurd"]);
+    assert.strictEqual(JSON.stringify(app.store), preferences, "handoff cannot change preferences or write to saved storage");
+    app.location.href = current;
+  }
+});
+
+test("EMBED: queued action keeps focus, suppresses repeat clicks and refuses a different saved collection", async () => {
+  const app = boot();
+  const made = await app.get(`generateDeck("(D3) G3 A3 D4 F4", {name:"Fixture scale"})`);
+  assert.ok(made.ok);
+  app.run(`selectDeck({kind:"saved",id:${JSON.stringify(made.instanceId)}}, false); openPanel()`);
+  const button = app.els["scale-embed"];
+  const status = app.els["scale-embed-status"];
+  button.focus();
+  const original = app.location.href;
+  app.run(`let embedCalls = 0; const prepare = HPEEmbedHandoff.prepareEmbedHandoff;
+    HPEEmbedHandoff.prepareEmbedHandoff = options => { embedCalls++; return prepare(options); };`);
+  button.dispatchEvent({ type: "click" });
+  button.dispatchEvent({ type: "click" });
+  assert.strictEqual(button.getAttribute("aria-busy"), "true");
+  assert.strictEqual(button.getAttribute("aria-disabled"), "true");
+  assert.strictEqual(app.sandbox.document.activeElement, button);
+  assert.strictEqual(app.get("embedCalls"), 0);
+  const revision = app.get("selectedEntry().revision");
+  const epoch = app.get("savedAuthorityGeneration");
+  app.run('savedState = {...savedState, collectionId: "10000000-0000-4000-8000-000000000001"}');
+  assert.strictEqual(app.get("selectedEntry().revision"), revision, "the same ID and revision exist in both collections");
+  assert.strictEqual(app.get("savedAuthorityGeneration"), epoch, "collection identity changes without a generation change");
+  app.advance(0);
+  await app.waitFor("!embedPending");
+  assert.strictEqual(app.get("embedCalls"), 0, "stale input never reaches snapshot preparation");
+  assert.strictEqual(app.location.href, original);
+  assert.strictEqual(status.textContent, "The scale changed. Try again.");
+  assert.strictEqual(app.sandbox.document.activeElement, button);
+  assert.strictEqual(button.disabled, false);
+  assert.strictEqual(button.getAttribute("aria-busy"), null);
+
+  button.dispatchEvent({ type: "click" });
+  app.run(`(() => {
+    const entry=selectedEntry();
+    const changed=savedState.entries.map(row=>row.instanceId===entry.instanceId
+      ? {...row, revision:row.revision+1} : row);
+    savedState={...savedState,entries:changed};
+    savedEntries.set(entry.instanceId,{...entry,revision:entry.revision+1});
+  })()`);
+  app.advance(0);
+  await app.waitFor("!embedPending");
+  assert.strictEqual(app.get("embedCalls"), 0, "same instance and URI with a changed revision is stale");
+  assert.strictEqual(app.location.href, original);
+  assert.strictEqual(status.textContent, "The scale changed. Try again.");
+
+  button.dispatchEvent({ type: "click" });
+  button.dispatchEvent({ type: "click" });
+  app.advance(0);
+  await app.waitFor("!embedPending");
+  assert.strictEqual(app.get("embedCalls"), 1, "double click runs one explicit snapshot preparation");
+  assert.strictEqual(new URL(app.location.href).pathname, embedPreviewPath);
+  assert.strictEqual(app.get("panelOpen"), false, "claim precedes closing the Menu");
+});
+
+test("EMBED: one activation waits for the unchanged saved collection to finish reconciling", async () => {
+  const app = boot();
+  const made = await app.get('generateDeck("(D3) A3 C4 D4 F4 G4", {name:"Focus reconciliation"})');
+  assert.ok(made.ok);
+  app.run('selectDeck({kind:"saved",id:' + JSON.stringify(made.instanceId) + '},false); openPanel()');
+  const button = app.els["scale-embed"];
+  button.focus();
+  app.run(`let settleEmbedReconciliation; let embedPreparationCalls=0;
+    const realEmbedPrepare=HPEEmbedHandoff.prepareEmbedHandoff;
+    HPEEmbedHandoff.prepareEmbedHandoff=options=>{ embedPreparationCalls++; return realEmbedPrepare(options); };
+    savedReconciliation=new Promise(resolve=>{ settleEmbedReconciliation=resolve; });`);
+  const before = app.location.href;
+  button.dispatchEvent({ type:"click" });
+  app.advance(0);
+  await Promise.resolve();
+  assert.strictEqual(button.getAttribute("aria-busy"), "true", "explicit activation waits instead of requiring a second click");
+  assert.strictEqual(app.get("embedPreparationCalls"), 0, "nothing prepares before the authority is confirmed");
+  assert.strictEqual(app.location.href, before);
+  assert.strictEqual(app.sandbox.document.activeElement, button);
+  button.dispatchEvent({ type:"click" });
+  app.run('savedReconciliation=null; settleEmbedReconciliation({ ok:true });');
+  await app.waitFor("!embedPending");
+  assert.strictEqual(app.get("embedPreparationCalls"), 1, "one action prepares the unchanged selection");
+  const target = new URL(app.location.href);
+  assert.strictEqual(target.pathname, embedPreviewPath);
+  assert.strictEqual(target.search, "?source=snapshot");
+});
+
+test("EMBED: a failed focus reread cannot prepare an already activated saved scale", async () => {
+  const app = boot();
+  const added = await app.get('generateDeck("(D3) A3 C4 D4 F4 G4", {name:"Failed reread fixture"})');
+  assert.ok(added.ok);
+  app.run('selectDeck({kind:"saved",id:' + JSON.stringify(added.instanceId) + '},false); openPanel()');
+  app.run(`let finishEmbedReread; let preparationAttempts=0;
+    HPEEmbedHandoff.prepareEmbedHandoff=()=>{ preparationAttempts++; throw Error("must not prepare"); };
+    savedReconciliation=new Promise(resolve=>{ finishEmbedReread=resolve; });`);
+  const before = app.location.href;
+  app.els["scale-embed"].dispatchEvent({ type:"click" });
+  app.advance(0);
+  assert.strictEqual(app.get("embedPending"), true);
+  app.run('savedReconciliation=null; finishEmbedReread({ok:false});');
+  await app.waitFor("!embedPending");
+  assert.strictEqual(app.get("preparationAttempts"), 0);
+  assert.strictEqual(app.location.href, before);
+  assert.match(app.els["scale-embed-status"].textContent, /Couldn’t prepare these chord cards/);
+});
+
+test("EMBED: saved action refuses unacknowledged navigation and protected or draft views", async () => {
+  const app = boot();
+  app.run("openPanel()");
+  const button = app.els["scale-embed"];
+  const old = app.location.href;
+  button.dispatchEvent({ type: "click" });
+  app.location.hash = "#deck=d-amara-9";
+  app.advance(0);
+  await app.waitFor("!embedPending");
+  assert.strictEqual(app.location.hash, "#deck=d-amara-9");
+  assert.notStrictEqual(app.location.href, old);
+  assert.strictEqual(app.els["scale-embed-status"].textContent, "The scale changed. Try again.");
+  app.run('settingsPanel.querySelectorAll = () => []; savedMode = "protected"; paintScaleEmbed()');
+  assert.strictEqual(button.disabled, true);
+  assert.ok(!app.get("panelStops().map(el => el.id)").includes("scale-embed"));
+  app.run('savedMode = "session"; pageOpen = true; paintScaleEmbed()');
+  assert.strictEqual(button.disabled, true);
+});
+
+test("EMBED: file and plain HTTP apps explain HTTPS without preparing or navigating", async () => {
+  for (const href of ["file:///tmp/index.html", "http://127.0.0.1:8000/"]) {
+    const app = boot({ href });
+    const start = app.location.href;
+    const button = app.els["scale-embed"];
+    const status = app.els["scale-embed-status"];
+    assert.strictEqual(button.disabled, false, href);
+    assert.strictEqual(status.hidden, true, href);
+    app.run("let prepareCalled = false; HPEEmbedHandoff.prepareEmbedHandoff = () => { prepareCalled = true; };");
+    await app.get("openScaleEmbed()");
+    assert.strictEqual(app.get("prepareCalled"), false, href);
+    assert.strictEqual(app.location.href, start);
+    assert.strictEqual(status.hidden, false, href);
+    assert.strictEqual(status.textContent, "Open Handpan Theory over HTTPS to add these cards to your website.");
+  }
 });
 
 /* ------------------------------------------------------------- 5. step() */
@@ -687,16 +858,15 @@ test("index.html carries the whole engine inline, with no external script", asyn
   const app = boot();
   const HPE = app.get("HPE");
   for (const mod of ["fontdata", "pdf", "pdfdeck", "pdfcards", "core", "importer", "voicing",
-                     "layout", "naming", "select", "share", "sequence", "sync", "swipe"]) {
+                     "layout", "naming", "select", "share", "sequence", "sync", "swipe", "cardRender"]) {
     assert.strictEqual(typeof HPE[mod], "object", `HPE.${mod} missing from the app`);
   }
   // core must be visible to the modules that read it, so it loads before them.
   // fontdata and pdf sit ahead of the whole engine: they read nothing from it,
-  // and the print emitter that draws through them loads later still. sequence
-  // reads only deck.fields/deck.chords (not another engine module), so it is
-  // appended last.
+  // and the print emitter that draws through them loads later still. The pan
+  // renderer loads after both core and the print geometry and label helpers.
   const order = [...html.matchAll(/<!-- engine:(\w+) begin/g)].map((m) => m[1]);
-  assert.deepStrictEqual(order, ["fontdata", "pdf", "pdfdeck", "pdfcards", "core",
+  assert.deepStrictEqual(order, ["fontdata", "pdf", "pdfdeck", "pdfcards", "core", "card_render",
                                  "importer", "voicing", "layout", "naming", "select",
                                  "share", "sequence", "sync", "swipe"]);
   // share is the app's share surface: encode, decode and the version it guards.
@@ -1164,6 +1334,27 @@ test("the success path reads deck.warnings without generating a second time", as
   assert.strictEqual(said.classList.contains("warn"), true, "warning tier not applied");
   for (const w of d.warnings) assert.ok(said.textContent.includes(w.reason),
     `"${said.textContent}" is missing "${w.reason}"`);
+});
+
+test("buildGenerated returns the exact pre-build guard veto before reading result or profile", () => {
+  const app = boot();
+  assert.strictEqual(app.get(`(() => {
+    const unread = () => { throw new Error("guard data was read"); };
+    HPE.select.build = unread;
+    const sentinels = [{ get ok() { return unread(); } }, { ok: true, get value() { return unread(); } }];
+    for (const sentinel of sentinels) {
+      const options = { replaces: "amara" };
+      let calls = 0;
+      const got = buildGenerated(${JSON.stringify(AMARA_STRING)}, options, seed => {
+        if (!seed.fields[0]) throw new Error("guard did not receive the parsed seed");
+        calls += 1;
+        Object.defineProperty(options, "profile", { get: unread });
+        return sentinel;
+      });
+      if (got !== sentinel || calls !== 1) return false;
+    }
+    return true;
+  })()`), true);
 });
 
 
@@ -9429,7 +9620,7 @@ describe("I18N", () => {
     ];
     const removedLegacyKeys = legacySheetKeys.filter(key => !restoredFieldKeys.includes(key));
     const supportKeys = ["support.label", "support.aria"];
-    const embedKeys = ["panel.embed_scale"];
+    const embedKeys = ["scale", "preparing", "wait", "unavailable", "stale", "https"].map(key => "panel.embed_" + key);
     const pitchDisplayKeys = ["heading", "pitch_colors", "scope", "on", "off"].map(key => "practice_display." + key);
     const fullscreenKeys = ["practice_fullscreen.enter", "practice_fullscreen.exit"];
     const aboutResourceKeys = [
@@ -11848,6 +12039,38 @@ describe("NEO: Neotone sheet, saves and links", () => {
     assert.strictEqual(ok({ v: 4, s: AMARA_STRING, o: base }), false, "v4 carrying a profile");
   });
 
+  test("NEO18: legacy unplaced Cyclops notes keep the saved Standard fallback and refuse the migrated share", () => {
+    const app = boot();
+    const seed = "(F3) G3 Ab3 C4 Eb4 F4 G4 Ab4 C5 Eb5 | F5 G5 [C3] [Db3] [Eb3] [Bb3] [Db4] [Ab5]";
+    const profile = {
+      id: "paired", rev: 1,
+      map: ["r55", "r56", "r60", "r63", "r65", "r67", "r68", "r72", "r75",
+        "i77", "i79", "b48", "b49", "b51", "b58", "b61", "b80", null],
+    };
+    const record = { v: 5, s: seed, o: { profile } };
+    const witness = plain(app.get(`(() => {
+      const saved = readSavedRecord(${JSON.stringify(record)});
+      const offered = buildGenerated(${JSON.stringify(seed)}, ${JSON.stringify({ profile, replaces: "pygmy" })});
+      const wire = shareCode(saved.value);
+      const decoded = HPE.share.decode(wire.value);
+      const replayed = buildGenerated(HPE.core.formatSeed(decoded.value.fields), decoded.value.options);
+      return { saved, offered, wire, decoded, replayed };
+    })()`));
+    assert.strictEqual(witness.saved.ok, true);
+    assert.deepStrictEqual(witness.saved.record, record);
+    assert.deepStrictEqual(witness.saved.value.options.profile, profile);
+    assert.strictEqual("place" in witness.saved.value.geom, false);
+    assert.strictEqual(witness.saved.value.chords.length, 53);
+    assert.strictEqual(witness.offered.ok, true);
+    assert.strictEqual("replaces" in witness.offered.value.options, false);
+    assert.strictEqual(witness.wire.ok, true);
+    assert.strictEqual(witness.decoded.ok, true);
+    assert.strictEqual(witness.decoded.value.options.profile.rev, 2);
+    assert.deepStrictEqual(witness.decoded.value.options.profile.unplaced, ["i77", "i79"]);
+    assert.strictEqual(witness.replayed.ok, false);
+    assert.strictEqual(witness.replayed.code, "PROFILE_MAP_INVALID");
+  });
+
   test("NEO19: a v7 link decodes to a Neotone scale, a Standard scale still shares as a v6 link, and the map joins the saved meaning", async () => {
     const app = boot();
     const options = profileOf(app, AMARA_STRING);
@@ -13227,7 +13450,7 @@ describe("backup: back up saved scales", () => {
 
   test("markup: the opener follows the reset button, the panel starts hidden, the list is read-only", () => {
     const html = fsx.readFileSync(path.join(ROOT, "index.html"), "utf8");
-    assert.match(html, /id="deck-restore"[^>]*>RESET SEEDED SCALES<\/button>\s*<div class="modebar">\s*<a[^>]*id="scale-embed"[^>]*>Embed this scale<\/a>\s*<button[^>]*id="backup-open"[^>]*aria-haspopup="dialog"[^>]*>Export scale links<\/button>/,
+    assert.match(html, /id="deck-restore"[^>]*>RESET SEEDED SCALES<\/button>\s*<div class="modebar">\s*<button[^>]*id="scale-embed"[^>]*>Add to website<\/button>\s*<button[^>]*id="backup-open"[^>]*aria-haspopup="dialog"[^>]*>Export scale links<\/button>/,
       "the opener is not right after the reset button, with its label");
     assert.match(html, /<section id="export"[^>]*\bhidden\b[\s\S]*?<div[^>]*id="backup-panel"(?![^>]*\bhidden\b)[^>]*>/, "the panel sits inside the hidden export page and is not hidden itself");
     assert.match(html, /<textarea[^>]*id="backup-text"[^>]*\breadonly\b/, "the list box is not read-only");
