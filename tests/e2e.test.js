@@ -15269,8 +15269,15 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       const html = fs.readFileSync(path.join(REPO, "index.html"), "utf8");
       assert.ok(!/<meta[^>]+name=["']referrer["']/i.test(html), "no referrer meta");
       const headers = fs.readFileSync(path.join(REPO, "_headers"), "utf8");
-      for (const m of headers.matchAll(/Referrer-Policy:\s*(\S+)/gi))
-        assert.ok(["strict-origin-when-cross-origin", "no-referrer-when-downgrade", "origin-when-cross-origin", "unsafe-url"].includes(m[1].toLowerCase()), m[1]);
+      const embedRoutes = new Set(["/embed/v1/scale/", "/embed/v1/scale-preview/"]);
+      for (const block of headers.trim().split(/\n\s*\n/)) {
+        const [route] = block.split("\n");
+        for (const [, value] of block.matchAll(/Referrer-Policy:\s*(\S+)/gi)) {
+          const policy = value.toLowerCase();
+          if (embedRoutes.has(route) && policy === "no-referrer") continue;
+          assert.ok(["strict-origin-when-cross-origin", "no-referrer-when-downgrade", "origin-when-cross-origin", "unsafe-url"].includes(policy), route + ": " + value);
+        }
+      }
     });
 
     test("move: re-flip after a rollback imports only records saved on the old host meanwhile, no duplicates", async () => {

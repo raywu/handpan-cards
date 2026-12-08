@@ -65,6 +65,7 @@ const CODES = [
   "BAD_NOTE", "NO_DING", "NO_FIFTH", "NOTE_OUT_OF_ORDER", "NOTE_OUT_OF_RANGE", "NOTE_REPEATED", "NEEDS_NEWER_APP", "PROFILE_CONFLICT", "PROFILE_MAP_INVALID",
   "PROFILE_FULL", "SMALL_LABELS", "SEED_REFUSED", "PARTS", "EMPTY", "DUPLICATE_NOTE", "CONFLICTING_LIST", "TRADE", "TOGGLE_REFUSED",
   "AREA_FULL", "TOO_CROWDED", "NO_ROOM", "FIELD_EMPTY", "OWN_ROW", "FIELDS_FULL", "DING_REQUIRED", "SWITCH_LAYOUT", "PITCH_REPEATED",
+  "NOT_PLAYABLE_STANDARD_FALLBACK", "FALLBACK_SNAPSHOT_ENCODE_FAILED", "FALLBACK_SNAPSHOT_MISMATCH",
 ];
 const RAW_FALLBACK = {
   SEED_REFUSED: "an import-dialog flag, not written to #editor-status",
@@ -83,6 +84,9 @@ const RAW_FALLBACK = {
   DING_REQUIRED: "The editor uses editor.say.ding_required.",
   SWITCH_LAYOUT: "The editor uses the underlying layout refusal text.",
   PITCH_REPEATED: "The editor uses editor.pitch_repeat for a duplicate pitch.",
+  NOT_PLAYABLE_STANDARD_FALLBACK: "The embed export reports panel.embed_unavailable when a saved fallback cannot be shared.",
+  FALLBACK_SNAPSHOT_ENCODE_FAILED: "The embed export reports panel.embed_unavailable when encoding is refused.",
+  FALLBACK_SNAPSHOT_MISMATCH: "The embed export reports panel.embed_unavailable when the decoded fallback differs.",
 };
 
 module.exports = { ROWS, DRIFT, EXCLUDED, CODES, RAW_FALLBACK, LONG_NAME, VALUES };
