@@ -7,9 +7,10 @@ const { test } = require("node:test");
 const { runInNewContext } = require("node:vm");
 const envelope = require("../tools/embed_snapshot.js");
 const resolver = require("../tools/embed_snapshot_resolve.js");
+const EMBED_PRACTICE_COPY = require("../tools/embed_practice_locales.json");
 
 test("a partial Traditional Chinese player link shows a localized refusal", () => {
-  const document = { documentElement: { lang: "en" } };
+  const document = { documentElement: { lang: "en", dataset: {} } };
   const message = {};
   const noop = () => {};
   const source = readFileSync(join(__dirname, "../tools/embed_snapshot_player.js"), "utf8");
@@ -17,14 +18,15 @@ test("a partial Traditional Chinese player link shows a localized refusal", () =
     HPE: { cardRender: {} },
     HPEEmbedSnapshot: envelope,
     HPEEmbedSnapshotResolve: resolver,
+    EMBED_PRACTICE_COPY,
     document,
     location: { search: "?source=snapshot&lang=zh-Hant", hash: "#s=partial" },
-    element: () => null,
+    element: id => ["snapshot-practice", "attribution"].includes(id) ? null : { addEventListener: noop, setAttribute: noop },
     clearDrag: noop, clearMotion: noop, clearWheel: noop,
     suppressPointerClick: false,
     surface: { replaceChildren: noop, style: { removeProperty: noop } },
     cards: [], steps: [], current: 0,
-    message, title: {}, announcement: {}, count: {}, controls: {},
+    message, title: {}, announcement: {}, count: {}, controls: { setAttribute: noop },
   });
   assert.equal(document.documentElement.lang, "zh-Hant");
   assert.equal(message.textContent, "無法開啟此音階。");
@@ -68,7 +70,8 @@ test("footer gates copied branding links and clears links when the exact destina
   const render = runInNewContext(source + "\nshowFooter;", {
     HPE: { cardRender: {} },
     document: { createTextNode: text => text },
-    element: id => elements[id],
+    EMBED_PRACTICE_COPY,
+    element: id => elements[id] || { addEventListener() {} },
     location: { origin: "https://example.test", protocol: "https:" },
     URL, window,
   });

@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Add chord cards to your website · Handpan Theory</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--paper:#f6f4ed;--ink:#242424;--muted:#5e5850;--line:#8a847b;--action:#5c499f}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{width:min(960px,100%);margin:auto;padding:24px 16px}
+header a{display:inline-flex;align-items:center;min-height:44px}
+header img{display:block;width:168px}
+h1,h2{font:400 1.75rem/1.15 Georgia,serif;margin:4px 0 10px;overflow-wrap:anywhere}
+h1{font-size:2.35rem}
+p{margin:0}
+p+p{margin-top:8px}
+a{color:var(--action);text-underline-offset:3px}
+label{display:block;font-weight:650}
+textarea,button,select{font:inherit;color:inherit}
+textarea{width:100%;min-height:115px;padding:9px;border:1px solid var(--line);border-radius:9px;background:#fff;resize:vertical;font:14px/1.4 ui-monospace,monospace}
+button,select,summary{min-height:44px}
+button,select{border:1px solid var(--line);border-radius:9px;background:#fff;padding:8px 12px}
+button,summary{cursor:pointer}
+button.primary{background:var(--action);color:#fff;border-color:var(--action)}
+:focus-visible{outline:3px solid #7254bc;outline-offset:3px}
+[hidden]{display:none!important}
+.intro{max-width:58ch}
+#workspace{margin-top:24px}
+#setup{min-width:0}
+#setup label{margin-top:12px}
+#setup select{width:min(100%,280px)}
+#setup-note{margin-top:8px;max-width:46ch}
+.actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:10px}
+#status{color:var(--muted);min-height:1.55em}
+#error .actions a{display:inline-flex;align-items:center;min-height:44px}
+#error{margin-top:12px;border:1px solid #b99356;border-radius:9px;background:#f9ebd7;color:#4f3620;padding:10px}
+details{margin-top:10px;border-top:1px solid #ccc2b2;padding-top:5px}
+summary{padding-block:10px;font-weight:650;color:var(--action)}
+details label{margin-block:8px}
+.muted{color:var(--muted)}
+#publish-disclosure{margin-top:12px;max-width:46ch}
+button.primary:disabled,button.primary[aria-disabled=true]{opacity:.65;cursor:default}
+main { width:min(1040px,100%); padding:24px 12px; }
+#preview { display:grid; grid-template-columns:minmax(0,1fr); gap:18px; align-items:start; }
+#player { width:100%; height:580px; display:block; margin:0; border:0; border-radius:12px; background:#0f0e0b; }
+#practice-info { font-size:.875rem; margin:10px 0 5px; }
+#setup select { display:block; margin:4px 0 0; }
+#mock-note { font-size:.8125rem; margin-top:16px; }
+@media(min-width:880px) { #preview { grid-template-columns:minmax(0,1fr) minmax(0,640px); gap:24px; } }
+@media(max-width:720px) { h1 { font-size:1.95rem; } #setup label { margin-top:8px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Add chord cards to your website</h1>
+  <p class="intro muted">Let visitors study notes and practice chord progressions right on your website.</p>
+  <div id="workspace">
+    <section id="preview" aria-labelledby="preview-title">
+      <div id="setup">
+        <h2 id="preview-title">D Kurd 10</h2>
+        <label for="brand">Attribution</label>
+        <select id="brand"><option value="co">Co-branded</option><option value="none">Unbranded</option></select>
+        <label for="position">Controls position</label>
+        <select id="position">
+          <option value="above">Above card</option>
+          <option value="below">Below card</option>
+        </select>
+        <p class="muted" id="practice-info" hidden></p>
+        <div class="actions">
+          <button class="primary" type="button" id="copy-code">Copy mock embed code</button>
+          <span role="status" id="status"></span>
+        </div>
+        <details id="manual">
+          <summary>View mock embed code</summary>
+          <label for="code">Iframe code</label>
+          <textarea id="code" readonly spellcheck="false"></textarea>
+        </details>
+        <p class="muted" id="mock-note">Mock r8 · Preview code runs from this review link.</p>
+      </div>
+      <iframe id="player" title="D Kurd 10 practice widget" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"></iframe>
+    </section>
+  </div>
+</main>
+<script>
+const byId = id => document.getElementById(id);
+const query = new URLSearchParams(location.search);
+const position = byId("position");
+const brand = byId("brand");
+const player = byId("player");
+const code = byId("code");
+const status = byId("status");
+const unavailable = query.get("destination") === "unavailable";
+const positions = [...position.options].map(option => option.value);
+position.value = positions.includes(query.get("position")) ? query.get("position") : "above";
+brand.value = query.get("brand") === "none" ? "none" : "co";
+function refresh() {
+  const src = new URL("embed-practice-mode-r8-player.html", location.href);
+  src.search = new URLSearchParams({ rev:"r8", scenario:position.value, brand:brand.value, frame:"1" });
+  if (unavailable) src.searchParams.set("destination", "unavailable");
+  if (brand.value === "none" && !unavailable) src.searchParams.set("practice", "1");
+  if (brand.value === "co" && !unavailable) src.searchParams.set("linkout", "1");
+  const height = position.value === "below" ? 590 : 580;
+  player.style.height = height + "px";
+  delete player.dataset.receipt;
+  player.src = src.href;
+  const iframe = document.createElement("iframe");
+  iframe.src = src.href;
+  iframe.title = player.title;
+  iframe.loading = "lazy";
+  iframe.setAttribute("sandbox", player.getAttribute("sandbox"));
+  iframe.style.cssText = `display:block;width:100%;height:${height}px;border:0;border-radius:12px`;
+  code.value = iframe.outerHTML;
+  const info = byId("practice-info");
+  info.hidden = brand.value !== "none";
+  info.textContent = unavailable ? "A practice link is unavailable for this exact layout." : "Practice this scale opens in a new tab.";
+  status.textContent = "";
+}
+position.addEventListener("change", refresh);
+brand.addEventListener("change", refresh);
+addEventListener("message", event => {
+  if (event.source !== player.contentWindow || event.data?.source !== "embed-mock-r8" ||
+      event.data.position !== position.value || event.data.brand !== brand.value) return;
+  player.dataset.receipt = JSON.stringify(event.data);
+
+});
+byId("copy-code").addEventListener("click", async () => {
+  const current = code.value;
+  try {
+    await navigator.clipboard.writeText(current);
+    if (current === code.value) status.textContent = "Code copied.";
+  } catch {
+    byId("manual").open = true;
+    code.focus();
+    code.select();
+    status.textContent = "Select and copy the iframe code.";
+  }
+});
+refresh();
+</script>
+</body>
+</html>

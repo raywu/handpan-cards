@@ -14,7 +14,7 @@ https://:version.handpan-cards.pages.dev/*
   ! X-Robots-Tag
   X-Robots-Tag: noindex
   Referrer-Policy: no-referrer
-  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors https:
+  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors https:
 
 /embed/v1/scale-preview/
   ! X-Robots-Tag

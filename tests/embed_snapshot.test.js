@@ -35,6 +35,20 @@ test("snapshot query allowlists its raw discriminator and controls", () => {
   }
 });
 
+test("new widget placement is bounded and optional on old links", () => {
+  for (const placement of ["above", "below"]) {
+    const query = "?source=snapshot&brand=none&lang=zh-Hant&practice=1&placement=" + placement;
+    const result = readSnapshotQuery(query);
+    assert.deepEqual(result, { ok: true, value: {
+      source: "snapshot", brand: "none", lang: "zh-Hant", practice: true, placement,
+    } });
+  }
+  for (const suffix of ["left", "right", "above&placement=below", "%61bove", ""]) {
+    assert.deepEqual(readSnapshotQuery("?source=snapshot&placement=" + suffix), error("INVALID_SNAPSHOT_QUERY"));
+  }
+  assert.equal(Object.hasOwn(readSnapshotQuery("?source=snapshot").value, "placement"), false);
+});
+
 test("snapshot framing preserves every existing frozen app share byte-for-byte", () => {
   const files = fs.readdirSync(fixtureDir).filter(name => /^v[1-9][0-9]*\.json$/.test(name));
   assert.ok(files.length >= 8);

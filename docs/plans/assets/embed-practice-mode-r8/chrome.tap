@@ -1,0 +1,33 @@
+TAP version 13
+# {"playerOrigin":"http://127.0.0.1:61509","pastedHostOrigin":"http://127.0.0.1:64162"}
+# {"frameWidth":320,"position":"above","effective":"above","footer":"Practice this scale","codeMatchesPreview":true}
+# {"frameWidth":320,"position":"below","effective":"below","footer":"Practice this scale","codeMatchesPreview":true}
+# {"frameWidth":380,"position":"above","effective":"above","footer":"Practice this scale","codeMatchesPreview":true}
+# {"frameWidth":380,"position":"below","effective":"below","footer":"Practice this scale","codeMatchesPreview":true}
+# {"frameWidth":579,"position":"above","effective":"above","footer":"Practice this scale","codeMatchesPreview":true}
+# {"frameWidth":579,"position":"below","effective":"below","footer":"Practice this scale","codeMatchesPreview":true}
+# {"frameWidth":640,"position":"above","effective":"above","footer":"Practice this scale","codeMatchesPreview":true}
+# {"frameWidth":640,"position":"below","effective":"below","footer":"Practice this scale","codeMatchesPreview":true}
+# {"pasted":true,"frameWidth":320,"position":"above","footerInsideFrame":true}
+# {"pasted":true,"frameWidth":320,"position":"below","footerInsideFrame":true}
+# {"pasted":true,"frameWidth":380,"position":"above","footerInsideFrame":true}
+# {"pasted":true,"frameWidth":380,"position":"below","footerInsideFrame":true}
+# {"pasted":true,"frameWidth":579,"position":"above","footerInsideFrame":true}
+# {"pasted":true,"frameWidth":579,"position":"below","footerInsideFrame":true}
+# {"pasted":true,"frameWidth":640,"position":"above","footerInsideFrame":true}
+# {"pasted":true,"frameWidth":640,"position":"below","footerInsideFrame":true}
+# Subtest: Setup previews and copies both positions with the practice link enabled for unbranded embeds
+ok 1 - Setup previews and copies both positions with the practice link enabled for unbranded embeds
+  ---
+  duration_ms: 2672.535458
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2794.221458

@@ -1,0 +1,14 @@
+# kills: registry playback preserves explicit placement without changing legacy links
+# suite: node --test --test-name-pattern ^registry.playback.preserves.explicit.placement.without.changing.legacy.links$ tests/embed_registry_retention.test.cjs
+diff --git a/tools/embed_registry_runtime.js b/tools/embed_registry_runtime.js
+--- a/tools/embed_registry_runtime.js
++++ b/tools/embed_registry_runtime.js
+@@ -174,7 +174,7 @@
+       const path = practiceRoutes[key];
+       const practicePath = typeof path === "string" && /^\/scales\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(path) ? path : undefined;
+       return { ok: true, value: { ...record, lang, brand, ...(practice && { practice }),
+-        ...(linkout && { linkout }), ...(practicePath && { practicePath }), ...(placement && { placement }),
++        ...(linkout && { linkout }), ...(practicePath && { practicePath }),
+       } };
+     };
+   }

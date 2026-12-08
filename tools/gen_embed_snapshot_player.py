@@ -2,6 +2,7 @@
 """Print the standalone internal snapshot player, optionally with a registry."""
 
 import argparse
+import base64
 import json
 from pathlib import Path
 import subprocess
@@ -68,7 +69,35 @@ def generate(registry_archive=None, *, authoring_credit=False, practice_routes=N
     template = template.replace("Handpan Theory chord player", "Chord player")
     template = template.replace('<link rel="stylesheet" href="/fonts/fonts.css">', (
         '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; '
-        'script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'">'
+        'script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; font-src data:; base-uri \'none\'; form-action \'none\'">'
+    ))
+    font = base64.b64encode((ROOT / "fonts/Marcellus-400.woff").read_bytes()).decode("ascii")
+    license_text = "\n".join(line.rstrip() for line in read("fonts/OFL-Marcellus.txt").splitlines())
+    if "-->" in license_text:
+        raise ValueError("Marcellus notice must be safe inside an HTML comment")
+    template = template.replace("<head>", "<head>\n<!-- Marcellus font license:\n" + license_text + "\n-->")
+    template = template.replace('<div id="touch-surface"></div>', (
+        '<div id="practice-mode" role="group" hidden>\n'
+        '  <button id="mode-flashcards" type="button" aria-pressed="true">Flashcards</button>\n'
+        '  <button id="mode-progression" type="button" aria-pressed="false">Chord progression</button>\n'
+        '</div>\n<p id="practice-mode-notice" hidden></p>\n<div id="touch-surface"></div>'
+    ))
+    template = template.replace("</style>", (
+        '@font-face{font-family:"Widget Marcellus";font-style:normal;font-weight:400;'
+        f'font-display:swap;src:url("data:font/woff;base64,{font}") format("woff")}}\n'
+        'html[data-widget-placement] main{--card-width:min(248px,100%)}\n'
+        'html[data-widget-placement] .widget-prompt .bigname{font-family:"Widget Marcellus",serif}\n'
+        '#practice-mode{display:grid;grid-template-columns:.87fr 1.3fr;gap:6px;width:var(--card-width);margin-block-end:6px}\n'
+        '#practice-mode button{min-width:0;min-height:44px;border:0;border-radius:6px;padding:6px 8px;'
+        'background:transparent;color:#c7bbab;font:550 .78125rem/1.25 system-ui,sans-serif;overflow-wrap:anywhere;cursor:pointer}\n'
+        '#practice-mode button:hover{color:#f6f4ed}\n'
+        '#practice-mode button[aria-pressed=true]{color:#f4d187;text-decoration:underline;'
+        'text-decoration-thickness:2px;text-underline-offset:5px}\n'
+        '#practice-mode button:disabled{opacity:.55;cursor:default}\n'
+        '.flashcard-hint,#practice-mode-notice{min-height:26px;margin-top:10px;text-align:center;'
+        'color:#bdb2a0;font:.8125rem/1.4 system-ui,sans-serif}\n'
+        '.flashcard-hint{display:grid;align-content:center}\n'
+        '#practice-mode-notice{max-width:var(--card-width);margin-top:0;min-height:0}\n</style>'
     ))
     attribution = ""
     if authoring_credit:
@@ -107,16 +136,25 @@ def generate(registry_archive=None, *, authoring_credit=False, practice_routes=N
     player = replace_range(player, "  function renderLocation(", "  function startPointer(",
                            read("tools/embed_snapshot_player.js") + "\n\n")
 
+    face_end = '    card.querySelector(".widget-name").setAttribute("aria-hidden", String(!flipped));'
+    step_announcement = '    announcement.textContent = `Chord ${current + 1} of ${cards.length}, ${steps[current].textContent}`;'
+    if player.count(face_end) != 1 or player.count(step_announcement) != 1:
+        raise ValueError("Missing shared player face or step hook")
+    player = player.replace(face_end, face_end + "\n    syncPracticeFace(card, flipped);")
+    player = player.replace(step_announcement, "    if (!announcePracticeStep()) " + step_announcement.strip())
+
     registry = package_registry(registry_archive) if registry_archive is not None else ""
     readers = SNAPSHOT + (("embed_registry_runtime",) if registry else ())
     source = "\n\n".join(
         [read(f"src/engine/{name}.js") for name in ENGINE]
         + [read(f"tools/{name}.js") for name in readers]
     )
+    practice_copy = json.loads(read("tools/embed_practice_locales.json"))
     replacements = {
         "@SHARED_SWIPE@": read("src/engine/swipe.js"),
         "@EMBED_CONTRACT@": source,
-        "@CATALOG_DATA@\n": "const EMBED_PRACTICE_ROUTES = " + json.dumps(practice_routes or {}) + ";\n",
+        "@CATALOG_DATA@\n": "const EMBED_PRACTICE_ROUTES = " + json.dumps(practice_routes or {}) + ";\n"
+        + "const EMBED_PRACTICE_COPY = " + json.dumps(practice_copy, ensure_ascii=True) + ";\n",
         "@WIDGET_PLAYER@": player,
     }
     for marker, content in replacements.items():

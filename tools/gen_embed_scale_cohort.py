@@ -19,7 +19,7 @@ PLAYER_URL = "/embed/v1/scale/"
 PREVIEW_URL = "/embed/v1/scale-preview/"
 
 # The rules are narrow path scopes, including on the canonical public host.
-PLAYER_CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+PLAYER_CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; "
               "base-uri 'none'; form-action 'none'; frame-ancestors https:")
 PREVIEW_CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; frame-src 'self'; "
                "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")

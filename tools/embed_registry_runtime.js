@@ -4,7 +4,7 @@
   const commonJS = typeof module === "object" && module.exports;
   const envelope = commonJS ? require("./embed_snapshot.js") : root.HPEEmbedSnapshot;
   const projection = commonJS ? require("./embed_snapshot_projection.js") : root.HPEEmbedSnapshotProjection;
-  const MAX_QUERY_LENGTH = "?source=registry&brand=none&lang=zh-Hant&practice=1".length;
+  const MAX_QUERY_LENGTH = "?source=registry&brand=none&lang=zh-Hant&practice=1&placement=above".length;
   const MAX_ID_LENGTH = 64;
   const REVISION_LENGTH = 64;
   const MAX_HASH_LENGTH = "#id=&rev=".length + MAX_ID_LENGTH + REVISION_LENGTH;
@@ -48,7 +48,10 @@
     if (!match || match[0] !== hash || !idFits(match[1]) || !revisionFits(match[2])) {
       return failure("INVALID_REGISTRY_FRAGMENT");
     }
-    return { ok: true, value: { id: match[1], revision: match[2], lang: query.value.lang, brand: query.value.brand, ...(query.value.practice && { practice: true }), ...(query.value.linkout && { linkout: true }) } };
+    const { lang, brand, practice, linkout, placement } = query.value;
+    return { ok: true, value: { id: match[1], revision: match[2], lang, brand,
+      ...(practice && { practice }), ...(linkout && { linkout }), ...(placement && { placement }),
+    } };
   }
 
   function object(value) {
@@ -164,13 +167,15 @@
 
       // The generator has checked the canonical digest of every packaged body.
       // This boundary only accepts the pinned ID/revision pair.
-      const { id, revision, lang, brand, practice, linkout } = request.value;
+      const { id, revision, lang, brand, practice, linkout, placement } = request.value;
       const key = pairKey(id, revision);
       const record = cache.get(key);
       if (!record) return failure("UNKNOWN_REGISTRY_REVISION");
       const path = practiceRoutes[key];
       const practicePath = typeof path === "string" && /^\/scales\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(path) ? path : undefined;
-      return { ok: true, value: { ...record, lang, brand, ...(practice && { practice }), ...(linkout && { linkout }), ...(practicePath && { practicePath }) } };
+      return { ok: true, value: { ...record, lang, brand, ...(practice && { practice }),
+        ...(linkout && { linkout }), ...(practicePath && { practicePath }), ...(placement && { placement }),
+      } };
     };
   }
 
