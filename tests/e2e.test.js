@@ -11534,7 +11534,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           });
         }
         assert.strictEqual(await b.eval(`return document.activeElement.id;`), expected,
-          "Shift+Tab from Back up should reach Embed this scale, then Reset Seeded Scales");
+          "Shift+Tab from Back up should reach Add to website, then Reset Seeded Scales");
       }
 
       await b.click("#deck-restore");
@@ -15987,7 +15987,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         await freshLoad();
         await b.setViewport(380, 800, true);
         await openSettingsPanel();
-        await revealMenuControl(b, "scale-embed", "Embed this scale");
+        await revealMenuControl(b, "scale-embed", "Add to website");
         assert.equal(await b.eval('return document.querySelectorAll("#settings-panel #scale-embed").length;'), 1);
         assert.equal(await b.eval('return !!document.querySelector("#export #scale-embed");'), false);
         assert.equal(await b.eval('return document.getElementById("scale-embed").tagName;'), "BUTTON");
