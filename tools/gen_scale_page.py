@@ -667,7 +667,8 @@ CUSTOM_SCALE_CSS = """main{gap:clamp(26px,5vw,58px)}
 .guide-section li+li{margin-top:.65em}
 .guide-listing{margin:0;padding:12px 16px;background:#ebe6db;border-radius:12px;overflow-wrap:anywhere}
 .guide-listing-heading{margin-top:14px;margin-bottom:6px;font-weight:700}
-.guide-example-link,.guide-listing-link{display:inline-flex;align-items:center;min-width:44px;min-height:44px;margin-top:5px}
+.guide-example-link{display:inline-flex;align-items:center;min-width:44px;min-height:44px;margin-top:5px}
+.guide-listing-link{display:block;inline-size:fit-content;max-inline-size:100%;min-height:44px;margin-top:5px;overflow-wrap:anywhere}
 .guide-languages{border-top:1px solid #cfc8ba;padding-top:13px}
 .guide-languages ul{display:flex;flex-wrap:wrap;gap:0 13px;list-style:none;margin:0;padding:0}
 .guide-languages a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px}
@@ -708,7 +709,7 @@ def custom_scale_page(lang, copy, row, data):
         f'<section class="guide-section" aria-labelledby="guide-sell"><h2 id="guide-sell">{esc(copy["sell"])}</h2>\n',
         f'<p>{esc(copy["share"])}</p>\n<p class="guide-listing-heading">{esc(copy["listing_heading"])}</p>\n',
         f'<blockquote class="guide-listing">{esc(copy["listing"])}<br>\n',
-        f'<a class="guide-listing-link" href="{share_href}">{esc(copy["listing_link"])}</a></blockquote></section>\n',
+        f'<a class="guide-listing-link" href="{share_href}">{share_href}</a></blockquote></section>\n',
         f'<nav class="guide-languages" aria-label="{html.escape(copy["languages"])}"><ul>\n',
     ))
     for code, (href, endonym) in CUSTOM_SCALE_ROUTES.items():

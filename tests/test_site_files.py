@@ -279,7 +279,8 @@ class SiteFilesTest(unittest.TestCase):
         alternates = {**urls, "x-default": urls["en"]}
         for locale, path in CUSTOM_SCALE_LOCALES.items():
             with self.subTest(locale=locale):
-                tags = GuideHTML(read(path + "/index.html")).tags
+                page = read(path + "/index.html")
+                tags = GuideHTML(page).tags
                 self.assertEqual([tag.get("lang") for tag in tags["html"]], [locale])
                 for tag in ("title", "h1", "main"):
                     self.assertEqual(len(tags[tag]), 1, tag)
@@ -304,7 +305,9 @@ class SiteFilesTest(unittest.TestCase):
                              }}
                 self.assertTrue({"add", EXAMPLE_SCALE_FRAGMENT} <= fragments, fragments)
                 share = [link.get("href") for link in tags["a"] if "guide-listing-link" in link.get("class", "").split()]
-                self.assertEqual(share, [SITE + "#" + EXAMPLE_SCALE_FRAGMENT])
+                snapshot = SITE + "#" + EXAMPLE_SCALE_FRAGMENT
+                self.assertEqual(share, [snapshot])
+                self.assertIn(f'<a class="guide-listing-link" href="{snapshot}">{snapshot}</a>', page)
                 players = [tag for tag in tags["div"] if tag.get("class") == "prog"]
                 self.assertEqual(len(players), 1)
                 self.assertTrue(players[0].get("aria-label"))
