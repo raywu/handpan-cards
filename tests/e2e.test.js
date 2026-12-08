@@ -15983,7 +15983,8 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         assert.equal(await b.eval('return !!document.querySelector("#export #scale-embed");'), false);
         assert.equal(await b.eval('return document.getElementById("scale-embed").tagName;'), "BUTTON");
         const secure = await b.eval('return location.protocol === "https:";');
-        assert.equal(await b.eval('return document.getElementById("scale-embed").disabled;'), !secure);
+        assert.equal(await b.eval('return document.getElementById("scale-embed").disabled;'), false);
+        assert.equal(await b.eval('return document.getElementById("scale-embed-status").hidden;'), true);
         if (secure) {
           await b.click("#scale-embed");
           await b.waitFor('location.pathname === "/embed/v1/scale-preview/" && document.getElementById("preview-title")?.textContent === "D KURD 10"');
@@ -15991,7 +15992,11 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           assert.equal(await b.eval("return location.search;"), "?source=registry");
           assert.equal(await b.eval("return location.hash;"), "#id=builtin.kurd&rev=" + current["builtin.kurd"]);
         } else {
+          const pageBefore = await b.eval("return location.href;");
+          await b.click("#scale-embed");
+          await b.waitFor('!document.getElementById("scale-embed-status").hidden');
           assert.match(await b.eval('return document.getElementById("scale-embed-status").textContent;'), /HTTPS/);
+          assert.equal(await b.eval("return location.href;"), pageBefore);
         }
         await b.send("Page.navigate", { url: embedOrigin() + "/de/scales/d-kurd-9/" });
         await b.waitFor('!!document.querySelector("a[href*=\'embed/v1/preview/\']")');

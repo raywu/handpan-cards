@@ -20548,7 +20548,9 @@ function paintScaleEmbed() {
   // During the queued action, do not remove the focused button from the Menu.
   // The handler guards repeat activation while the visual busy state is shown.
   const waiting = view.state === "starting";
-  scaleEmbed.disabled = !embedPending && (!booted || (!waiting && view.state !== "ready"));
+  const requiresHttps = view.state === "https-required";
+  // On local copies the button explains the HTTPS requirement on activation.
+  scaleEmbed.disabled = !requiresHttps && !embedPending && (!booted || (!waiting && view.state !== "ready"));
   if (embedPending) {
     scaleEmbed.setAttribute("aria-busy", "true");
     scaleEmbed.setAttribute("aria-disabled", "true");
@@ -20560,7 +20562,7 @@ function paintScaleEmbed() {
   if (scaleEmbed.disabled && document.activeElement === scaleEmbed) backupOpen.focus();
   const key = embedPending ? "panel.embed_preparing" :
     waiting || (view.state === "ready" && savedReconciliation) ? "panel.embed_wait" :
-    view.state === "https-required" ? "panel.embed_https" :
+    requiresHttps ? (embedStatusKey === "panel.embed_https" ? embedStatusKey : "") :
     view.state === "ready" ? embedStatusKey : "panel.embed_unavailable";
   const text = key ? t(key) : "";
   if (scaleEmbedStatus.textContent !== text) scaleEmbedStatus.textContent = text;
@@ -20578,7 +20580,8 @@ async function openScaleEmbed() {
   if (embedPending) return;
   const before = readScaleEmbedView();
   if (before.state !== "ready" || before.route !== lastAcknowledgedRouteHash) {
-    embedStatusKey = before.state === "starting" ? "panel.embed_wait" : "panel.embed_stale";
+    embedStatusKey = before.state === "https-required" ? "panel.embed_https" :
+      before.state === "starting" ? "panel.embed_wait" : "panel.embed_stale";
     paintScaleEmbed();
     return;
   }

@@ -6,6 +6,17 @@
   const registry = globalThis.HPEEmbedRegistryRuntime;
   const resolveRegistry = registry?.createResolver(() => element("registry-data").textContent);
 
+  const openErrors = {
+    de: "Diese Skala lässt sich nicht öffnen.",
+    en: "This scale could not be opened.",
+    es: "No se pudo abrir esta escala.",
+    fr: "Impossible d’ouvrir cette gamme.",
+    it: "Impossibile aprire questa scala.",
+    ja: "このスケールを開けませんでした。",
+    "zh-Hans": "无法打开此音阶。",
+    "zh-Hant": "無法開啟此音階。",
+  };
+
   function starterCards(deck) {
     // Main's Basic progression picker, with a fixed draw for repeatable embeds.
     // Its refusal does not mean the tuning has no playable individual cards.
@@ -106,6 +117,7 @@
     current = 0;
     announcement.textContent = count.textContent = message.textContent = "";
     message.hidden = true;
+    document.documentElement.lang = "en";
     title.textContent = document.title = "Chord player";
     count.hidden = controls.hidden = true;
     try {
@@ -124,7 +136,14 @@
       showAttribution(result.value.brand);
       if (restoreFocus) title.focus({ preventScroll: true });
     } catch {
-      message.textContent = "This scale could not be opened.";
+      const search = location.search;
+      const query = registry?.isRegistrySource(search)
+        ? registry.readRegistryQuery(search)
+        : HPEEmbedSnapshot.readSnapshotQuery(search);
+      const lang = query.ok ? query.value.lang : "en";
+      document.documentElement.lang = lang;
+      title.textContent = "";
+      document.title = message.textContent = openErrors[lang];
       message.hidden = false;
       if (restoreFocus) message.focus({ preventScroll: true });
     }

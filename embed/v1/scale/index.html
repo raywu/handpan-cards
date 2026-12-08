@@ -9393,12 +9393,17 @@ var HPE = (typeof HPE !== "undefined") ? HPE : {};
     return typeof revision === "string" && revision.length === REVISION_LENGTH && REVISION.test(revision);
   }
 
-  function readRegistryRequest(search, hash) {
+  function readRegistryQuery(search) {
     if (!isRegistrySource(search)) return failure("INVALID_REGISTRY_QUERY");
     // Both sources have identical locale/brand syntax. The snapshot reader
     // still owns and validates the query rules, including duplicate keys.
     const query = envelope.readSnapshotQuery(search.replace(REGISTRY_SOURCE, "$1source=snapshot"));
-    if (!query.ok) return failure("INVALID_REGISTRY_QUERY");
+    return query.ok ? query : failure("INVALID_REGISTRY_QUERY");
+  }
+
+  function readRegistryRequest(search, hash) {
+    const query = readRegistryQuery(search);
+    if (!query.ok) return query;
     if (typeof hash !== "string" || hash.length > MAX_HASH_LENGTH) return failure("INVALID_REGISTRY_FRAGMENT");
     const match = /^#id=([^&]+)&rev=([^&]+)$/.exec(hash);
     if (!match || match[0] !== hash || !idFits(match[1]) || !revisionFits(match[2])) {
@@ -9526,7 +9531,7 @@ var HPE = (typeof HPE !== "undefined") ? HPE : {};
     };
   }
 
-  const api = { isRegistrySource, createResolver };
+  const api = { isRegistrySource, readRegistryQuery, createResolver };
   if (commonJS) module.exports = api;
   else root.HPEEmbedRegistryRuntime = api;
 })(globalThis);
@@ -9626,6 +9631,17 @@ var HPE = (typeof HPE !== "undefined") ? HPE : {};
   const { headerHTML, nameHTML, linesHTML, pan } = HPE.cardRender;
   const registry = globalThis.HPEEmbedRegistryRuntime;
   const resolveRegistry = registry?.createResolver(() => element("registry-data").textContent);
+
+  const openErrors = {
+    de: "Diese Skala lässt sich nicht öffnen.",
+    en: "This scale could not be opened.",
+    es: "No se pudo abrir esta escala.",
+    fr: "Impossible d’ouvrir cette gamme.",
+    it: "Impossibile aprire questa scala.",
+    ja: "このスケールを開けませんでした。",
+    "zh-Hans": "无法打开此音阶。",
+    "zh-Hant": "無法開啟此音階。",
+  };
 
   function starterCards(deck) {
     // Main's Basic progression picker, with a fixed draw for repeatable embeds.
@@ -9727,6 +9743,7 @@ var HPE = (typeof HPE !== "undefined") ? HPE : {};
     current = 0;
     announcement.textContent = count.textContent = message.textContent = "";
     message.hidden = true;
+    document.documentElement.lang = "en";
     title.textContent = document.title = "Chord player";
     count.hidden = controls.hidden = true;
     try {
@@ -9745,7 +9762,14 @@ var HPE = (typeof HPE !== "undefined") ? HPE : {};
       showAttribution(result.value.brand);
       if (restoreFocus) title.focus({ preventScroll: true });
     } catch {
-      message.textContent = "This scale could not be opened.";
+      const search = location.search;
+      const query = registry?.isRegistrySource(search)
+        ? registry.readRegistryQuery(search)
+        : HPEEmbedSnapshot.readSnapshotQuery(search);
+      const lang = query.ok ? query.value.lang : "en";
+      document.documentElement.lang = lang;
+      title.textContent = "";
+      document.title = message.textContent = openErrors[lang];
       message.hidden = false;
       if (restoreFocus) message.focus({ preventScroll: true });
     }

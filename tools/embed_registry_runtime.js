@@ -32,12 +32,17 @@
     return typeof revision === "string" && revision.length === REVISION_LENGTH && REVISION.test(revision);
   }
 
-  function readRegistryRequest(search, hash) {
+  function readRegistryQuery(search) {
     if (!isRegistrySource(search)) return failure("INVALID_REGISTRY_QUERY");
     // Both sources have identical locale/brand syntax. The snapshot reader
     // still owns and validates the query rules, including duplicate keys.
     const query = envelope.readSnapshotQuery(search.replace(REGISTRY_SOURCE, "$1source=snapshot"));
-    if (!query.ok) return failure("INVALID_REGISTRY_QUERY");
+    return query.ok ? query : failure("INVALID_REGISTRY_QUERY");
+  }
+
+  function readRegistryRequest(search, hash) {
+    const query = readRegistryQuery(search);
+    if (!query.ok) return query;
     if (typeof hash !== "string" || hash.length > MAX_HASH_LENGTH) return failure("INVALID_REGISTRY_FRAGMENT");
     const match = /^#id=([^&]+)&rev=([^&]+)$/.exec(hash);
     if (!match || match[0] !== hash || !idFits(match[1]) || !revisionFits(match[2])) {
@@ -165,7 +170,7 @@
     };
   }
 
-  const api = { isRegistrySource, createResolver };
+  const api = { isRegistrySource, readRegistryQuery, createResolver };
   if (commonJS) module.exports = api;
   else root.HPEEmbedRegistryRuntime = api;
 })(globalThis);
