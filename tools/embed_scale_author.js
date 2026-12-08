@@ -134,6 +134,7 @@
     selected = { requestSearch, requestHash, source, lang, name: deck.name, hash, practicePath };
     heading.textContent = selected.name;
     brand.value = initialBrand;
+    practice.checked = initialBrand === "none" && Boolean(practicePath);
     element("publish-disclosure").hidden = source !== "snapshot";
     element("error").hidden = true;
     element("preview").hidden = false;
@@ -179,7 +180,7 @@
 
   brand.addEventListener("change", () => {
     if (!selected) return;
-    practice.checked = false;
+    practice.checked = brand.value === "none" && Boolean(selected.practicePath);
     invalidate();
     showOutput();
   });
