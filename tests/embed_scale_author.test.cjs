@@ -95,6 +95,25 @@ test("authoring uses the pinned current registry pair, locale and one iframe in 
   }
 });
 
+test("unbranded practice is off by default and only the chosen exact embed includes it", async () => {
+  const copied = [];
+  const view = page(registryWire(), text => copied.push(text));
+  const { element } = view;
+  assert.equal(element("practice-option").hidden, true);
+  view.changeBrand("none");
+  assert.equal(element("practice-option").hidden, false);
+  assert.equal(element("practice").checked, false);
+  assert.equal(new URL(element("player").src).searchParams.has("practice"), false);
+  element("practice").checked = true;
+  element("practice").events.get("change")();
+  assert.equal(new URL(element("player").src).searchParams.get("practice"), "1");
+  await view.clickCopy();
+  assert.match(copied.at(-1), /&amp;practice=1/);
+  assert.doesNotMatch(copied.at(-1), /utm_|linkout/);
+  view.changeWire(registryWire("builtin.amara"));
+  assert.equal(new URL(element("player").src).searchParams.has("practice"), false);
+});
+
 test("saved authoring preserves Unicode and the exact fragment, with a localized disclosure and bounded maximum", async () => {
   const view = page(snapshotWire(), () => Promise.reject(new Error("clipboard refusal")));
   const { element } = view;

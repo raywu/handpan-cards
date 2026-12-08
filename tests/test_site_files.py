@@ -490,6 +490,12 @@ class OptionalPublishTest(unittest.TestCase):
         for page in EMBED_SCALE_PAGES:
             self.assertEqual(read(page).count('<meta name="robots" content="noindex">'), 1)
         preview = read(EMBED_SCALE_PAGES[1])
+        routes, _ = json.JSONDecoder().raw_decode(preview.partition("const EMBED_PRACTICE_ROUTES = ")[2])
+        published = json.loads(read("data/embed-registry/current.v1.json"))["current"]
+        self.assertEqual(set(routes), {f"{key}@{revision}" for key, revision in published.items()})
+        self.assertEqual(routes[f'builtin.kurd@{published["builtin.kurd"]}'], "/scales/d-kurd-10/")
+        for destination in routes.values():
+            self.assertIn('class="prog"', read(destination.strip("/") + "/index.html"))
         self.assertIn("<title>Add chord cards to your website · Handpan Theory</title>", preview)
         self.assertIn('<h1 data-label="heading">Add chord cards to your website</h1>', preview)
         source_copy = preview.partition("const EMBED_PREVIEW_COPY = ")[2]

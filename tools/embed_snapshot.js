@@ -4,7 +4,7 @@
   const MAX_SHARE_LENGTH = 4096;
   const MAX_PROJECTION_BYTES = 16 * 1024;
   const MAX_PROJECTION_LENGTH = Math.ceil(MAX_PROJECTION_BYTES * 4 / 3);
-  const MAX_QUERY_LENGTH = "?source=snapshot&brand=credit&lang=zh-Hant".length;
+  const MAX_QUERY_LENGTH = "?source=snapshot&brand=none&lang=zh-Hant&practice=1".length;
   const BRANDS = new Set(["credit", "co", "none"]);
   const LOCALES = new Set(["de", "en", "es", "fr", "it", "ja", "zh-Hans", "zh-Hant"]);
   const BASE64URL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
@@ -21,7 +21,7 @@
     for (const pair of search.slice(1).split("&")) {
       const [key, value, extra] = pair.split("=");
       if (extra !== undefined || !value || fields.has(key) ||
-          !["source", "brand", "lang"].includes(key)) {
+          !["source", "brand", "lang", "practice"].includes(key)) {
         return failure("INVALID_SNAPSHOT_QUERY");
       }
       fields.set(key, value);
@@ -29,10 +29,12 @@
     const source = fields.get("source");
     const brand = fields.get("brand") ?? "credit";
     const lang = fields.get("lang") ?? "en";
-    if (source !== "snapshot" || !BRANDS.has(brand) || !LOCALES.has(lang)) {
+    const practice = fields.get("practice");
+    if (source !== "snapshot" || !BRANDS.has(brand) || !LOCALES.has(lang) ||
+        (practice !== undefined && (practice !== "1" || brand !== "none"))) {
       return failure("INVALID_SNAPSHOT_QUERY");
     }
-    return { ok: true, value: { source, brand, lang } };
+    return { ok: true, value: { source, brand, lang, ...(practice && { practice: true }) } };
   }
 
   function readProjection(encoded) {

@@ -99,7 +99,11 @@
       geom: attachGeometry(geometry, ids),
       chords,
     };
-    return { ok: true, value: { ...query.value, deck: playable } };
+    const native = projection.projectSnapshotDeck(deck);
+    const pinned = projection.projectSnapshotDeck(playable);
+    const exact = native.ok && pinned.ok && JSON.stringify(native.value) === JSON.stringify(pinned.value);
+    const practicePath = exact ? "/#s=" + fragment.value.share : undefined;
+    return { ok: true, value: { ...query.value, deck: playable, ...(practicePath && { practicePath }) } };
   }
 
   const api = { resolveSnapshot };
