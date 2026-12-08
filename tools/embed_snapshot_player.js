@@ -77,8 +77,11 @@
 
   function selectPracticeMode(nextMode) {
     if (!practiceEnabled || nextMode === mode || (nextMode === "progression" && progression.disabled)) return;
+    const button = nextMode === "flashcards" ? flashcards : progression;
+    const restoreFocus = document.activeElement === button;
     mode = nextMode;
     renderLocation();
+    if (restoreFocus && practiceEnabled) button.focus({ preventScroll: true });
   }
 
   flashcards.addEventListener("click", () => selectPracticeMode("flashcards"));
@@ -147,7 +150,7 @@
     const header = headerHTML(deck, chord, number, false, lang);
     answer.innerHTML = header + '<div class="diagwrap">' + pan(deck, chord) + '</div>'
       + linesHTML(deck, chord, false, lang);
-    if (isFlashcards()) answer.querySelector(".hdr .r").setAttribute("aria-hidden", "true");
+    if (isFlashcards()) answer.querySelector(".hdr .r").hidden = true;
 
     const reverse = makeNode("div", "widget-face widget-name");
     reverse.setAttribute("aria-hidden", "true");

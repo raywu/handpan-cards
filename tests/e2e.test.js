@@ -16008,6 +16008,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         assert.equal(await b.eval('return document.documentElement.lang;'), "de");
         const modes = await b.eval('return [...document.querySelectorAll("#practice-mode button")].map(node => node.getAttribute("aria-pressed"));');
         assert.deepEqual(modes, ["true", "false"]);
+        assert.equal(await b.eval(`return document.querySelector(${JSON.stringify(activeCard + " .widget-answer .hdr .r")}).hidden;`), true);
         const answer = await b.eval(`return document.querySelector(${JSON.stringify(activeCard + " .bigname")}).textContent;`);
         assert.ok(answer.length >= 2);
         assert.equal((await exposedText()).includes(answer), false);
@@ -16029,10 +16030,63 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         assert.equal((await accessibleText()).includes(nextAnswer), false);
         await b.click("#previous");
         assert.equal((await exposedText()).includes(answer), false);
-        await b.click("#mode-progression");
+        await b.eval('document.querySelector("#mode-progression").focus();');
+        for (const type of ["rawKeyDown", "char", "keyUp"]) {
+          await b.send("Input.dispatchKeyEvent", { type, key:"Enter", code:"Enter",
+            text:type === "char" ? "\r" : "", unmodifiedText:type === "char" ? "\r" : "",
+            windowsVirtualKeyCode:13, nativeVirtualKeyCode:13 });
+        }
         assert.equal(await b.eval('return document.querySelector("#mode-progression").getAttribute("aria-pressed");'), "true");
+        assert.equal(await b.eval('return document.activeElement.id;'), "mode-progression");
+        assert.deepEqual(await b.eval('return [...document.querySelectorAll(".rail [data-chord]")].map(chord => chord.textContent);'),
+          ["Dm", "Gm", "Am"]);
         await b.click("#mode-flashcards");
         assert.equal((await exposedText()).includes(answer), false);
+
+        const extended = embedOrigin() + "/embed/v1/scale/?source=registry&placement=above" +
+          "#id=builtin.amara10&rev=" + registry["builtin.amara10"];
+        await b.send("Page.navigate", { url: extended });
+        await b.waitFor('Boolean(document.querySelector(".card:not([hidden])"))');
+        await b.click("#previous");
+        await b.click(activeCard + " .flip-card");
+        const typography = await b.eval(`const label = document.querySelector(${JSON.stringify(activeCard + " .bigname")});
+          const sup = label.querySelector("sup");
+          return {text:sup?.textContent, base:parseFloat(getComputedStyle(label).fontSize),
+            size:parseFloat(getComputedStyle(sup).fontSize),
+            align:parseFloat(getComputedStyle(sup).verticalAlign)};
+        `);
+        assert.equal(typography.text, "4");
+        assert.ok(Math.abs(typography.size / typography.base - 0.5) < 0.001);
+        assert.ok(Math.abs(typography.align / typography.size - 0.55) < 0.001);
+
+        const app = require("../tools/sandbox.js").boot();
+        const { serializeSnapshot } = require("../tools/embed_snapshot_serialize.js");
+        const sample = app.get('buildGenerated("(D3) A3 C4 D4", { name: "Single-card fixture" })');
+        const wire = serializeSnapshot({ ok:true, value:sample.value }, { lang:"en" }, {
+          decodeShare: value => app.get(`HPE.share.decode(${JSON.stringify(value)})`),
+          encodeShare: value => app.get(`HPE.share.encode(${JSON.stringify(value)})`),
+          materialize: seed => app.get(`HPE.select.materialize(HPE.core.formatSeed(${JSON.stringify(seed.fields)}), ${JSON.stringify(seed.options)})`),
+        });
+        assert.equal(wire.ok, true, wire.code);
+        const snapshotURL = embedOrigin() + "/embed/v1/scale/" + wire.value.search;
+        await b.send("Page.navigate", { url: snapshotURL + "&placement=below" + wire.value.hash });
+        await b.waitFor('document.title.startsWith("Single-card fixture")');
+        assert.deepEqual(await b.eval(`
+          const text = id => document.getElementById(id);
+          return {
+            cardCount:document.querySelectorAll(".card").length,
+            navigationHidden:text("controls").hidden,
+            sequenceDisabled:text("mode-progression").disabled,
+            refusalVisible:!text("practice-mode-notice").hidden,
+          };
+        `), { cardCount:1, navigationHidden:true, sequenceDisabled:true, refusalVisible:true });
+        await b.click(activeCard + " .flip-card");
+        assert.equal(await b.eval('return document.querySelector(".card:not([hidden])").classList.contains("flipped");'), true);
+
+        await b.send("Page.navigate", { url: snapshotURL + wire.value.hash });
+        await b.waitFor('document.title.startsWith("Single-card fixture")');
+        assert.equal(await b.eval('return document.getElementById("practice-mode").hidden;'), true);
+
       } finally {
         await b.setViewport(900, 900, false);
         await freshLoad();
@@ -16072,7 +16126,9 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         });
         host = await listen((request, response) => {
           response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" })
-            .end('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0">' + snippet);
+            .end('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">' +
+              '<script>document.addEventListener("load",event=>{if(event.target.localName==="iframe")window.widgetReady=true},true)</script>' +
+              '<body style="margin:0">' + snippet);
         });
         const playerOrigin = "https://127.0.0.1:" + publisher.address().port;
         const hostOrigin = "https://127.0.0.1:" + host.address().port;
@@ -16092,7 +16148,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           const {sessionId} = await b.send("Target.attachToTarget", { targetId: target.targetId, flatten: true }, false);
           try {
             b.sessionId = sessionId;
-            await b.waitFor('Boolean(document.querySelector(".card:not([hidden])"))');
+            await b.waitFor('innerWidth > 0 && Boolean(document.querySelector(".card:not([hidden])"))');
             return await b.eval(`
               const bounds = selector => document.querySelector(selector).getBoundingClientRect().toJSON();
               return {width:innerWidth,height:innerHeight,group:bounds("#practice-mode"),
@@ -16120,7 +16176,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
             const previewBounds = await installedLayout(frame.src);
             snippet = await value("embed-code");
             await b.send("Page.navigate", { url: hostOrigin });
-            await b.waitFor('Boolean(document.querySelector("iframe"))');
+            await b.waitFor('window.widgetReady === true');
             const pasted = await installedLayout(frame.src);
             assert.equal(pasted.width, width);
             assert.equal(pasted.lang, "zh-Hant");
