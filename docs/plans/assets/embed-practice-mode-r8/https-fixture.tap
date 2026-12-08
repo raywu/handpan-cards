@@ -1,0 +1,17 @@
+TAP version 13
+# {"hostOrigin":"https://127.0.0.1:64424","childOrigin":"https://127.0.0.1:64423","childApplyingProductionAncestorPolicy":true}
+# Subtest: isolated Chrome permits distinct HTTPS loopback frames under the production ancestor directive
+ok 1 - isolated Chrome permits distinct HTTPS loopback frames under the production ancestor directive
+  ---
+  duration_ms: 1578.675417
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1720.324333
