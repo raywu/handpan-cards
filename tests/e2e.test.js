@@ -15996,6 +15996,10 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           document.getElementById("announcement").textContent
         ].join(" ");
       `);
+      const flipDescription = () => b.eval(`
+        const button = document.querySelector(${JSON.stringify(activeCard + " .flip-card")});
+        return document.getElementById(button.getAttribute("aria-describedby")).textContent;
+      `);
       const accessibleText = async () => {
         const { nodes } = await b.send("Accessibility.getFullAXTree");
         return nodes.filter(node => !node.ignored)
@@ -16011,6 +16015,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         assert.equal(await b.eval(`return document.querySelector(${JSON.stringify(activeCard + " .widget-answer .hdr .r")}).hidden;`), true);
         const answer = await b.eval(`return document.querySelector(${JSON.stringify(activeCard + " .bigname")}).textContent;`);
         assert.ok(answer.length >= 2);
+        assert.match(await flipDescription(), /^Karte 1 \/ 3[.] .+/);
         assert.equal((await exposedText()).includes(answer), false);
         assert.equal((await accessibleText()).includes(answer), false);
         await b.click(activeCard + " .flip-card");
@@ -16027,8 +16032,10 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         await b.click("#next");
         const nextAnswer = await b.eval(`return document.querySelector(${JSON.stringify(activeCard + " .bigname")}).textContent;`);
         assert.equal((await exposedText()).includes(nextAnswer), false);
+        assert.match(await flipDescription(), /^Karte 2 \/ 3[.] .+/);
         assert.equal((await accessibleText()).includes(nextAnswer), false);
         await b.click("#previous");
+        assert.match(await flipDescription(), /^Karte 1 \/ 3[.] .+/);
         assert.equal((await exposedText()).includes(answer), false);
         await b.eval('document.querySelector("#mode-progression").focus();');
         for (const type of ["rawKeyDown", "char", "keyUp"]) {
@@ -16040,7 +16047,21 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         assert.equal(await b.eval('return document.activeElement.id;'), "mode-progression");
         assert.deepEqual(await b.eval('return [...document.querySelectorAll(".rail [data-chord]")].map(chord => chord.textContent);'),
           ["Dm", "Gm", "Am"]);
+        const progressionCopy = await b.eval(`
+          const card = document.querySelector(".card:not([hidden])");
+          return {
+            rail:document.querySelector(".rail").getAttribute("aria-label"),
+            card:card.getAttribute("aria-label"),
+            flip:card.querySelector(".flip-card").getAttribute("aria-label"),
+            announcement:document.getElementById("announcement").textContent,
+          };
+        `);
+        assert.deepEqual(progressionCopy, {
+          rail:"Akkordfolge", card:"Akkord Dm", flip:"Karte umdrehen",
+          announcement:"Akkord 1 / 3: Dm",
+        });
         await b.click("#mode-flashcards");
+        assert.match(await flipDescription(), /^Karte 1 \/ 3[.] .+/);
         assert.equal((await exposedText()).includes(answer), false);
 
         const extended = embedOrigin() + "/embed/v1/scale/?source=registry&placement=above" +

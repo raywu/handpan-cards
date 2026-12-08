@@ -14,7 +14,9 @@
     "progression": "Chord progression",
     "flip": "Flip card",
     "hintNotes": "Tap the card to reveal notes",
-    "hintName": "Tap the card to show the name"
+    "hintName": "Tap the card to show the name",
+    "chordLabel": "Chord {name}",
+    "step": "Chord {index} / {count}: {name}"
   },
   "de": {
     "positionLabel": "Position der Bedienelemente",
@@ -31,7 +33,9 @@
     "progression": "Akkordfolge",
     "flip": "Karte umdrehen",
     "hintNotes": "Tippen, um die Töne zu sehen",
-    "hintName": "Tippen, um den Namen zu sehen"
+    "hintName": "Tippen, um den Namen zu sehen",
+    "chordLabel": "Akkord {name}",
+    "step": "Akkord {index} / {count}: {name}"
   },
   "es": {
     "positionLabel": "Posición de los controles",
@@ -48,7 +52,9 @@
     "progression": "Progresión de acordes",
     "flip": "Girar tarjeta",
     "hintNotes": "Pulsa para ver las notas",
-    "hintName": "Pulsa para ver el nombre"
+    "hintName": "Pulsa para ver el nombre",
+    "chordLabel": "Acorde {name}",
+    "step": "Acorde {index} / {count}: {name}"
   },
   "fr": {
     "positionLabel": "Position des commandes",
@@ -65,7 +71,9 @@
     "progression": "Progression d’accords",
     "flip": "Retourner la carte",
     "hintNotes": "Touchez pour révéler les notes",
-    "hintName": "Touchez pour révéler le nom"
+    "hintName": "Touchez pour révéler le nom",
+    "chordLabel": "Accord {name}",
+    "step": "Accord {index} / {count} : {name}"
   },
   "it": {
     "positionLabel": "Posizione dei comandi",
@@ -82,7 +90,9 @@
     "progression": "Progressione di accordi",
     "flip": "Gira la carta",
     "hintNotes": "Tocca per vedere le note",
-    "hintName": "Tocca per vedere il nome"
+    "hintName": "Tocca per vedere il nome",
+    "chordLabel": "Accordo {name}",
+    "step": "Accordo {index} / {count}: {name}"
   },
   "ja": {
     "positionLabel": "操作ボタンの位置",
@@ -99,7 +109,9 @@
     "progression": "コード進行",
     "flip": "カードを裏返す",
     "hintNotes": "タップして音を見る",
-    "hintName": "タップしてコード名を見る"
+    "hintName": "タップしてコード名を見る",
+    "chordLabel": "{name}のコード",
+    "step": "コード {index} / {count}：{name}"
   },
   "zh-Hans": {
     "positionLabel": "控件位置",
@@ -116,7 +128,9 @@
     "progression": "和弦进行",
     "flip": "翻面",
     "hintNotes": "点按查看组成音",
-    "hintName": "点按查看和弦名"
+    "hintName": "点按查看和弦名",
+    "chordLabel": "{name} 和弦",
+    "step": "和弦 {index} / {count}：{name}"
   },
   "zh-Hant": {
     "positionLabel": "控制項位置",
@@ -133,6 +147,8 @@
     "progression": "和弦進行",
     "flip": "翻面",
     "hintNotes": "點一下看組成音",
-    "hintName": "點一下看和弦名"
+    "hintName": "點一下看和弦名",
+    "chordLabel": "{name} 和弦",
+    "step": "和弦 {index} / {count}：{name}"
   }
 }

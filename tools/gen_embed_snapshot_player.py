@@ -141,7 +141,7 @@ def generate(registry_archive=None, *, authoring_credit=False, practice_routes=N
     if player.count(face_end) != 1 or player.count(step_announcement) != 1:
         raise ValueError("Missing shared player face or step hook")
     player = player.replace(face_end, face_end + "\n    syncPracticeFace(card, flipped);")
-    player = player.replace(step_announcement, "    if (!isFlashcards()) " + step_announcement.strip())
+    player = player.replace(step_announcement, "    if (!announcePracticeStep()) " + step_announcement.strip())
 
     registry = package_registry(registry_archive) if registry_archive is not None else ""
     readers = SNAPSHOT + (("embed_registry_runtime",) if registry else ())

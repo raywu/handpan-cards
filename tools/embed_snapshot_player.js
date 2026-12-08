@@ -46,7 +46,20 @@
     const button = flipButton(card);
     const face = element(flipped ? button.dataset.name : button.dataset.notes);
     hint.textContent = flipped ? practiceCopy.hintNotes : practiceCopy.hintName;
-    announcement.textContent = `${practiceCopy.card} ${current + 1} / ${cards.length}. ${face.textContent}`;
+    announcement.textContent = flipped
+      ? `${practiceCopy.card} ${current + 1} / ${cards.length}. ${face.textContent}`
+      : face.textContent;
+  }
+
+  function announcePracticeStep() {
+    if (!practiceEnabled) return false;
+    if (!isFlashcards()) {
+      announcement.textContent = practiceCopy.step
+        .replace("{index}", String(current + 1))
+        .replace("{count}", String(cards.length))
+        .replace("{name}", () => steps[current].textContent);
+    }
+    return true;
   }
 
   function positionPracticeMode(tuning) {
@@ -136,14 +149,19 @@
     return node;
   }
 
-  function buildCard(deck, chord, number, step, lang) {
+  function buildCard(deck, chord, number, step, total, lang) {
     const name = chord.main + chord.sup;
     const id = "snapshot-card-" + (step + 1);
     const section = makeNode("section", "card");
-    section.setAttribute("aria-label", isFlashcards() ? `${practiceCopy.card} ${step + 1}` : name + " chord");
+    let label = name + " chord";
+    if (isFlashcards()) label = `${practiceCopy.card} ${step + 1}`;
+    else if (practiceEnabled) label = practiceCopy.chordLabel.replace("{name}", () => name);
+    section.setAttribute("aria-label", label);
     section.hidden = true;
 
-    const notes = makeNode("span", "sr", chord.fields.map(field => deck.fields[field].slice(0, 2).join("")).join(" - "));
+    const pitches = chord.fields.map(field => deck.fields[field].slice(0, 2).join("")).join(" - ");
+    const notes = makeNode("span", "sr", isFlashcards()
+      ? `${practiceCopy.card} ${step + 1} / ${total}. ${pitches}` : pitches);
     notes.id = id + "-notes";
     const inner = makeNode("div", "flip-inner");
     const answer = makeNode("div", "widget-face widget-answer");
@@ -163,7 +181,7 @@
 
     const button = makeNode("button", "flip-card");
     button.type = "button";
-    button.setAttribute("aria-label", isFlashcards() ? practiceCopy.flip : "Flip card: " + name);
+    button.setAttribute("aria-label", practiceEnabled ? practiceCopy.flip : "Flip card: " + name);
     button.dataset.notes = notes.id;
     button.dataset.name = prompt.id;
     section.append(notes, inner, button);
@@ -173,11 +191,11 @@
   function buildCards({ deck, lang, picks }) {
     const rail = makeNode("div", "rail");
     rail.setAttribute("role", "group");
-    rail.setAttribute("aria-label", "Chord progression");
+    rail.setAttribute("aria-label", practiceEnabled ? practiceCopy.progression : "Chord progression");
     const rendered = document.createDocumentFragment();
     const ordered = isFlashcards() ? [...picks].sort((a, b) => a.number - b.number) : picks;
     ordered.forEach(({ chord, number }, step) => {
-      rendered.append(buildCard(deck, chord, number, step, lang));
+      rendered.append(buildCard(deck, chord, number, step, ordered.length, lang));
       if (step > 0) {
         const separator = makeNode("span", "", "→");
         separator.setAttribute("aria-hidden", "true");
