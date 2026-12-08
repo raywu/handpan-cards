@@ -19,6 +19,14 @@ def authoring_page(archive, version, practice_routes):
     template = replace_range(template, '      <div id="example-picker"', '      <h2 id="preview-title"')
     template = replace_range(template, '      <p id="layout-status"', '      <label for="brand"')
     template = replace_range(template, '        <option value="credit"', '        <option value="co"')
+    template = replace_range(template, '      <div id="practice-option"', '      <div class="actions">', (
+        '      <label for="position" data-label="positionLabel">Controls position</label>\n'
+        '      <select id="position">\n'
+        '        <option value="above" data-label="positionAbove">Above card</option>\n'
+        '        <option value="below" data-label="positionBelow">Below card</option>\n'
+        '      </select>\n'
+        '      <p id="practice-help" class="muted" hidden></p>\n'
+    ))
     template = template.replace('      <div class="actions">',
                                 '      <p id="publish-disclosure" class="muted" data-label="disclosure" hidden>Anyone who views the widget can see this scale’s name, notes, and layout.</p>\n'
                                 '      <div class="actions">')
@@ -26,6 +34,7 @@ def authoring_page(archive, version, practice_routes):
     template = template.replace('<p id="error-message" role="alert">', '<p id="error-message" role="alert" tabindex="-1">')
     template = template.replace('      <button type="button" id="use-default" data-label="useDefault" hidden>Preview catalog positions</button>\n', '')
     template = template.replace('href="/#add">Open the scale editor</a>', 'href="/">Back to your scale</a>')
+    template = replace_range(template, '#practice-option label{', '#practice-help{')
     template = template.replace('</style>', '#publish-disclosure{margin-top:12px;max-width:46ch}\n'
                                 'button.primary:disabled,button.primary[aria-disabled=true]{opacity:.65;cursor:default}\n</style>')
     template = template.replace('@EMBED_CONTRACT@', '\n\n'.join(
@@ -35,6 +44,9 @@ def authoring_page(archive, version, practice_routes):
     translations = json.loads(read("tools/embed_preview_locales.json"))
     for lang, extra in json.loads(read("tools/embed_scale_author_locales.json")).items():
         translations[lang].update(extra)
+    for lang, extra in json.loads(read("tools/embed_practice_locales.json")).items():
+        if lang in translations:
+            translations[lang].update(extra)
     example = "/embed/v1/scale-preview/?source=registry#id=builtin.kurd&rev=" + version
     template = template.replace('@CATALOG_DATA@', "const EMBED_EXAMPLE = " + json.dumps(example) + ";\nconst EMBED_PRACTICE_ROUTES = " + json.dumps(practice_routes) + ";")
     template = template.replace('@PREVIEW_COPY@', "const EMBED_PREVIEW_COPY = " + json.dumps(translations, ensure_ascii=True) + ";")

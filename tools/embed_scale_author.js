@@ -5,8 +5,7 @@
   const heading = element("preview-title");
   const player = element("player");
   const brand = element("brand");
-  const practice = element("practice");
-  const practiceOption = element("practice-option");
+  const position = element("position");
   const practiceHelp = element("practice-help");
   const copy = element("copy-code");
   const code = element("embed-code");
@@ -14,7 +13,8 @@
   const outputs = element("outputs");
   const maxSnippetBytes = 32 * 1024;
   const brands = new Set(["co", "none"]);
-  const locale = location.search.length <= 45 ? new URLSearchParams(location.search).get("lang") : null;
+  const heights = Object.freeze({ above: 580, below: 590 });
+  const locale = location.search.length <= 72 ? new URLSearchParams(location.search).get("lang") : null;
   const labels = Object.hasOwn(EMBED_PREVIEW_COPY, locale) ? EMBED_PREVIEW_COPY[locale] : {};
   const copyFor = (key, fallback = "", name = "") => (labels[key] || fallback).replace("{name}", () => name);
   const registry = HPEEmbedRegistryRuntime.createResolver(() => element("registry-data").textContent, EMBED_PRACTICE_ROUTES);
@@ -42,25 +42,27 @@
     return value.replace(/[&<>"'{}]/g, character => escapes[character]);
   }
 
-  function formatOutput(tuning, attribution, includePractice) {
-    if (!brands.has(attribution) || location.protocol !== "https:") return null;
+  function formatOutput(tuning, attribution, placement) {
+    if (!brands.has(attribution) || !Object.hasOwn(heights, placement) || location.protocol !== "https:") return null;
+    const height = heights[placement];
+    const includePractice = attribution === "none" && Boolean(tuning.practicePath);
     const route = `${location.origin}/embed/v1/scale/`;
-    const query = `?source=${tuning.source}&brand=${attribution}&lang=${tuning.lang}` +
+    const query = `?source=${tuning.source}&brand=${attribution}&lang=${tuning.lang}&placement=${placement}` +
       (includePractice ? "&practice=1" : "") +
       (attribution === "co" && tuning.practicePath ? "&linkout=1" : "");
     // Preserve the native fragment bytes instead of round-tripping through form encoding.
     const src = route + query + tuning.hash;
-    const title = copyFor("playerTitle", "{name} chord progression", tuning.name);
+    const title = copyFor("practiceWidgetTitle", "{name} practice widget", tuning.name);
     const snippet = [
       "<iframe",
       `  src="${escapeAttribute(src)}"`,
       `  title="${escapeAttribute(title)}"`,
       '  loading="lazy" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" referrerpolicy="origin"',
-      '  style="display:block;width:100%;height:520px;border:0;border-radius:12px">',
+      `  style="display:block;width:100%;height:${height}px;border:0;border-radius:12px">`,
       "</iframe>",
     ].join("\n");
     if (new TextEncoder().encode(snippet).length > maxSnippetBytes) return null;
-    return { src, title, snippet };
+    return { src, title, snippet, height };
   }
 
   function invalidate() {
@@ -91,21 +93,20 @@
 
   function isCurrent(candidate) {
     return Boolean(candidate && candidate === output && matchesLocation(candidate) && candidate.brand === brand.value &&
-      candidate.includePractice === (brand.value === "none" && !practice.disabled && practice.checked));
+      candidate.placement === position.value);
   }
 
   function showOutput() {
     if (!matchesLocation(selected)) return;
-    practiceOption.hidden = brand.value !== "none";
-    practice.disabled = !selected.practicePath;
+    practiceHelp.hidden = brand.value !== "none";
     practiceHelp.textContent = selected.practicePath
-      ? copyFor("practiceHelp", "Opens Handpan Theory in a new tab.")
+      ? copyFor("practiceDefault", "Practice this scale opens in a new tab.")
       : copyFor("practiceUnavailable", "A practice link is unavailable for this exact layout.");
-    const includePractice = brand.value === "none" && !practice.disabled && practice.checked;
-    const formatted = formatOutput(selected, brand.value, includePractice);
+    const formatted = formatOutput(selected, brand.value, position.value);
     if (!formatted) return showError("INVALID_OUTPUT", true);
     output = Object.freeze({ ...formatted, requestSearch: selected.requestSearch,
-      requestHash: selected.requestHash, brand: brand.value, includePractice });
+      requestHash: selected.requestHash, brand: brand.value, placement: position.value });
+    player.setAttribute("style", "height:" + output.height + "px");
     player.title = output.title;
     player.src = output.src;
     code.value = output.snippet;
@@ -117,8 +118,7 @@
     const hadFocus = element("preview").contains(document.activeElement) || element("error").contains(document.activeElement);
     invalidate();
     selected = undefined;
-    practice.checked = false;
-    practiceOption.hidden = true;
+    practiceHelp.hidden = true;
     const { search: requestSearch, hash: requestHash } = location;
     const { search, hash } = requestSearch || requestHash
       ? { search: requestSearch, hash: requestHash } : example;
@@ -130,12 +130,12 @@
       return showError("INVALID_OUTPUT", hadFocus);
     }
     if (!result.ok) return showError(result.code, hadFocus);
-    const { deck, brand: initialBrand, lang, practicePath } = result.value;
+    const { deck, brand: initialBrand, lang, practicePath, placement } = result.value;
     const source = isRegistry ? "registry" : "snapshot";
     selected = { requestSearch, requestHash, source, lang, name: deck.name, hash, practicePath };
     heading.textContent = selected.name;
     brand.value = initialBrand === "credit" ? "co" : initialBrand;
-    practice.checked = initialBrand === "none" && Boolean(practicePath);
+    position.value = placement || "above";
     element("publish-disclosure").hidden = source !== "snapshot";
     element("error").hidden = true;
     element("preview").hidden = false;
@@ -179,17 +179,13 @@
     }
   }
 
-  brand.addEventListener("change", () => {
-    if (!selected) return;
-    practice.checked = brand.value === "none" && Boolean(selected.practicePath);
-    invalidate();
-    showOutput();
-  });
-  practice.addEventListener("change", () => {
+  function refreshOutput() {
     if (!selected) return;
     invalidate();
     showOutput();
-  });
+  }
+  brand.addEventListener("change", refreshOutput);
+  position.addEventListener("change", refreshOutput);
   copy.addEventListener("click", copyCode);
   window.addEventListener("hashchange", readLocation);
   readLocation();

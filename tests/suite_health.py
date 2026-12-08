@@ -57,7 +57,7 @@ FLOORS = {
     "tests/test_zh_scale_pages.py": 39,
     # node
     "tests/app.test.js": 808,
-    "tests/e2e.test.js": 443,
+    "tests/e2e.test.js": 445,
     "tests/e2e_sync.test.js": 50,
     "tests/harness.test.js": 67,
     # pre-seeded for the scale-engine lanes; each lane raises its own row only.
@@ -74,7 +74,7 @@ FLOORS = {
     "tests/editor_shell.test.js": 176,
     "tests/editor_e2e.test.js": 606,
     "tests/editor_freeze.test.js": 8,
-    "tests/embed_snapshot.test.js": 7,
+    "tests/embed_snapshot.test.js": 8,
     "tests/embed_snapshot_player.test.js": 1,
     "tests/embed_snapshot_projection.test.js": 10,
     "tests/embed_snapshot_resolve.test.js": 7,

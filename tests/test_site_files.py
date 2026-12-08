@@ -479,7 +479,7 @@ class OptionalPublishTest(unittest.TestCase):
         common = ["  ! X-Robots-Tag", "  X-Robots-Tag: noindex", "  Referrer-Policy: no-referrer"]
         for route, policy in {
             "/embed/v1/scale/": ["  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; "
-                                  "style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors https:"],
+                                  "style-src 'unsafe-inline'; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors https:"],
             "/embed/v1/scale-preview/": ["  X-Frame-Options: DENY",
                                           "  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
                                           "img-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"],

@@ -241,3 +241,15 @@ test("CLI requires provenance, refuses stale or deleted inputs, and check makes 
     fs.rmSync(temporary, { recursive: true, force: true });
   }
 });
+
+test("registry playback preserves explicit placement without changing legacy links", () => {
+  const runtime = require("../tools/embed_registry_runtime.js");
+  const resolve = runtime.createResolver(() => JSON.stringify(original));
+  const hash = "#id=builtin.kurd&rev=" + current.current["builtin.kurd"];
+  const query = "?source=registry&brand=none&lang=zh-Hant&practice=1";
+  for (const placement of ["above", "below"]) {
+    const search = query + "&placement=" + placement;
+    assert.equal(resolve(search, hash).value?.placement, placement);
+  }
+  assert.equal(Object.hasOwn(resolve(query, hash).value, "placement"), false);
+});

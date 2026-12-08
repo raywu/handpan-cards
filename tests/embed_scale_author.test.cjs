@@ -50,8 +50,11 @@ function page(wire = "", writeText) {
     });
     return nodes.get(id);
   }
-  for (const name of ["heading", "copyCode", "disclosure", "creditLabel"]) {
-    element("label-" + name).dataset = { label: name };
+  const placementLabels = { positionLabel: "Controls position", positionAbove: "Above card", positionBelow: "Below card" };
+  for (const name of ["heading", "copyCode", "disclosure", "creditLabel", ...Object.keys(placementLabels)]) {
+    const label = element("label-" + name);
+    label.dataset = { label: name };
+    label.textContent = placementLabels[name] || "";
   }
   element("registry-data").textContent = data;
   root.getElementById = element;
@@ -98,35 +101,42 @@ test("authoring uses the pinned current registry pair, locale and one iframe for
   }
 });
 
-test("eligible Unbranded embeds include practice by default and honor opt-out", async () => {
+test("authoring previews and copies both positions with a default unbranded practice link", async () => {
   const copied = [];
   const view = page(registryWire(), text => copied.push(text));
   const { element } = view;
-  const practiceFlag = () => new URL(element("player").src).searchParams.get("practice");
-  assert.equal(element("practice-option").hidden, true);
+  const url = () => new URL(element("player").src);
+  assert.equal(url().searchParams.get("placement"), "above");
+  assert.match(element("embed-code").value, /height:580px/);
+  assert.doesNotMatch(html, /type="checkbox" id="practice"/);
+  const labels = ["positionLabel", "positionAbove", "positionBelow"];
+  const english = ["Controls position", "Above card", "Below card"];
+  for (const lang of ["de", "en", "es", "fr", "it", "ja", "zh-Hans", "zh-Hant"]) {
+    const localized = page(registryWire("builtin.kurd", lang), () => {});
+    const copy = labels.map(label => localized.element("label-" + label).textContent);
+    assert.ok(copy.every(Boolean), lang);
+    if (lang === "en") assert.deepEqual(copy, english);
+    else assert.ok(copy.every((label, index) => label !== english[index]), lang);
+  }
+
+
   view.changeBrand("none");
-  assert.equal(element("practice-option").hidden, false);
-  assert.equal(element("practice").checked, true);
-  assert.equal(practiceFlag(), "1");
+  element("position").value = "below";
+  element("position").events.get("change")();
+  assert.equal(url().searchParams.get("placement"), "below");
+  assert.equal(url().searchParams.get("practice"), "1");
+  assert.equal(url().searchParams.has("linkout"), false);
+  assert.equal(url().hash, "#id=builtin.kurd&rev=" + current["builtin.kurd"]);
+  assert.match(element("embed-code").value, /height:590px/);
   await view.clickCopy();
+  assert.match(copied.at(-1), /&amp;placement=below/);
   assert.match(copied.at(-1), /&amp;practice=1/);
   assert.doesNotMatch(copied.at(-1), /utm_|linkout/);
 
-  element("practice").checked = false;
-  element("practice").events.get("change")();
-  assert.equal(practiceFlag(), null);
-  await view.clickCopy();
-  assert.doesNotMatch(copied.at(-1), /practice=/);
-
-  view.changeBrand("co");
-  assert.equal(practiceFlag(), null);
-  view.changeBrand("none");
-  assert.equal(practiceFlag(), "1");
   view.changeWire(registryWire("builtin.amara"));
-  assert.equal(practiceFlag(), null);
+  assert.equal(url().searchParams.has("practice"), false);
   view.changeWire(snapshotWire(standard, { brand: "none" }));
-  assert.equal(element("practice").checked, true);
-  assert.equal(practiceFlag(), "1");
+  assert.equal(url().searchParams.get("practice"), "1");
 
   const { cases } = require("./fixtures/widget_snapshot_projection_v1.json");
   const { entries } = require("./fixtures/share_links_v1/v6.json");
@@ -134,9 +144,8 @@ test("eligible Unbranded embeds include practice by default and honor opt-out", 
   const share = entries.find(entry => entry.id === "pygmy-angles-one-moved").link;
   view.changeWire("?source=snapshot&brand=none#s=" + share + "&p=" +
     Buffer.from(JSON.stringify(drawing)).toString("base64url"));
-  assert.equal(element("practice").disabled, true);
-  assert.equal(element("practice").checked, false);
-  assert.equal(practiceFlag(), null);
+  assert.equal(url().searchParams.has("practice"), false);
+  assert.equal(element("practice-help").hidden, false);
 });
 
 test("saved authoring preserves Unicode and the exact fragment, with a localized disclosure and bounded maximum", async () => {

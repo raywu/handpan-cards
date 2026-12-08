@@ -15982,6 +15982,167 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       return result;
     };
 
+    test("EMBED: all-scale practice modes reveal the Flashcard answer only on flip", async () => {
+      const registry = require("../data/embed-registry/current.v1.json").current;
+      const route = embedOrigin() + "/embed/v1/scale/?source=registry&lang=de&placement=above" +
+        "#id=builtin.kurd&rev=" + registry["builtin.kurd"];
+      const activeCard = ".card:not([hidden])";
+      const exposedText = async () => b.eval(`
+        const card = document.querySelector(${JSON.stringify(activeCard)});
+        return [
+          card.getAttribute("aria-label"),
+          card.querySelector(".flip-card").getAttribute("aria-label"),
+          document.getElementById(card.querySelector(".flip-card").getAttribute("aria-describedby")).textContent,
+          document.getElementById("announcement").textContent
+        ].join(" ");
+      `);
+      const accessibleText = async () => {
+        const { nodes } = await b.send("Accessibility.getFullAXTree");
+        return nodes.filter(node => !node.ignored)
+          .flatMap(node => [node.name?.value, node.description?.value]).filter(Boolean).join(" ");
+      };
+      try {
+        await b.setViewport(380, 580, true);
+        await b.send("Page.navigate", { url: route });
+        await b.waitFor('Boolean(document.querySelector(".card:not([hidden])"))');
+        assert.equal(await b.eval('return document.documentElement.lang;'), "de");
+        const modes = await b.eval('return [...document.querySelectorAll("#practice-mode button")].map(node => node.getAttribute("aria-pressed"));');
+        assert.deepEqual(modes, ["true", "false"]);
+        const answer = await b.eval(`return document.querySelector(${JSON.stringify(activeCard + " .bigname")}).textContent;`);
+        assert.ok(answer.length >= 2);
+        assert.equal((await exposedText()).includes(answer), false);
+        assert.equal((await accessibleText()).includes(answer), false);
+        await b.click(activeCard + " .flip-card");
+        assert.equal((await exposedText()).includes(answer), true);
+        assert.equal((await accessibleText()).includes(answer), true);
+        await b.eval("return document.fonts.ready.then(() => true);");
+        await b.send("DOM.enable");
+        await b.send("CSS.enable");
+        const { root } = await b.send("DOM.getDocument");
+        const { nodeId } = await b.send("DOM.querySelector", { nodeId: root.nodeId, selector: activeCard + " .bigname" });
+        const { fonts } = await b.send("CSS.getPlatformFontsForNode", { nodeId });
+        assert.ok(fonts.some(font => font.postScriptName === "Marcellus-Regular" && font.isCustomFont));
+        assert.equal(await b.eval(`return getComputedStyle(document.querySelector(${JSON.stringify(activeCard + " .bigname")})).fontSize;`), "72.2px");
+        await b.click("#next");
+        const nextAnswer = await b.eval(`return document.querySelector(${JSON.stringify(activeCard + " .bigname")}).textContent;`);
+        assert.equal((await exposedText()).includes(nextAnswer), false);
+        assert.equal((await accessibleText()).includes(nextAnswer), false);
+        await b.click("#previous");
+        assert.equal((await exposedText()).includes(answer), false);
+        await b.click("#mode-progression");
+        assert.equal(await b.eval('return document.querySelector("#mode-progression").getAttribute("aria-pressed");'), "true");
+        await b.click("#mode-flashcards");
+        assert.equal((await exposedText()).includes(answer), false);
+      } finally {
+        await b.setViewport(900, 900, false);
+        await freshLoad();
+      }
+    });
+
+    test("EMBED: copied all-scale placements fit in sandboxed HTTPS frames", async () => {
+      const https = require("node:https");
+      const os = require("node:os");
+      const { execFileSync } = require("node:child_process");
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "embed-https-"));
+      const key = path.join(dir, "key.pem");
+      const cert = path.join(dir, "cert.pem");
+      const registry = require("../data/embed-registry/current.v1.json").current;
+      const playerPolicy = fs.readFileSync(path.join(REPO, "_headers"), "utf8")
+        .split("\n\n").find(block => block.startsWith("/embed/v1/scale/\n"))
+        .match(/^  Content-Security-Policy: (.+)$/m)[1];
+      let publisher, host, snippet;
+      try {
+        execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+          "-subj", "/CN=127.0.0.1", "-keyout", key, "-out", cert], { stdio: "ignore" });
+        const tls = { key: fs.readFileSync(key), cert: fs.readFileSync(cert) };
+        const listen = handler => new Promise((resolve, reject) => {
+          const server = https.createServer(tls, handler);
+          server.once("error", reject);
+          server.listen(0, "127.0.0.1", () => resolve(server));
+        });
+        publisher = await listen((request, response) => {
+          const route = request.url.split("?")[0];
+          if (!["/embed/v1/scale/", "/embed/v1/scale-preview/"].includes(route)) {
+            response.writeHead(404).end();
+            return;
+          }
+          const headers = { "Content-Type": "text/html; charset=utf-8" };
+          if (route === "/embed/v1/scale/") headers["Content-Security-Policy"] = playerPolicy;
+          response.writeHead(200, headers).end(fs.readFileSync(path.join(REPO, route, "index.html")));
+        });
+        host = await listen((request, response) => {
+          response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" })
+            .end('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0">' + snippet);
+        });
+        const playerOrigin = "https://127.0.0.1:" + publisher.address().port;
+        const hostOrigin = "https://127.0.0.1:" + host.address().port;
+        await b.send("Security.setIgnoreCertificateErrors", { ignore: true });
+        const preview = playerOrigin + "/embed/v1/scale-preview/?source=registry&brand=none&lang=zh-Hant" +
+          "#id=builtin.kurd&rev=" + registry["builtin.kurd"];
+
+        async function installedLayout(src) {
+          let target;
+          for (let attempt = 0; attempt < 60 && !target; attempt++) {
+            const { targetInfos } = await b.send("Target.getTargets", {}, false);
+            target = targetInfos.find(info => info.type === "iframe" && info.url === src);
+            if (!target) await sleep(50);
+          }
+          assert.ok(target, "a sandboxed child must navigate to the copied player URL");
+          const parent = b.sessionId;
+          const {sessionId} = await b.send("Target.attachToTarget", { targetId: target.targetId, flatten: true }, false);
+          try {
+            b.sessionId = sessionId;
+            await b.waitFor('Boolean(document.querySelector(".card:not([hidden])"))');
+            return await b.eval(`
+              const bounds = selector => document.querySelector(selector).getBoundingClientRect().toJSON();
+              return {width:innerWidth,height:innerHeight,group:bounds("#practice-mode"),
+                card:bounds(".card:not([hidden])"),controls:bounds("#controls"),
+                footer:bounds("#snapshot-practice"),href:document.querySelector("#snapshot-practice").href,
+                lang:document.documentElement.lang};
+            `);
+          } finally {
+            b.sessionId = parent;
+            await b.send("Target.detachFromTarget", { sessionId }, false);
+          }
+        }
+
+        for (const width of [320, 380, 579, 640]) {
+          for (const placement of ["above", "below"]) {
+            await b.setViewport(width, 900, width < 400);
+            await b.send("Page.navigate", { url: preview });
+            await b.waitFor('Boolean(document.getElementById("embed-code")?.value)');
+            assert.equal(await b.eval('return document.getElementById("position").value;'), "above");
+            await b.eval(`const position = document.getElementById("position");
+              position.value = ${JSON.stringify(placement)}; position.dispatchEvent(new Event("change"));`);
+            const frame = await installedFrame();
+            assert.match(frame.src, new RegExp("placement=" + placement));
+            assert.match(frame.src, /practice=1/);
+            const previewBounds = await installedLayout(frame.src);
+            snippet = await value("embed-code");
+            await b.send("Page.navigate", { url: hostOrigin });
+            await b.waitFor('Boolean(document.querySelector("iframe"))');
+            const pasted = await installedLayout(frame.src);
+            assert.equal(pasted.width, width);
+            assert.equal(pasted.lang, "zh-Hant");
+            assert.ok(pasted.footer.bottom <= pasted.height);
+            assert.equal(pasted.href, playerOrigin + "/scales/d-kurd-10/");
+            assert.equal(pasted.height, placement === "above" ? 580 : 590);
+            assert.ok(placement === "above" ? pasted.group.bottom <= pasted.card.top :
+              pasted.card.bottom <= pasted.group.top && pasted.group.bottom <= pasted.controls.top);
+            assert.equal(previewBounds.height, pasted.height);
+            assert.equal(previewBounds.lang, pasted.lang);
+          }
+        }
+      } finally {
+        await b.send("Security.setIgnoreCertificateErrors", { ignore: false });
+        await b.setViewport(900, 900, false);
+        await freshLoad();
+        if (publisher) await new Promise(resolve => publisher.close(resolve));
+        if (host) await new Promise(resolve => host.close(resolve));
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
     test("EMBED: app Menu opens its exact registry scale and the guide keeps the catalog widget", async () => {
       try {
         await freshLoad();

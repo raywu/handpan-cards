@@ -28,6 +28,62 @@
     "zh-Hans": "在新标签页打开", "zh-Hant": "在新分頁開啟",
   };
 
+  const modeGroup = element("practice-mode");
+  const flashcards = element("mode-flashcards");
+  const progression = element("mode-progression");
+  const modeNotice = element("practice-mode-notice");
+  let mode = "flashcards";
+  let practiceCopy = EMBED_PRACTICE_COPY.en;
+  let practiceEnabled = false;
+
+  function isFlashcards() {
+    return practiceEnabled && mode === "flashcards";
+  }
+
+  function syncPracticeFace(card, flipped) {
+    if (!isFlashcards() || card.hidden) return;
+    const hint = element("flashcard-hint");
+    const button = flipButton(card);
+    const face = element(flipped ? button.dataset.name : button.dataset.notes);
+    hint.textContent = flipped ? practiceCopy.hintNotes : practiceCopy.hintName;
+    announcement.textContent = `${practiceCopy.card} ${current + 1} / ${cards.length}. ${face.textContent}`;
+  }
+
+  function positionPracticeMode(tuning) {
+    const { placement, lang, progressionAvailable } = tuning;
+    practiceEnabled = Boolean(placement);
+    modeGroup.hidden = !practiceEnabled;
+    modeNotice.hidden = true;
+    if (!practiceEnabled) return;
+    document.documentElement.lang = lang;
+    document.documentElement.dataset.widgetPlacement = placement;
+    practiceCopy = EMBED_PRACTICE_COPY[lang];
+    if (placement === "below") surface.after(modeGroup);
+    else surface.before(modeGroup);
+    modeGroup.after(modeNotice);
+    modeGroup.setAttribute("aria-label", practiceCopy.modeLabel);
+    flashcards.textContent = practiceCopy.flashcards;
+    progression.textContent = practiceCopy.progression;
+    progression.disabled = !progressionAvailable;
+    if (progression.disabled) mode = "flashcards";
+    modeNotice.hidden = !progression.disabled;
+    modeNotice.textContent = practiceCopy.noEasy;
+    flashcards.setAttribute("aria-pressed", String(isFlashcards()));
+    progression.setAttribute("aria-pressed", String(!isFlashcards()));
+    controls.setAttribute("aria-label", isFlashcards() ? practiceCopy.flashcards : practiceCopy.progression);
+    element("previous").setAttribute("aria-label", practiceCopy.previous);
+    element("next").setAttribute("aria-label", practiceCopy.next);
+  }
+
+  function selectPracticeMode(nextMode) {
+    if (!practiceEnabled || nextMode === mode || (nextMode === "progression" && progression.disabled)) return;
+    mode = nextMode;
+    renderLocation();
+  }
+
+  flashcards.addEventListener("click", () => selectPracticeMode("flashcards"));
+  progression.addEventListener("click", () => selectPracticeMode("progression"));
+
   function showFooter(tuning) {
     const link = element("snapshot-practice");
     showAttribution(tuning?.brand);
@@ -54,20 +110,20 @@
     link.hidden = false;
   }
 
-  function starterCards(deck) {
-    // Main's Basic progression picker, with a fixed draw for repeatable embeds.
-    // Its refusal does not mean the tuning has no playable individual cards.
-    const basic = HPE.sequence.pick(deck, () => 0.5).chords;
-    return basic?.slice(0, 3) ?? deck.chords.slice(0, 3).map((_, index) => index);
-  }
-
   function readLocation(search, hash) {
-    if (registry?.isRegistrySource(search)) return resolveRegistry(search, hash);
+    if (registry?.isRegistrySource(search)) {
+      const result = resolveRegistry(search, hash);
+      if (!result.ok) return result;
+      return { ok: true, value: { ...result.value, progressionAvailable: result.value.picks.length > 1 } };
+    }
     const snapshot = HPEEmbedSnapshotResolve.resolveSnapshot(search, hash, snapshotCallbacks);
     if (!snapshot.ok) return snapshot;
     const { deck } = snapshot.value;
-    const picks = starterCards(deck).map(index => ({ number: index + 1, chord: deck.chords[index] }));
-    return { ok: true, value: { ...snapshot.value, picks } };
+    // Easy uses the same deterministic starter draw as the released player.
+    const easy = HPE.sequence.pick(deck, () => 0.5).chords;
+    const indexes = easy?.slice(0, 3) ?? deck.chords.slice(0, 3).map((_, index) => index);
+    const picks = indexes.map(index => ({ number: index + 1, chord: deck.chords[index] }));
+    return { ok: true, value: { ...snapshot.value, picks, progressionAvailable: Boolean(easy?.length > 1) } };
   }
 
   function makeNode(tag, className, text) {
@@ -81,7 +137,7 @@
     const name = chord.main + chord.sup;
     const id = "snapshot-card-" + (step + 1);
     const section = makeNode("section", "card");
-    section.setAttribute("aria-label", name + " chord");
+    section.setAttribute("aria-label", isFlashcards() ? `${practiceCopy.card} ${step + 1}` : name + " chord");
     section.hidden = true;
 
     const notes = makeNode("span", "sr", chord.fields.map(field => deck.fields[field].slice(0, 2).join("")).join(" - "));
@@ -91,6 +147,7 @@
     const header = headerHTML(deck, chord, number, false, lang);
     answer.innerHTML = header + '<div class="diagwrap">' + pan(deck, chord) + '</div>'
       + linesHTML(deck, chord, false, lang);
+    if (isFlashcards()) answer.querySelector(".hdr .r").setAttribute("aria-hidden", "true");
 
     const reverse = makeNode("div", "widget-face widget-name");
     reverse.setAttribute("aria-hidden", "true");
@@ -103,7 +160,7 @@
 
     const button = makeNode("button", "flip-card");
     button.type = "button";
-    button.setAttribute("aria-label", "Flip card: " + name);
+    button.setAttribute("aria-label", isFlashcards() ? practiceCopy.flip : "Flip card: " + name);
     button.dataset.notes = notes.id;
     button.dataset.name = prompt.id;
     section.append(notes, inner, button);
@@ -115,7 +172,8 @@
     rail.setAttribute("role", "group");
     rail.setAttribute("aria-label", "Chord progression");
     const rendered = document.createDocumentFragment();
-    picks.forEach(({ chord, number }, step) => {
+    const ordered = isFlashcards() ? [...picks].sort((a, b) => a.number - b.number) : picks;
+    ordered.forEach(({ chord, number }, step) => {
       rendered.append(buildCard(deck, chord, number, step, lang));
       if (step > 0) {
         const separator = makeNode("span", "", "→");
@@ -126,6 +184,12 @@
       name.setAttribute("data-chord", "");
       rail.append(name);
     });
+    if (isFlashcards()) {
+      rail.hidden = true;
+      const hint = makeNode("p", "flashcard-hint");
+      hint.id = "flashcard-hint";
+      rendered.append(hint);
+    }
     rendered.append(rail);
     return rendered;
   }
@@ -155,14 +219,24 @@
     announcement.textContent = count.textContent = message.textContent = "";
     message.hidden = true;
     document.documentElement.lang = "en";
+    delete document.documentElement.dataset.widgetPlacement;
+    modeGroup.hidden = modeNotice.hidden = true;
+    practiceEnabled = false;
+    if (update) mode = "flashcards";
+    controls.setAttribute("aria-label", "Progression controls");
+    element("previous").setAttribute("aria-label", "Previous chord");
+    element("next").setAttribute("aria-label", "Next chord");
     title.textContent = document.title = "Chord player";
     count.hidden = controls.hidden = true;
     try {
       const result = readLocation(location.search, location.hash);
       if (!result.ok) throw new Error(result.code);
       const { deck } = result.value;
+      positionPracticeMode(result.value);
       const rendered = buildCards(result.value);
-      title.textContent = document.title = deck.name + " chord progression";
+      title.textContent = document.title = practiceEnabled
+        ? practiceCopy.practiceWidgetTitle.replace("{name}", () => deck.name)
+        : deck.name + " chord progression";
       surface.style.setProperty("--root", deck.colors.root);
       surface.append(rendered);
       cards = [...surface.querySelectorAll(".card")];
@@ -173,6 +247,7 @@
       showFooter(result.value);
       if (restoreFocus) title.focus({ preventScroll: true });
     } catch {
+      modeGroup.hidden = modeNotice.hidden = true;
       const search = location.search;
       const query = registry?.isRegistrySource(search)
         ? registry.readRegistryQuery(search)
