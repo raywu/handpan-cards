@@ -10,5 +10,5 @@ diff --git a/embed/v1/scale/index.html b/embed/v1/scale/index.html
 -    const face = element(flipped ? button.dataset.name : button.dataset.notes);
 +    const face = element(button.dataset.name);
      hint.textContent = flipped ? practiceCopy.hintNotes : practiceCopy.hintName;
-     announcement.textContent = `${practiceCopy.card} ${current + 1} / ${cards.length}. ${face.textContent}`;
-   }
+     announcement.textContent = flipped
+       ? `${practiceCopy.card} ${current + 1} / ${cards.length}. ${face.textContent}`
