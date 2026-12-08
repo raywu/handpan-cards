@@ -15973,7 +15973,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       return result;
     };
 
-    test("EMBED: app Menu and scale guide select the exact catalog widget", async () => {
+    test("EMBED: app Menu opens its exact registry scale and the guide keeps the catalog widget", async () => {
       try {
         await freshLoad();
         await b.setViewport(380, 800, true);
@@ -15981,10 +15981,18 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         await revealMenuControl(b, "scale-embed", "Embed this scale");
         assert.equal(await b.eval('return document.querySelectorAll("#settings-panel #scale-embed").length;'), 1);
         assert.equal(await b.eval('return !!document.querySelector("#export #scale-embed");'), false);
-        const link = await b.eval('return document.getElementById("scale-embed").getAttribute("href");');
-        assert.equal(link, "/embed/v1/preview/#catalog=d-kurd-10");
-        await b.click("#scale-embed");
-        await b.waitFor('document.getElementById("preview-title")?.textContent === "D Kurd 10"');
+        assert.equal(await b.eval('return document.getElementById("scale-embed").tagName;'), "BUTTON");
+        const secure = await b.eval('return location.protocol === "https:";');
+        assert.equal(await b.eval('return document.getElementById("scale-embed").disabled;'), !secure);
+        if (secure) {
+          await b.click("#scale-embed");
+          await b.waitFor('location.pathname === "/embed/v1/scale-preview/" && document.getElementById("preview-title")?.textContent === "D KURD 10"');
+          const current = require("../data/embed-registry/current.v1.json").current;
+          assert.equal(await b.eval("return location.search;"), "?source=registry");
+          assert.equal(await b.eval("return location.hash;"), "#id=builtin.kurd&rev=" + current["builtin.kurd"]);
+        } else {
+          assert.match(await b.eval('return document.getElementById("scale-embed-status").textContent;'), /HTTPS/);
+        }
         await b.send("Page.navigate", { url: embedOrigin() + "/de/scales/d-kurd-9/" });
         await b.waitFor('!!document.querySelector("a[href*=\'embed/v1/preview/\']")');
         const selector = "a[href*='embed/v1/preview/']";

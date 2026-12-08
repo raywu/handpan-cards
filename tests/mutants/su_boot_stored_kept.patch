@@ -5,12 +5,10 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -21249,7 +21249,7 @@ function finishSavedBoot() {
-         !(savedState?.slots[wanted] && savedState.slots[wanted]===selection.id) &&
+@@ -22749,5 +22749,5 @@
          (wanted.indexOf("custom:")===0 || savedState?.hidden.includes(wanted)))
        say(t("boot.gone",{name:deck().name}),"warn");
 -    booted=true;bootStored=null;
 +    booted=true;
+     paintScaleEmbed();
      if(incomingAdd && savedMode!=="protected")openScaleSheet(desktopMQ.matches ? addChip : settingsTrigger, "link");
-     else if(incomingExport)routedSubpage("export");
-     else syncPracticeFullscreen();

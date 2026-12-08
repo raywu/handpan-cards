@@ -49,6 +49,14 @@ if [ -d embed/v1 ]; then
         fi
     done
 fi
+# Any new route declaration or artifact requires the complete cohort before
+# output. An old-only build has neither the new artifacts nor route rules.
+scale_cohort=
+if [ -e embed/v1/scale ] || [ -e embed/v1/scale-preview ] || [ -e embed/v1/scale-cohort.v1.json ] ||
+   grep -Eq '^(https://[^/]+)?/embed/v1/(scale|scale-preview)(/|$)' _headers; then
+    python3 tools/gen_embed_scale_cohort.py --preflight
+    scale_cohort="scale scale-preview"
+fi
 mkdir -p "$out"
 for f in index.html 404.html sitemap.xml robots.txt llms.txt _headers _redirects og.png apple-touch-icon.png favicon.ico; do
   cp "$f" "$out/$f"
@@ -83,7 +91,7 @@ if [ "$publish_custom_guides" = true ]; then
   done
 fi
 if [ -d embed/v1 ]; then
-  for page in player preview; do
+  for page in player preview $scale_cohort; do
     mkdir -p "$out/embed/v1/$page"
     cp "embed/v1/$page/index.html" "$out/embed/v1/$page/index.html"
   done

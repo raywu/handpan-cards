@@ -1,0 +1,13 @@
+# kills: EMBED: queued action keeps focus, suppresses repeat clicks and refuses a different saved collection
+# suite: node --test --test-name-pattern ^EMBED:.queued.action tests/app.test.js
+# Different collections can carry the same instance ID, revision and navigation generation.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -20555,5 +20555,5 @@
+
+ function sameEmbedView(before, after) {
+-  return after.state === "ready" && before.collectionId === after.collectionId &&
++  return after.state === "ready" &&
+     before.authorityEpoch === after.authorityEpoch && before.navigationGeneration === after.navigationGeneration &&
+     before.route === after.route && after.route === lastAcknowledgedRouteHash && before.lang === after.lang &&

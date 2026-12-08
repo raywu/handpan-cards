@@ -611,8 +611,102 @@ var HPE = (typeof HPE !== "undefined") ? HPE : {};
     return {ok: true, value: deck, warnings: warnings};
   }
 
+  // Deferred layout options and the app's playable-deck result contract.
+  // This computation does not register a deck or claim a seeded slot.
+  function materialize(text, options, guard) {
+    const seed = HPE.core.parseSeed(text, options);
+    if (!seed.ok) return seed;
+    const vetoed = guard ? guard(seed.value) : null;
+    if (vetoed) return vetoed;
+    const built = HPE.select.build(seed.value);
+    if (!built.ok) return built;
+    // D7 (Q23): a pan whose only fifth involves the ding builds `ok` with
+    // `chords: []` (the ding never voices). Refusing here - before registerDeck
+    // - is app-side UI copy, not an engine reason: the section 2 code enum is
+    // closed and has no code for "no chords", so this carries none, the same
+    // choice runGenerate already makes for "that scale is taken". Refusing
+    // before registerDeck means nothing is saved and the current selection is
+    // untouched; openShare shows this same `reason` on a zero-chord share link.
+    if (!built.value.chords.length) {
+      return { ok: false, reason: "This pan has no playable chords - try a different scale." };
+    }
+    // select.build resolves the palette, mirror and parent onto deck.options but
+    // consumes the NAME (section 13 makes it the deck's name and drops it from
+    // the options). The name is a seed option that has to travel - into the share
+    // URL and into the saved record - so the app carries it back, which is why a
+    // rename survives a reload while the id, which hashes fields only, does not
+    // move (D14).
+    if (seed.value.options.name) built.value.options.name = seed.value.options.name;
+    // A Neotone profile places every note itself, so select.build's acoustic
+    // geometry and options are replaced wholesale: the profile solve supplies the
+    // geom (with `place`), and the deck keeps no mirror, anchor, seats, angles or
+    // replaces (rule I1: a profile scale never owns a seeded slot). The deck keeps
+    // the profile exactly as it was given, so a stored rev 1 record stays
+    // byte-identical. A profile the engine cannot place (a migrated map with notes
+    // left without a tonefield, or a solve refusal) renders as Standard
+    // (ENGINE-SPEC 18.2) and keeps select.build's own geometry.
+    const profile = seed.value.options.profile;
+    if (profile) {
+      const given = options && options.profile ? options.profile : profile;
+      const clean = { id: profile.id, rev: profile.rev, map: profile.map.slice() };
+      const between = seed.value.options.anchor === "between";
+      const held = profile.unplaced && profile.unplaced.length;
+      const placed = held ? null : HPE.layout.solve({ fields: seed.value.fields, options: between ? { profile: clean, anchor: "between" } : { profile: clean } }, {});
+      if (placed && placed.ok) {
+        built.value.geom = placed.value.geom;
+        built.value.fields = placed.value.fields;
+        for (const name of ["mirror", "mirrorBottom"]) delete built.value.options[name];
+        if (!between) delete built.value.options.anchor;
+        if (seed.value.options.parent == null) built.value.options.parent = null;
+      }
+      built.value.options.profile = JSON.parse(JSON.stringify(given));
+      return built;
+    }
+    // The layout correction (D5-1/D5-2) is the same story one step further on:
+    // core.parseSeed's option whitelist drops `seats`, and select.build solves the
+    // GENERATED layout knowing nothing about it, so the correction is applied here
+    // - to the note-to-seat assignment only, which is what layout.solve does with
+    // it - and carried back onto the options so it travels. The solve takes the
+    // mirrors and the anchor from the deck select.build just built, so a re-solve
+    // never undoes them. The id hashes the fields alone, so a correction never
+    // moves it (D14, D5-5). A seat list that names a seat outside its own ring is
+    // refused by layout.solve, which is where a cross-ring arrangement dies.
+    const wanted = options && options.seats !== undefined && options.seats !== null
+      ? options.seats : null;
+    // The bottom angles ride the same way (decision 5): carried past parseSeed,
+    // handed to layout.solve beside the seats; slot 4 and the bottom labels come
+    // back from them, so a seat keeps its number (rule N).
+    const pinnedRing = ring => options && options.angles && Array.isArray(options.angles[ring]) &&
+      options.angles[ring].some(a => a !== null && a !== undefined);
+    const bottomAngles = pinnedRing("bottom") || pinnedRing("inner") ? options.angles : null;
+    const guided = options?.guided && Object.keys(options.guided).length ? options.guided : null;
+    if (wanted !== null || bottomAngles !== null || guided !== null) {
+      const o = built.value.options;
+      const asked = { mirror: !!o.mirror, mirrorBottom: !!o.mirrorBottom, anchor: o.anchor };
+      if (wanted !== null) asked.seats = wanted;
+      if (bottomAngles !== null) asked.angles = bottomAngles;
+      const moved = HPE.layout.solve({ fields: seed.value.fields, options: guided === null ? {} : { guided } }, asked);
+      if (!moved.ok) return moved;
+      for (const id of Object.keys(moved.value.fields)) {
+        if (built.value.fields[id]) {
+          built.value.fields[id][4] = moved.value.fields[id][4];
+          built.value.fields[id][5] = moved.value.fields[id][5];
+        }
+      }
+      if (guided !== null) {
+        built.value.geom = moved.value.geom;
+        built.value.options.guided = JSON.parse(JSON.stringify(guided));
+      } else if (moved.value.geom.innerLabels) built.value.geom.innerLabels = moved.value.geom.innerLabels;
+      if (wanted !== null) built.value.options.seats = JSON.parse(JSON.stringify(wanted));
+      if (bottomAngles !== null) built.value.options.angles = JSON.parse(JSON.stringify(bottomAngles));
+    }
+    if (seed.value.options.parent == null) built.value.options.parent = null;
+    return built;
+  }
+
   HPE.select = {
     build: build,
+    materialize: materialize,
     smallLabels: smallLabels,
     candidates: candidates,
     collapse: collapse,

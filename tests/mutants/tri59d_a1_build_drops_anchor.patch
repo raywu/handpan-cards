@@ -4,12 +4,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -11489,7 +11489,7 @@ function buildGenerated(text, options, guard) {
-       built.value.geom = placed.value.geom;
-       built.value.fields = placed.value.fields;
-       for (const name of ["mirror", "mirrorBottom"]) delete built.value.options[name];
--      if (!between) delete built.value.options.anchor;
-+      delete built.value.options.anchor;
-       if (seed.value.options.parent == null) built.value.options.parent = null;
-     }
-     built.value.options.profile = JSON.parse(JSON.stringify(given));
+@@ -9334,7 +9334,7 @@ var HPE = (typeof HPE !== "undefined") ? HPE : {};
+         built.value.geom = placed.value.geom;
+         built.value.fields = placed.value.fields;
+         for (const name of ["mirror", "mirrorBottom"]) delete built.value.options[name];
+-        if (!between) delete built.value.options.anchor;
++        delete built.value.options.anchor;
+         if (seed.value.options.parent == null) built.value.options.parent = null;
+       }
+       built.value.options.profile = JSON.parse(JSON.stringify(given));
