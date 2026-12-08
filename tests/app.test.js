@@ -524,7 +524,7 @@ test("EMBED: queued action keeps focus, suppresses repeat clicks and refuses a d
   await app.waitFor("!embedPending");
   assert.strictEqual(app.get("embedCalls"), 0, "stale input never reaches snapshot preparation");
   assert.strictEqual(app.location.href, original);
-  assert.strictEqual(status.textContent, "The scale changed. Try embedding it again.");
+  assert.strictEqual(status.textContent, "The scale changed. Try again.");
   assert.strictEqual(app.sandbox.document.activeElement, button);
   assert.strictEqual(button.disabled, false);
   assert.strictEqual(button.getAttribute("aria-busy"), null);
@@ -541,7 +541,7 @@ test("EMBED: queued action keeps focus, suppresses repeat clicks and refuses a d
   await app.waitFor("!embedPending");
   assert.strictEqual(app.get("embedCalls"), 0, "same instance and URI with a changed revision is stale");
   assert.strictEqual(app.location.href, original);
-  assert.strictEqual(status.textContent, "The scale changed. Try embedding it again.");
+  assert.strictEqual(status.textContent, "The scale changed. Try again.");
 
   button.dispatchEvent({ type: "click" });
   button.dispatchEvent({ type: "click" });
@@ -596,7 +596,7 @@ test("EMBED: a failed focus reread cannot prepare an already activated saved sca
   await app.waitFor("!embedPending");
   assert.strictEqual(app.get("preparationAttempts"), 0);
   assert.strictEqual(app.location.href, before);
-  assert.match(app.els["scale-embed-status"].textContent, /couldn’t be embedded/);
+  assert.match(app.els["scale-embed-status"].textContent, /Couldn’t prepare these chord cards/);
 });
 
 test("EMBED: saved action refuses unacknowledged navigation and protected or draft views", async () => {
@@ -610,7 +610,7 @@ test("EMBED: saved action refuses unacknowledged navigation and protected or dra
   await app.waitFor("!embedPending");
   assert.strictEqual(app.location.hash, "#deck=d-amara-9");
   assert.notStrictEqual(app.location.href, old);
-  assert.strictEqual(app.els["scale-embed-status"].textContent, "The scale changed. Try embedding it again.");
+  assert.strictEqual(app.els["scale-embed-status"].textContent, "The scale changed. Try again.");
   app.run('settingsPanel.querySelectorAll = () => []; savedMode = "protected"; paintScaleEmbed()');
   assert.strictEqual(button.disabled, true);
   assert.ok(!app.get("panelStops().map(el => el.id)").includes("scale-embed"));
@@ -631,7 +631,7 @@ test("EMBED: file and plain HTTP apps explain HTTPS without preparing or navigat
     assert.strictEqual(app.get("prepareCalled"), false, href);
     assert.strictEqual(app.location.href, start);
     assert.strictEqual(status.hidden, false, href);
-    assert.strictEqual(status.textContent, "Open Handpan Theory over HTTPS to embed this scale.");
+    assert.strictEqual(status.textContent, "Open Handpan Theory over HTTPS to add these cards to your website.");
   }
 });
 
@@ -13450,7 +13450,7 @@ describe("backup: back up saved scales", () => {
 
   test("markup: the opener follows the reset button, the panel starts hidden, the list is read-only", () => {
     const html = fsx.readFileSync(path.join(ROOT, "index.html"), "utf8");
-    assert.match(html, /id="deck-restore"[^>]*>RESET SEEDED SCALES<\/button>\s*<div class="modebar">\s*<button[^>]*id="scale-embed"[^>]*>Embed this scale<\/button>\s*<button[^>]*id="backup-open"[^>]*aria-haspopup="dialog"[^>]*>Export scale links<\/button>/,
+    assert.match(html, /id="deck-restore"[^>]*>RESET SEEDED SCALES<\/button>\s*<div class="modebar">\s*<button[^>]*id="scale-embed"[^>]*>Add to website<\/button>\s*<button[^>]*id="backup-open"[^>]*aria-haspopup="dialog"[^>]*>Export scale links<\/button>/,
       "the opener is not right after the reset button, with its label");
     assert.match(html, /<section id="export"[^>]*\bhidden\b[\s\S]*?<div[^>]*id="backup-panel"(?![^>]*\bhidden\b)[^>]*>/, "the panel sits inside the hidden export page and is not hidden itself");
     assert.match(html, /<textarea[^>]*id="backup-text"[^>]*\breadonly\b/, "the list box is not read-only");

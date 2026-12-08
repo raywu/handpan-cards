@@ -490,6 +490,14 @@ class OptionalPublishTest(unittest.TestCase):
         for page in EMBED_SCALE_PAGES:
             self.assertEqual(read(page).count('<meta name="robots" content="noindex">'), 1)
         preview = read(EMBED_SCALE_PAGES[1])
+        self.assertIn("<title>Add chord cards to your website · Handpan Theory</title>", preview)
+        self.assertIn('<h1 data-label="heading">Add chord cards to your website</h1>', preview)
+        source_copy = preview.partition("const EMBED_PREVIEW_COPY = ")[2]
+        headings, _ = json.JSONDecoder().raw_decode(source_copy)
+        self.assertEqual(headings["zh-Hant"]["heading"], "將和弦卡加到網站")
+        self.assertEqual(headings["zh-Hans"]["heading"], "将和弦卡添加到网站")
+        self.assertEqual(headings["zh-Hant"]["copyCode"], "複製嵌入程式碼")
+        self.assertEqual(headings["zh-Hans"]["copyCode"], "复制嵌入代码")
         current = json.loads(read("data/embed-registry/current.v1.json"))["current"]["builtin.kurd"]
         self.assertIn(f'/embed/v1/scale-preview/?source=registry#id=builtin.kurd&rev={current}', preview)
         self.assertIn('sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"', preview)
