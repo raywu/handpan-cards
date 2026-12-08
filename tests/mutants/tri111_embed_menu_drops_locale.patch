@@ -1,15 +1,13 @@
 # kills: EMBED: Menu carries German and Traditional Chinese into the preview
 # suite: node --test --test-name-pattern ^EMBED:.Menu.carries tests/app.test.js
-# Dropping the active app language opens the catalog preview in English.
+# Dropping the active app language opens the scale preview in English.
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -19695,7 +19695,7 @@ function paintScaleEmbed(view) {
-   if (catalog) {
-     const lang = uiLang();
-     const query = lang === "en" ? "" : "?lang=" + encodeURIComponent(lang);
--    link.setAttribute("href", "/embed/v1/preview/" + query + "#catalog=" + encodeURIComponent(catalog));
-+    link.setAttribute("href", "/embed/v1/preview/" + "#catalog=" + encodeURIComponent(catalog));
-   } else {
-     if (document.activeElement === link) backupOpen.focus();
-     link.removeAttribute("href");
+@@ -20514,5 +20514,5 @@
+   if (pageOpen || aboutOpen || subpage) return { state: "draft" };
+   if (!savedState || savedMode === "protected" || savedRecovery) return { state: "protected" };
+-  const view = { state: "ready", selection: { ...selection }, lang: uiLang(),
++  const view = { state: "ready", selection: { ...selection }, lang: "en",
+     authorityEpoch: savedAuthorityGeneration, collectionId: savedState.collectionId,
+     navigationGeneration, route: location.hash };

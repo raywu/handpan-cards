@@ -5,12 +5,10 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -11174,7 +11174,7 @@ function downloadDeckPDF(variant, btn) {
-   }
+@@ -5999,5 +5999,5 @@
+
+ function englishIsland(lang) {
+-  return lang === "en" ? "" : ' lang="en"';
++  return ' lang="en"';
  }
- 
--const ISLAND = () => (uiLang() === "en" ? "" : ' lang="en"');
-+const ISLAND = () => ' lang="en"';
- function headerHTML(d, ch, n, uiSub) {
-   const deg = d.degrees[String(pc(d, ch.roots[0]))] || "";
-   // The card face carries no controls (menu-shell, 2026-09-28): the print
+ function headerHTML(d, ch, n, uiSub, lang) {

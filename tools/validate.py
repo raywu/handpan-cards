@@ -24,6 +24,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 sys.modules.setdefault("hifi", types.ModuleType("hifi"))  # skip font registration
 import decks as D  # noqa: E402
+import inline_embed_handoff  # noqa: E402
 import inline_engine  # noqa: E402
 import inline_fonts  # noqa: E402
 import make_icons  # noqa: E402
@@ -146,6 +147,8 @@ def main():
     def check_4():
         problems = inline_engine.desync()
         assert not problems, problems
+        index = inline_embed_handoff.INDEX.read_text(encoding="utf-8")
+        assert inline_embed_handoff.replace_region(index) == index, "embed handoff inline region is stale"
     run_check(4, "inlined engine regions == src/engine/ (%s)"
               % ", ".join(inline_engine.MODULES), check_4, failures)
 

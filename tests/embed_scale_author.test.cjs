@@ -1,0 +1,195 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const { test } = require("node:test");
+const { boot } = require("../tools/sandbox.js");
+const { serializeSnapshot } = require("../tools/embed_snapshot_serialize.js");
+const { current } = require("../data/embed-registry/current.v1.json");
+const fixture = require("./fixtures/widget_snapshot_envelope_256.json");
+
+const html = fs.readFileSync(path.resolve(__dirname, "../embed/v1/scale-preview/index.html"), "utf8");
+const data = html.match(/<script type="application\/json" id="registry-data">([^]*?)<\/script>/)[1];
+const scripts = [...html.matchAll(/<script>([^]*?)<\/script>/g)].map(match => new vm.Script(match[1]));
+const app = boot();
+const json = expression => JSON.parse(app.get("JSON.stringify(" + expression + ")"));
+const adapter = {
+  decodeShare: value => json(`HPE.share.decode(${JSON.stringify(value)})`),
+  encodeShare: value => json(`HPE.share.encode(${JSON.stringify(value)})`),
+  materialize: seed => json(`HPE.select.materialize(HPE.core.formatSeed(${JSON.stringify(seed.fields)}),${JSON.stringify(seed.options)})`),
+};
+const origin = "https://127.0.0.1:49171";
+const preview = "/embed/v1/scale-preview/";
+const title = '盤 🪘 + & = # % <chord> "quote" {name}';
+const standard = json('buildGenerated("(D3) A3 Bb3 C4 D4 E4 F4 G4 A4",' + JSON.stringify({ name: title }) + ')');
+const largest = adapter.materialize(adapter.decodeShare(fixture.seed).value);
+const registryWire = (id = "builtin.kurd", lang = "de") =>
+  `?source=registry&lang=${lang}#id=${id}&rev=${current[id]}`;
+
+function snapshotWire(deck = standard, controls = { lang: "zh-Hant" }) {
+  const outcome = serializeSnapshot(deck, controls, adapter);
+  assert.ok(outcome.ok, outcome.code);
+  return outcome.value.search + outcome.value.hash;
+}
+
+function page(wire = "", writeText) {
+  const nodes = new Map();
+  const events = new Map();
+  const root = { activeElement: null, documentElement: { lang: "en" }, referrer: "" };
+  function element(id) {
+    if (!nodes.has(id)) nodes.set(id, {
+      id, value: "", textContent: "", attrs: {}, events: new Map(),
+      contains(node) { return this === node || (id === "preview" && ["brand", "copy-code", "embed-code"].includes(node?.id)); },
+      focus() { root.activeElement = this; },
+      select() { this.selected = this.value; },
+      addEventListener(type, action) { this.events.set(type, action); },
+      setAttribute(name, value) { this.attrs[name] = value; },
+      removeAttribute(name) { delete this.attrs[name]; delete this[name]; },
+    });
+    return nodes.get(id);
+  }
+  for (const name of ["heading", "copyCode", "disclosure", "creditLabel"]) {
+    element("label-" + name).dataset = { label: name };
+  }
+  element("registry-data").textContent = data;
+  root.getElementById = element;
+  root.querySelectorAll = () => [...nodes.values()].filter(node => node.dataset);
+  const options = {
+    atob, btoa, URL, URLSearchParams, TextEncoder, TextDecoder, document: root,
+    location: new URL(preview + wire, origin), navigator: { clipboard: { writeText } },
+    window: { addEventListener(type, action) { events.set(type, action); } },
+  };
+  const context = vm.createContext(options);
+  scripts.forEach(script => script.runInContext(context));
+  return {
+    root, element,
+    setLocationBeforeHashEvent(next) { options.location = new URL(preview + next, origin); },
+    changeWire(next) { options.location = new URL(preview + next, origin); events.get("hashchange")(); },
+    changeBrand(value) { element("brand").value = value; element("brand").events.get("change")(); },
+    clickCopy() { return element("copy-code").events.get("click")(); },
+  };
+}
+
+test("authoring uses the pinned current registry pair, locale and one iframe in all credit choices", async () => {
+  const copied = [];
+  const view = page(registryWire(), text => copied.push(text));
+  const { element } = view;
+  assert.equal(view.root.documentElement.lang, "de");
+  assert.equal(element("preview-title").textContent, "D KURD 10");
+  assert.equal(element("publish-disclosure").hidden, true);
+  assert.match(element("label-copyCode").textContent, /Einbettungscode/);
+  element("brand").focus();
+  for (const brand of ["credit", "co", "none"]) {
+    view.changeBrand(brand);
+    assert.equal(view.root.activeElement, element("brand"));
+    const url = new URL(element("player").src);
+    assert.equal(url.searchParams.get("brand"), brand);
+    assert.equal(url.searchParams.get("lang"), "de");
+    assert.equal(url.hash, "#id=builtin.kurd&rev=" + current["builtin.kurd"]);
+    assert.match(element("embed-code").value, /^<iframe\n[^]*\n<\/iframe>$/);
+    assert.doesNotMatch(element("embed-code").value, /(?:<a\s|linkout|utm_|practice=)/);
+    await view.clickCopy();
+    assert.equal(copied.at(-1), element("embed-code").value);
+  }
+});
+
+test("saved authoring preserves Unicode and the exact fragment, with a localized disclosure and bounded maximum", async () => {
+  const view = page(snapshotWire(), () => Promise.reject(new Error("clipboard refusal")));
+  const { element } = view;
+  const wire = snapshotWire();
+  assert.equal(view.root.documentElement.lang, "zh-Hant");
+  assert.equal(element("preview-title").textContent, title);
+  assert.equal(element("publish-disclosure").hidden, false);
+  assert.match(element("label-disclosure").textContent, /看到這個音階/);
+  assert.equal(new URL(element("player").src).hash, new URL(preview + wire, origin).hash);
+  assert.match(element("embed-code").value, /盤 🪘 \+ &amp; = # % &lt;chord&gt; &quot;quote&quot; &#123;name&#125;/);
+  await view.clickCopy();
+  assert.equal(element("outputs").open, true);
+  assert.equal(view.root.activeElement, element("embed-code"));
+  assert.equal(element("embed-code").selected, element("embed-code").value);
+  assert.match(element("status").textContent, /已選取/);
+  view.changeWire(snapshotWire(largest, { lang: "zh-Hant" }));
+  assert.equal(element("preview").hidden, false);
+  assert.ok(Buffer.byteLength(element("embed-code").value) < 32 * 1024);
+  assert.equal(view.root.activeElement, element("preview-title"));
+});
+
+test("late clipboard refusal cannot focus or copy stale text after source changes", async () => {
+  const writes = [];
+  let finish;
+  const view = page(registryWire(), value => {
+    writes.push(value);
+    return new Promise((resolve, reject) => { finish = { resolve, reject }; });
+  });
+  const { element } = view;
+  element("copy-code").focus();
+  const inFlight = view.clickCopy();
+  view.changeWire(registryWire("guide.neotone"));
+  assert.equal(element("copy-code").attrs["aria-disabled"], "true");
+  await view.clickCopy();
+  assert.equal(writes.length, 1);
+  finish.reject(new Error("old pending clipboard was denied"));
+  await inFlight;
+  assert.equal(element("copy-code").attrs["aria-disabled"], "false");
+  assert.equal(element("outputs").open, false);
+  assert.equal(element("status").textContent, "");
+  assert.equal(view.root.activeElement, element("preview-title"));
+  const currentWrite = view.clickCopy();
+  assert.equal(writes.at(-1), element("embed-code").value);
+  finish.resolve();
+  await currentWrite;
+  assert.match(element("status").textContent, /kopiert/);
+  view.changeWire("?source=registry&lang=de#id=builtin.kurd&rev=" + "0".repeat(64));
+  assert.equal(element("preview").hidden, true);
+  assert.equal(element("error").hidden, false);
+  assert.equal(element("player").src, undefined);
+  assert.equal(element("embed-code").value, "");
+  assert.equal(element("copy-code").disabled, true);
+  assert.match(element("error-message").textContent, /nicht öffnen/);
+});
+
+test("Copy refuses changed URL before the queued hashchange handler", async () => {
+  const writes = [];
+  const view = page(registryWire(), value => writes.push(value));
+  const oldCode = view.element("embed-code").value;
+  view.setLocationBeforeHashEvent(registryWire("guide.neotone"));
+  await view.clickCopy();
+  assert.equal(writes.length, 0, "previous snippet was copied for the new URL");
+  assert.ok(oldCode.includes("builtin.kurd"));
+});
+test("late clipboard success may not announce against a newly changed URL before hashchange", async () => {
+  let finish;
+  const view = page(registryWire(), () => new Promise(resolve => { finish = resolve; }));
+  const pending = view.clickCopy();
+  view.setLocationBeforeHashEvent(registryWire("guide.neotone"));
+  finish();
+  await pending;
+  assert.equal(view.element("status").textContent, "");
+});
+
+test("Copy refuses an unvalidated attribution and ignores a stale deferred fallback", async () => {
+  const writes = [];
+  let refuse;
+  const view = page(registryWire(), snippet => {
+    writes.push(snippet);
+    return new Promise((_, reject) => { refuse = reject; });
+  });
+  const { element } = view;
+  element("brand").value = "none";
+  await view.clickCopy();
+  assert.equal(writes.length, 0);
+  view.changeBrand("none");
+  element("copy-code").focus();
+  const pending = view.clickCopy();
+  assert.equal(writes.length, 1);
+  assert.match(writes[0], /brand=none/);
+  view.setLocationBeforeHashEvent(registryWire("guide.neotone"));
+  refuse(new Error("stale refusal"));
+  await pending;
+  assert.equal(element("outputs").open, false);
+  assert.equal(element("status").textContent, "");
+  assert.equal(view.root.activeElement, element("copy-code"));
+  assert.equal(element("copy-code").disabled, true);
+});

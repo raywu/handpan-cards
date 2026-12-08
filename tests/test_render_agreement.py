@@ -1056,6 +1056,8 @@ class PdfEmitterGeometryTest(unittest.TestCase):
         js = [read(p) for p in sorted(glob.glob(
             os.path.join(paths.ROOT, "src", "engine", "*.js")))]
         html = read(os.path.join(paths.ROOT, "index.html"))
+        # The portable v1 wire reader pins historical bounds independently of rendering.
+        html = re.sub(r"<!-- embed:handoff begin.*?<!-- embed:handoff end -->", "", html, flags=re.S)
         js.append(re.sub(r"<!-- engine:(\w+) begin.*?<!-- engine:\1 end -->",
                          "", html, flags=re.S))
         py = [read(p) for p in sorted(glob.glob(

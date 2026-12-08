@@ -1,0 +1,13 @@
+# kills: EMBED: one activation waits for the unchanged saved collection to finish reconciling
+# suite: node --test --test-name-pattern ^EMBED:.one.activation tests/app.test.js
+# Focus starts a background saved-store reread just before a native keyboard activation.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -20584,5 +20584,5 @@
+     // Focusing the app can start a saved-store reread just before activation.
+     // Wait for that reread without replacing the selection captured on click.
+-    const reconcile = initialReconcile || savedReconciliation;
++    const reconcile = null;
+     if (reconcile && !(await reconcile).ok) {
+       embedStatusKey = "panel.embed_unavailable";
