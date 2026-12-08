@@ -100,7 +100,7 @@
     if (!matchesLocation(selected)) return;
     practiceHelp.hidden = brand.value !== "none";
     practiceHelp.textContent = selected.practicePath
-      ? copyFor("practiceDefault", "Practice this scale opens in a new tab.")
+      ? copyFor("practiceDefault", "“Practice this scale” opens in a new tab.")
       : copyFor("practiceUnavailable", "A practice link is unavailable for this exact layout.");
     const formatted = formatOutput(selected, brand.value, position.value);
     if (!formatted) return showError("INVALID_OUTPUT", true);
