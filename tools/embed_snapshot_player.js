@@ -28,19 +28,29 @@
     "zh-Hans": "在新标签页打开", "zh-Hant": "在新分頁開啟",
   };
 
-  function showPractice(tuning) {
+  function showFooter(tuning) {
     const link = element("snapshot-practice");
+    showAttribution(tuning?.brand);
     if (!link) return;
+    const hint = element("snapshot-practice-hint");
     link.hidden = true;
     link.removeAttribute("href");
-    link.textContent = "";
-    if (!tuning?.practice || tuning.brand !== "none" || !tuning.practicePath || location.protocol !== "https:") return;
+    link.replaceChildren();
+    hint.textContent = "";
+    if (!tuning?.practicePath || location.protocol !== "https:") return;
+    const coBranded = tuning.brand === "co" && (tuning.linkout || window.top === window.self);
+    const unbranded = tuning.brand === "none" && tuning.practice;
+    if (!coBranded && !unbranded) return;
     const url = new URL(tuning.practicePath, location.origin);
     if (url.pathname === "/" && tuning.lang !== "en") url.searchParams.set("lang", tuning.lang);
     link.href = url.href;
-    link.lang = tuning.lang;
-    link.textContent = practiceLabels[tuning.lang];
-    link.setAttribute("aria-label", practiceLabels[tuning.lang] + " (" + newTabLabels[tuning.lang] + ")");
+    link.lang = coBranded ? "en" : tuning.lang;
+    hint.lang = tuning.lang;
+    hint.textContent = newTabLabels[tuning.lang];
+    if (coBranded) link.append(element("attribution-logo").content.cloneNode(true));
+    link.append(document.createTextNode(coBranded ? "Powered by Handpan Theory" : practiceLabels[tuning.lang]),
+      element("snapshot-external-icon").content.cloneNode(true));
+    element("attribution").hidden = true;
     link.hidden = false;
   }
 
@@ -137,8 +147,7 @@
     clearWheel();
     suppressPointerClick = false;
     surface.replaceChildren();
-    showAttribution();
-    showPractice();
+    showFooter();
     surface.style.removeProperty("--root");
     cards = [];
     steps = [];
@@ -161,8 +170,7 @@
       count.hidden = false;
       controls.hidden = cards.length < 2;
       showStep(0);
-      showAttribution(result.value.brand);
-      showPractice(result.value);
+      showFooter(result.value);
       if (restoreFocus) title.focus({ preventScroll: true });
     } catch {
       const search = location.search;
