@@ -195,6 +195,7 @@ html[data-widget-placement] .widget-prompt .bigname{font-family:"Widget Marcellu
 body:not([data-practice-fullscreen]) #controls{width:min(100%,calc(var(--card-width) + 48px))}
 body:not([data-practice-fullscreen]) .flashcard-hint{max-inline-size:calc(var(--card-width) - 50px);margin-inline:auto}
 #controls #fullscreen-enter{position:absolute;inset-inline-end:0;bottom:calc(100% + 4px);width:44px}
+#controls:has(#next[hidden]) #fullscreen-enter{position:static;margin-inline-start:auto}
 #fullscreen-bar{display:flex;justify-content:flex-end;width:var(--card-width)}
 html[data-widget-placement] body[data-practice-fullscreen] main{--card-width:min(456px,100%,max(160px,calc((100dvh - 200px)*63/87)));padding-top:max(12px,env(safe-area-inset-top));padding-bottom:max(12px,env(safe-area-inset-bottom))}
 body[data-practice-fullscreen] :is(#practice-mode,#practice-mode-notice,#snapshot-practice,#attribution,#fullscreen-fallback){display:none}
@@ -10071,7 +10072,12 @@ const EMBED_PRACTICE_COPY = {"en": {"positionLabel": "Controls position", "posit
     pendingResume = null;
     showStep(resume?.index ?? 0);
     if (resume?.flipped) setFlipped(cards[current], true);
-    if (resume) enterFullPracticeFocus();
+    const route = location.search + location.hash;
+    if (resume && history.state?.practiceResume !== route) {
+      // Mark the regular entry too so reloading either view preserves it.
+      history.replaceState({ ...history.state, practiceResume: route }, "");
+      enterFullPracticeFocus();
+    }
   }
 
   fullscreenEnter.addEventListener("click", () => {
@@ -10311,7 +10317,8 @@ const EMBED_PRACTICE_COPY = {"en": {"positionLabel": "Controls position", "posit
       cards = new Array(fullOrder.length);
       steps = [...surface.querySelectorAll("[data-chord]")];
       count.hidden = false;
-      controls.hidden = cards.length < 2;
+      controls.hidden = false;
+      element("previous").hidden = element("next").hidden = cards.length < 2;
       sourceDeck = tuning.deck;
       showFullPracticeStart();
       showFooter(tuning);

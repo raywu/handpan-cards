@@ -16273,6 +16273,25 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         assert.equal(newEasy.active, newEasy.rail[0]);
         assert.notDeepEqual(newEasy.rail, easy.rail);
         assert.equal(newEasy.colored, true);
+
+        const app = require("../tools/sandbox.js").boot();
+        const { serializeSnapshot } = require("../tools/embed_snapshot_serialize.js");
+        const sample = app.get('buildGenerated("(D3) A3 C4 D4", { name: "Single-card fixture" })');
+        const wire = serializeSnapshot({ ok:true, value:sample.value }, { lang:"en" }, {
+          decodeShare: value => app.get(`HPE.share.decode(${JSON.stringify(value)})`),
+          encodeShare: value => app.get(`HPE.share.encode(${JSON.stringify(value)})`),
+          materialize: seed => app.get(`HPE.select.materialize(HPE.core.formatSeed(${JSON.stringify(seed.fields)}), ${JSON.stringify(seed.options)})`),
+        });
+        assert.ok(wire.ok, wire.code);
+        const singleton = playerOrigin + "/embed/v2/scale/" + wire.value.search + wire.value.hash;
+        await b.send("Page.navigate", { url:singleton });
+        await b.waitFor('document.title.startsWith("Single-card fixture")');
+        assert.equal((await view()).count, "1 / 1");
+        assert.equal(await b.eval('return document.getElementById("fullscreen-enter").getBoundingClientRect().height >= 44;'),
+          true, "one-card Full Practice can enter focus");
+        assert.equal(await b.eval('return document.getElementById("next").hidden && document.getElementById("previous").hidden;'), true);
+        await b.click("#fullscreen-enter");
+        await b.waitFor('document.body.hasAttribute("data-practice-fullscreen")');
       }, { fullPractice: true });
     });
 
@@ -16394,12 +16413,31 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         try {
           b.sessionId = sessionId;
           await b.send("Page.bringToFront");
-          await b.waitFor('document.readyState === "complete"');
+          await b.waitFor('location.pathname === "/embed/v2/scale/" && document.readyState === "complete"',
+            { label: "actual resumed popup document" }).catch(async error => {
+            const receipt = await b.eval('return [location.href, document.title, document.body?.innerText.slice(0, 190)];');
+            throw new Error(error.message + ": " + JSON.stringify(receipt), { cause:error });
+          });
           assert.equal(await b.eval(`return document.querySelector(".card") ? "open" :
             document.getElementById("message")?.textContent || document.title;`), "open", "resumed player loads in the popup");
           assert.deepEqual(await b.eval(read), from);
           await b.waitFor('document.body.hasAttribute("data-practice-fullscreen")');
           assert.equal(await b.eval('return document.activeElement.id;'), "fullscreen-exit");
+          const initialHistory = await b.eval("return history.length;");
+          const beforeReload = await b.eval("return performance.timeOrigin;");
+          await b.send("Page.reload");
+          await b.waitFor(`performance.timeOrigin !== ${beforeReload} && document.body?.hasAttribute("data-practice-fullscreen")`);
+          assert.equal(await b.eval("return history.length;"), initialHistory, "reload reuses the current focus history entry");
+          assert.deepEqual(await b.eval(read), from);
+          await b.click("#fullscreen-exit");
+          await b.waitFor('!document.body.hasAttribute("data-practice-fullscreen")',
+            { label: "one Exit click restores the regular resumed tab" });
+          assert.equal(await b.eval('return document.activeElement.id;'), "fullscreen-enter");
+          const afterExit = await b.eval("return performance.timeOrigin;");
+          await b.send("Page.reload");
+          await b.waitFor(`performance.timeOrigin !== ${afterExit} && Boolean(document.querySelector(".card"))`);
+          assert.equal(await b.eval('return document.body.hasAttribute("data-practice-fullscreen");'), false,
+            "reload after Exit keeps the regular view");
         } finally {
           b.sessionId = parent;
           await b.send("Target.closeTarget", { targetId:tab.targetId }, false);

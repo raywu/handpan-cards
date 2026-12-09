@@ -84,7 +84,12 @@
     pendingResume = null;
     showStep(resume?.index ?? 0);
     if (resume?.flipped) setFlipped(cards[current], true);
-    if (resume) enterFullPracticeFocus();
+    const route = location.search + location.hash;
+    if (resume && history.state?.practiceResume !== route) {
+      // Mark the regular entry too so reloading either view preserves it.
+      history.replaceState({ ...history.state, practiceResume: route }, "");
+      enterFullPracticeFocus();
+    }
   }
 
   fullscreenEnter.addEventListener("click", () => {

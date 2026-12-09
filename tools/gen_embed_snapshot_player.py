@@ -107,6 +107,9 @@ def full_practice_player(player):
         ('const result = readLocation(location.search, location.hash);',
          'const result = readFullPracticeLocation(location.search, location.hash);'),
         ('cards = [...surface.querySelectorAll(".card")];', 'cards = new Array(fullOrder.length);'),
+        ('      controls.hidden = cards.length < 2;',
+         '      controls.hidden = false;\n'
+         '      element("previous").hidden = element("next").hidden = cards.length < 2;'),
         ('      showStep(0);\n      showFooter(tuning);\n      sourceDeck = tuning.deck;',
          '      sourceDeck = tuning.deck;\n      showFullPracticeStart();\n      showFooter(tuning);'),
         ('    reverse.append(prompt);', '    reverse.append(prompt);\n'
@@ -144,6 +147,7 @@ def full_practice_template(template, main):
         'body:not([data-practice-fullscreen]) #controls{width:min(100%,calc(var(--card-width) + 48px))}\n'
         'body:not([data-practice-fullscreen]) .flashcard-hint{max-inline-size:calc(var(--card-width) - 50px);margin-inline:auto}\n'
         '#controls #fullscreen-enter{position:absolute;inset-inline-end:0;bottom:calc(100% + 4px);width:44px}\n'
+        '#controls:has(#next[hidden]) #fullscreen-enter{position:static;margin-inline-start:auto}\n'
         '#fullscreen-bar{display:flex;justify-content:flex-end;width:var(--card-width)}\n'
         'html[data-widget-placement] body[data-practice-fullscreen] main{'
         '--card-width:min(456px,100%,max(160px,calc((100dvh - 200px)*63/87)));'
