@@ -1,0 +1,11 @@
+# kills: Full Practice registry generation checks the full guide inventory without changing v1 bytes
+# suite: node --test --test-name-pattern=Full.Practice.registry.generation.checks.the.full.guide.inventory.without.changing.v1.bytes tests/embed_registry_retention.test.cjs
+
+diff --git a/tools/gen_embed_registry.py b/tools/gen_embed_registry.py
+--- a/tools/gen_embed_registry.py
++++ b/tools/gen_embed_registry.py
+@@ -73,3 +73,3 @@ def public_sources(schema=1):
+         ]
+-        data.update(guides.engine(full_rows)["rows"])
++        data.update({})
+     return {

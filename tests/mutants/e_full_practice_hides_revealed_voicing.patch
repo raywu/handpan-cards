@@ -1,0 +1,11 @@
+# kills: EMBED: Full Practice parity keeps full Flashcards and Easy navigation bounded
+# suite: node --test --test-name-pattern ^EMBED:.Full.Practice.parity.keeps.full.Flashcards.and.Easy.navigation.bounded$ tests/e2e.test.js
+
+diff --git a/embed/v2/scale/index.html b/embed/v2/scale/index.html
+--- a/embed/v2/scale/index.html
++++ b/embed/v2/scale/index.html
+@@ -10213,3 +10213,3 @@ const EMBED_PRACTICE_COPY = {"en": {"positionLabel": "Controls position", "posit
+     reverse.append(prompt);
+-    if (isFlashcards()) reverse.insertAdjacentHTML("beforeend", chordLines(deck, chord, lang, palette, pitchColors));
++    if (!isFlashcards()) reverse.insertAdjacentHTML("beforeend", chordLines(deck, chord, lang, palette, pitchColors));
+     inner.append(answer, reverse);

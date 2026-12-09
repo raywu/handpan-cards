@@ -10,42 +10,30 @@ import sys
 sys.dont_write_bytecode = True
 
 ROOT = Path(__file__).resolve().parents[1]
-ARCHIVE = ROOT / "data/embed-registry/archive.v1.json"
-CURRENT = ROOT / "data/embed-registry/current.v1.json"
-PLAYER = "embed/v1/scale/index.html"
-PREVIEW = "embed/v1/scale-preview/index.html"
-MANIFEST = "embed/v1/scale-cohort.v1.json"
-PLAYER_URL = "/embed/v1/scale/"
-PREVIEW_URL = "/embed/v1/scale-preview/"
 
 # The rules are narrow path scopes, including on the canonical public host.
 PLAYER_CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; "
               "base-uri 'none'; form-action 'none'; frame-ancestors https:")
 PREVIEW_CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; frame-src 'self'; "
                "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
-POLICIES = {
-    PLAYER_URL: {"! X-Robots-Tag": "", "X-Robots-Tag": "noindex",
-                 "Referrer-Policy": "no-referrer", "Content-Security-Policy": PLAYER_CSP},
-    PREVIEW_URL: {"! X-Robots-Tag": "", "X-Robots-Tag": "noindex",
-                  "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY",
-                  "Content-Security-Policy": PREVIEW_CSP},
-}
+def policy_blocks(schema):
+    common = ["  ! X-Robots-Tag", "  X-Robots-Tag: noindex", "  Referrer-Policy: no-referrer"]
+    player = f"/embed/v{schema}/scale/"
+    preview = f"/embed/v{schema}/scale-preview/"
+    return {
+        player: "\n".join([player, *common, f"  Content-Security-Policy: {PLAYER_CSP}"]),
+        preview: "\n".join([preview, *common, "  X-Frame-Options: DENY", f"  Content-Security-Policy: {PREVIEW_CSP}"]),
+    }
 
 
-def policy_blocks():
-    return {route: "\n".join([route, *(f"  {key}: {value}" if value else f"  {key}"
-                                      for key, value in rules.items())])
-            for route, rules in POLICIES.items()}
-
-
-def check_policy():
+def check_policy(schema):
     headers = (ROOT / "_headers").read_text()
-    for route, block in policy_blocks().items():
+    sitemap = (ROOT / "sitemap.xml").read_text()
+    for route, block in policy_blocks(schema).items():
         if headers.count("\n" + route + "\n") != 1 or block not in headers.strip().split("\n\n"):
             raise ValueError(f"invalid registry route policy: {route}")
-    sitemap = (ROOT / "sitemap.xml").read_text()
-    if PLAYER_URL in sitemap or PREVIEW_URL in sitemap:
-        raise ValueError("widget routes must stay out of the sitemap")
+        if route in sitemap:
+            raise ValueError("widget routes must stay out of the sitemap")
 
 
 def digest(data):
@@ -56,20 +44,30 @@ def json_bytes(value):
     return (json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n").encode()
 
 
-def archive_inputs():
-    return {"archive": digest(ARCHIVE.read_bytes()), "current": digest(CURRENT.read_bytes())}
+def registry_files(schema):
+    directory = ROOT / "data/embed-registry"
+    return directory / f"archive.v{schema}.json", directory / f"current.v{schema}.json"
 
 
-def manifest(files):
-    return {"schema": 1, "files": {name: digest(body) for name, body in files.items()}, **archive_inputs()}
+def cohort_files(schema):
+    directory = f"embed/v{schema}"
+    return (f"{directory}/scale/index.html", f"{directory}/scale-preview/index.html",
+            f"{directory}/scale-cohort.v{schema}.json")
 
 
-def preflight():
+def manifest(files, schema):
+    archive, current = registry_files(schema)
+    return {"schema": schema, "files": {name: digest(body) for name, body in files.items()},
+            "archive": digest(archive.read_bytes()), "current": digest(current.read_bytes())}
+
+
+def preflight(schema):
     # The publisher only compares committed bytes. It never regenerates them
     # or writes anything until the complete cohort passes.
-    check_policy()
-    actual = (ROOT / MANIFEST).read_bytes()
-    expected = manifest({name: (ROOT / name).read_bytes() for name in (PLAYER, PREVIEW)})
+    check_policy(schema)
+    player, preview, receipt = cohort_files(schema)
+    actual = (ROOT / receipt).read_bytes()
+    expected = manifest({name: (ROOT / name).read_bytes() for name in (player, preview)}, schema)
     if actual != json_bytes(expected):
         raise ValueError("mixed or damaged widget cohort; regenerate the two pages together")
 
@@ -99,21 +97,26 @@ def expected_files(args):
     from gen_embed_scale_author import authoring_page
     from gen_embed_snapshot_player import generate as generate_player
 
-    check_policy()
+    schema = args.schema
+    check_policy(schema)
+    archive_path, current_path = registry_files(schema)
     proof = ["--adopt"] if args.adopt else ["--prior", str(args.prior.resolve())]
     # Freshness, schema/digest checks and the verified previous-release
     # superset must all succeed before emitting either page.
-    verification = subprocess.run([sys.executable, ROOT / "tools/gen_embed_registry.py", "--check", *proof],
+    verification = subprocess.run([sys.executable, ROOT / "tools/gen_embed_registry.py", "--schema",
+                                   str(schema), "--check", *proof],
                                   cwd=ROOT, text=True, capture_output=True, check=False)
     if verification.returncode:
         raise ValueError(verification.stderr.strip())
-    current = read(CURRENT)["current"]
-    routes = practice_routes(read(ARCHIVE), current)
-    player = generate_player(ARCHIVE, authoring_credit=True, practice_routes=routes)
+    current = read(current_path)["current"]
+    routes = practice_routes(read(archive_path), current)
+    player = generate_player(archive_path, authoring_credit=True, practice_routes=routes, registry_schema=schema)
     if player.count('<meta name="robots" content="noindex">') != 1:
         raise ValueError("player must carry exactly one noindex directive")
-    pages = {PLAYER: player.encode(), PREVIEW: authoring_page(ARCHIVE, current["builtin.kurd"], routes).encode()}
-    return {**pages, MANIFEST: json_bytes(manifest(pages))}
+    player_path, preview_path, receipt = cohort_files(schema)
+    preview = authoring_page(archive_path, current["builtin.kurd"], routes, registry_schema=schema)
+    pages = {player_path: player.encode(), preview_path: preview.encode()}
+    return {**pages, receipt: json_bytes(manifest(pages, schema))}
 
 
 def main(argv=None):
@@ -124,12 +127,13 @@ def main(argv=None):
     trust = parser.add_mutually_exclusive_group()
     trust.add_argument("--prior", type=Path)
     trust.add_argument("--adopt", action="store_true")
+    parser.add_argument("--schema", type=int, choices=(1, 2), default=1)
     args = parser.parse_args(argv)
     try:
         if args.preflight:
             if args.prior is not None or args.adopt:
                 raise ValueError("use archive provenance with generation or --check")
-            preflight()
+            preflight(args.schema)
             return 0
         if args.prior is None and not args.adopt:
             raise ValueError("supply the trusted --prior archive or explicit first --adopt")

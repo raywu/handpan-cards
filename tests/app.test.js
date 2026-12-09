@@ -419,8 +419,8 @@ test("the deck picker lists Kurd 10, Amara 10, Amara 9, Hijaz, Pygmy in that ord
     ["D KURD 10", "D AMARA 10", "D AMARA 9", "C# HIJAZ 9", "F3 LOW PYGMY 18"]);
 });
 
-const embedCurrent = require("../data/embed-registry/current.v1.json").current;
-const embedPreviewPath = "/embed/v1/scale-preview/";
+const embedCurrent = require("../data/embed-registry/current.v2.json").current;
+const embedPreviewPath = "/embed/v2/scale-preview/";
 async function clickEmbedMenu(app) {
   const use = () => app.get("openScaleEmbed()");
   const pending = use();

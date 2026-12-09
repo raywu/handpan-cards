@@ -57,6 +57,12 @@ if [ -e embed/v1/scale ] || [ -e embed/v1/scale-preview ] || [ -e embed/v1/scale
     python3 tools/gen_embed_scale_cohort.py --preflight
     scale_cohort="scale scale-preview"
 fi
+full_practice_cohort=
+if [ -e embed/v2 ] ||
+   grep -Eq '^(https://[^/]+)?/embed/v2/(scale|scale-preview)(/|$)' _headers; then
+    python3 tools/gen_embed_scale_cohort.py --schema 2 --preflight
+    full_practice_cohort="scale scale-preview"
+fi
 mkdir -p "$out"
 for f in index.html 404.html sitemap.xml robots.txt llms.txt _headers _redirects og.png apple-touch-icon.png favicon.ico; do
   cp "$f" "$out/$f"
@@ -96,6 +102,10 @@ if [ -d embed/v1 ]; then
     cp "embed/v1/$page/index.html" "$out/embed/v1/$page/index.html"
   done
 fi
+for page in $full_practice_cohort; do
+    mkdir -p "$out/embed/v2/$page"
+    cp "embed/v2/$page/index.html" "$out/embed/v2/$page/index.html"
+done
 if [ -f indexnow-key.txt ]; then
   cp indexnow-key.txt "$out/indexnow-key.txt"
 fi

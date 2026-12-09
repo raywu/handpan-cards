@@ -1,0 +1,11 @@
+# kills: test_full_practice_publisher_requires_the_complete_versioned_cohort
+# suite: python3 -W ignore::ResourceWarning -m unittest -k test_full_practice_publisher_requires_the_complete_versioned_cohort tests.test_site_files
+
+diff --git a/tools/publish.sh b/tools/publish.sh
+--- a/tools/publish.sh
++++ b/tools/publish.sh
+@@ -62,3 +62,3 @@ if [ -e embed/v2 ] ||
+    grep -Eq '^(https://[^/]+)?/embed/v2/(scale|scale-preview)(/|$)' _headers; then
+-    python3 tools/gen_embed_scale_cohort.py --schema 2 --preflight
++    :
+     full_practice_cohort="scale scale-preview"

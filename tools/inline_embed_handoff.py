@@ -18,8 +18,8 @@ MODULES = (
 
 def expected():
     manifest = json.loads((ROOT / "data/decks.json").read_text(encoding="utf-8"))
-    public = json.loads((ROOT / "data/embed-registry/current.v1.json").read_text(encoding="utf-8"))
-    if public.get("schema") != 1 or not isinstance(public.get("current"), dict):
+    public = json.loads((ROOT / "data/embed-registry/current.v2.json").read_text(encoding="utf-8"))
+    if public.get("schema") != 2 or not isinstance(public.get("current"), dict):
         raise ValueError("Invalid embed registry current index")
     ids = {"builtin." + row["id"] for row in manifest}
     revisions = {key: value for key, value in public["current"].items() if key.startswith("builtin.")}

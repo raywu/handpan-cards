@@ -14,16 +14,15 @@ import gen_scale_page as guides
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "data/embed-registry"
-ARCHIVE = "archive.v1.json"
-CURRENT = "current.v1.json"
 NODE = """
 const fs = require("node:fs");
 const { collectSources, planArchive, readArchive, readCurrent } = require(process.argv[1]);
 const input = JSON.parse(fs.readFileSync(0, "utf8"));
 try {
-  const planned = planArchive(input.prior, input.local, collectSources(input.sources));
-  readCurrent(planned.current, readArchive(planned.archive));
-  if (input.check && input.current !== null) readCurrent(input.current, readArchive(input.local));
+  const { schema } = input;
+  const planned = planArchive(input.prior, input.local, collectSources(input.sources, schema), schema);
+  readCurrent(planned.current, readArchive(planned.archive, schema), schema);
+  if (input.check && input.current !== null) readCurrent(input.current, readArchive(input.local, schema), schema);
   process.stdout.write(JSON.stringify(planned));
 } catch (error) {
   console.error(error.message);
@@ -54,7 +53,7 @@ def read_if_present(path):
     return value
 
 
-def public_sources():
+def public_sources(schema=1):
     decks = read(ROOT / "data/decks.json")
     standard = guides.load_rows()
     neotone = guides.load_neotone_row()
@@ -67,6 +66,12 @@ def public_sources():
     # coupling it to any guide's own picked progression or the user's settings.
     preset_rows = [{"slug": "builtin." + deck["id"], "deck": deck["id"], "pick": [1]} for deck in decks]
     data = guides.engine([*guide_rows, *preset_rows])["rows"]
+    if schema == 2:
+        full_rows = [
+            {**row, "pick": list(range(1, data[row["slug"]]["count"] + 1))}
+            for row in guide_rows
+        ]
+        data.update(guides.engine(full_rows)["rows"])
     return {
         "builtins": [
             {"deck": deck, "picks": [n for n in data[row["slug"]]["auto_pick"] if n <= len(deck["chords"])]}
@@ -79,11 +84,11 @@ def public_sources():
     }
 
 
-def planned_registry(prior, local, current, check):
+def planned_registry(prior, local, current, check, schema=1):
     proc = subprocess.run(["node", "-e", NODE, ROOT / "tools/embed_registry.cjs"], cwd=ROOT, text=True,
                           capture_output=True, check=False, input=json.dumps({
                               "prior": prior, "local": local, "current": current, "check": check,
-                              "sources": public_sources(),
+                              "schema": schema, "sources": public_sources(schema),
                           }))
     if proc.returncode:
         raise ValueError(proc.stderr.strip())
@@ -107,8 +112,8 @@ def replace(path, data):
 
 
 def run(args):
-    archive_path = args.output / ARCHIVE
-    current_path = args.output / CURRENT
+    archive_path = args.output / f"archive.v{args.schema}.json"
+    current_path = args.output / f"current.v{args.schema}.json"
     local = read_if_present(archive_path)
     current = read_if_present(current_path)
     if args.adopt and not args.check and (local is not None or current is not None):
@@ -118,7 +123,7 @@ def run(args):
     prior = None if args.adopt else read(args.prior)
     if not args.adopt and prior is None:
         raise ValueError("the trusted prior archive cannot be empty")
-    output = planned_registry(prior, local, current, args.check)
+    output = planned_registry(prior, local, current, args.check, args.schema)
     generated = [(archive_path, rendered(output["archive"])), (current_path, rendered(output["current"]))]
     different = [path for path, data in generated if not path.exists() or path.read_bytes() != data]
     if args.check:
@@ -139,6 +144,8 @@ def main(argv=None):
     provenance.add_argument("--prior", type=Path, help="trusted archive from the independently verified release")
     provenance.add_argument("--adopt", action="store_true", help="explicit first adoption, before any registry was published")
     parser.add_argument("--output", type=Path, default=OUTPUT)
+    parser.add_argument("--schema", type=int, choices=(1, 2), default=1,
+                        help="registry version (2 includes all cards for Full Practice)")
     parser.add_argument("--check", action="store_true", help="check artifact bytes without writing any output")
     try:
         return run(parser.parse_args(argv))

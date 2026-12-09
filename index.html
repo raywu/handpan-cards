@@ -2720,7 +2720,7 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
   const commonJS = typeof module === "object" && module.exports;
   const envelope = commonJS ? require("./embed_snapshot.js") : root.HPEEmbedSnapshot;
   const serializer = commonJS ? require("./embed_snapshot_serialize.js") : root.HPEEmbedSnapshotSerialize;
-  const PREVIEW_PATH = "/embed/v1/scale-preview/";
+  const PREVIEW_PATH = "/embed/v2/scale-preview/";
   const VALIDATION_ORIGIN = "https://preview.invalid";
   const PRESET_ID = /^builtin\.[a-z0-9]+(?:-[a-z0-9]+)*(?![\s\S])/;
   const REVISION = /^[0-9a-f]{64}$/;
@@ -2824,7 +2824,7 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
   else root.HPEEmbedHandoff = api;
 })(globalThis);
 
-const EMBED_PRESET_REVISIONS = Object.freeze({"builtin.amara": "070b9a122f72573e94b37499f63cccf12adb21588600e6b37a4e65fa05605e64", "builtin.amara10": "b7a73b0c8e9b202269bb85c1480306a1dfd47aff3a6deca0cf379ebc5f3b04fb", "builtin.hijaz": "f6d01fa874a6c8e9d53c5e3ce182cfe7017918c53d23e3d229e268af91b991ba", "builtin.kurd": "ec2af6b764f2e61f60cecbfadfd7d84e34d65b13439c78bc30c61f5b3a20124e", "builtin.pygmy": "489c193f21499ba99e48eb4be7fe62b70721c9faf1cf1de762ca9c85a8ce0b8d"});
+const EMBED_PRESET_REVISIONS = Object.freeze({"builtin.amara": "0d3a0a16742cc899a5f7a7960f6db03822ea361e2e44bef791c5b6bbaf3ffb83", "builtin.amara10": "629558caf29f2de607abf9d9deeb0210b245261e157fc1db31852ac11a3e9f81", "builtin.hijaz": "9b26f837e7f979622168013802ae6af29de92e766bbb52c3a4ada73bcd0abef4", "builtin.kurd": "238eb8039e7a97ac089307616f24900f82543c4da532822fa0d5d36bb4ef8af3", "builtin.pygmy": "b96bd285680d663760f7707df8ed6d7921085d32b1ca49185be572d80583a0f4"});
 </script>
 <!-- embed:handoff end -->
 <!-- engine begin -->

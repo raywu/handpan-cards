@@ -1,0 +1,11 @@
+# kills: Full Practice registry retains all 49 ordered cards beside the unchanged v1 starter
+# suite: node --test --test-name-pattern=Full.Practice.registry.retains.all.49.ordered.cards.beside.the.unchanged.v1.starter tests/embed_registry_retention.test.cjs
+
+diff --git a/tools/embed_registry.cjs b/tools/embed_registry.cjs
+--- a/tools/embed_registry.cjs
++++ b/tools/embed_registry.cjs
+@@ -154,3 +154,3 @@ function collectSources({ builtins, guides }, schema = 1) {
+       deck.id + ": source chord pick is out of range");
+-    const cards = schema === 1 ? picks.map(n => ({ ...deck.chords[n - 1], n })) :
++    const cards = schema >= 1 ? picks.map(n => ({ ...deck.chords[n - 1], n })) :
+       deck.chords.map((chord, index) => ({ ...chord, n: index + 1 }));

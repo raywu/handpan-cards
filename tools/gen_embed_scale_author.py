@@ -3,12 +3,12 @@
 import json
 
 from gen_embed_player import read
-from gen_embed_snapshot_player import SNAPSHOT, package_registry, replace_range
+from gen_embed_snapshot_player import SNAPSHOT, package_registry, registry_reader, replace_once, replace_range
 
 ENGINE = ("core", "voicing", "layout", "naming", "select", "share")
 
 
-def authoring_page(archive, version, practice_routes):
+def authoring_page(archive, version, practice_routes, *, registry_schema=1):
     template = read("tools/embed_preview.html")
     heading = "Add chord cards to your website"
     template = template.replace("<title>Embed a scale · Handpan Theory</title>",
@@ -68,7 +68,8 @@ def authoring_page(archive, version, practice_routes):
                                 'button.primary:disabled,button.primary[aria-disabled=true]{opacity:.65;cursor:default}\n</style>')
     template = template.replace('@EMBED_CONTRACT@', '\n\n'.join(
         [read(f"src/engine/{name}.js") for name in ENGINE]
-        + [read(f"tools/{name}.js") for name in (*SNAPSHOT, "embed_registry_runtime")]
+        + [read(f"tools/{name}.js") for name in SNAPSHOT]
+        + [registry_reader(registry_schema)]
     ))
     translations = json.loads(read("tools/embed_preview_locales.json"))
     translations.setdefault("en", {"heading": heading})
@@ -85,10 +86,15 @@ def authoring_page(archive, version, practice_routes):
             pitchOn=main_copy["practice_display.on"],
             pitchOff=main_copy["practice_display.off"],
         )
-    example = "/embed/v1/scale-preview/?source=registry#id=builtin.kurd&rev=" + version
+    example = f"/embed/v{registry_schema}/scale-preview/?source=registry#id=builtin.kurd&rev=" + version
     template = template.replace('@CATALOG_DATA@', "const EMBED_EXAMPLE = " + json.dumps(example) + ";\nconst EMBED_PRACTICE_ROUTES = " + json.dumps(practice_routes) + ";")
     template = template.replace('@PREVIEW_COPY@', "const EMBED_PREVIEW_COPY = " + json.dumps(translations, ensure_ascii=True) + ";")
-    template = template.replace('@EMBED_PREVIEW@', read("tools/embed_scale_author.js"))
+    author = read("tools/embed_scale_author.js")
+    if registry_schema == 2:
+        template = replace_once(template, '<iframe id="player"', '<iframe id="player" allow="fullscreen"')
+        author = replace_once(author, '/embed/v1/scale/', '/embed/v2/scale/')
+        author = replace_once(author, 'referrerpolicy="origin"\',', 'referrerpolicy="origin" allow="fullscreen"\',')
+    template = template.replace('@EMBED_PREVIEW@', author)
     if template.lower().count("</script") != 2:
         raise ValueError("unexpected script close in scale authoring template")
-    return template.replace('\n<script>', '\n' + package_registry(archive) + '\n<script>', 1) + "\n"
+    return template.replace('\n<script>', '\n' + package_registry(archive, registry_schema) + '\n<script>', 1) + "\n"

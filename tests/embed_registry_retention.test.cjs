@@ -29,6 +29,116 @@ function currentSources(catalog = original, index = current) {
 const activeSources = currentSources();
 const publishedRecord = id => activeSources.get(id);
 
+test("Full Practice registry retains all 49 ordered cards beside the unchanged v1 starter", () => {
+  const id = "builtin.kurd";
+  const starter = publishedRecord(id);
+  const deck = require("../data/decks.json").find(deck => deck.id === "kurd");
+  const picks = starter.body.cards.map(card => card.n);
+  const sources = { builtins: [{ deck, picks }], guides: [] };
+  const full = collectSources(sources, 2);
+  const record = full.get(id);
+  assert.equal(record.body.cards.length, 49, "Full Practice must keep every D Kurd 10 card");
+  assert.equal(record.body.schema, 2);
+  assert.deepEqual(record.body.cards.map(card => card.n), Array.from({ length: 49 }, (_, i) => i + 1));
+  assert.deepEqual(picks.map(n => record.body.cards[n - 1]), starter.body.cards);
+
+  const { archive, current: index } = planArchive(null, null, full, 2);
+  const registered = readArchive(archive, 2);
+  readCurrent(index, registered, 2);
+  assert.deepEqual(resolveRegistry(registered, query(id, record.revision)), { ok: true, value: record.body });
+  assert.throws(() => readArchive(archive), /invalid or empty registry archive/);
+  assert.throws(() => readArchive(original, 2), /invalid or empty registry archive/);
+  assert.deepEqual(collectSources(sources).get(id), starter);
+  assert.deepEqual(resolveRegistry(readArchive(original), query(id)), { ok: true, value: starter.body });
+
+  const reordered = withBody(record, body => { [body.cards[0], body.cards[1]] = [body.cards[1], body.cards[0]]; });
+  assert.throws(() => readArchive({ schema: 2, records: [reordered] }, 2), /invalid card/);
+});
+
+test("Full Practice registry generation checks the full guide inventory without changing v1 bytes", () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "embed-full-registry-"));
+  const legacyNames = ["archive.v1.json", "current.v1.json"];
+  const input = name => path.join(root, "data", "embed-registry", name);
+  const output = name => path.join(directory, name);
+  try {
+    for (const name of legacyNames) fs.copyFileSync(input(name), output(name));
+    function generate(...flags) {
+      const result = spawnSync("python3", ["tools/gen_embed_registry.py", "--schema", "2",
+        "--output", directory, ...flags], { cwd: root, encoding: "utf8" });
+      assert.equal(result.status, 0, result.stderr);
+    }
+    generate("--adopt");
+    const archive = JSON.parse(fs.readFileSync(output("archive.v2.json"), "utf8"));
+    const index = JSON.parse(fs.readFileSync(output("current.v2.json"), "utf8"));
+    const records = readArchive(archive, 2);
+    readCurrent(index, records, 2);
+    assert.deepEqual(Object.keys(index.current), Object.keys(current.current));
+    const largest = resolveRegistry(records, query("guide.e-amara-20", index.current["guide.e-amara-20"]));
+    assert.equal(largest.value.cards.length, 77);
+    for (const old of activeSources.values()) {
+      const full = resolveRegistry(records, query(old.id, index.current[old.id]));
+      assert.equal(full.ok, true, old.id);
+      assert.deepEqual(old.body.cards.map(card => full.value.cards[card.n - 1]), old.body.cards, old.id);
+    }
+    for (const name of legacyNames) assert.deepEqual(fs.readFileSync(output(name)), fs.readFileSync(input(name)));
+    generate("--adopt", "--check");
+
+    function packageRegistry(schema) {
+      return spawnSync("python3", ["-c", [
+        "from pathlib import Path", "import sys", "sys.path.insert(0, 'tools')",
+        "from gen_embed_snapshot_player import package_registry",
+        "print(package_registry(Path(sys.argv[1]), int(sys.argv[2])))",
+      ].join("\n"), output("archive.v2.json"), String(schema)], { cwd: root, encoding: "utf8" });
+    }
+    const packed = packageRegistry(2);
+    assert.equal(packed.status, 0, packed.stderr);
+    const payload = packed.stdout.match(/^<script type="application\/json" id="registry-data">([^]*?)<\/script>\s*$/);
+    assert.ok(payload, "full records must use the existing inert registry wrapper");
+    assert.deepEqual(JSON.parse(payload[1]), archive);
+    const refused = packageRegistry(1);
+    assert.notEqual(refused.status, 0);
+    assert.match(refused.stderr, /invalid or empty registry archive/);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("Full Practice registry reaches the existing generated player's resolver", () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "embed-full-player-"));
+  try {
+    const deck = require("../data/decks.json").find(deck => deck.id === "kurd");
+    const id = "builtin.kurd";
+    const sources = collectSources({ builtins: [{ deck, picks: [1] }], guides: [] }, 2);
+    const { archive } = planArchive(null, null, sources, 2);
+    const filename = path.join(directory, "archive.v2.json");
+    fs.writeFileSync(filename, JSON.stringify(archive));
+    const generated = spawnSync("python3", ["-c", [
+      "from pathlib import Path", "import sys", "sys.path.insert(0, 'tools')",
+      "from gen_embed_snapshot_player import generate",
+      "print(generate(Path(sys.argv[1]), authoring_credit=True, registry_schema=2))",
+    ].join("\n"), filename], { cwd: root, encoding: "utf8", maxBuffer: 2 ** 21 });
+    assert.equal(generated.status, 0, generated.stderr);
+    const html = generated.stdout;
+    const data = html.match(/<script type="application\/json" id="registry-data">([^]*?)<\/script>/)[1];
+    const runtime = [...html.matchAll(/<script>([^]*?)<\/script>/g)]
+      .find(match => match[1].includes("root.HPEEmbedRegistryRuntime = api"))[1];
+    const { runInNewContext } = require("node:vm");
+    const globals = { TextDecoder, TextEncoder, URL, URLSearchParams, atob, btoa };
+    runInNewContext(runtime, globals);
+    const lookup = globals.HPEEmbedRegistryRuntime.createResolver(() => data);
+    const revision = sources.get(id).revision;
+    const result = lookup("?source=registry&placement=above", `#id=${id}&rev=${revision}`);
+    assert.equal(result.ok, true, result.code);
+    assert.equal(result.value.picks.length, 49);
+    assert.equal(result.value.deck.chords.length, 49);
+    assert.equal(result.value.deck.chords[48], result.value.picks[48].chord);
+    assert.equal(result.value.deck.chords[48].main, deck.chords[48].main);
+    assert.equal(lookup("?source=registry", `#id=${id}&rev=${current.current[id]}`).code, "UNKNOWN_REGISTRY_REVISION");
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 function withBody(record, change) {
   const body = structuredClone(record.body);
   change(body);
