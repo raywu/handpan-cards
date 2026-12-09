@@ -1,0 +1,14 @@
+# kills: EMBED: copied all-scale placements fit in sandboxed HTTPS frames
+# suite: node --test --test-name-pattern ^EMBED:.copied.all-scale.placements.fit.in.sandboxed.HTTPS.frames$ tests/e2e.test.js
+diff --git a/embed/v1/scale-preview/index.html b/embed/v1/scale-preview/index.html
+--- a/embed/v1/scale-preview/index.html
++++ b/embed/v1/scale-preview/index.html
+@@ -5686,7 +5686,7 @@ const EMBED_PREVIEW_COPY = {"de": {"heading": "Akkordkarten zur Website hinzuf\u
+   const outputs = element("outputs");
+   const maxSnippetBytes = 32 * 1024;
+   const brands = new Set(["co", "none"]);
+-  const heights = Object.freeze({ above: 580, below: 590 });
++  const heights = Object.freeze({ above: 580, below: 520 });
+   const locale = location.search.length <= HPEEmbedSnapshot.MAX_QUERY_LENGTH ? new URLSearchParams(location.search).get("lang") : null;
+   const labels = Object.hasOwn(EMBED_PREVIEW_COPY, locale) ? EMBED_PREVIEW_COPY[locale] : {};
+   const copyFor = (key, fallback = "", name = "") => (labels[key] || fallback).replace("{name}", () => name);

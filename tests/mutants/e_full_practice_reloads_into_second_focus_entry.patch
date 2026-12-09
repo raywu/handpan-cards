@@ -1,0 +1,11 @@
+# kills: EMBED: Full Practice opens a real resumed tab when the maker blocks fullscreen
+# suite: node --test --test-name-pattern ^EMBED:.Full.Practice.opens.a.real.resumed.tab.when.the.maker.blocks.fullscreen$ tests/e2e.test.js
+
+diff --git a/embed/v2/scale/index.html b/embed/v2/scale/index.html
+--- a/embed/v2/scale/index.html
++++ b/embed/v2/scale/index.html
+@@ -10075,3 +10075,3 @@ const EMBED_PRACTICE_COPY = {"en": {"positionLabel": "Controls position", "posit
+     const route = location.search + location.hash;
+-    if (resume && history.state?.practiceResume !== route) {
++    if (resume) {
+       // Mark the regular entry too so reloading either view preserves it.

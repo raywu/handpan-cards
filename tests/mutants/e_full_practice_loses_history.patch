@@ -1,0 +1,11 @@
+# kills: EMBED: Full Practice parity preserves the live card through Main-style focus and history
+# suite: node --test --test-name-pattern ^EMBED:.Full.Practice.parity.preserves.the.live.card.through.Main-style.focus.and.history$ tests/e2e.test.js
+
+diff --git a/embed/v2/scale/index.html b/embed/v2/scale/index.html
+--- a/embed/v2/scale/index.html
++++ b/embed/v2/scale/index.html
+@@ -10062,3 +10062,3 @@ const EMBED_PRACTICE_COPY = {"en": {"positionLabel": "Controls position", "posit
+     if (practiceFullscreen) return;
+-    history.pushState({ ...history.state, practiceFullscreen: location.search + location.hash }, "");
++    history.replaceState({ ...history.state, practiceFullscreen: location.search + location.hash }, "");
+     syncFullPracticeFocus();

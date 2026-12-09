@@ -4,9 +4,10 @@
   const MAX_SHARE_LENGTH = 4096;
   const MAX_PROJECTION_BYTES = 16 * 1024;
   const MAX_PROJECTION_LENGTH = Math.ceil(MAX_PROJECTION_BYTES * 4 / 3);
-  const MAX_QUERY_LENGTH = "?source=snapshot&brand=none&lang=zh-Hant&practice=1".length;
+  const MAX_QUERY_LENGTH = "?source=snapshot&brand=none&lang=zh-Hant&practice=1&placement=above&palette=10&notes=pitch".length;
   const BRANDS = new Set(["credit", "co", "none"]);
   const LOCALES = new Set(["de", "en", "es", "fr", "it", "ja", "zh-Hans", "zh-Hant"]);
+  const PALETTES = new Set(Array.from({ length: 10 }, (_, index) => String(index + 1)));
   const BASE64URL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
   function failure(code) {
@@ -21,7 +22,7 @@
     for (const pair of search.slice(1).split("&")) {
       const [key, value, extra] = pair.split("=");
       if (extra !== undefined || !value || fields.has(key) ||
-          !["source", "brand", "lang", "practice", "linkout"].includes(key)) {
+          !["source", "brand", "lang", "practice", "linkout", "placement", "palette", "notes"].includes(key)) {
         return failure("INVALID_SNAPSHOT_QUERY");
       }
       fields.set(key, value);
@@ -31,12 +32,21 @@
     const lang = fields.get("lang") ?? "en";
     const practice = fields.get("practice");
     const linkout = fields.get("linkout");
+    const placement = fields.get("placement");
+    const palette = fields.get("palette");
+    const notes = fields.get("notes");
     if (source !== "snapshot" || !BRANDS.has(brand) || !LOCALES.has(lang) ||
         (practice !== undefined && (practice !== "1" || brand !== "none")) ||
-        (linkout !== undefined && (linkout !== "1" || brand !== "co"))) {
+        (linkout !== undefined && (linkout !== "1" || brand !== "co")) ||
+        (placement !== undefined && placement !== "above" && placement !== "below") ||
+        (palette !== undefined && !PALETTES.has(palette)) ||
+        (notes !== undefined && notes !== "pitch")) {
       return failure("INVALID_SNAPSHOT_QUERY");
     }
-    return { ok: true, value: { source, brand, lang, ...(practice && { practice: true }), ...(linkout && { linkout: true }) } };
+    return { ok: true, value: { source, brand, lang,
+      ...(practice && { practice: true }), ...(linkout && { linkout: true }), ...(placement && { placement }),
+      ...(palette && { palette: Number(palette) }), ...(notes && { pitchColors: true }),
+    } };
   }
 
   function readProjection(encoded) {
@@ -89,7 +99,7 @@
     return { ok: true, value: { share, projection: projection.value } };
   }
 
-  const api = { MAX_SHARE_LENGTH, MAX_PROJECTION_BYTES, readSnapshotQuery, readSnapshotFragment };
+  const api = { MAX_SHARE_LENGTH, MAX_PROJECTION_BYTES, MAX_QUERY_LENGTH, readSnapshotQuery, readSnapshotFragment };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.HPEEmbedSnapshot = api;
 })(globalThis);

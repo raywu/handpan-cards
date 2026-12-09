@@ -97,7 +97,7 @@ A chord-card system for handpans, two outputs from one data source:
   `claude/dev-unrevert-<lane>` PR before the next main-to-dev sync. The owner's
   dev-merge grant covers `claude/dev-sync-*`, `claude/dev-revert-*` and
   `claude/dev-unrevert-*` PRs.
-- At most two releases hold open main PRs at once (one UI, one non-UI). A release whose gates have passed is merged or explicitly re-ordered by the owner within a day; new lanes wait.
+- Open a release's Main PR and its DEV companion as soon as the same-head candidate is ready for hosted checks. Other open PRs may proceed independently. A release whose gates have passed is merged or explicitly re-ordered by the owner within a day.
 - Before deleting a lane branch confirm `gh pr list --head <b> --base main --state merged`.
 - DEV: https://handpan-cards-dev.pages.dev/ (from `dev`, noindex). Analytics never run
   on DEV or local hosts (`analyticsAllowed()`; conditions in `docs/CARD-SPEC.md`).

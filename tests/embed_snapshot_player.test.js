@@ -7,9 +7,10 @@ const { test } = require("node:test");
 const { runInNewContext } = require("node:vm");
 const envelope = require("../tools/embed_snapshot.js");
 const resolver = require("../tools/embed_snapshot_resolve.js");
+const EMBED_PRACTICE_COPY = require("../tools/embed_practice_locales.json");
 
 test("a partial Traditional Chinese player link shows a localized refusal", () => {
-  const document = { documentElement: { lang: "en" } };
+  const document = { documentElement: { lang: "en", dataset: {} } };
   const message = {};
   const noop = () => {};
   const source = readFileSync(join(__dirname, "../tools/embed_snapshot_player.js"), "utf8");
@@ -17,14 +18,15 @@ test("a partial Traditional Chinese player link shows a localized refusal", () =
     HPE: { cardRender: {} },
     HPEEmbedSnapshot: envelope,
     HPEEmbedSnapshotResolve: resolver,
+    EMBED_PRACTICE_COPY,
     document,
     location: { search: "?source=snapshot&lang=zh-Hant", hash: "#s=partial" },
-    element: () => null,
+    element: id => ["snapshot-practice", "attribution"].includes(id) ? null : { addEventListener: noop, setAttribute: noop },
     clearDrag: noop, clearMotion: noop, clearWheel: noop,
     suppressPointerClick: false,
     surface: { replaceChildren: noop, style: { removeProperty: noop } },
     cards: [], steps: [], current: 0,
-    message, title: {}, announcement: {}, count: {}, controls: {},
+    message, title: {}, announcement: {}, count: {}, controls: { setAttribute: noop },
   });
   assert.equal(document.documentElement.lang, "zh-Hant");
   assert.equal(message.textContent, "無法開啟此音階。");
@@ -68,7 +70,8 @@ test("footer gates copied branding links and clears links when the exact destina
   const render = runInNewContext(source + "\nshowFooter;", {
     HPE: { cardRender: {} },
     document: { createTextNode: text => text },
-    element: id => elements[id],
+    EMBED_PRACTICE_COPY,
+    element: id => elements[id] || { addEventListener() {} },
     location: { origin: "https://example.test", protocol: "https:" },
     URL, window,
   });
@@ -94,4 +97,35 @@ test("footer gates copied branding links and clears links when the exact destina
   assert.deepEqual(link.children, []);
   assert.equal(hint.textContent, "");
   assert.equal(credit.hidden, false);
+});
+
+test("widget color rendering preserves the saved deck and follows the independent color settings", () => {
+  const noop = () => {};
+  const source = readFileSync(join(__dirname, "../tools/embed_snapshot_player.js"), "utf8");
+  const original = { root: "#111111", tone: "#222222", ga: "#333333", gb: "#444444" };
+  const calls = [];
+  const widget = runInNewContext(source + "\n({ displayDeck, chordDiagram, chordLines });", {
+    HPE: {
+      select: { PALETTES: [{ root: "#C9971E", tone: "#6D40A3" }] },
+      cardRender: {
+        pan(deck, chord, { pitchColors } = {}) { calls.push([deck, chord, pitchColors]); return "diagram"; },
+        linesHTML(deck) { return `<span style="color:${deck.colors.root}">A</span><span style="color:${deck.colors.tone}">C</span>`; },
+      },
+    },
+    EMBED_PRACTICE_COPY,
+    element: () => ({ addEventListener: noop }),
+  });
+  const saved = { colors: original };
+  assert.equal(widget.displayDeck(saved, null), saved);
+  const colored = widget.displayDeck(saved, 1);
+  assert.equal(saved.colors, original);
+  assert.equal(colored.colors.ga, original.ga);
+  assert.equal(colored.colors.gb, original.gb);
+  const chord = {};
+  assert.equal(widget.chordDiagram(colored, chord, true), "diagram");
+  assert.deepEqual(calls[0], [colored, chord, true]);
+  assert.match(widget.chordLines(colored, chord, "en", 1, false), /--palette-band:#C9971E/);
+  assert.match(widget.chordLines(colored, chord, "en", 1, false), /style="color:#6D40A3"/);
+  assert.doesNotMatch(widget.chordLines(colored, chord, "en", 1, true), /--palette-band/);
+  assert.doesNotMatch(widget.chordLines(saved, chord, "en", null, false), /--palette-band/);
 });

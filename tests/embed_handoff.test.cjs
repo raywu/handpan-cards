@@ -11,9 +11,9 @@ const { readSnapshotFragment } = require("../tools/embed_snapshot.js");
 const { resolveSnapshot } = require("../tools/embed_snapshot_resolve.js");
 const { seed: largestSeed } = require("./fixtures/widget_snapshot_envelope_256.json");
 const presets = require("../data/decks.json");
-const { current } = require("../data/embed-registry/current.v1.json");
+const { current } = require("../data/embed-registry/current.v2.json");
 
-const PREVIEW = "/embed/v1/scale-preview/";
+const PREVIEW = "/embed/v2/scale-preview/";
 const ORIGIN = "https://handpan-theory.test";
 const NOTES = "(D3) A3 Bb3 C4 D4 E4 F4 G4 A4 C5";
 const PYG = "(F3) G3 Ab3 C4 Eb4 F4 G4 Ab4 C5 Eb5 | F5 G5 [C3] [Db3] [Eb3] [Bb3] [Db4] [Ab5]";

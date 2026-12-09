@@ -1,0 +1,11 @@
+# kills: widget color rendering preserves the saved deck and follows the independent color settings
+# suite: node --test --test-name-pattern=widget.color.rendering.preserves.the.saved.deck.and.follows.the.independent.color.settings tests/embed_snapshot_player.test.js
+
+diff --git a/tools/embed_snapshot_player.js b/tools/embed_snapshot_player.js
+--- a/tools/embed_snapshot_player.js
++++ b/tools/embed_snapshot_player.js
+@@ -212,3 +212,3 @@
+   function chordDiagram(deck, chord, pitchColors) {
+-    return pitchColors ? pan(deck, chord, { pitchColors }) : pan(deck, chord);
++    return pan(deck, chord);
+   }

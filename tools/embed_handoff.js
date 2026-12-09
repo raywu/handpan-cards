@@ -4,7 +4,7 @@
   const commonJS = typeof module === "object" && module.exports;
   const envelope = commonJS ? require("./embed_snapshot.js") : root.HPEEmbedSnapshot;
   const serializer = commonJS ? require("./embed_snapshot_serialize.js") : root.HPEEmbedSnapshotSerialize;
-  const PREVIEW_PATH = "/embed/v1/scale-preview/";
+  const PREVIEW_PATH = "/embed/v2/scale-preview/";
   const VALIDATION_ORIGIN = "https://preview.invalid";
   const PRESET_ID = /^builtin\.[a-z0-9]+(?:-[a-z0-9]+)*(?![\s\S])/;
   const REVISION = /^[0-9a-f]{64}$/;

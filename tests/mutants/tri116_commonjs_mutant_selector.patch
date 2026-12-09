@@ -1,0 +1,14 @@
+# kills: a CommonJS --test-name-pattern can select a mutant's named test
+# suite: node --test --test-name-pattern ^a.CommonJS.--test-name-pattern.can.select.a.mutant.s.named.test$ tests/mutation_harness.test.js
+diff --git a/tests/mutation_harness.test.js b/tests/mutation_harness.test.js
+--- a/tests/mutation_harness.test.js
++++ b/tests/mutation_harness.test.js
+@@ -1367,7 +1367,7 @@ function resolveSelection(root, suite, kills) {
+     const pattern = words[idx].includes("=")
+       ? words[idx].split("=").slice(1).join("=")
+       : words[idx + 1];
+-    const jsFiles = words.filter((w) => /\.test\.(?:js|cjs)$/.test(w));
++    const jsFiles = words.filter((w) => w.endsWith(".test.js"));
+     let re;
+     try {
+       re = new RegExp(pattern);

@@ -34,43 +34,135 @@ function snapshotWire(deck = standard, controls = { lang: "zh-Hant" }) {
   return outcome.value.search + outcome.value.hash;
 }
 
-function page(wire = "", writeText) {
+function page(wire = "", writeText, { manualPreview = false } = {}) {
   const nodes = new Map();
   const events = new Map();
+  const previewMessages = [];
+  const timers = new Set();
+  class PreviewChannel {
+    constructor() {
+      this.port1 = { close() { this.closed = true; } };
+      this.port2 = { deliver: data => this.port1.onmessage?.({ data }) };
+      this.port1.postMessage = data => {
+        previewMessages.push({ data, port: this.port2 });
+        if (!manualPreview) this.port2.deliver({ ...data, type: "applied" });
+      };
+    }
+  }
   const root = { activeElement: null, documentElement: { lang: "en" }, referrer: "" };
   function element(id) {
-    if (!nodes.has(id)) nodes.set(id, {
+    if (!nodes.has(id)) nodes.set(id, newNode(id));
+    return nodes.get(id);
+  }
+  function newNode(id) {
+    return {
       id, value: "", textContent: "", attrs: {}, events: new Map(),
+      className: "", style: { setProperty() {} }, children: [],
       contains(node) { return this === node || (id === "preview" && ["brand", "copy-code", "embed-code"].includes(node?.id)); },
       focus() { root.activeElement = this; },
       select() { this.selected = this.value; },
       addEventListener(type, action) { this.events.set(type, action); },
       setAttribute(name, value) { this.attrs[name] = value; },
       removeAttribute(name) { delete this.attrs[name]; delete this[name]; },
-    });
-    return nodes.get(id);
+      append(node) { this.children.push(node); },
+      cloneNode() { return newNode(id); },
+      replaceWith(frame) {
+        nodes.set(id, frame);
+        frame.events.get("load")();
+      },
+      contentWindow: {
+        postMessage(hello, origin, [port]) {
+          assert.equal(hello.type, "handpan-author-preview-v1");
+          assert.equal(origin, "*");
+          port.deliver({ type: "ready" });
+        },
+      },
+    };
   }
-  for (const name of ["heading", "copyCode", "disclosure", "creditLabel"]) {
-    element("label-" + name).dataset = { label: name };
+  const placementLabels = { positionLabel: "Controls position", positionAbove: "Above card", positionBelow: "Below card" };
+  for (const name of ["heading", "copyCode", "disclosure", "creditLabel", ...Object.keys(placementLabels)]) {
+    const label = element("label-" + name);
+    label.dataset = { label: name };
+    label.textContent = placementLabels[name] || "";
   }
   element("registry-data").textContent = data;
   root.getElementById = element;
+  root.createElement = () => newNode("");
   root.querySelectorAll = () => [...nodes.values()].filter(node => node.dataset);
   const options = {
     atob, btoa, URL, URLSearchParams, TextEncoder, TextDecoder, document: root,
+    MessageChannel: PreviewChannel,
+    setTimeout(callback) { timers.add(callback); return callback; },
+    clearTimeout(callback) { timers.delete(callback); },
     location: new URL(preview + wire, origin), navigator: { clipboard: { writeText } },
     window: { addEventListener(type, action) { events.set(type, action); } },
   };
   const context = vm.createContext(options);
   scripts.forEach(script => script.runInContext(context));
   return {
-    root, element,
+    root, element, previewMessages,
+    expirePreview() { for (const callback of [...timers]) callback(); },
     setLocationBeforeHashEvent(next) { options.location = new URL(preview + next, origin); },
     changeWire(next) { options.location = new URL(preview + next, origin); events.get("hashchange")(); },
     changeBrand(value) { element("brand").value = value; element("brand").events.get("change")(); },
     clickCopy() { return element("copy-code").events.get("click")(); },
   };
 }
+
+test("author copy waits for the preview to apply prefilled colors", async () => {
+  const writes = [];
+  const wire = registryWire("builtin.kurd", "en");
+  const [search, hash] = wire.split("#");
+  const view = page(search + "&palette=10&notes=pitch#" + hash, text => writes.push(text),
+    { manualPreview: true });
+  const palettes = view.element("palette-choices").children;
+  assert.deepEqual(palettes.map(button => button.attrs["aria-label"]),
+    [1, 4, 2, 5, 7, 9, 3, 6, 8, 10].map(id => `Palette ${id}`), "paired widget palette order");
+  assert.deepEqual(palettes.filter(button => button.attrs["aria-pressed"] === "true")
+    .map(button => button.attrs["aria-label"]), ["Palette 10"]);
+  const frame = view.element("player");
+  assert.equal(view.element("copy-code").disabled, true);
+  assert.equal(view.element("embed-code").value, "");
+  const src = new URL(frame.src);
+  assert.equal(src.searchParams.get("palette"), "10");
+  assert.equal(src.searchParams.get("notes"), "pitch");
+  assert.equal(src.hash, "#" + hash);
+  await view.clickCopy();
+  assert.deepEqual(writes, []);
+  const first = view.previewMessages.at(-1);
+  view.element("pitch-toggle").events.get("click")();
+  const latest = view.previewMessages.at(-1);
+  assert.equal(view.element("player"), frame, "editing colors keeps the original document");
+  first.port.deliver({ ...first.data, type: "applied" });
+  assert.equal(view.element("copy-code").disabled, true);
+  latest.port.deliver({ ...latest.data, type: "applied" });
+  assert.equal(view.element("copy-code").disabled, false);
+  await view.clickCopy();
+  assert.match(writes[0], /&amp;palette=10/);
+  assert.doesNotMatch(writes[0], /notes=pitch|name="handpan-author-preview/);
+});
+
+test("author retry retires the timed-out preview and restores focus after acknowledgement", () => {
+  const view = page(registryWire(), () => {}, { manualPreview: true });
+  const { element } = view;
+  const original = element("player");
+  const timedOut = view.previewMessages.at(-1);
+  view.expirePreview();
+  const retry = element("preview-retry");
+  assert.equal(retry.hidden, false);
+  assert.equal(element("copy-code").disabled, true);
+  assert.equal(element("embed-code").value, "");
+  retry.focus();
+  retry.events.get("click")();
+  assert.notEqual(element("player"), original);
+  timedOut.port.deliver({ ...timedOut.data, type: "applied" });
+  assert.equal(element("copy-code").disabled, true);
+  const fresh = view.previewMessages.at(-1);
+  fresh.port.deliver({ ...fresh.data, type: "applied" });
+  assert.equal(element("copy-code").disabled, false);
+  assert.equal(retry.hidden, true);
+  assert.equal(view.root.activeElement, element("pitch-toggle"));
+});
 
 test("authoring uses the pinned current registry pair, locale and one iframe for each supported branding choice", async () => {
   const copied = [];
@@ -98,35 +190,42 @@ test("authoring uses the pinned current registry pair, locale and one iframe for
   }
 });
 
-test("eligible Unbranded embeds include practice by default and honor opt-out", async () => {
+test("authoring previews and copies both positions with a default unbranded practice link", async () => {
   const copied = [];
   const view = page(registryWire(), text => copied.push(text));
   const { element } = view;
-  const practiceFlag = () => new URL(element("player").src).searchParams.get("practice");
-  assert.equal(element("practice-option").hidden, true);
+  const url = () => new URL(element("player").src);
+  assert.equal(url().searchParams.get("placement"), "above");
+  assert.match(element("embed-code").value, /height:580px/);
+  assert.doesNotMatch(html, /type="checkbox" id="practice"/);
+  const labels = ["positionLabel", "positionAbove", "positionBelow"];
+  const english = ["Controls position", "Above card", "Below card"];
+  for (const lang of ["de", "en", "es", "fr", "it", "ja", "zh-Hans", "zh-Hant"]) {
+    const localized = page(registryWire("builtin.kurd", lang), () => {});
+    const copy = labels.map(label => localized.element("label-" + label).textContent);
+    assert.ok(copy.every(Boolean), lang);
+    if (lang === "en") assert.deepEqual(copy, english);
+    else assert.ok(copy.every((label, index) => label !== english[index]), lang);
+  }
+
+
   view.changeBrand("none");
-  assert.equal(element("practice-option").hidden, false);
-  assert.equal(element("practice").checked, true);
-  assert.equal(practiceFlag(), "1");
+  element("position").value = "below";
+  element("position").events.get("change")();
+  assert.equal(url().searchParams.get("placement"), "below");
+  assert.equal(url().searchParams.get("practice"), "1");
+  assert.equal(url().searchParams.has("linkout"), false);
+  assert.equal(url().hash, "#id=builtin.kurd&rev=" + current["builtin.kurd"]);
+  assert.match(element("embed-code").value, /height:590px/);
   await view.clickCopy();
+  assert.match(copied.at(-1), /&amp;placement=below/);
   assert.match(copied.at(-1), /&amp;practice=1/);
   assert.doesNotMatch(copied.at(-1), /utm_|linkout/);
 
-  element("practice").checked = false;
-  element("practice").events.get("change")();
-  assert.equal(practiceFlag(), null);
-  await view.clickCopy();
-  assert.doesNotMatch(copied.at(-1), /practice=/);
-
-  view.changeBrand("co");
-  assert.equal(practiceFlag(), null);
-  view.changeBrand("none");
-  assert.equal(practiceFlag(), "1");
   view.changeWire(registryWire("builtin.amara"));
-  assert.equal(practiceFlag(), null);
+  assert.equal(url().searchParams.has("practice"), false);
   view.changeWire(snapshotWire(standard, { brand: "none" }));
-  assert.equal(element("practice").checked, true);
-  assert.equal(practiceFlag(), "1");
+  assert.equal(url().searchParams.get("practice"), "1");
 
   const { cases } = require("./fixtures/widget_snapshot_projection_v1.json");
   const { entries } = require("./fixtures/share_links_v1/v6.json");
@@ -134,9 +233,8 @@ test("eligible Unbranded embeds include practice by default and honor opt-out", 
   const share = entries.find(entry => entry.id === "pygmy-angles-one-moved").link;
   view.changeWire("?source=snapshot&brand=none#s=" + share + "&p=" +
     Buffer.from(JSON.stringify(drawing)).toString("base64url"));
-  assert.equal(element("practice").disabled, true);
-  assert.equal(element("practice").checked, false);
-  assert.equal(practiceFlag(), null);
+  assert.equal(url().searchParams.has("practice"), false);
+  assert.equal(element("practice-help").hidden, false);
 });
 
 test("saved authoring preserves Unicode and the exact fragment, with a localized disclosure and bounded maximum", async () => {

@@ -1,0 +1,16 @@
+# kills: new widget placement is bounded and optional on old links
+# suite: node --test --test-name-pattern ^new.widget.placement.is.bounded.and.optional.on.old.links$ tests/embed_snapshot.test.js
+diff --git a/tools/embed_snapshot.js b/tools/embed_snapshot.js
+--- a/tools/embed_snapshot.js
++++ b/tools/embed_snapshot.js
+@@ -35,9 +35,9 @@
+     if (source !== "snapshot" || !BRANDS.has(brand) || !LOCALES.has(lang) ||
+         (practice !== undefined && (practice !== "1" || brand !== "none")) ||
+         (linkout !== undefined && (linkout !== "1" || brand !== "co")) ||
+-        (placement !== undefined && placement !== "above" && placement !== "below") ||
++        (placement !== undefined && placement !== "above") ||
+         (palette !== undefined && !PALETTES.has(palette)) ||
+         (notes !== undefined && notes !== "pitch")) {
+       return failure("INVALID_SNAPSHOT_QUERY");
+     }
+     return { ok: true, value: { source, brand, lang,

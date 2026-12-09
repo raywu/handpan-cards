@@ -1,0 +1,15 @@
+# kills: EMBED: all-scale color preserves saved snapshot paint and readable explicit colors
+# suite: node --test --test-name-pattern=EMBED:.all-scale.color.preserves.saved.snapshot.paint.and.readable.explicit.colors tests/e2e.test.js
+
+diff --git a/embed/v1/scale/index.html b/embed/v1/scale/index.html
+--- a/embed/v1/scale/index.html
++++ b/embed/v1/scale/index.html
+@@ -182,7 +182,7 @@ html[data-widget-placement] .widget-prompt .bigname{font-family:"Widget Marcellu
+   box-shadow:inset 0 -.29em var(--pitch-color);
+ }
+ .lines[data-pitch-colors] .badge { color:#92510f; }
+-.lines [data-palette-band]{color:#242424;box-shadow:inset 0 -.29em var(--palette-band)}
++.lines [data-palette-band]{color:#f0f0f0;box-shadow:inset 0 -.29em var(--palette-band)}
+ #snapshot-practice{order:3}
+ #snapshot-practice[hidden]{display:none}
+ #snapshot-practice svg:first-child:not(:last-child){width:19px;height:19px}

@@ -1,0 +1,14 @@
+# kills: authoring previews and copies both positions with a default unbranded practice link
+# suite: node --test --test-name-pattern ^authoring.previews.and.copies.both.positions.with.a.default.unbranded.practice.link$ tests/embed_scale_author.test.cjs
+diff --git a/embed/v1/scale-preview/index.html b/embed/v1/scale-preview/index.html
+--- a/embed/v1/scale-preview/index.html
++++ b/embed/v1/scale-preview/index.html
+@@ -5921,7 +5921,7 @@ const EMBED_PREVIEW_COPY = {"de": {"heading": "Akkordkarten zur Website hinzuf\u
+     selected = { requestSearch, requestHash, source, lang, name: deck.name, hash, practicePath };
+     heading.textContent = selected.name;
+     brand.value = initialBrand === "credit" ? "co" : initialBrand;
+-    position.value = placement || "above";
++    position.value = placement || "below";
+     palette = result.value.palette ?? null;
+     pitchColors = Boolean(result.value.pitchColors);
+     updateColors();

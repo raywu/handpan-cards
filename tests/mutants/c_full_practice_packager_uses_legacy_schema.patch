@@ -1,0 +1,11 @@
+# kills: Full Practice registry generation checks the full guide inventory without changing v1 bytes
+# suite: node --test --test-name-pattern=Full.Practice.registry.generation.checks.the.full.guide.inventory.without.changing.v1.bytes tests/embed_registry_retention.test.cjs
+
+diff --git a/tools/gen_embed_snapshot_player.py b/tools/gen_embed_snapshot_player.py
+--- a/tools/gen_embed_snapshot_player.py
++++ b/tools/gen_embed_snapshot_player.py
+@@ -44,3 +44,3 @@ def package_registry(archive_path, schema=1):
+             'const { readArchive } = require(process.argv[1]);'
+-            'readArchive(JSON.parse(require("node:fs").readFileSync(0, "utf8")), Number(process.argv[2]));'
++            'readArchive(JSON.parse(require("node:fs").readFileSync(0, "utf8")), 1);'
+         ), ROOT / "tools/embed_registry.cjs", str(schema)],

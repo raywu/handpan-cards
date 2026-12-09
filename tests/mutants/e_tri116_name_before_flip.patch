@@ -1,0 +1,14 @@
+# kills: EMBED: all-scale practice modes reveal the Flashcard answer only on flip
+# suite: node --test --test-name-pattern ^EMBED:.all-scale.practice.modes.reveal.the.Flashcard.answer.only.on.flip$ tests/e2e.test.js
+diff --git a/embed/v1/scale/index.html b/embed/v1/scale/index.html
+--- a/embed/v1/scale/index.html
++++ b/embed/v1/scale/index.html
+@@ -9811,7 +9811,7 @@ const EMBED_PRACTICE_COPY = {"en": {"positionLabel": "Controls position", "posit
+     if (!isFlashcards() || card.hidden) return;
+     const hint = element("flashcard-hint");
+     const button = flipButton(card);
+-    const face = element(flipped ? button.dataset.name : button.dataset.notes);
++    const face = element(button.dataset.name);
+     hint.textContent = flipped ? practiceCopy.hintNotes : practiceCopy.hintName;
+     announcement.textContent = flipped
+       ? `${practiceCopy.card} ${current + 1} / ${cards.length}. ${face.textContent}`
