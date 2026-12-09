@@ -16413,11 +16413,14 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         try {
           b.sessionId = sessionId;
           await b.send("Page.bringToFront");
+          // Chrome may commit the fixture's self-signed certificate interstitial
+          // before CDP can attach to the newly opened tab. Trust the fixture on
+          // this target as on its opener, then reload only that interstitial.
+          await b.send("Security.setIgnoreCertificateErrors", { ignore: true });
+          await b.waitFor('location.href !== "about:blank" && document.readyState === "complete"');
+          if (await b.eval('return location.protocol === "chrome-error:";')) await b.send("Page.reload");
           await b.waitFor('location.pathname === "/embed/v2/scale/" && document.readyState === "complete"',
-            { label: "actual resumed popup document" }).catch(async error => {
-            const receipt = await b.eval('return [location.href, document.title, document.body?.innerText.slice(0, 190)];');
-            throw new Error(error.message + ": " + JSON.stringify(receipt), { cause:error });
-          });
+            { label: "actual resumed popup document" });
           assert.equal(await b.eval(`return document.querySelector(".card") ? "open" :
             document.getElementById("message")?.textContent || document.title;`), "open", "resumed player loads in the popup");
           assert.deepEqual(await b.eval(read), from);
