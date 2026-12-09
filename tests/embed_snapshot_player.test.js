@@ -98,3 +98,34 @@ test("footer gates copied branding links and clears links when the exact destina
   assert.equal(hint.textContent, "");
   assert.equal(credit.hidden, false);
 });
+
+test("widget color rendering preserves the saved deck and follows the independent color settings", () => {
+  const noop = () => {};
+  const source = readFileSync(join(__dirname, "../tools/embed_snapshot_player.js"), "utf8");
+  const original = { root: "#111111", tone: "#222222", ga: "#333333", gb: "#444444" };
+  const calls = [];
+  const widget = runInNewContext(source + "\n({ displayDeck, chordDiagram, chordLines });", {
+    HPE: {
+      select: { PALETTES: [{ root: "#C9971E", tone: "#6D40A3" }] },
+      cardRender: {
+        pan(deck, chord, { pitchColors } = {}) { calls.push([deck, chord, pitchColors]); return "diagram"; },
+        linesHTML(deck) { return `<span style="color:${deck.colors.root}">A</span><span style="color:${deck.colors.tone}">C</span>`; },
+      },
+    },
+    EMBED_PRACTICE_COPY,
+    element: () => ({ addEventListener: noop }),
+  });
+  const saved = { colors: original };
+  assert.equal(widget.displayDeck(saved, null), saved);
+  const colored = widget.displayDeck(saved, 1);
+  assert.equal(saved.colors, original);
+  assert.equal(colored.colors.ga, original.ga);
+  assert.equal(colored.colors.gb, original.gb);
+  const chord = {};
+  assert.equal(widget.chordDiagram(colored, chord, true), "diagram");
+  assert.deepEqual(calls[0], [colored, chord, true]);
+  assert.match(widget.chordLines(colored, chord, "en", 1, false), /--palette-band:#C9971E/);
+  assert.match(widget.chordLines(colored, chord, "en", 1, false), /style="color:#6D40A3"/);
+  assert.doesNotMatch(widget.chordLines(colored, chord, "en", 1, true), /--palette-band/);
+  assert.doesNotMatch(widget.chordLines(saved, chord, "en", null, false), /--palette-band/);
+});

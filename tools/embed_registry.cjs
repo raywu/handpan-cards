@@ -22,6 +22,8 @@ function requireValid(condition, reason) {
   if (!condition) throw new Error(reason);
 }
 
+const supportedSchema = schema => schema === 1 || schema === 2;
+
 // Typed ASCII tree: strings and object keys are UTF-8 bytes, finite numbers
 // use big-endian IEEE 754, and arrays retain their exact semantic order.
 function canonical(value) {
@@ -71,9 +73,9 @@ function checkedRefs(values, known, id) {
   return new Set(refs);
 }
 
-function validateBody(body, id) {
+function validateBody(body, id, schema) {
   requireValid(exactKeys(body, ["schema", "label", "name", "drawing", "colors", "degrees", "cards"]) &&
-    body.schema === 1 && isText(body.label, 1) && isText(body.name, 1), id + ": invalid body");
+    body.schema === schema && isText(body.label, 1) && isText(body.name, 1), id + ": invalid body");
   // Use the geometry schema preserved in the archived tuple. The same
   // historical fields/labels remain valid when the present source changes.
   const drawing = readSnapshotProjection(body.drawing);
@@ -81,12 +83,15 @@ function validateBody(body, id) {
   const [, , fields] = drawing.value;
   const known = new Set(fields.map(identity));
   requireValid(validColors(body.colors) && validDegrees(body.degrees), id + ": invalid colors or degrees");
-  requireValid(Array.isArray(body.cards) && body.cards.length >= 1 && body.cards.length <= 3,
+  // Full Practice positions fit in unsigned 16-bit zero-based transfer indices.
+  const maxCards = schema === 1 ? 3 : 0x10000;
+  requireValid(Array.isArray(body.cards) && body.cards.length >= 1 && body.cards.length <= maxCards,
     id + ": invalid card count");
   const numbers = new Set();
   for (const card of body.cards) {
     requireValid(exactKeys(card, ["n", "main", "sup", "subtitle", "notes", "roots"]) &&
       Number.isSafeInteger(card.n) && card.n >= 1 && !numbers.has(card.n) &&
+      (schema === 1 || card.n === numbers.size + 1) &&
       isText(card.main, 1) && isText(card.sup) && isText(card.subtitle), id + ": invalid card");
     numbers.add(card.n);
     const notes = checkedRefs(card.notes, known, id);
@@ -95,14 +100,14 @@ function validateBody(body, id) {
   }
 }
 
-function readArchive(archive) {
-  requireValid(exactKeys(archive, ["schema", "records"]) && archive.schema === 1 &&
+function readArchive(archive, schema = 1) {
+  requireValid(supportedSchema(schema) && exactKeys(archive, ["schema", "records"]) && archive.schema === schema &&
     Array.isArray(archive.records) && archive.records.length > 0, "invalid or empty registry archive");
   const records = new Map();
   for (const record of archive.records) {
     requireValid(exactKeys(record, ["id", "revision", "body"]) && idFits(record.id) &&
       revisionFits(record.revision), "invalid registry identity");
-    validateBody(record.body, record.id);
+    validateBody(record.body, record.id, schema);
     requireValid(revisionOf(record.body) === record.revision, pair(record) + ": digest mismatch");
     const key = pair(record);
     requireValid(!records.has(key), key + ": duplicate archived revision");
@@ -111,7 +116,7 @@ function readArchive(archive) {
   return records;
 }
 
-function recordFor(id, label, deck, picks) {
+function recordFor(id, label, deck, picks, schema) {
   requireValid(idFits(id), "invalid registry ID: " + id);
   const projection = projectSnapshotDeck(deck);
   requireValid(projection.ok, id + ": " + projection.code);
@@ -123,7 +128,7 @@ function recordFor(id, label, deck, picks) {
   const fields = new Map(Object.entries(deck.fields).map(([key, row]) => [Number(key), row.slice(0, 4)]));
   const refs = ids => ids.map(id => fields.get(id));
   const body = {
-    schema: 1, label, name: deck.name, drawing: projection.value,
+    schema, label, name: deck.name, drawing: projection.value,
     colors: Object.fromEntries(PALETTE.filter(key => Object.hasOwn(deck.colors, key)).map(key => [key, deck.colors[key]])),
     degrees: Object.entries(deck.degrees).map(([pitch, value]) => [Number(pitch), value])
       .sort(([left], [right]) => left - right),
@@ -131,13 +136,14 @@ function recordFor(id, label, deck, picks) {
       n, main, sup, subtitle, notes: refs(fields), roots: refs(roots),
     })),
   };
-  validateBody(body, id);
+  validateBody(body, id, schema);
   return { id, revision: revisionOf(body), body };
 }
 
 // Never reads app state, a generic user's URL, or a share collection.
 // The caller supplies only canonical app deck and published guide generator data.
-function collectSources({ builtins, guides }) {
+function collectSources({ builtins, guides }, schema = 1) {
+  requireValid(supportedSchema(schema), "invalid registry schema");
   const sources = new Map();
   const add = record => {
     requireValid(!sources.has(record.id), record.id + ": duplicate source");
@@ -146,20 +152,23 @@ function collectSources({ builtins, guides }) {
   for (const { deck, picks } of builtins) {
     requireValid(Array.isArray(picks) && picks.every(n => Number.isInteger(n) && n > 0 && n <= deck.chords.length),
       deck.id + ": source chord pick is out of range");
-    add(recordFor("builtin." + deck.id, deck.name, deck,
-      picks.map(n => ({ ...deck.chords[n - 1], n }))));
+    const cards = schema === 1 ? picks.map(n => ({ ...deck.chords[n - 1], n })) :
+      deck.chords.map((chord, index) => ({ ...chord, n: index + 1 }));
+    add(recordFor("builtin." + deck.id, deck.name, deck, cards, schema));
   }
   for (const { slug, label, deck, cards } of guides) {
     requireValid(cards.every(card => card.n <= deck.count), slug + ": guide card pick is out of range");
-    add(recordFor("guide." + slug, label, deck, cards));
+    requireValid(schema === 1 || cards.length === deck.count, slug + ": incomplete Full Practice cards");
+    add(recordFor("guide." + slug, label, deck, cards, schema));
   }
   return sources;
 }
 
-function planArchive(priorArchive, localArchive, sources) {
-  const prior = priorArchive === null ? new Map() : readArchive(priorArchive);
+function planArchive(priorArchive, localArchive, sources, schema = 1) {
+  requireValid(supportedSchema(schema), "invalid registry schema");
+  const prior = priorArchive === null ? new Map() : readArchive(priorArchive, schema);
   requireValid(priorArchive === null || localArchive !== null, "missing registry archive after adoption");
-  const local = localArchive === null ? new Map() : readArchive(localArchive);
+  const local = localArchive === null ? new Map() : readArchive(localArchive, schema);
   const currentPairs = new Map([...sources.values()].map(record => [pair(record), record]));
   for (const [key, before] of prior) {
     const after = local.get(key);
@@ -171,14 +180,14 @@ function planArchive(priorArchive, localArchive, sources) {
   }
   const complete = new Map(prior);
   for (const [key, record] of currentPairs) if (!complete.has(key)) complete.set(key, record);
-  const archive = { schema: 1, records: [...complete].sort(([left], [right]) => compare(left, right)).map(([, record]) => record) };
-  const current = { schema: 1, current: Object.fromEntries([...sources].sort(([left], [right]) => compare(left, right))
+  const archive = { schema, records: [...complete].sort(([left], [right]) => compare(left, right)).map(([, record]) => record) };
+  const current = { schema, current: Object.fromEntries([...sources].sort(([left], [right]) => compare(left, right))
     .map(([id, record]) => [id, record.revision])) };
   return { archive, current };
 }
 
-function readCurrent(index, archive) {
-  requireValid(exactKeys(index, ["schema", "current"]) && index.schema === 1 && object(index.current) &&
+function readCurrent(index, archive, schema = 1) {
+  requireValid(supportedSchema(schema) && exactKeys(index, ["schema", "current"]) && index.schema === schema && object(index.current) &&
     Object.keys(index.current).length > 0, "invalid current registry index");
   for (const [id, revision] of Object.entries(index.current)) {
     requireValid(idFits(id) && revisionFits(revision) && archive.has(pair({ id, revision })),

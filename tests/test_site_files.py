@@ -228,7 +228,7 @@ class SiteFilesTest(unittest.TestCase):
                     built.add(os.path.relpath(os.path.join(base, n), out))
             expected = set(allow_files)
             for f in ("indexnow-key.txt", "embed/v1/player/index.html", "embed/v1/preview/index.html",
-                      *EMBED_SCALE_PAGES):
+                      *EMBED_SCALE_PAGES, *FULL_PRACTICE_PAGES):
                 if os.path.isfile(os.path.join(ROOT, f)):
                     expected.add(f)
             for d in allow_dirs + ["zh-hant", "zh-hans", "ja", "de", "fonts"]:
@@ -477,17 +477,18 @@ class OptionalPublishTest(unittest.TestCase):
         blocks = {block.splitlines()[0]: block.splitlines()[1:]
                   for block in read("_headers").strip().split("\n\n")}
         common = ["  ! X-Robots-Tag", "  X-Robots-Tag: noindex", "  Referrer-Policy: no-referrer"]
-        for route, policy in {
+        for old_route, policy in {
             "/embed/v1/scale/": ["  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; "
                                   "style-src 'unsafe-inline'; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors https:"],
             "/embed/v1/scale-preview/": ["  X-Frame-Options: DENY",
                                           "  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
                                           "img-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"],
         }.items():
-            with self.subTest(route=route):
-                self.assertEqual(blocks[route], common + policy)
-                self.assertNotIn(route, read("sitemap.xml"))
-        for page in EMBED_SCALE_PAGES:
+            for route in (old_route, old_route.replace("/v1/", "/v2/")):
+                with self.subTest(route=route):
+                    self.assertEqual(blocks[route], common + policy)
+                    self.assertNotIn(route, read("sitemap.xml"))
+        for page in (*EMBED_SCALE_PAGES, *FULL_PRACTICE_PAGES):
             self.assertEqual(read(page).count('<meta name="robots" content="noindex">'), 1)
         preview = read(EMBED_SCALE_PAGES[1])
         routes, _ = json.JSONDecoder().raw_decode(preview.partition("const EMBED_PRACTICE_ROUTES = ")[2])
@@ -516,7 +517,8 @@ class OptionalPublishTest(unittest.TestCase):
                   "data/embed-registry/current.v1.json", "_headers", "tools/gen_embed_scale_cohort.py")
         cases = (None, "old-only", "headers-only", "one-header-only", "manifest-only", *EMBED_SCALE_PAGES,
                  receipt, "preview-drift", "archive-drift", "policy-drift")
-        candidate_headers = (Path(ROOT) / "_headers").read_bytes()
+        candidate_headers = b"\n\n".join(block for block in (Path(ROOT) / "_headers").read_bytes().split(b"\n\n")
+            if not block.startswith((b"/embed/v2/scale/\n", b"/embed/v2/scale-preview/\n")))
         additive_rules = {b"/embed/v1/scale/", b"/embed/v1/scale-preview/"}
         original_headers = b"\n\n".join(
             block for block in candidate_headers.split(b"\n\n")
@@ -538,6 +540,7 @@ class OptionalPublishTest(unittest.TestCase):
                     target = source / rel
                     target.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy(Path(ROOT) / rel, target)
+                (source / "_headers").write_bytes(candidate_headers)
                 if scenario == "old-only":
                     (source / "_headers").write_bytes(original_headers)
                 if scenario == "one-header-only":
@@ -568,6 +571,41 @@ class OptionalPublishTest(unittest.TestCase):
                     self.assertFalse((destination / "data").exists())
                     if scenario == "old-only":
                         self.assertEqual((destination / "_headers").read_bytes(), original_headers)
+                else:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertFalse(destination.exists())
+
+    def test_full_practice_publisher_requires_the_complete_versioned_cohort(self):
+        player, preview = FULL_PRACTICE_PAGES
+        manifest = "embed/v2/scale-cohort.v2.json"
+        command = [sys.executable, "tools/gen_embed_scale_cohort.py", "--schema", "2", "--check", "--adopt"]
+        checked = subprocess.run(command, cwd=ROOT, capture_output=True)
+        self.assertEqual(checked.returncode, 0, checked.stderr.decode())
+        inputs = (player, preview, manifest, "data/embed-registry/archive.v2.json",
+                  "data/embed-registry/current.v2.json", "tools/gen_embed_scale_cohort.py")
+        for missing in (None, player, preview, manifest):
+            with self.subTest(missing=missing), tempfile.TemporaryDirectory() as place:
+                source = Path(place) / "source"
+                source.mkdir()
+                fake_site(source, [])
+                for rel in (*inputs, "_headers"):
+                    if rel == missing:
+                        continue
+                    target = source / rel
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy(Path(ROOT) / rel, target)
+                headers = source / "_headers"
+                blocks = headers.read_text().strip().split("\n\n")
+                headers.write_text("\n\n".join(block for block in blocks
+                    if not block.startswith(("/embed/v1/scale/\n", "/embed/v1/scale-preview/\n"))) + "\n")
+                destination = Path(place) / "published"
+                result = subprocess.run(["sh", source / "tools/publish.sh", destination], capture_output=True)
+                if missing is None:
+                    self.assertEqual(result.returncode, 0, result.stderr.decode())
+                    for rel in (player, preview):
+                        self.assertEqual((destination / rel).read_bytes(), (Path(ROOT) / rel).read_bytes())
+                    self.assertFalse((destination / manifest).exists())
+                    self.assertFalse((destination / "data").exists())
                 else:
                     self.assertNotEqual(result.returncode, 0)
                     self.assertFalse(destination.exists())
@@ -616,13 +654,13 @@ WIDGET_FONT_CORS = "/fonts/*\n  Access-Control-Allow-Origin: *\n"
 
 
 EMBED_SCALE_PAGES = ("embed/v1/scale/index.html", "embed/v1/scale-preview/index.html")
+FULL_PRACTICE_PAGES = ("embed/v2/scale/index.html", "embed/v2/scale-preview/index.html")
 
 
 def headers_with_host_rules_only():
     blocks = read("_headers").replace(WIDGET_FONT_CORS, "", 1).split("\n\n")
-    return "\n\n".join(block for block in blocks if block.strip().splitlines()[:1] not in [
-        ["/embed/v1/scale/"], ["/embed/v1/scale-preview/"],
-    ])
+    embed_routes = {"/" + page.removesuffix("index.html") for page in (*EMBED_SCALE_PAGES, *FULL_PRACTICE_PAGES)}
+    return "\n\n".join(block for block in blocks if all(block.strip().splitlines()[:1] != [route] for route in embed_routes))
 
 
 def redirect_sources():

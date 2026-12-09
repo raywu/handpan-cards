@@ -2051,9 +2051,10 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
   const MAX_SHARE_LENGTH = 4096;
   const MAX_PROJECTION_BYTES = 16 * 1024;
   const MAX_PROJECTION_LENGTH = Math.ceil(MAX_PROJECTION_BYTES * 4 / 3);
-  const MAX_QUERY_LENGTH = "?source=snapshot&brand=none&lang=zh-Hant&practice=1&placement=above".length;
+  const MAX_QUERY_LENGTH = "?source=snapshot&brand=none&lang=zh-Hant&practice=1&placement=above&palette=10&notes=pitch".length;
   const BRANDS = new Set(["credit", "co", "none"]);
   const LOCALES = new Set(["de", "en", "es", "fr", "it", "ja", "zh-Hans", "zh-Hant"]);
+  const PALETTES = new Set(Array.from({ length: 10 }, (_, index) => String(index + 1)));
   const BASE64URL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
   function failure(code) {
@@ -2068,7 +2069,7 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
     for (const pair of search.slice(1).split("&")) {
       const [key, value, extra] = pair.split("=");
       if (extra !== undefined || !value || fields.has(key) ||
-          !["source", "brand", "lang", "practice", "linkout", "placement"].includes(key)) {
+          !["source", "brand", "lang", "practice", "linkout", "placement", "palette", "notes"].includes(key)) {
         return failure("INVALID_SNAPSHOT_QUERY");
       }
       fields.set(key, value);
@@ -2079,14 +2080,19 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
     const practice = fields.get("practice");
     const linkout = fields.get("linkout");
     const placement = fields.get("placement");
+    const palette = fields.get("palette");
+    const notes = fields.get("notes");
     if (source !== "snapshot" || !BRANDS.has(brand) || !LOCALES.has(lang) ||
         (practice !== undefined && (practice !== "1" || brand !== "none")) ||
         (linkout !== undefined && (linkout !== "1" || brand !== "co")) ||
-        (placement !== undefined && placement !== "above" && placement !== "below")) {
+        (placement !== undefined && placement !== "above" && placement !== "below") ||
+        (palette !== undefined && !PALETTES.has(palette)) ||
+        (notes !== undefined && notes !== "pitch")) {
       return failure("INVALID_SNAPSHOT_QUERY");
     }
     return { ok: true, value: { source, brand, lang,
       ...(practice && { practice: true }), ...(linkout && { linkout: true }), ...(placement && { placement }),
+      ...(palette && { palette: Number(palette) }), ...(notes && { pitchColors: true }),
     } };
   }
 
@@ -2140,7 +2146,7 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
     return { ok: true, value: { share, projection: projection.value } };
   }
 
-  const api = { MAX_SHARE_LENGTH, MAX_PROJECTION_BYTES, readSnapshotQuery, readSnapshotFragment };
+  const api = { MAX_SHARE_LENGTH, MAX_PROJECTION_BYTES, MAX_QUERY_LENGTH, readSnapshotQuery, readSnapshotFragment };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.HPEEmbedSnapshot = api;
 })(globalThis);
@@ -2714,7 +2720,7 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
   const commonJS = typeof module === "object" && module.exports;
   const envelope = commonJS ? require("./embed_snapshot.js") : root.HPEEmbedSnapshot;
   const serializer = commonJS ? require("./embed_snapshot_serialize.js") : root.HPEEmbedSnapshotSerialize;
-  const PREVIEW_PATH = "/embed/v1/scale-preview/";
+  const PREVIEW_PATH = "/embed/v2/scale-preview/";
   const VALIDATION_ORIGIN = "https://preview.invalid";
   const PRESET_ID = /^builtin\.[a-z0-9]+(?:-[a-z0-9]+)*(?![\s\S])/;
   const REVISION = /^[0-9a-f]{64}$/;
@@ -2818,7 +2824,10 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
   else root.HPEEmbedHandoff = api;
 })(globalThis);
 
-const EMBED_PRESET_REVISIONS = Object.freeze({"builtin.amara": "070b9a122f72573e94b37499f63cccf12adb21588600e6b37a4e65fa05605e64", "builtin.amara10": "b7a73b0c8e9b202269bb85c1480306a1dfd47aff3a6deca0cf379ebc5f3b04fb", "builtin.hijaz": "f6d01fa874a6c8e9d53c5e3ce182cfe7017918c53d23e3d229e268af91b991ba", "builtin.kurd": "ec2af6b764f2e61f60cecbfadfd7d84e34d65b13439c78bc30c61f5b3a20124e", "builtin.pygmy": "489c193f21499ba99e48eb4be7fe62b70721c9faf1cf1de762ca9c85a8ce0b8d"});
+// Display order only. These indices still refer to the saved HPE.select.PALETTES IDs.
+const CHORD_PALETTE_ORDER = Object.freeze([0, 3, 1, 4, 6, 8, 2, 5, 7, 9]);
+
+const EMBED_PRESET_REVISIONS = Object.freeze({"builtin.amara": "0d3a0a16742cc899a5f7a7960f6db03822ea361e2e44bef791c5b6bbaf3ffb83", "builtin.amara10": "629558caf29f2de607abf9d9deeb0210b245261e157fc1db31852ac11a3e9f81", "builtin.hijaz": "9b26f837e7f979622168013802ae6af29de92e766bbb52c3a4ada73bcd0abef4", "builtin.kurd": "238eb8039e7a97ac089307616f24900f82543c4da532822fa0d5d36bb4ef8af3", "builtin.pygmy": "b96bd285680d663760f7707df8ed6d7921085d32b1ca49185be572d80583a0f4"});
 </script>
 <!-- embed:handoff end -->
 <!-- engine begin -->
@@ -17888,7 +17897,8 @@ function editorRenderPalette(m) {
   const current = m.options.palette || 0;
   const box = editorEl("editor-swatches");
   if (!box.children.length) {
-    HPE.select.PALETTES.forEach((p, i) => {
+    CHORD_PALETTE_ORDER.forEach(i => {
+      const p = HPE.select.PALETTES[i];
       const b = editorNode("button", { type: "button", class: "dot", "aria-label": t("editor.palette_n", { n: i + 1 }), "data-palette": String(i) });
       b.style.setProperty("--dga", p.root);
       b.style.setProperty("--dgb", p.tone);
@@ -17896,10 +17906,11 @@ function editorRenderPalette(m) {
       box.appendChild(b);
     });
   }
-  [...box.children].forEach((b, i) => {
-    b.classList.toggle("sel", i === current);
-    b.setAttribute("aria-pressed", String(i === current));
-  });
+  for (const b of box.children) {
+    const selected = Number(b.dataset.palette) === current;
+    b.classList.toggle("sel", selected);
+    b.setAttribute("aria-pressed", String(selected));
+  }
 }
 function editorPickPalette(i) {
   const s = editorSession;

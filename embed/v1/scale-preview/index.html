@@ -45,6 +45,14 @@ summary{padding-block:10px;font-weight:650;color:var(--action)}
 details label{margin-block:8px}
 .muted{color:var(--muted)}
 @media(max-width:720px){#preview{grid-template-columns:minmax(0,1fr);gap:16px}h1{font-size:1.95rem}}
+#palette-choices{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#palette-heading{flex-basis:100%;margin:12px 0 0}
+#palette-choices button,#pitch-toggle,#preview-retry{min-height:44px;min-width:44px}
+.palette-choice{background:linear-gradient(90deg,var(--palette-root) 50%,var(--palette-tone) 50%)}
+#palette-choices [aria-pressed=true],#pitch-toggle[aria-pressed=true]{box-shadow:inset 0 0 0 3px #fff,0 0 0 2px var(--action)}
+#palette-selection{min-height:1.3em;margin:5px 0}
+#pitch-state{margin-inline-start:8px;font-weight:700}
+@media(min-width:721px){#player{grid-column:2;grid-row:1/span 2}#copy-area{grid-column:1}}
 #publish-disclosure{margin-top:12px;max-width:46ch}
 button.primary:disabled,button.primary[aria-disabled=true]{opacity:.65;cursor:default}
 </style>
@@ -70,7 +78,20 @@ button.primary:disabled,button.primary[aria-disabled=true]{opacity:.65;cursor:de
         <option value="below" data-label="positionBelow">Below card</option>
       </select>
       <p id="practice-help" class="muted" hidden></p>
+      <div id="palette-choices" role="group" aria-labelledby="palette-heading">
+        <p id="palette-heading" data-label="paletteHeading">Chord colors</p>
+        <button id="palette-default" type="button" data-label="scaleDefault">Scale default</button>
+      </div>
+      <p id="palette-selection" aria-hidden="true"></p>
+      <button id="pitch-toggle" type="button" aria-labelledby="pitch-label">
+        <span id="pitch-label" data-label="pitchLabel">Color-code notes</span>
+        <span id="pitch-state" aria-hidden="true"></span>
+      </button>
+      <button id="preview-retry" type="button" data-label="previewRetry" hidden>Retry preview</button>
       <p id="publish-disclosure" class="muted" data-label="disclosure" hidden>Anyone who views the widget can see this scale’s name, notes, and layout.</p>
+    </div>
+    <iframe id="player" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" referrerpolicy="origin"></iframe>
+    <div id="copy-area">
       <div class="actions">
         <button disabled class="primary" type="button" id="copy-code" data-label="copyCode">Copy embed code</button>
       </div>
@@ -82,7 +103,6 @@ button.primary:disabled,button.primary[aria-disabled=true]{opacity:.65;cursor:de
         <textarea id="embed-code" readonly spellcheck="false"></textarea>
       </details>
     </div>
-    <iframe id="player" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" referrerpolicy="origin"></iframe>
   </section>
   <section id="error" hidden>
     <p id="error-message" role="alert" tabindex="-1"></p>
@@ -4952,9 +4972,10 @@ var HPE = (typeof HPE !== "undefined") ? HPE : {};
   const MAX_SHARE_LENGTH = 4096;
   const MAX_PROJECTION_BYTES = 16 * 1024;
   const MAX_PROJECTION_LENGTH = Math.ceil(MAX_PROJECTION_BYTES * 4 / 3);
-  const MAX_QUERY_LENGTH = "?source=snapshot&brand=none&lang=zh-Hant&practice=1&placement=above".length;
+  const MAX_QUERY_LENGTH = "?source=snapshot&brand=none&lang=zh-Hant&practice=1&placement=above&palette=10&notes=pitch".length;
   const BRANDS = new Set(["credit", "co", "none"]);
   const LOCALES = new Set(["de", "en", "es", "fr", "it", "ja", "zh-Hans", "zh-Hant"]);
+  const PALETTES = new Set(Array.from({ length: 10 }, (_, index) => String(index + 1)));
   const BASE64URL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
   function failure(code) {
@@ -4969,7 +4990,7 @@ var HPE = (typeof HPE !== "undefined") ? HPE : {};
     for (const pair of search.slice(1).split("&")) {
       const [key, value, extra] = pair.split("=");
       if (extra !== undefined || !value || fields.has(key) ||
-          !["source", "brand", "lang", "practice", "linkout", "placement"].includes(key)) {
+          !["source", "brand", "lang", "practice", "linkout", "placement", "palette", "notes"].includes(key)) {
         return failure("INVALID_SNAPSHOT_QUERY");
       }
       fields.set(key, value);
@@ -4980,14 +5001,19 @@ var HPE = (typeof HPE !== "undefined") ? HPE : {};
     const practice = fields.get("practice");
     const linkout = fields.get("linkout");
     const placement = fields.get("placement");
+    const palette = fields.get("palette");
+    const notes = fields.get("notes");
     if (source !== "snapshot" || !BRANDS.has(brand) || !LOCALES.has(lang) ||
         (practice !== undefined && (practice !== "1" || brand !== "none")) ||
         (linkout !== undefined && (linkout !== "1" || brand !== "co")) ||
-        (placement !== undefined && placement !== "above" && placement !== "below")) {
+        (placement !== undefined && placement !== "above" && placement !== "below") ||
+        (palette !== undefined && !PALETTES.has(palette)) ||
+        (notes !== undefined && notes !== "pitch")) {
       return failure("INVALID_SNAPSHOT_QUERY");
     }
     return { ok: true, value: { source, brand, lang,
       ...(practice && { practice: true }), ...(linkout && { linkout: true }), ...(placement && { placement }),
+      ...(palette && { palette: Number(palette) }), ...(notes && { pitchColors: true }),
     } };
   }
 
@@ -5041,7 +5067,7 @@ var HPE = (typeof HPE !== "undefined") ? HPE : {};
     return { ok: true, value: { share, projection: projection.value } };
   }
 
-  const api = { MAX_SHARE_LENGTH, MAX_PROJECTION_BYTES, readSnapshotQuery, readSnapshotFragment };
+  const api = { MAX_SHARE_LENGTH, MAX_PROJECTION_BYTES, MAX_QUERY_LENGTH, readSnapshotQuery, readSnapshotFragment };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.HPEEmbedSnapshot = api;
 })(globalThis);
@@ -5459,7 +5485,7 @@ var HPE = (typeof HPE !== "undefined") ? HPE : {};
   const commonJS = typeof module === "object" && module.exports;
   const envelope = commonJS ? require("./embed_snapshot.js") : root.HPEEmbedSnapshot;
   const projection = commonJS ? require("./embed_snapshot_projection.js") : root.HPEEmbedSnapshotProjection;
-  const MAX_QUERY_LENGTH = "?source=registry&brand=none&lang=zh-Hant&practice=1&placement=above".length;
+  const { MAX_QUERY_LENGTH } = envelope;
   const MAX_ID_LENGTH = 64;
   const REVISION_LENGTH = 64;
   const MAX_HASH_LENGTH = "#id=&rev=".length + MAX_ID_LENGTH + REVISION_LENGTH;
@@ -5503,9 +5529,10 @@ var HPE = (typeof HPE !== "undefined") ? HPE : {};
     if (!match || match[0] !== hash || !idFits(match[1]) || !revisionFits(match[2])) {
       return failure("INVALID_REGISTRY_FRAGMENT");
     }
-    const { lang, brand, practice, linkout, placement } = query.value;
+    const { lang, brand, practice, linkout, placement, palette, pitchColors } = query.value;
     return { ok: true, value: { id: match[1], revision: match[2], lang, brand,
       ...(practice && { practice }), ...(linkout && { linkout }), ...(placement && { placement }),
+      ...(palette && { palette }), ...(pitchColors && { pitchColors }),
     } };
   }
 
@@ -5622,7 +5649,7 @@ var HPE = (typeof HPE !== "undefined") ? HPE : {};
 
       // The generator has checked the canonical digest of every packaged body.
       // This boundary only accepts the pinned ID/revision pair.
-      const { id, revision, lang, brand, practice, linkout, placement } = request.value;
+      const { id, revision, lang, brand, practice, linkout, placement, palette, pitchColors } = request.value;
       const key = pairKey(id, revision);
       const record = cache.get(key);
       if (!record) return failure("UNKNOWN_REGISTRY_REVISION");
@@ -5630,6 +5657,7 @@ var HPE = (typeof HPE !== "undefined") ? HPE : {};
       const practicePath = typeof path === "string" && /^\/scales\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(path) ? path : undefined;
       return { ok: true, value: { ...record, lang, brand, ...(practice && { practice }),
         ...(linkout && { linkout }), ...(practicePath && { practicePath }), ...(placement && { placement }),
+        ...(palette && { palette }), ...(pitchColors && { pitchColors }),
       } };
     };
   }
@@ -5642,13 +5670,15 @@ var HPE = (typeof HPE !== "undefined") ? HPE : {};
 <script>
 const EMBED_EXAMPLE = "/embed/v1/scale-preview/?source=registry#id=builtin.kurd&rev=ec2af6b764f2e61f60cecbfadfd7d84e34d65b13439c78bc30c61f5b3a20124e";
 const EMBED_PRACTICE_ROUTES = {"builtin.amara10@b7a73b0c8e9b202269bb85c1480306a1dfd47aff3a6deca0cf379ebc5f3b04fb": "/scales/d-amara-10/", "builtin.amara@070b9a122f72573e94b37499f63cccf12adb21588600e6b37a4e65fa05605e64": "/scales/d-amara-9/", "builtin.hijaz@f6d01fa874a6c8e9d53c5e3ce182cfe7017918c53d23e3d229e268af91b991ba": "/scales/c-sharp-hijaz-9/", "builtin.kurd@ec2af6b764f2e61f60cecbfadfd7d84e34d65b13439c78bc30c61f5b3a20124e": "/scales/d-kurd-10/", "builtin.pygmy@489c193f21499ba99e48eb4be7fe62b70721c9faf1cf1de762ca9c85a8ce0b8d": "/scales/f-low-pygmy-18/", "guide.c-sharp-hijaz-9@78a264e92616376482fe041b7ee297f59303a6682b2c7e3fe993ac3a1ea82f50": "/scales/c-sharp-hijaz-9/", "guide.c-sharp-mystic-8@0fcdc81570e097163c8812bbc80ffcc2f49b099df1bdb9613ed0ecff5e6722d3": "/scales/c-sharp-mystic-8/", "guide.d-aegean-18@caa75d84c530a93c64e416f07013d3fb23edc340159167773252a49c0da25e77": "/scales/d-aegean-18/", "guide.d-amara-10@17c3546086b5ba0658dc8f3563fb7a3c80563a36f71020a77cf514081119b7bd": "/scales/d-amara-10/", "guide.d-amara-9@e25957f2dfc760e21e36ca9c32b1f85a9eaf6aca131603ccb6cc17d4af519bcf": "/scales/d-amara-9/", "guide.d-integral-9@58af0ae8156435bfe663ec266e27974860d22b3d72ad5425e64cb4bce6ae1363": "/scales/d-integral-9/", "guide.d-kurd-10@50a1de5300ba3a86302c4171c9518200584b8d11c3022373e79a08fe0ecce753": "/scales/d-kurd-10/", "guide.d-kurd-9@341a07c1e9199286abac0d3e6eab955d425becc31a043882cf761a88c4db7ffe": "/scales/d-kurd-9/", "guide.d-sabye-9@7043c1112b89bac589249244670be51fd645cb35f330a4295e23e291ded0bc80": "/scales/d-sabye-9/", "guide.e-amara-20@7fde2803bc71fe2140f3f790050fd27ca130e56e186c03e671d0fbbf91082ff2": "/scales/e-amara-20/", "guide.e-equinox-9@3e0e2abed0617adbf89ec632f3877724e51e2be1d01e6325112b1ac4b0eb074f": "/scales/e-equinox-9/", "guide.e-romanian-hijaz-9@c8249c7996a036349f9a112d2f51ae129823f4ffbe44d9011f3152164386abb2": "/scales/e-romanian-hijaz-9/", "guide.f-low-pygmy-18@ae84e3093379a6fe4f4fb77d5e47bb72a82f2afee35dee305cca2b01b1e3f2f8": "/scales/f-low-pygmy-18/", "guide.f-low-pygmy-9@1a7655aafe10a2b1d9b5f2da5365123bbb00e8c11938c2e9c0cc098eefea9334": "/scales/f-low-pygmy-9/", "guide.f-magic-voyage-8@e58a845cff1c27b67225333d2ba01fcda6c8e905b82f416af9b5b7db8cee6afd": "/scales/f-magic-voyage-8/", "guide.f-sharp-akebono-9@d7d4d1dff43eaa09ff24043bad3dea2dface025d70f1e1a88ca578e48ba50093": "/scales/f-sharp-akebono-9/", "guide.f-sharp-serenity-neotone@934c622c99cc133f7377a88eb196895d0cc9bd43e1cb37c0ad567bd605eb28c0": "/scales/f-sharp-serenity-neotone/", "guide.neotone@8ac890606a7a6e4dc58cb573dbe1e45524097ec48617c8b7a2441b0506f15a9b": "/scales/neotone/"};
-const EMBED_PREVIEW_COPY = {"de": {"heading": "Akkordkarten zur Website hinzuf\u00fcgen", "intro": "Zeig den Besuchern deiner Website, welche T\u00f6ne sie spielen k\u00f6nnen, und lass sie eine Akkordfolge f\u00fcr diese Skala ausprobieren.", "layout": "Diese Vorschau zeigt die Tonpositionen der Katalogskala.", "creditLabel": "Namensnennung", "credit": "Dezenter Hinweis", "co": "Mit Handpan Theory", "none": "Ohne Namensnennung", "copyCode": "Einbettungscode kopieren", "viewOutputs": "Einbettungscode anzeigen", "code": "Einbettungscode", "selectCopy": "Text markiert. Kopiere ihn in deinem Browser.", "codeCopied": "Einbettungscode kopiert.", "playerTitle": "Akkordfolge f\u00fcr {name}", "practiceLink": "\u00dcbungslink anzeigen", "practiceHelp": "\u00d6ffnet handpantheory.com in einem neuen Tab.", "exampleScale": "Beispielskala", "install": "F\u00fcge den Code in einen HTML- oder Einbettungsblock auf deiner Website ein. \u00d6ffne die Vorschau, ver\u00f6ffentliche die Seite und pr\u00fcfe, ob der Player dort funktioniert.", "useDefault": "Katalogpositionen ansehen", "tryExample": "Beispielskala ausprobieren", "openEditor": "Zur\u00fcck zu deiner Skala", "layoutError": "Der Player kann diese Tonpositionen nicht \u00fcbernehmen. Du kannst dieselben T\u00f6ne in der Kataloganordnung ansehen.", "scaleError": "Diese Skala konnte nicht geladen werden. Probier ein Beispiel aus oder \u00f6ffne den Skaleneditor.", "practiceUnavailable": "F\u00fcr diese genaue Tonanordnung ist kein \u00dcbungslink verf\u00fcgbar.", "disclosure": "Wer das Widget \u00f6ffnet, sieht den Namen, die T\u00f6ne und die Anordnung dieser Skala.", "unplayable": "Auf dieser Skala lassen sich noch keine Akkorde spielen. Geh zur\u00fcck zu deiner Skala und bearbeite sie.", "unavailable": "Dieses Widget l\u00e4sst sich nicht \u00f6ffnen. Geh zur\u00fcck zu deiner Skala oder probier das Beispiel aus.", "positionLabel": "Position der Bedienelemente", "positionAbove": "\u00dcber der Karte", "positionBelow": "Unter der Karte", "practiceWidgetTitle": "\u00dcbungswidget f\u00fcr {name}", "practiceDefault": "Diese Skala wird zum \u00dcben in einem neuen Tab ge\u00f6ffnet.", "modeLabel": "\u00dcbungsmodus", "card": "Karte", "noEasy": "Keine Akkordfolge der Stufe \u201eLeicht\u201c verf\u00fcgbar.", "previous": "Vorheriger Akkord", "next": "N\u00e4chster Akkord", "flashcards": "Lernkarten", "progression": "Akkordfolge", "flip": "Karte umdrehen", "hintNotes": "Tippen, um die T\u00f6ne zu sehen", "hintName": "Tippen, um den Namen zu sehen", "chordLabel": "Akkord {name}", "step": "Akkord {index} / {count}: {name}"}, "ja": {"heading": "\u30b3\u30fc\u30c9\u30ab\u30fc\u30c9\u3092\u30a6\u30a7\u30d6\u30b5\u30a4\u30c8\u306b\u8ffd\u52a0", "intro": "\u30a6\u30a7\u30d6\u30b5\u30a4\u30c8\u3092\u8a2a\u308c\u305f\u4eba\u304c\u3001\u3069\u306e\u97f3\u3092\u9cf4\u3089\u305b\u3070\u3088\u3044\u304b\u3092\u898b\u3066\u3001\u3053\u306e\u30b9\u30b1\u30fc\u30eb\u306e\u30b3\u30fc\u30c9\u9032\u884c\u3092\u8a66\u305b\u307e\u3059\u3002", "layout": "\u3053\u306e\u30d7\u30ec\u30d3\u30e5\u30fc\u3067\u306f\u30ab\u30bf\u30ed\u30b0\u306e\u97f3\u306e\u914d\u7f6e\u3092\u4f7f\u7528\u3057\u3066\u3044\u307e\u3059\u3002", "creditLabel": "\u30af\u30ec\u30b8\u30c3\u30c8\u8868\u793a", "credit": "\u63a7\u3048\u3081\u306b\u8868\u793a", "co": "\u5171\u540c\u30d6\u30e9\u30f3\u30c9\u8868\u793a", "none": "\u8868\u793a\u3057\u306a\u3044", "copyCode": "\u57cb\u3081\u8fbc\u307f\u30b3\u30fc\u30c9\u3092\u30b3\u30d4\u30fc", "viewOutputs": "\u57cb\u3081\u8fbc\u307f\u30b3\u30fc\u30c9\u3092\u8868\u793a", "code": "\u57cb\u3081\u8fbc\u307f\u30b3\u30fc\u30c9", "selectCopy": "\u30c6\u30ad\u30b9\u30c8\u3092\u9078\u629e\u3057\u307e\u3057\u305f\u3002\u30d6\u30e9\u30a6\u30b6\u30fc\u3067\u30b3\u30d4\u30fc\u3057\u3066\u304f\u3060\u3055\u3044\u3002", "codeCopied": "\u57cb\u3081\u8fbc\u307f\u30b3\u30fc\u30c9\u3092\u30b3\u30d4\u30fc\u3057\u307e\u3057\u305f\u3002", "playerTitle": "{name} \u306e\u30b3\u30fc\u30c9\u9032\u884c", "practiceLink": "\u7df4\u7fd2\u30ea\u30f3\u30af\u3092\u8868\u793a", "practiceHelp": "\u65b0\u3057\u3044\u30bf\u30d6\u3067 handpantheory.com \u3092\u958b\u304d\u307e\u3059\u3002", "exampleScale": "\u30b5\u30f3\u30d7\u30eb\u30b9\u30b1\u30fc\u30eb", "install": "\u30a6\u30a7\u30d6\u30b5\u30a4\u30c8\u306eHTML\u30d6\u30ed\u30c3\u30af\u304b\u57cb\u3081\u8fbc\u307f\u30d6\u30ed\u30c3\u30af\u306b\u30b3\u30fc\u30c9\u3092\u8cbc\u308a\u4ed8\u3051\u307e\u3059\u3002\u30da\u30fc\u30b8\u3092\u30d7\u30ec\u30d3\u30e5\u30fc\u3057\u3066\u516c\u958b\u3057\u3001\u30d7\u30ec\u30fc\u30e4\u30fc\u304c\u52d5\u304f\u3053\u3068\u3092\u78ba\u8a8d\u3057\u3066\u304f\u3060\u3055\u3044\u3002", "useDefault": "\u30ab\u30bf\u30ed\u30b0\u306e\u914d\u7f6e\u3067\u30d7\u30ec\u30d3\u30e5\u30fc", "tryExample": "\u30b5\u30f3\u30d7\u30eb\u30b9\u30b1\u30fc\u30eb\u3092\u8a66\u3059", "openEditor": "\u30b9\u30b1\u30fc\u30eb\u306b\u623b\u308b", "layoutError": "\u3053\u306e\u97f3\u306e\u914d\u7f6e\u306f\u30d7\u30ec\u30fc\u30e4\u30fc\u306b\u53cd\u6620\u3067\u304d\u307e\u305b\u3093\u3002\u540c\u3058\u97f3\u3092\u30ab\u30bf\u30ed\u30b0\u306e\u914d\u7f6e\u3067\u78ba\u8a8d\u3067\u304d\u307e\u3059\u3002", "scaleError": "\u3053\u306e\u30b9\u30b1\u30fc\u30eb\u3092\u8aad\u307f\u8fbc\u3081\u307e\u305b\u3093\u3067\u3057\u305f\u3002\u30b5\u30f3\u30d7\u30eb\u3092\u8a66\u3059\u304b\u3001\u30b9\u30b1\u30fc\u30eb\u30a8\u30c7\u30a3\u30bf\u30fc\u3092\u958b\u3044\u3066\u304f\u3060\u3055\u3044\u3002", "practiceUnavailable": "\u3053\u306e\u97f3\u306e\u914d\u7f6e\u306b\u5bfe\u5fdc\u3059\u308b\u7df4\u7fd2\u30ea\u30f3\u30af\u306f\u3042\u308a\u307e\u305b\u3093\u3002", "disclosure": "\u30a6\u30a3\u30b8\u30a7\u30c3\u30c8\u3092\u898b\u308b\u4eba\u306b\u306f\u3001\u3053\u306e\u30b9\u30b1\u30fc\u30eb\u306e\u540d\u524d\u3068\u97f3\u3001\u97f3\u306e\u914d\u7f6e\u304c\u8868\u793a\u3055\u308c\u307e\u3059\u3002", "unplayable": "\u3053\u306e\u30b9\u30b1\u30fc\u30eb\u306b\u306f\u3001\u307e\u3060\u6f14\u594f\u3067\u304d\u308b\u30b3\u30fc\u30c9\u304c\u3042\u308a\u307e\u305b\u3093\u3002\u30b9\u30b1\u30fc\u30eb\u306b\u623b\u3063\u3066\u7de8\u96c6\u3057\u3066\u304f\u3060\u3055\u3044\u3002", "unavailable": "\u3053\u306e\u30a6\u30a3\u30b8\u30a7\u30c3\u30c8\u3092\u958b\u3051\u307e\u305b\u3093\u3067\u3057\u305f\u3002\u30b9\u30b1\u30fc\u30eb\u306b\u623b\u308b\u304b\u3001\u30b5\u30f3\u30d7\u30eb\u3092\u304a\u8a66\u3057\u304f\u3060\u3055\u3044\u3002", "positionLabel": "\u64cd\u4f5c\u30dc\u30bf\u30f3\u306e\u4f4d\u7f6e", "positionAbove": "\u30ab\u30fc\u30c9\u306e\u4e0a", "positionBelow": "\u30ab\u30fc\u30c9\u306e\u4e0b", "practiceWidgetTitle": "{name}\u306e\u7df4\u7fd2\u30a6\u30a3\u30b8\u30a7\u30c3\u30c8", "practiceDefault": "\u3053\u306e\u30b9\u30b1\u30fc\u30eb\u306e\u7df4\u7fd2\u30da\u30fc\u30b8\u304c\u65b0\u3057\u3044\u30bf\u30d6\u3067\u958b\u304d\u307e\u3059\u3002", "modeLabel": "\u7df4\u7fd2\u30e2\u30fc\u30c9", "card": "\u30ab\u30fc\u30c9", "noEasy": "\u300c\u3084\u3055\u3057\u3044\u300d\u306e\u30b3\u30fc\u30c9\u9032\u884c\u304c\u3042\u308a\u307e\u305b\u3093\u3002", "previous": "\u524d\u306e\u30b3\u30fc\u30c9", "next": "\u6b21\u306e\u30b3\u30fc\u30c9", "flashcards": "\u7df4\u7fd2\u30ab\u30fc\u30c9", "progression": "\u30b3\u30fc\u30c9\u9032\u884c", "flip": "\u30ab\u30fc\u30c9\u3092\u88cf\u8fd4\u3059", "hintNotes": "\u30bf\u30c3\u30d7\u3057\u3066\u97f3\u3092\u898b\u308b", "hintName": "\u30bf\u30c3\u30d7\u3057\u3066\u30b3\u30fc\u30c9\u540d\u3092\u898b\u308b", "chordLabel": "{name}\u306e\u30b3\u30fc\u30c9", "step": "\u30b3\u30fc\u30c9 {index} / {count}\uff1a{name}"}, "zh-Hant": {"heading": "\u5c07\u548c\u5f26\u5361\u52a0\u5230\u7db2\u7ad9", "intro": "\u8b93\u7db2\u7ad9\u8a2a\u5ba2\u770b\u898b\u8981\u5f48\u54ea\u4e9b\u97f3\uff0c\u4e5f\u80fd\u8a66\u8a66\u9019\u500b\u97f3\u968e\u7684\u548c\u5f26\u9032\u884c\u3002", "layout": "\u9019\u500b\u9810\u89bd\u4f7f\u7528\u97f3\u968e\u76ee\u9304\u88e1\u7684\u97f3\u4f4d\u3002", "creditLabel": "\u7f72\u540d", "credit": "\u4f4e\u8abf\u7f72\u540d", "co": "\u806f\u540d\u986f\u793a", "none": "\u4e0d\u986f\u793a\u7f72\u540d", "copyCode": "\u8907\u88fd\u5d4c\u5165\u7a0b\u5f0f\u78bc", "viewOutputs": "\u67e5\u770b\u5d4c\u5165\u7a0b\u5f0f\u78bc", "code": "\u5d4c\u5165\u7a0b\u5f0f\u78bc", "selectCopy": "\u6587\u5b57\u5df2\u9078\u53d6\uff0c\u8acb\u7528\u700f\u89bd\u5668\u8907\u88fd\u3002", "codeCopied": "\u5df2\u8907\u88fd\u5d4c\u5165\u7a0b\u5f0f\u78bc\u3002", "playerTitle": "{name} \u548c\u5f26\u9032\u884c", "practiceLink": "\u986f\u793a\u7df4\u7fd2\u9023\u7d50", "practiceHelp": "\u5728\u65b0\u5206\u9801\u958b\u555f handpantheory.com\u3002", "exampleScale": "\u7bc4\u4f8b\u97f3\u968e", "install": "\u628a\u7a0b\u5f0f\u78bc\u8cbc\u5230\u7db2\u7ad9\u7684 HTML \u6216\u5d4c\u5165\u5340\u584a\u3002\u5148\u9810\u89bd\u9801\u9762\uff0c\u518d\u767c\u5e03\uff0c\u6700\u5f8c\u78ba\u8a8d\u64ad\u653e\u5668\u53ef\u4ee5\u4f7f\u7528\u3002", "useDefault": "\u9810\u89bd\u9810\u8a2d\u97f3\u4f4d", "tryExample": "\u8a66\u7528\u7bc4\u4f8b\u97f3\u968e", "openEditor": "\u56de\u5230\u4f60\u7684\u97f3\u968e", "layoutError": "\u64ad\u653e\u5668\u7121\u6cd5\u4fdd\u7559\u9019\u500b\u97f3\u4f4d\u914d\u7f6e\u3002\u4f60\u53ef\u4ee5\u7528\u9810\u8a2d\u914d\u7f6e\u9810\u89bd\u76f8\u540c\u7684\u97f3\u3002", "scaleError": "\u7121\u6cd5\u8f09\u5165\u9019\u500b\u97f3\u968e\u3002\u8a66\u8a66\u7bc4\u4f8b\uff0c\u6216\u958b\u555f\u97f3\u968e\u7de8\u8f2f\u5668\u3002", "practiceUnavailable": "\u9019\u500b\u97f3\u4f4d\u914d\u7f6e\u6c92\u6709\u53ef\u7528\u7684\u7df4\u7fd2\u9023\u7d50\u3002", "disclosure": "\u4efb\u4f55\u770b\u5230\u5c0f\u5de5\u5177\u7684\u4eba\uff0c\u90fd\u80fd\u770b\u5230\u9019\u500b\u97f3\u968e\u7684\u540d\u7a31\u3001\u97f3\u7b26\u548c\u97f3\u4f4d\u3002", "unplayable": "\u9019\u500b\u97f3\u968e\u9084\u6c92\u6709\u53ef\u4ee5\u5f48\u7684\u548c\u5f26\u3002\u8acb\u56de\u5230\u4f60\u7684\u97f3\u968e\u9032\u884c\u7de8\u8f2f\u3002", "unavailable": "\u9019\u500b\u5c0f\u5de5\u5177\u7121\u6cd5\u958b\u555f\u3002\u8acb\u56de\u5230\u4f60\u7684\u97f3\u968e\uff0c\u6216\u8a66\u8a66\u7bc4\u4f8b\u3002", "positionLabel": "\u63a7\u5236\u9805\u4f4d\u7f6e", "positionAbove": "\u5361\u7247\u4e0a\u65b9", "positionBelow": "\u5361\u7247\u4e0b\u65b9", "practiceWidgetTitle": "{name}\u7df4\u7fd2\u5c0f\u5de5\u5177", "practiceDefault": "\u5728\u65b0\u5206\u9801\u4e2d\u958b\u555f\u6b64\u97f3\u968e\u7684\u7df4\u7fd2\u9801\u9762\u3002", "modeLabel": "\u7df4\u7fd2\u6a21\u5f0f", "card": "\u5361\u7247", "noEasy": "\u6c92\u6709\u7c21\u55ae\u96e3\u5ea6\u7684\u548c\u5f26\u9032\u884c\u3002", "previous": "\u4e0a\u4e00\u500b\u548c\u5f26", "next": "\u4e0b\u4e00\u500b\u548c\u5f26", "flashcards": "\u7df4\u7fd2\u5361\u7247", "progression": "\u548c\u5f26\u9032\u884c", "flip": "\u7ffb\u9762", "hintNotes": "\u9ede\u4e00\u4e0b\u770b\u7d44\u6210\u97f3", "hintName": "\u9ede\u4e00\u4e0b\u770b\u548c\u5f26\u540d", "chordLabel": "{name} \u548c\u5f26", "step": "\u548c\u5f26 {index} / {count}\uff1a{name}"}, "zh-Hans": {"heading": "\u5c06\u548c\u5f26\u5361\u6dfb\u52a0\u5230\u7f51\u7ad9", "intro": "\u8ba9\u7f51\u7ad9\u8bbf\u5ba2\u770b\u5230\u8981\u5f39\u54ea\u4e9b\u97f3\uff0c\u4e5f\u80fd\u8bd5\u8bd5\u8fd9\u4e2a\u97f3\u9636\u7684\u548c\u5f26\u8fdb\u884c\u3002", "layout": "\u6b64\u9884\u89c8\u4f7f\u7528\u97f3\u9636\u76ee\u5f55\u4e2d\u7684\u97f3\u4f4d\u3002", "creditLabel": "\u7f72\u540d", "credit": "\u4f4e\u8c03\u7f72\u540d", "co": "\u8054\u540d\u663e\u793a", "none": "\u4e0d\u663e\u793a\u7f72\u540d", "copyCode": "\u590d\u5236\u5d4c\u5165\u4ee3\u7801", "viewOutputs": "\u67e5\u770b\u5d4c\u5165\u4ee3\u7801", "code": "\u5d4c\u5165\u4ee3\u7801", "selectCopy": "\u6587\u5b57\u5df2\u9009\u4e2d\uff0c\u8bf7\u7528\u6d4f\u89c8\u5668\u590d\u5236\u3002", "codeCopied": "\u5df2\u590d\u5236\u5d4c\u5165\u4ee3\u7801\u3002", "playerTitle": "{name} \u548c\u5f26\u8fdb\u884c", "practiceLink": "\u663e\u793a\u7ec3\u4e60\u94fe\u63a5", "practiceHelp": "\u5728\u65b0\u6807\u7b7e\u9875\u6253\u5f00 handpantheory.com\u3002", "exampleScale": "\u793a\u4f8b\u97f3\u9636", "install": "\u628a\u4ee3\u7801\u7c98\u8d34\u5230\u7f51\u7ad9\u7684 HTML \u6216\u5d4c\u5165\u533a\u5757\u3002\u5148\u9884\u89c8\u9875\u9762\uff0c\u518d\u53d1\u5e03\uff0c\u6700\u540e\u786e\u8ba4\u64ad\u653e\u5668\u53ef\u4ee5\u4f7f\u7528\u3002", "useDefault": "\u9884\u89c8\u9ed8\u8ba4\u97f3\u4f4d", "tryExample": "\u8bd5\u7528\u793a\u4f8b\u97f3\u9636", "openEditor": "\u8fd4\u56de\u4f60\u7684\u97f3\u9636", "layoutError": "\u64ad\u653e\u5668\u65e0\u6cd5\u4fdd\u7559\u8fd9\u4e2a\u97f3\u4f4d\u5e03\u5c40\u3002\u4f60\u53ef\u4ee5\u7528\u9ed8\u8ba4\u5e03\u5c40\u9884\u89c8\u76f8\u540c\u7684\u97f3\u3002", "scaleError": "\u65e0\u6cd5\u52a0\u8f7d\u8fd9\u4e2a\u97f3\u9636\u3002\u8bd5\u8bd5\u793a\u4f8b\uff0c\u6216\u6253\u5f00\u97f3\u9636\u7f16\u8f91\u5668\u3002", "practiceUnavailable": "\u8fd9\u4e2a\u97f3\u4f4d\u5e03\u5c40\u6ca1\u6709\u53ef\u7528\u7684\u7ec3\u4e60\u94fe\u63a5\u3002", "disclosure": "\u4efb\u4f55\u67e5\u770b\u5c0f\u5de5\u5177\u7684\u4eba\u90fd\u80fd\u770b\u5230\u8fd9\u4e2a\u97f3\u9636\u7684\u540d\u79f0\u3001\u97f3\u7b26\u548c\u97f3\u4f4d\u3002", "unplayable": "\u8fd9\u4e2a\u97f3\u9636\u8fd8\u6ca1\u6709\u53ef\u5f39\u7684\u548c\u5f26\u3002\u8bf7\u8fd4\u56de\u97f3\u9636\u8fdb\u884c\u7f16\u8f91\u3002", "unavailable": "\u65e0\u6cd5\u6253\u5f00\u8fd9\u4e2a\u5c0f\u5de5\u5177\u3002\u8bf7\u8fd4\u56de\u97f3\u9636\uff0c\u6216\u8bd5\u8bd5\u793a\u4f8b\u3002", "positionLabel": "\u63a7\u4ef6\u4f4d\u7f6e", "positionAbove": "\u5361\u7247\u4e0a\u65b9", "positionBelow": "\u5361\u7247\u4e0b\u65b9", "practiceWidgetTitle": "{name}\u7ec3\u4e60\u5c0f\u5de5\u5177", "practiceDefault": "\u5728\u65b0\u6807\u7b7e\u9875\u4e2d\u6253\u5f00\u6b64\u97f3\u9636\u7684\u7ec3\u4e60\u9875\u9762\u3002", "modeLabel": "\u7ec3\u4e60\u6a21\u5f0f", "card": "\u5361\u7247", "noEasy": "\u6ca1\u6709\u7b80\u5355\u96be\u5ea6\u7684\u548c\u5f26\u8fdb\u884c\u3002", "previous": "\u4e0a\u4e00\u4e2a\u548c\u5f26", "next": "\u4e0b\u4e00\u4e2a\u548c\u5f26", "flashcards": "\u7ec3\u4e60\u5361\u7247", "progression": "\u548c\u5f26\u8fdb\u884c", "flip": "\u7ffb\u9762", "hintNotes": "\u70b9\u6309\u67e5\u770b\u7ec4\u6210\u97f3", "hintName": "\u70b9\u6309\u67e5\u770b\u548c\u5f26\u540d", "chordLabel": "{name} \u548c\u5f26", "step": "\u548c\u5f26 {index} / {count}\uff1a{name}"}, "es": {"heading": "A\u00f1ade tarjetas de acordes a tu sitio web", "intro": "Muestra a quienes visitan tu sitio web qu\u00e9 notas tocar y deja que prueben una progresi\u00f3n de acordes para esta escala.", "layout": "Esta vista usa las posiciones del cat\u00e1logo.", "creditLabel": "Cr\u00e9ditos", "credit": "Cr\u00e9dito discreto", "co": "Con Handpan Theory", "none": "Sin marca", "copyCode": "Copiar c\u00f3digo de inserci\u00f3n", "viewOutputs": "Ver c\u00f3digo de inserci\u00f3n", "code": "C\u00f3digo de inserci\u00f3n", "selectCopy": "Texto seleccionado. C\u00f3pialo desde el navegador.", "codeCopied": "C\u00f3digo copiado.", "playerTitle": "Progresi\u00f3n de acordes de {name}", "practiceLink": "Mostrar enlace para practicar", "practiceHelp": "Abre handpantheory.com en una pesta\u00f1a nueva.", "exampleScale": "Escala de ejemplo", "install": "Pega el c\u00f3digo en un bloque HTML o de contenido incrustado de tu sitio web. Abre la vista previa, publica la p\u00e1gina y comprueba que el reproductor funciona.", "useDefault": "Ver las posiciones del cat\u00e1logo", "tryExample": "Probar una escala de ejemplo", "openEditor": "Volver a tu escala", "layoutError": "El reproductor no puede reproducir estas posiciones. Puedes ver las mismas notas en la disposici\u00f3n del cat\u00e1logo.", "scaleError": "No se pudo cargar esta escala. Prueba un ejemplo o abre el editor de escalas.", "practiceUnavailable": "No hay un enlace para practicar con esta disposici\u00f3n exacta.", "disclosure": "Quien vea el widget podr\u00e1 ver el nombre, las notas y la disposici\u00f3n de esta escala.", "unplayable": "Esta escala todav\u00eda no tiene acordes que puedas tocar. Vuelve a tu escala para editarla.", "unavailable": "No se pudo abrir este widget. Vuelve a tu escala o prueba el ejemplo.", "positionLabel": "Posici\u00f3n de los controles", "positionAbove": "Encima de la tarjeta", "positionBelow": "Debajo de la tarjeta", "practiceWidgetTitle": "Widget de pr\u00e1ctica de {name}", "practiceDefault": "\u00abPracticar esta escala\u00bb abre una pesta\u00f1a nueva.", "modeLabel": "Modo de pr\u00e1ctica", "card": "Tarjeta", "noEasy": "No hay progresiones de nivel f\u00e1cil.", "previous": "Acorde anterior", "next": "Siguiente acorde", "flashcards": "Tarjetas de estudio", "progression": "Progresi\u00f3n de acordes", "flip": "Girar tarjeta", "hintNotes": "Pulsa para ver las notas", "hintName": "Pulsa para ver el nombre", "chordLabel": "Acorde {name}", "step": "Acorde {index} / {count}: {name}"}, "fr": {"heading": "Ajoutez les fiches d\u2019accords \u00e0 votre site", "intro": "Sur votre site, montrez les notes \u00e0 jouer et proposez une progression d\u2019accords \u00e0 essayer sur cette gamme.", "layout": "Cet aper\u00e7u utilise les positions du catalogue.", "creditLabel": "Attribution", "credit": "Mention discr\u00e8te", "co": "Avec Handpan Theory", "none": "Sans marque", "copyCode": "Copier le code d\u2019int\u00e9gration", "viewOutputs": "Voir le code d\u2019int\u00e9gration", "code": "Code d\u2019int\u00e9gration", "selectCopy": "Texte s\u00e9lectionn\u00e9. Copiez-le dans votre navigateur.", "codeCopied": "Code d\u2019int\u00e9gration copi\u00e9.", "playerTitle": "Progression d\u2019accords de {name}", "practiceLink": "Afficher un lien pour pratiquer", "practiceHelp": "Ouvre handpantheory.com dans un nouvel onglet.", "exampleScale": "Gamme d\u2019exemple", "install": "Collez le code dans un bloc HTML ou d\u2019int\u00e9gration de votre site. Pr\u00e9visualisez la page, publiez-la, puis v\u00e9rifiez que le lecteur fonctionne.", "useDefault": "Voir les positions du catalogue", "tryExample": "Essayer une gamme d\u2019exemple", "openEditor": "Revenir \u00e0 votre gamme", "layoutError": "Le lecteur ne peut pas reproduire ces positions. Vous pouvez afficher les m\u00eames notes dans la disposition du catalogue.", "scaleError": "Impossible de charger cette gamme. Essayez un exemple ou ouvrez l\u2019\u00e9diteur de gammes.", "practiceUnavailable": "Aucun lien de pratique n\u2019est disponible pour cette disposition exacte.", "disclosure": "Toute personne qui consulte le widget verra le nom, les notes et la disposition de cette gamme.", "unplayable": "Cette gamme n\u2019a pas encore d\u2019accords jouables. Revenez \u00e0 votre gamme pour la modifier.", "unavailable": "Impossible d\u2019ouvrir ce widget. Revenez \u00e0 votre gamme ou essayez l\u2019exemple.", "positionLabel": "Position des commandes", "positionAbove": "Au-dessus de la carte", "positionBelow": "Sous la carte", "practiceWidgetTitle": "Widget de pratique pour {name}", "practiceDefault": "\u00ab\u00a0Pratiquer cette gamme\u00a0\u00bb ouvre un nouvel onglet.", "modeLabel": "Mode de pratique", "card": "Carte", "noEasy": "Aucune progression de niveau facile.", "previous": "Accord pr\u00e9c\u00e9dent", "next": "Accord suivant", "flashcards": "Cartes", "progression": "Progression d\u2019accords", "flip": "Retourner la carte", "hintNotes": "Touchez pour r\u00e9v\u00e9ler les notes", "hintName": "Touchez pour r\u00e9v\u00e9ler le nom", "chordLabel": "Accord {name}", "step": "Accord {index} / {count}\u00a0: {name}"}, "it": {"heading": "Aggiungi le schede degli accordi al tuo sito", "intro": "Mostra sul tuo sito quali note suonare e lascia che i visitatori provino una progressione di accordi per questa scala.", "layout": "L\u2019anteprima usa le posizioni del catalogo.", "creditLabel": "Attribuzione", "credit": "Credito discreto", "co": "Con Handpan Theory", "none": "Senza marchio", "copyCode": "Copia il codice di incorporamento", "viewOutputs": "Mostra il codice da incorporare", "code": "Codice di incorporamento", "selectCopy": "Testo selezionato. Copialo dal browser.", "codeCopied": "Codice copiato.", "playerTitle": "Progressione di accordi di {name}", "practiceLink": "Mostra il link per esercitarti", "practiceHelp": "Apre handpantheory.com in una nuova scheda.", "exampleScale": "Scala di esempio", "install": "Incolla il codice in un blocco HTML o di incorporamento del tuo sito. Guarda l\u2019anteprima, pubblica la pagina e controlla che il lettore funzioni.", "useDefault": "Mostra le posizioni del catalogo", "tryExample": "Prova una scala di esempio", "openEditor": "Torna alla tua scala", "layoutError": "Il lettore non pu\u00f2 riprodurre queste posizioni. Puoi vedere le stesse note nella disposizione del catalogo.", "scaleError": "Impossibile caricare questa scala. Prova un esempio o apri l\u2019editor delle scale.", "practiceUnavailable": "Non \u00e8 disponibile un link per esercitarti con questa disposizione esatta.", "disclosure": "Chi vede il widget pu\u00f2 vedere il nome, le note e la disposizione di questa scala.", "unplayable": "Questa scala non ha ancora accordi da suonare. Torna alla tua scala per modificarla.", "unavailable": "Non \u00e8 stato possibile aprire il widget. Torna alla tua scala o prova l\u2019esempio.", "positionLabel": "Posizione dei comandi", "positionAbove": "Sopra la carta", "positionBelow": "Sotto la carta", "practiceWidgetTitle": "Widget di pratica per {name}", "practiceDefault": "Il link \u00abEsercitati con questa scala\u00bb si apre in una nuova scheda.", "modeLabel": "Modalit\u00e0 di pratica", "card": "Carta", "noEasy": "Nessuna progressione di livello facile.", "previous": "Accordo precedente", "next": "Accordo successivo", "flashcards": "Carte", "progression": "Progressione di accordi", "flip": "Gira la carta", "hintNotes": "Tocca per vedere le note", "hintName": "Tocca per vedere il nome", "chordLabel": "Accordo {name}", "step": "Accordo {index} / {count}: {name}"}};
+const EMBED_PREVIEW_COPY = {"de": {"heading": "Akkordkarten zur Website hinzuf\u00fcgen", "intro": "Zeig den Besuchern deiner Website, welche T\u00f6ne sie spielen k\u00f6nnen, und lass sie eine Akkordfolge f\u00fcr diese Skala ausprobieren.", "layout": "Diese Vorschau zeigt die Tonpositionen der Katalogskala.", "creditLabel": "Namensnennung", "credit": "Dezenter Hinweis", "co": "Mit Handpan Theory", "none": "Ohne Namensnennung", "copyCode": "Einbettungscode kopieren", "viewOutputs": "Einbettungscode anzeigen", "code": "Einbettungscode", "selectCopy": "Text markiert. Kopiere ihn in deinem Browser.", "codeCopied": "Einbettungscode kopiert.", "playerTitle": "Akkordfolge f\u00fcr {name}", "practiceLink": "\u00dcbungslink anzeigen", "practiceHelp": "\u00d6ffnet handpantheory.com in einem neuen Tab.", "exampleScale": "Beispielskala", "install": "F\u00fcge den Code in einen HTML- oder Einbettungsblock auf deiner Website ein. \u00d6ffne die Vorschau, ver\u00f6ffentliche die Seite und pr\u00fcfe, ob der Player dort funktioniert.", "useDefault": "Katalogpositionen ansehen", "tryExample": "Beispielskala ausprobieren", "openEditor": "Zur\u00fcck zu deiner Skala", "layoutError": "Der Player kann diese Tonpositionen nicht \u00fcbernehmen. Du kannst dieselben T\u00f6ne in der Kataloganordnung ansehen.", "scaleError": "Diese Skala konnte nicht geladen werden. Probier ein Beispiel aus oder \u00f6ffne den Skaleneditor.", "practiceUnavailable": "F\u00fcr diese genaue Tonanordnung ist kein \u00dcbungslink verf\u00fcgbar.", "disclosure": "Wer das Widget \u00f6ffnet, sieht den Namen, die T\u00f6ne und die Anordnung dieser Skala.", "unplayable": "Auf dieser Skala lassen sich noch keine Akkorde spielen. Geh zur\u00fcck zu deiner Skala und bearbeite sie.", "unavailable": "Dieses Widget l\u00e4sst sich nicht \u00f6ffnen. Geh zur\u00fcck zu deiner Skala oder probier das Beispiel aus.", "paletteHeading": "Akkordfarben", "scaleDefault": "Skalenstandard", "previewPending": "Vorschau wird aktualisiert\u2026", "previewFailed": "Die Vorschau antwortet nicht.", "previewRetry": "Vorschau erneut laden", "positionLabel": "Position der Bedienelemente", "positionAbove": "\u00dcber der Karte", "positionBelow": "Unter der Karte", "practiceWidgetTitle": "\u00dcbungswidget f\u00fcr {name}", "practiceDefault": "Diese Skala wird zum \u00dcben in einem neuen Tab ge\u00f6ffnet.", "modeLabel": "\u00dcbungsmodus", "card": "Karte", "noEasy": "Keine Akkordfolge der Stufe \u201eLeicht\u201c verf\u00fcgbar.", "previous": "Vorheriger Akkord", "next": "N\u00e4chster Akkord", "flashcards": "Lernkarten", "progression": "Akkordfolge", "flip": "Karte umdrehen", "hintNotes": "Tippen, um die T\u00f6ne zu sehen", "hintName": "Tippen, um den Namen zu sehen", "chordLabel": "Akkord {name}", "step": "Akkord {index} / {count}: {name}", "paletteNumber": "Palette {name}", "pitchLabel": "Noten farblich markieren", "pitchOn": "An", "pitchOff": "Aus"}, "ja": {"heading": "\u30b3\u30fc\u30c9\u30ab\u30fc\u30c9\u3092\u30a6\u30a7\u30d6\u30b5\u30a4\u30c8\u306b\u8ffd\u52a0", "intro": "\u30a6\u30a7\u30d6\u30b5\u30a4\u30c8\u3092\u8a2a\u308c\u305f\u4eba\u304c\u3001\u3069\u306e\u97f3\u3092\u9cf4\u3089\u305b\u3070\u3088\u3044\u304b\u3092\u898b\u3066\u3001\u3053\u306e\u30b9\u30b1\u30fc\u30eb\u306e\u30b3\u30fc\u30c9\u9032\u884c\u3092\u8a66\u305b\u307e\u3059\u3002", "layout": "\u3053\u306e\u30d7\u30ec\u30d3\u30e5\u30fc\u3067\u306f\u30ab\u30bf\u30ed\u30b0\u306e\u97f3\u306e\u914d\u7f6e\u3092\u4f7f\u7528\u3057\u3066\u3044\u307e\u3059\u3002", "creditLabel": "\u30af\u30ec\u30b8\u30c3\u30c8\u8868\u793a", "credit": "\u63a7\u3048\u3081\u306b\u8868\u793a", "co": "\u5171\u540c\u30d6\u30e9\u30f3\u30c9\u8868\u793a", "none": "\u8868\u793a\u3057\u306a\u3044", "copyCode": "\u57cb\u3081\u8fbc\u307f\u30b3\u30fc\u30c9\u3092\u30b3\u30d4\u30fc", "viewOutputs": "\u57cb\u3081\u8fbc\u307f\u30b3\u30fc\u30c9\u3092\u8868\u793a", "code": "\u57cb\u3081\u8fbc\u307f\u30b3\u30fc\u30c9", "selectCopy": "\u30c6\u30ad\u30b9\u30c8\u3092\u9078\u629e\u3057\u307e\u3057\u305f\u3002\u30d6\u30e9\u30a6\u30b6\u30fc\u3067\u30b3\u30d4\u30fc\u3057\u3066\u304f\u3060\u3055\u3044\u3002", "codeCopied": "\u57cb\u3081\u8fbc\u307f\u30b3\u30fc\u30c9\u3092\u30b3\u30d4\u30fc\u3057\u307e\u3057\u305f\u3002", "playerTitle": "{name} \u306e\u30b3\u30fc\u30c9\u9032\u884c", "practiceLink": "\u7df4\u7fd2\u30ea\u30f3\u30af\u3092\u8868\u793a", "practiceHelp": "\u65b0\u3057\u3044\u30bf\u30d6\u3067 handpantheory.com \u3092\u958b\u304d\u307e\u3059\u3002", "exampleScale": "\u30b5\u30f3\u30d7\u30eb\u30b9\u30b1\u30fc\u30eb", "install": "\u30a6\u30a7\u30d6\u30b5\u30a4\u30c8\u306eHTML\u30d6\u30ed\u30c3\u30af\u304b\u57cb\u3081\u8fbc\u307f\u30d6\u30ed\u30c3\u30af\u306b\u30b3\u30fc\u30c9\u3092\u8cbc\u308a\u4ed8\u3051\u307e\u3059\u3002\u30da\u30fc\u30b8\u3092\u30d7\u30ec\u30d3\u30e5\u30fc\u3057\u3066\u516c\u958b\u3057\u3001\u30d7\u30ec\u30fc\u30e4\u30fc\u304c\u52d5\u304f\u3053\u3068\u3092\u78ba\u8a8d\u3057\u3066\u304f\u3060\u3055\u3044\u3002", "useDefault": "\u30ab\u30bf\u30ed\u30b0\u306e\u914d\u7f6e\u3067\u30d7\u30ec\u30d3\u30e5\u30fc", "tryExample": "\u30b5\u30f3\u30d7\u30eb\u30b9\u30b1\u30fc\u30eb\u3092\u8a66\u3059", "openEditor": "\u30b9\u30b1\u30fc\u30eb\u306b\u623b\u308b", "layoutError": "\u3053\u306e\u97f3\u306e\u914d\u7f6e\u306f\u30d7\u30ec\u30fc\u30e4\u30fc\u306b\u53cd\u6620\u3067\u304d\u307e\u305b\u3093\u3002\u540c\u3058\u97f3\u3092\u30ab\u30bf\u30ed\u30b0\u306e\u914d\u7f6e\u3067\u78ba\u8a8d\u3067\u304d\u307e\u3059\u3002", "scaleError": "\u3053\u306e\u30b9\u30b1\u30fc\u30eb\u3092\u8aad\u307f\u8fbc\u3081\u307e\u305b\u3093\u3067\u3057\u305f\u3002\u30b5\u30f3\u30d7\u30eb\u3092\u8a66\u3059\u304b\u3001\u30b9\u30b1\u30fc\u30eb\u30a8\u30c7\u30a3\u30bf\u30fc\u3092\u958b\u3044\u3066\u304f\u3060\u3055\u3044\u3002", "practiceUnavailable": "\u3053\u306e\u97f3\u306e\u914d\u7f6e\u306b\u5bfe\u5fdc\u3059\u308b\u7df4\u7fd2\u30ea\u30f3\u30af\u306f\u3042\u308a\u307e\u305b\u3093\u3002", "disclosure": "\u30a6\u30a3\u30b8\u30a7\u30c3\u30c8\u3092\u898b\u308b\u4eba\u306b\u306f\u3001\u3053\u306e\u30b9\u30b1\u30fc\u30eb\u306e\u540d\u524d\u3068\u97f3\u3001\u97f3\u306e\u914d\u7f6e\u304c\u8868\u793a\u3055\u308c\u307e\u3059\u3002", "unplayable": "\u3053\u306e\u30b9\u30b1\u30fc\u30eb\u306b\u306f\u3001\u307e\u3060\u6f14\u594f\u3067\u304d\u308b\u30b3\u30fc\u30c9\u304c\u3042\u308a\u307e\u305b\u3093\u3002\u30b9\u30b1\u30fc\u30eb\u306b\u623b\u3063\u3066\u7de8\u96c6\u3057\u3066\u304f\u3060\u3055\u3044\u3002", "unavailable": "\u3053\u306e\u30a6\u30a3\u30b8\u30a7\u30c3\u30c8\u3092\u958b\u3051\u307e\u305b\u3093\u3067\u3057\u305f\u3002\u30b9\u30b1\u30fc\u30eb\u306b\u623b\u308b\u304b\u3001\u30b5\u30f3\u30d7\u30eb\u3092\u304a\u8a66\u3057\u304f\u3060\u3055\u3044\u3002", "paletteHeading": "\u30b3\u30fc\u30c9\u306e\u8272", "scaleDefault": "\u30b9\u30b1\u30fc\u30eb\u306e\u65e2\u5b9a\u8272", "previewPending": "\u30d7\u30ec\u30d3\u30e5\u30fc\u3092\u66f4\u65b0\u4e2d\u2026", "previewFailed": "\u30d7\u30ec\u30d3\u30e5\u30fc\u304c\u5fdc\u7b54\u3057\u307e\u305b\u3093\u3002", "previewRetry": "\u30d7\u30ec\u30d3\u30e5\u30fc\u3092\u518d\u8a66\u884c", "positionLabel": "\u64cd\u4f5c\u30dc\u30bf\u30f3\u306e\u4f4d\u7f6e", "positionAbove": "\u30ab\u30fc\u30c9\u306e\u4e0a", "positionBelow": "\u30ab\u30fc\u30c9\u306e\u4e0b", "practiceWidgetTitle": "{name}\u306e\u7df4\u7fd2\u30a6\u30a3\u30b8\u30a7\u30c3\u30c8", "practiceDefault": "\u3053\u306e\u30b9\u30b1\u30fc\u30eb\u306e\u7df4\u7fd2\u30da\u30fc\u30b8\u304c\u65b0\u3057\u3044\u30bf\u30d6\u3067\u958b\u304d\u307e\u3059\u3002", "modeLabel": "\u7df4\u7fd2\u30e2\u30fc\u30c9", "card": "\u30ab\u30fc\u30c9", "noEasy": "\u300c\u3084\u3055\u3057\u3044\u300d\u306e\u30b3\u30fc\u30c9\u9032\u884c\u304c\u3042\u308a\u307e\u305b\u3093\u3002", "previous": "\u524d\u306e\u30b3\u30fc\u30c9", "next": "\u6b21\u306e\u30b3\u30fc\u30c9", "flashcards": "\u7df4\u7fd2\u30ab\u30fc\u30c9", "progression": "\u30b3\u30fc\u30c9\u9032\u884c", "flip": "\u30ab\u30fc\u30c9\u3092\u88cf\u8fd4\u3059", "hintNotes": "\u30bf\u30c3\u30d7\u3057\u3066\u97f3\u3092\u898b\u308b", "hintName": "\u30bf\u30c3\u30d7\u3057\u3066\u30b3\u30fc\u30c9\u540d\u3092\u898b\u308b", "chordLabel": "{name}\u306e\u30b3\u30fc\u30c9", "step": "\u30b3\u30fc\u30c9 {index} / {count}\uff1a{name}", "paletteNumber": "\u30d1\u30ec\u30c3\u30c8 {name}", "pitchLabel": "\u97f3\u7b26\u3092\u8272\u5206\u3051\u3059\u308b", "pitchOn": "\u30aa\u30f3", "pitchOff": "\u30aa\u30d5"}, "zh-Hant": {"heading": "\u5c07\u548c\u5f26\u5361\u52a0\u5230\u7db2\u7ad9", "intro": "\u8b93\u7db2\u7ad9\u8a2a\u5ba2\u770b\u898b\u8981\u5f48\u54ea\u4e9b\u97f3\uff0c\u4e5f\u80fd\u8a66\u8a66\u9019\u500b\u97f3\u968e\u7684\u548c\u5f26\u9032\u884c\u3002", "layout": "\u9019\u500b\u9810\u89bd\u4f7f\u7528\u97f3\u968e\u76ee\u9304\u88e1\u7684\u97f3\u4f4d\u3002", "creditLabel": "\u7f72\u540d", "credit": "\u4f4e\u8abf\u7f72\u540d", "co": "\u806f\u540d\u986f\u793a", "none": "\u4e0d\u986f\u793a\u7f72\u540d", "copyCode": "\u8907\u88fd\u5d4c\u5165\u7a0b\u5f0f\u78bc", "viewOutputs": "\u67e5\u770b\u5d4c\u5165\u7a0b\u5f0f\u78bc", "code": "\u5d4c\u5165\u7a0b\u5f0f\u78bc", "selectCopy": "\u6587\u5b57\u5df2\u9078\u53d6\uff0c\u8acb\u7528\u700f\u89bd\u5668\u8907\u88fd\u3002", "codeCopied": "\u5df2\u8907\u88fd\u5d4c\u5165\u7a0b\u5f0f\u78bc\u3002", "playerTitle": "{name} \u548c\u5f26\u9032\u884c", "practiceLink": "\u986f\u793a\u7df4\u7fd2\u9023\u7d50", "practiceHelp": "\u5728\u65b0\u5206\u9801\u958b\u555f handpantheory.com\u3002", "exampleScale": "\u7bc4\u4f8b\u97f3\u968e", "install": "\u628a\u7a0b\u5f0f\u78bc\u8cbc\u5230\u7db2\u7ad9\u7684 HTML \u6216\u5d4c\u5165\u5340\u584a\u3002\u5148\u9810\u89bd\u9801\u9762\uff0c\u518d\u767c\u5e03\uff0c\u6700\u5f8c\u78ba\u8a8d\u64ad\u653e\u5668\u53ef\u4ee5\u4f7f\u7528\u3002", "useDefault": "\u9810\u89bd\u9810\u8a2d\u97f3\u4f4d", "tryExample": "\u8a66\u7528\u7bc4\u4f8b\u97f3\u968e", "openEditor": "\u56de\u5230\u4f60\u7684\u97f3\u968e", "layoutError": "\u64ad\u653e\u5668\u7121\u6cd5\u4fdd\u7559\u9019\u500b\u97f3\u4f4d\u914d\u7f6e\u3002\u4f60\u53ef\u4ee5\u7528\u9810\u8a2d\u914d\u7f6e\u9810\u89bd\u76f8\u540c\u7684\u97f3\u3002", "scaleError": "\u7121\u6cd5\u8f09\u5165\u9019\u500b\u97f3\u968e\u3002\u8a66\u8a66\u7bc4\u4f8b\uff0c\u6216\u958b\u555f\u97f3\u968e\u7de8\u8f2f\u5668\u3002", "practiceUnavailable": "\u9019\u500b\u97f3\u4f4d\u914d\u7f6e\u6c92\u6709\u53ef\u7528\u7684\u7df4\u7fd2\u9023\u7d50\u3002", "disclosure": "\u4efb\u4f55\u770b\u5230\u5c0f\u5de5\u5177\u7684\u4eba\uff0c\u90fd\u80fd\u770b\u5230\u9019\u500b\u97f3\u968e\u7684\u540d\u7a31\u3001\u97f3\u7b26\u548c\u97f3\u4f4d\u3002", "unplayable": "\u9019\u500b\u97f3\u968e\u9084\u6c92\u6709\u53ef\u4ee5\u5f48\u7684\u548c\u5f26\u3002\u8acb\u56de\u5230\u4f60\u7684\u97f3\u968e\u9032\u884c\u7de8\u8f2f\u3002", "unavailable": "\u9019\u500b\u5c0f\u5de5\u5177\u7121\u6cd5\u958b\u555f\u3002\u8acb\u56de\u5230\u4f60\u7684\u97f3\u968e\uff0c\u6216\u8a66\u8a66\u7bc4\u4f8b\u3002", "paletteHeading": "\u548c\u5f26\u914d\u8272", "scaleDefault": "\u97f3\u968e\u9810\u8a2d\u914d\u8272", "previewPending": "\u6b63\u5728\u66f4\u65b0\u9810\u89bd\u2026", "previewFailed": "\u9810\u89bd\u6c92\u6709\u56de\u61c9\u3002", "previewRetry": "\u91cd\u8a66\u9810\u89bd", "positionLabel": "\u63a7\u5236\u9805\u4f4d\u7f6e", "positionAbove": "\u5361\u7247\u4e0a\u65b9", "positionBelow": "\u5361\u7247\u4e0b\u65b9", "practiceWidgetTitle": "{name}\u7df4\u7fd2\u5c0f\u5de5\u5177", "practiceDefault": "\u5728\u65b0\u5206\u9801\u4e2d\u958b\u555f\u6b64\u97f3\u968e\u7684\u7df4\u7fd2\u9801\u9762\u3002", "modeLabel": "\u7df4\u7fd2\u6a21\u5f0f", "card": "\u5361\u7247", "noEasy": "\u6c92\u6709\u7c21\u55ae\u96e3\u5ea6\u7684\u548c\u5f26\u9032\u884c\u3002", "previous": "\u4e0a\u4e00\u500b\u548c\u5f26", "next": "\u4e0b\u4e00\u500b\u548c\u5f26", "flashcards": "\u7df4\u7fd2\u5361\u7247", "progression": "\u548c\u5f26\u9032\u884c", "flip": "\u7ffb\u9762", "hintNotes": "\u9ede\u4e00\u4e0b\u770b\u7d44\u6210\u97f3", "hintName": "\u9ede\u4e00\u4e0b\u770b\u548c\u5f26\u540d", "chordLabel": "{name} \u548c\u5f26", "step": "\u548c\u5f26 {index} / {count}\uff1a{name}", "paletteNumber": "\u8abf\u8272\u76e4 {name}", "pitchLabel": "\u4ee5\u984f\u8272\u5340\u5206\u97f3\u7b26", "pitchOn": "\u958b\u555f", "pitchOff": "\u95dc\u9589"}, "zh-Hans": {"heading": "\u5c06\u548c\u5f26\u5361\u6dfb\u52a0\u5230\u7f51\u7ad9", "intro": "\u8ba9\u7f51\u7ad9\u8bbf\u5ba2\u770b\u5230\u8981\u5f39\u54ea\u4e9b\u97f3\uff0c\u4e5f\u80fd\u8bd5\u8bd5\u8fd9\u4e2a\u97f3\u9636\u7684\u548c\u5f26\u8fdb\u884c\u3002", "layout": "\u6b64\u9884\u89c8\u4f7f\u7528\u97f3\u9636\u76ee\u5f55\u4e2d\u7684\u97f3\u4f4d\u3002", "creditLabel": "\u7f72\u540d", "credit": "\u4f4e\u8c03\u7f72\u540d", "co": "\u8054\u540d\u663e\u793a", "none": "\u4e0d\u663e\u793a\u7f72\u540d", "copyCode": "\u590d\u5236\u5d4c\u5165\u4ee3\u7801", "viewOutputs": "\u67e5\u770b\u5d4c\u5165\u4ee3\u7801", "code": "\u5d4c\u5165\u4ee3\u7801", "selectCopy": "\u6587\u5b57\u5df2\u9009\u4e2d\uff0c\u8bf7\u7528\u6d4f\u89c8\u5668\u590d\u5236\u3002", "codeCopied": "\u5df2\u590d\u5236\u5d4c\u5165\u4ee3\u7801\u3002", "playerTitle": "{name} \u548c\u5f26\u8fdb\u884c", "practiceLink": "\u663e\u793a\u7ec3\u4e60\u94fe\u63a5", "practiceHelp": "\u5728\u65b0\u6807\u7b7e\u9875\u6253\u5f00 handpantheory.com\u3002", "exampleScale": "\u793a\u4f8b\u97f3\u9636", "install": "\u628a\u4ee3\u7801\u7c98\u8d34\u5230\u7f51\u7ad9\u7684 HTML \u6216\u5d4c\u5165\u533a\u5757\u3002\u5148\u9884\u89c8\u9875\u9762\uff0c\u518d\u53d1\u5e03\uff0c\u6700\u540e\u786e\u8ba4\u64ad\u653e\u5668\u53ef\u4ee5\u4f7f\u7528\u3002", "useDefault": "\u9884\u89c8\u9ed8\u8ba4\u97f3\u4f4d", "tryExample": "\u8bd5\u7528\u793a\u4f8b\u97f3\u9636", "openEditor": "\u8fd4\u56de\u4f60\u7684\u97f3\u9636", "layoutError": "\u64ad\u653e\u5668\u65e0\u6cd5\u4fdd\u7559\u8fd9\u4e2a\u97f3\u4f4d\u5e03\u5c40\u3002\u4f60\u53ef\u4ee5\u7528\u9ed8\u8ba4\u5e03\u5c40\u9884\u89c8\u76f8\u540c\u7684\u97f3\u3002", "scaleError": "\u65e0\u6cd5\u52a0\u8f7d\u8fd9\u4e2a\u97f3\u9636\u3002\u8bd5\u8bd5\u793a\u4f8b\uff0c\u6216\u6253\u5f00\u97f3\u9636\u7f16\u8f91\u5668\u3002", "practiceUnavailable": "\u8fd9\u4e2a\u97f3\u4f4d\u5e03\u5c40\u6ca1\u6709\u53ef\u7528\u7684\u7ec3\u4e60\u94fe\u63a5\u3002", "disclosure": "\u4efb\u4f55\u67e5\u770b\u5c0f\u5de5\u5177\u7684\u4eba\u90fd\u80fd\u770b\u5230\u8fd9\u4e2a\u97f3\u9636\u7684\u540d\u79f0\u3001\u97f3\u7b26\u548c\u97f3\u4f4d\u3002", "unplayable": "\u8fd9\u4e2a\u97f3\u9636\u8fd8\u6ca1\u6709\u53ef\u5f39\u7684\u548c\u5f26\u3002\u8bf7\u8fd4\u56de\u97f3\u9636\u8fdb\u884c\u7f16\u8f91\u3002", "unavailable": "\u65e0\u6cd5\u6253\u5f00\u8fd9\u4e2a\u5c0f\u5de5\u5177\u3002\u8bf7\u8fd4\u56de\u97f3\u9636\uff0c\u6216\u8bd5\u8bd5\u793a\u4f8b\u3002", "paletteHeading": "\u548c\u5f26\u914d\u8272", "scaleDefault": "\u97f3\u9636\u9ed8\u8ba4\u914d\u8272", "previewPending": "\u6b63\u5728\u66f4\u65b0\u9884\u89c8\u2026", "previewFailed": "\u9884\u89c8\u6ca1\u6709\u54cd\u5e94\u3002", "previewRetry": "\u91cd\u8bd5\u9884\u89c8", "positionLabel": "\u63a7\u4ef6\u4f4d\u7f6e", "positionAbove": "\u5361\u7247\u4e0a\u65b9", "positionBelow": "\u5361\u7247\u4e0b\u65b9", "practiceWidgetTitle": "{name}\u7ec3\u4e60\u5c0f\u5de5\u5177", "practiceDefault": "\u5728\u65b0\u6807\u7b7e\u9875\u4e2d\u6253\u5f00\u6b64\u97f3\u9636\u7684\u7ec3\u4e60\u9875\u9762\u3002", "modeLabel": "\u7ec3\u4e60\u6a21\u5f0f", "card": "\u5361\u7247", "noEasy": "\u6ca1\u6709\u7b80\u5355\u96be\u5ea6\u7684\u548c\u5f26\u8fdb\u884c\u3002", "previous": "\u4e0a\u4e00\u4e2a\u548c\u5f26", "next": "\u4e0b\u4e00\u4e2a\u548c\u5f26", "flashcards": "\u7ec3\u4e60\u5361\u7247", "progression": "\u548c\u5f26\u8fdb\u884c", "flip": "\u7ffb\u9762", "hintNotes": "\u70b9\u6309\u67e5\u770b\u7ec4\u6210\u97f3", "hintName": "\u70b9\u6309\u67e5\u770b\u548c\u5f26\u540d", "chordLabel": "{name} \u548c\u5f26", "step": "\u548c\u5f26 {index} / {count}\uff1a{name}", "paletteNumber": "\u8c03\u8272\u677f {name}", "pitchLabel": "\u6309\u97f3\u7b26\u5206\u914d\u989c\u8272", "pitchOn": "\u5f00\u542f", "pitchOff": "\u5173\u95ed"}, "es": {"heading": "A\u00f1ade tarjetas de acordes a tu sitio web", "intro": "Muestra a quienes visitan tu sitio web qu\u00e9 notas tocar y deja que prueben una progresi\u00f3n de acordes para esta escala.", "layout": "Esta vista usa las posiciones del cat\u00e1logo.", "creditLabel": "Cr\u00e9ditos", "credit": "Cr\u00e9dito discreto", "co": "Con Handpan Theory", "none": "Sin marca", "copyCode": "Copiar c\u00f3digo de inserci\u00f3n", "viewOutputs": "Ver c\u00f3digo de inserci\u00f3n", "code": "C\u00f3digo de inserci\u00f3n", "selectCopy": "Texto seleccionado. C\u00f3pialo desde el navegador.", "codeCopied": "C\u00f3digo copiado.", "playerTitle": "Progresi\u00f3n de acordes de {name}", "practiceLink": "Mostrar enlace para practicar", "practiceHelp": "Abre handpantheory.com en una pesta\u00f1a nueva.", "exampleScale": "Escala de ejemplo", "install": "Pega el c\u00f3digo en un bloque HTML o de contenido incrustado de tu sitio web. Abre la vista previa, publica la p\u00e1gina y comprueba que el reproductor funciona.", "useDefault": "Ver las posiciones del cat\u00e1logo", "tryExample": "Probar una escala de ejemplo", "openEditor": "Volver a tu escala", "layoutError": "El reproductor no puede reproducir estas posiciones. Puedes ver las mismas notas en la disposici\u00f3n del cat\u00e1logo.", "scaleError": "No se pudo cargar esta escala. Prueba un ejemplo o abre el editor de escalas.", "practiceUnavailable": "No hay un enlace para practicar con esta disposici\u00f3n exacta.", "disclosure": "Quien vea el widget podr\u00e1 ver el nombre, las notas y la disposici\u00f3n de esta escala.", "unplayable": "Esta escala todav\u00eda no tiene acordes que puedas tocar. Vuelve a tu escala para editarla.", "unavailable": "No se pudo abrir este widget. Vuelve a tu escala o prueba el ejemplo.", "paletteHeading": "Colores de acordes", "scaleDefault": "Colores de la escala", "previewPending": "Actualizando la vista previa\u2026", "previewFailed": "La vista previa no responde.", "previewRetry": "Reintentar la vista previa", "positionLabel": "Posici\u00f3n de los controles", "positionAbove": "Encima de la tarjeta", "positionBelow": "Debajo de la tarjeta", "practiceWidgetTitle": "Widget de pr\u00e1ctica de {name}", "practiceDefault": "\u00abPracticar esta escala\u00bb abre una pesta\u00f1a nueva.", "modeLabel": "Modo de pr\u00e1ctica", "card": "Tarjeta", "noEasy": "No hay progresiones de nivel f\u00e1cil.", "previous": "Acorde anterior", "next": "Siguiente acorde", "flashcards": "Tarjetas de estudio", "progression": "Progresi\u00f3n de acordes", "flip": "Girar tarjeta", "hintNotes": "Pulsa para ver las notas", "hintName": "Pulsa para ver el nombre", "chordLabel": "Acorde {name}", "step": "Acorde {index} / {count}: {name}", "paletteNumber": "Paleta {name}", "pitchLabel": "Notas por color", "pitchOn": "Activado", "pitchOff": "Desactivado"}, "fr": {"heading": "Ajoutez les fiches d\u2019accords \u00e0 votre site", "intro": "Sur votre site, montrez les notes \u00e0 jouer et proposez une progression d\u2019accords \u00e0 essayer sur cette gamme.", "layout": "Cet aper\u00e7u utilise les positions du catalogue.", "creditLabel": "Attribution", "credit": "Mention discr\u00e8te", "co": "Avec Handpan Theory", "none": "Sans marque", "copyCode": "Copier le code d\u2019int\u00e9gration", "viewOutputs": "Voir le code d\u2019int\u00e9gration", "code": "Code d\u2019int\u00e9gration", "selectCopy": "Texte s\u00e9lectionn\u00e9. Copiez-le dans votre navigateur.", "codeCopied": "Code d\u2019int\u00e9gration copi\u00e9.", "playerTitle": "Progression d\u2019accords de {name}", "practiceLink": "Afficher un lien pour pratiquer", "practiceHelp": "Ouvre handpantheory.com dans un nouvel onglet.", "exampleScale": "Gamme d\u2019exemple", "install": "Collez le code dans un bloc HTML ou d\u2019int\u00e9gration de votre site. Pr\u00e9visualisez la page, publiez-la, puis v\u00e9rifiez que le lecteur fonctionne.", "useDefault": "Voir les positions du catalogue", "tryExample": "Essayer une gamme d\u2019exemple", "openEditor": "Revenir \u00e0 votre gamme", "layoutError": "Le lecteur ne peut pas reproduire ces positions. Vous pouvez afficher les m\u00eames notes dans la disposition du catalogue.", "scaleError": "Impossible de charger cette gamme. Essayez un exemple ou ouvrez l\u2019\u00e9diteur de gammes.", "practiceUnavailable": "Aucun lien de pratique n\u2019est disponible pour cette disposition exacte.", "disclosure": "Toute personne qui consulte le widget verra le nom, les notes et la disposition de cette gamme.", "unplayable": "Cette gamme n\u2019a pas encore d\u2019accords jouables. Revenez \u00e0 votre gamme pour la modifier.", "unavailable": "Impossible d\u2019ouvrir ce widget. Revenez \u00e0 votre gamme ou essayez l\u2019exemple.", "paletteHeading": "Couleurs des accords", "scaleDefault": "Couleurs de la gamme", "previewPending": "Mise \u00e0 jour de l\u2019aper\u00e7u\u2026", "previewFailed": "L\u2019aper\u00e7u ne r\u00e9pond pas.", "previewRetry": "Relancer l\u2019aper\u00e7u", "positionLabel": "Position des commandes", "positionAbove": "Au-dessus de la carte", "positionBelow": "Sous la carte", "practiceWidgetTitle": "Widget de pratique pour {name}", "practiceDefault": "\u00ab\u00a0Pratiquer cette gamme\u00a0\u00bb ouvre un nouvel onglet.", "modeLabel": "Mode de pratique", "card": "Carte", "noEasy": "Aucune progression de niveau facile.", "previous": "Accord pr\u00e9c\u00e9dent", "next": "Accord suivant", "flashcards": "Cartes", "progression": "Progression d\u2019accords", "flip": "Retourner la carte", "hintNotes": "Touchez pour r\u00e9v\u00e9ler les notes", "hintName": "Touchez pour r\u00e9v\u00e9ler le nom", "chordLabel": "Accord {name}", "step": "Accord {index} / {count}\u00a0: {name}", "paletteNumber": "Palette {name}", "pitchLabel": "Colorer les notes", "pitchOn": "Activ\u00e9", "pitchOff": "D\u00e9sactiv\u00e9"}, "it": {"heading": "Aggiungi le schede degli accordi al tuo sito", "intro": "Mostra sul tuo sito quali note suonare e lascia che i visitatori provino una progressione di accordi per questa scala.", "layout": "L\u2019anteprima usa le posizioni del catalogo.", "creditLabel": "Attribuzione", "credit": "Credito discreto", "co": "Con Handpan Theory", "none": "Senza marchio", "copyCode": "Copia il codice di incorporamento", "viewOutputs": "Mostra il codice da incorporare", "code": "Codice di incorporamento", "selectCopy": "Testo selezionato. Copialo dal browser.", "codeCopied": "Codice copiato.", "playerTitle": "Progressione di accordi di {name}", "practiceLink": "Mostra il link per esercitarti", "practiceHelp": "Apre handpantheory.com in una nuova scheda.", "exampleScale": "Scala di esempio", "install": "Incolla il codice in un blocco HTML o di incorporamento del tuo sito. Guarda l\u2019anteprima, pubblica la pagina e controlla che il lettore funzioni.", "useDefault": "Mostra le posizioni del catalogo", "tryExample": "Prova una scala di esempio", "openEditor": "Torna alla tua scala", "layoutError": "Il lettore non pu\u00f2 riprodurre queste posizioni. Puoi vedere le stesse note nella disposizione del catalogo.", "scaleError": "Impossibile caricare questa scala. Prova un esempio o apri l\u2019editor delle scale.", "practiceUnavailable": "Non \u00e8 disponibile un link per esercitarti con questa disposizione esatta.", "disclosure": "Chi vede il widget pu\u00f2 vedere il nome, le note e la disposizione di questa scala.", "unplayable": "Questa scala non ha ancora accordi da suonare. Torna alla tua scala per modificarla.", "unavailable": "Non \u00e8 stato possibile aprire il widget. Torna alla tua scala o prova l\u2019esempio.", "paletteHeading": "Colori degli accordi", "scaleDefault": "Colori della scala", "previewPending": "Aggiornamento dell\u2019anteprima\u2026", "previewFailed": "L\u2019anteprima non risponde.", "previewRetry": "Riprova l\u2019anteprima", "positionLabel": "Posizione dei comandi", "positionAbove": "Sopra la carta", "positionBelow": "Sotto la carta", "practiceWidgetTitle": "Widget di pratica per {name}", "practiceDefault": "Il link \u00abEsercitati con questa scala\u00bb si apre in una nuova scheda.", "modeLabel": "Modalit\u00e0 di pratica", "card": "Carta", "noEasy": "Nessuna progressione di livello facile.", "previous": "Accordo precedente", "next": "Accordo successivo", "flashcards": "Carte", "progression": "Progressione di accordi", "flip": "Gira la carta", "hintNotes": "Tocca per vedere le note", "hintName": "Tocca per vedere il nome", "chordLabel": "Accordo {name}", "step": "Accordo {index} / {count}: {name}", "paletteNumber": "Tavolozza {name}", "pitchLabel": "Colora le note", "pitchOn": "Attivo", "pitchOff": "Disattivo"}, "en": {"heading": "Add chord cards to your website", "paletteHeading": "Chord colors", "scaleDefault": "Scale default", "previewPending": "Updating the preview\u2026", "previewFailed": "The preview didn\u2019t respond.", "previewRetry": "Retry preview", "positionLabel": "Controls position", "positionAbove": "Above card", "positionBelow": "Below card", "practiceWidgetTitle": "{name} practice widget", "practiceDefault": "\u201cPractice this scale\u201d opens in a new tab.", "modeLabel": "Practice mode", "card": "Card", "noEasy": "No Easy progression is available.", "previous": "Previous chord", "next": "Next chord", "flashcards": "Flashcards", "progression": "Chord progression", "flip": "Flip card", "hintNotes": "Tap the card to reveal notes", "hintName": "Tap the card to show the name", "chordLabel": "Chord {name}", "step": "Chord {index} / {count}: {name}", "paletteNumber": "Palette {name}", "pitchLabel": "Color-code notes", "pitchOn": "On", "pitchOff": "Off"}};
+// Display order only. These indices still refer to the saved HPE.select.PALETTES IDs.
+const CHORD_PALETTE_ORDER = Object.freeze([0, 3, 1, 4, 6, 8, 2, 5, 7, 9]);
 (() => {
   "use strict";
 
   const element = id => document.getElementById(id);
   const heading = element("preview-title");
-  const player = element("player");
+  let player = element("player");
   const brand = element("brand");
   const position = element("position");
   const practiceHelp = element("practice-help");
@@ -5659,7 +5689,7 @@ const EMBED_PREVIEW_COPY = {"de": {"heading": "Akkordkarten zur Website hinzuf\u
   const maxSnippetBytes = 32 * 1024;
   const brands = new Set(["co", "none"]);
   const heights = Object.freeze({ above: 580, below: 590 });
-  const locale = location.search.length <= 72 ? new URLSearchParams(location.search).get("lang") : null;
+  const locale = location.search.length <= HPEEmbedSnapshot.MAX_QUERY_LENGTH ? new URLSearchParams(location.search).get("lang") : null;
   const labels = Object.hasOwn(EMBED_PREVIEW_COPY, locale) ? EMBED_PREVIEW_COPY[locale] : {};
   const copyFor = (key, fallback = "", name = "") => (labels[key] || fallback).replace("{name}", () => name);
   const registry = HPEEmbedRegistryRuntime.createResolver(() => element("registry-data").textContent, EMBED_PRACTICE_ROUTES);
@@ -5667,6 +5697,15 @@ const EMBED_PREVIEW_COPY = {"de": {"heading": "Akkordkarten zur Website hinzuf\u
     decodeShare: wire => HPE.share.decode(wire),
     materialize: seed => HPE.select.materialize(HPE.core.formatSeed(seed.fields), seed.options),
   };
+  const paletteChoices = element("palette-choices");
+  const pitchToggle = element("pitch-toggle");
+  const retry = element("preview-retry");
+  const previewName = "handpan-author-preview-v1";
+  const paletteButtons = new Map([[0, element("palette-default")]]);
+  let palette = null;
+  let pitchColors = false;
+  let previewSession;
+  let previewTimer;
   let selected;
   let output;
   let copying = false;
@@ -5678,6 +5717,35 @@ const EMBED_PREVIEW_COPY = {"de": {"heading": "Akkordkarten zur Website hinzuf\u
       item.textContent = copyFor(item.dataset.label, item.textContent);
     }
   }
+  CHORD_PALETTE_ORDER.forEach(index => {
+    const { root, tone } = HPE.select.PALETTES[index];
+    const id = index + 1;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "palette-choice";
+    button.setAttribute("data-palette", String(id));
+    button.setAttribute("aria-label", copyFor("paletteNumber", "Palette {name}", String(id)));
+    button.style.setProperty("--palette-root", root);
+    button.style.setProperty("--palette-tone", tone);
+    paletteChoices.append(button);
+    paletteButtons.set(id, button);
+  });
+  paletteButtons.forEach((button, id) => {
+    button.addEventListener("click", () => {
+      if (!selected || palette === (id || null)) return;
+      palette = id || null;
+      updateColors();
+    });
+  });
+  pitchToggle.addEventListener("click", () => {
+    if (!selected) return;
+    pitchColors = !pitchColors;
+    updateColors();
+  });
+  retry.addEventListener("click", () => {
+    if (selected) rebuildPreview();
+  });
+
   const example = new URL(EMBED_EXAMPLE, location.origin);
   if (locale && Object.hasOwn(EMBED_PREVIEW_COPY, locale)) example.searchParams.set("lang", locale);
   element("try-example").href = example.href;
@@ -5694,7 +5762,8 @@ const EMBED_PREVIEW_COPY = {"de": {"heading": "Akkordkarten zur Website hinzuf\u
     const route = `${location.origin}/embed/v1/scale/`;
     const query = `?source=${tuning.source}&brand=${attribution}&lang=${tuning.lang}&placement=${placement}` +
       (includePractice ? "&practice=1" : "") +
-      (attribution === "co" && tuning.practicePath ? "&linkout=1" : "");
+      (attribution === "co" && tuning.practicePath ? "&linkout=1" : "") +
+      (palette === null ? "" : "&palette=" + palette) + (pitchColors ? "&notes=pitch" : "");
     // Preserve the native fragment bytes instead of round-tripping through form encoding.
     const src = route + query + tuning.hash;
     const title = copyFor("practiceWidgetTitle", "{name} practice widget", tuning.name);
@@ -5714,15 +5783,84 @@ const EMBED_PREVIEW_COPY = {"de": {"heading": "Akkordkarten zur Website hinzuf\u
     output = undefined;
     copy.disabled = true;
     copy.removeAttribute("aria-disabled");
-    status.textContent = "";
     code.value = "";
     outputs.open = false;
-    player.removeAttribute("src");
-    player.removeAttribute("title");
+  }
+
+  function closeSession() {
+    clearTimeout(previewTimer);
+    previewSession?.port.close();
+    previewSession = undefined;
+  }
+
+  function awaitPreview() {
+    status.textContent = copyFor("previewPending", "Updating the preview…");
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(() => {
+      closeSession();
+      invalidate();
+      status.textContent = copyFor("previewFailed", "The preview didn’t respond.");
+      retry.hidden = false;
+    }, 5000);
+  }
+
+  function updateColors() {
+    for (const [id, button] of paletteButtons) {
+      button.setAttribute("aria-pressed", String(id === (palette ?? 0)));
+    }
+    pitchToggle.setAttribute("aria-pressed", String(pitchColors));
+    element("pitch-state").textContent = pitchColors ? copyFor("pitchOn", "On") : copyFor("pitchOff", "Off");
+    element("palette-selection").textContent = palette === null ? "" :
+      copyFor("paletteNumber", "Palette {name}", String(palette));
+    invalidate();
+    if (previewSession?.ready) {
+      const session = previewSession;
+      const seq = ++session.seq;
+      awaitPreview();
+      session.port.postMessage({ type: "colors", seq, palette, pitchColors });
+    }
+  }
+
+  function connectPreview(frame) {
+    if (frame !== player || !selected || !matchesLocation(selected)) return;
+    const target = frame.contentWindow;
+    if (!target) return;
+    closeSession();
+    invalidate();
+    awaitPreview();
+    const { port1, port2 } = new MessageChannel();
+    const session = { port: port1, ready: false, seq: 0 };
+    previewSession = session;
+    port1.onmessage = ({ data }) => {
+      if (session !== previewSession || frame !== player || !data || typeof data !== "object") return;
+      if (data.type === "ready" && Object.keys(data).length === 1 && !session.ready) {
+        session.ready = true;
+        updateColors();
+      }
+      if (data.type !== "applied" || Object.keys(data).length !== 4 || !session.ready ||
+          data.seq !== session.seq || data.palette !== palette || data.pitchColors !== pitchColors) return;
+      if (!matchesLocation(selected)) return;
+      const formatted = formatOutput(selected, brand.value, position.value);
+      if (!formatted) return showError("INVALID_OUTPUT", true);
+      clearTimeout(previewTimer);
+      output = Object.freeze({ ...formatted, ...selected, brand: brand.value, placement: position.value,
+        palette, pitchColors, session });
+      code.value = output.snippet;
+      copy.disabled = false;
+      copy.setAttribute("aria-disabled", String(copying));
+      const restoreFocus = document.activeElement === retry;
+      retry.hidden = true;
+      status.textContent = "";
+      if (restoreFocus) pitchToggle.focus({ preventScroll: true });
+    };
+    target.postMessage({ type: previewName }, "*", [port2]);
   }
 
   function showError(code, restoreFocus) {
-    if (output) invalidate();
+    closeSession();
+    invalidate();
+    player.removeAttribute("src");
+    player.removeAttribute("title");
     element("preview").hidden = true;
     element("error").hidden = false;
     const message = element("error-message");
@@ -5738,30 +5876,38 @@ const EMBED_PREVIEW_COPY = {"de": {"heading": "Akkordkarten zur Website hinzuf\u
 
   function isCurrent(candidate) {
     return Boolean(candidate && candidate === output && matchesLocation(candidate) && candidate.brand === brand.value &&
-      candidate.placement === position.value);
+      candidate.placement === position.value && candidate.session === previewSession &&
+      candidate.palette === palette && candidate.pitchColors === pitchColors);
   }
 
-  function showOutput() {
+  function rebuildPreview() {
     if (!matchesLocation(selected)) return;
+    closeSession();
+    invalidate();
     practiceHelp.hidden = brand.value !== "none";
     practiceHelp.textContent = selected.practicePath
       ? copyFor("practiceDefault", "“Practice this scale” opens in a new tab.")
       : copyFor("practiceUnavailable", "A practice link is unavailable for this exact layout.");
     const formatted = formatOutput(selected, brand.value, position.value);
     if (!formatted) return showError("INVALID_OUTPUT", true);
-    output = Object.freeze({ ...formatted, requestSearch: selected.requestSearch,
-      requestHash: selected.requestHash, brand: brand.value, placement: position.value });
-    player.setAttribute("style", "height:" + output.height + "px");
-    player.title = output.title;
-    player.src = output.src;
-    code.value = output.snippet;
-    copy.disabled = false;
-    copy.setAttribute("aria-disabled", String(copying));
+    const frame = player.cloneNode(false);
+    frame.removeAttribute("src");
+    frame.setAttribute("name", previewName);
+    frame.setAttribute("style", "height:" + formatted.height + "px");
+    frame.title = formatted.title;
+    frame.addEventListener("load", () => connectPreview(frame));
+    frame.src = formatted.src;
+    const old = player;
+    player = frame;
+    awaitPreview();
+    old.replaceWith(frame);
   }
 
   function readLocation() {
     const hadFocus = element("preview").contains(document.activeElement) || element("error").contains(document.activeElement);
+    closeSession();
     invalidate();
+    retry.hidden = true;
     selected = undefined;
     practiceHelp.hidden = true;
     const { search: requestSearch, hash: requestHash } = location;
@@ -5781,11 +5927,14 @@ const EMBED_PREVIEW_COPY = {"de": {"heading": "Akkordkarten zur Website hinzuf\u
     heading.textContent = selected.name;
     brand.value = initialBrand === "credit" ? "co" : initialBrand;
     position.value = placement || "above";
+    palette = result.value.palette ?? null;
+    pitchColors = Boolean(result.value.pitchColors);
+    updateColors();
     element("publish-disclosure").hidden = source !== "snapshot";
     element("error").hidden = true;
     element("preview").hidden = false;
-    showOutput();
-    if (output && hadFocus) heading.focus({ preventScroll: true });
+    rebuildPreview();
+    if (hadFocus) heading.focus({ preventScroll: true });
   }
 
   async function copyCode() {
@@ -5826,8 +5975,7 @@ const EMBED_PREVIEW_COPY = {"de": {"heading": "Akkordkarten zur Website hinzuf\u
 
   function refreshOutput() {
     if (!selected) return;
-    invalidate();
-    showOutput();
+    rebuildPreview();
   }
   brand.addEventListener("change", refreshOutput);
   position.addEventListener("change", refreshOutput);

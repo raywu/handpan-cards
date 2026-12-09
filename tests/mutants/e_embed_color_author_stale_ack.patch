@@ -1,0 +1,11 @@
+# kills: author copy waits for the preview to apply prefilled colors
+# suite: node --test --test-name-pattern=author.copy.waits.for.the.preview.to.apply.prefilled.colors tests/embed_scale_author.test.cjs
+
+diff --git a/embed/v1/scale-preview/index.html b/embed/v1/scale-preview/index.html
+--- a/embed/v1/scale-preview/index.html
++++ b/embed/v1/scale-preview/index.html
+@@ -5835,3 +5835,3 @@ const EMBED_PREVIEW_COPY = {"de": {"heading": "Akkordkarten zur Website hinzuf\u
+       if (data.type !== "applied" || Object.keys(data).length !== 4 || !session.ready ||
+-          data.seq !== session.seq || data.palette !== palette || data.pitchColors !== pitchColors) return;
++          data.palette !== palette && data.pitchColors !== pitchColors) return;
+       if (!matchesLocation(selected)) return;

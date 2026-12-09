@@ -1,0 +1,11 @@
+# kills: author copy waits for the preview to apply prefilled colors
+# suite: node --test --test-name-pattern ^author.copy.waits.for.the.preview.to.apply.prefilled.colors$ tests/embed_scale_author.test.cjs
+
+diff --git a/embed/v1/scale-preview/index.html b/embed/v1/scale-preview/index.html
+--- a/embed/v1/scale-preview/index.html
++++ b/embed/v1/scale-preview/index.html
+@@ -5674,3 +5674,3 @@ const EMBED_PREVIEW_COPY = {"de": {"heading": "Akkordkarten zur Website hinzuf\u
+ // Display order only. These indices still refer to the saved HPE.select.PALETTES IDs.
+-const CHORD_PALETTE_ORDER = Object.freeze([0, 3, 1, 4, 6, 8, 2, 5, 7, 9]);
++const CHORD_PALETTE_ORDER = Object.freeze([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+ (() => {

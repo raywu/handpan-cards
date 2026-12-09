@@ -1,0 +1,11 @@
+# kills: EMBED: the Full Practice setup copies its versioned player with color and fullscreen permission
+# suite: node --test --test-name-pattern ^EMBED:.the.Full.Practice.setup.copies.its.versioned.player.with.color.and.fullscreen.permission$ tests/e2e.test.js
+
+diff --git a/embed/v2/scale-preview/index.html b/embed/v2/scale-preview/index.html
+--- a/embed/v2/scale-preview/index.html
++++ b/embed/v2/scale-preview/index.html
+@@ -5769,3 +5769,3 @@ const EMBED_PREVIEW_COPY = {"de": {"heading": "Akkordkarten zur Website hinzuf\u
+       `  title="${escapeAttribute(title)}"`,
+-      '  loading="lazy" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" referrerpolicy="origin" allow="fullscreen"',
++      '  loading="lazy" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" referrerpolicy="origin"',
+       `  style="display:block;width:100%;height:${height}px;border:0;border-radius:12px">`,

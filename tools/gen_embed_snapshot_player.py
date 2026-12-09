@@ -24,7 +24,7 @@ SCRIPT_DATA_ESCAPES = str.maketrans({
 })
 
 
-def package_registry(archive_path):
+def package_registry(archive_path, schema=1):
     from gen_embed_registry import object_without_duplicates
 
     with archive_path.open("rb") as stream:
@@ -42,8 +42,8 @@ def package_registry(archive_path):
     validation = subprocess.run(
         ["node", "-e", (
             'const { readArchive } = require(process.argv[1]);'
-            'readArchive(JSON.parse(require("node:fs").readFileSync(0, "utf8")));'
-        ), ROOT / "tools/embed_registry.cjs"],
+            'readArchive(JSON.parse(require("node:fs").readFileSync(0, "utf8")), Number(process.argv[2]));'
+        ), ROOT / "tools/embed_registry.cjs", str(schema)],
         input=payload, capture_output=True, encoding="utf-8", check=False,
     )
     if validation.returncode:
@@ -63,7 +63,118 @@ def replace_range(source, start, end, value=""):
     return source[:before] + value + source[after:]
 
 
-def generate(registry_archive=None, *, authoring_credit=False, practice_routes=None):
+def replace_once(source, before, after):
+    if source.count(before) != 1:
+        raise ValueError(f"Expected unique Full Practice section: {before}")
+    return source.replace(before, after)
+
+
+def registry_reader(schema):
+    runtime = read("tools/embed_registry_runtime.js")
+    if schema == 1:
+        return runtime
+    if schema != 2:
+        raise ValueError("unsupported player registry schema")
+    # Specialize the existing reader for versioned Full Practice output while
+    # emitting the released v1 reader byte-for-byte on the existing route.
+    for before, after in (
+        ("body.schema !== 1", "body.schema !== 2"),
+        ("archive.schema !== 1", "archive.schema !== 2"),
+        ("body.cards.length > 3", "body.cards.length > 0x10000"),
+        ("card.n < 1 || numbers.has(card.n)", "card.n !== picks.length + 1 || numbers.has(card.n)"),
+        ("fields: Object.fromEntries(rows.entries()), geom: geoIds(geometry, fieldIds),",
+         "fields: Object.fromEntries(rows.entries()), geom: geoIds(geometry, fieldIds),\n"
+         "      chords: picks.map(pick => pick.chord),"),
+    ):
+        runtime = replace_once(runtime, before, after)
+    return runtime
+
+
+def full_practice_player(player):
+    # Keep the common card template, swipe handlers, color paint and mode shell.
+    # Opt in to Full Practice resolution and one live card on the versioned route.
+    player = replace_range(player, "  function readLocation(search, hash)", "  function makeNode(",
+                           read("tools/embed_full_practice.js") + "\n")
+    player = replace_range(player, '    current = index;\n    cards.forEach(', '    if (restoreFlipFocus)',
+                           '    mountFullPracticeCard(index);\n')
+    for before, after in (
+        ('function buildCards({ deck, lang, picks })', 'function buildCards({ deck, lang })'),
+        ('const ordered = isFlashcards() ? [...picks].sort((a, b) => a.number - b.number) : picks;',
+         'const ordered = orderFullPracticeCards(deck, lang);'),
+        ('ordered.forEach(({ chord, number }, step) => {\n'
+         '      rendered.append(buildCard(deck, chord, number, step, ordered.length, lang));',
+         'ordered.forEach(({ chord }, step) => {'),
+        ('const result = readLocation(location.search, location.hash);',
+         'const result = readFullPracticeLocation(location.search, location.hash);'),
+        ('cards = [...surface.querySelectorAll(".card")];', 'cards = new Array(fullOrder.length);'),
+        ('      controls.hidden = cards.length < 2;',
+         '      controls.hidden = false;\n'
+         '      element("previous").hidden = element("next").hidden = cards.length < 2;'),
+        ('      showStep(0);\n      showFooter(tuning);\n      sourceDeck = tuning.deck;',
+         '      sourceDeck = tuning.deck;\n      showFullPracticeStart();\n      showFooter(tuning);'),
+        ('    reverse.append(prompt);', '    reverse.append(prompt);\n'
+         '    if (isFlashcards()) reverse.insertAdjacentHTML("beforeend", chordLines(deck, chord, lang, palette, pitchColors));'),
+        ('          lines: answer.querySelector(".lines"),',
+         '          lines: [answer.querySelector(".lines"), answer.nextElementSibling?.querySelector(".lines")].filter(Boolean),'),
+        ('          lines.outerHTML = voicing;', '          for (const row of lines) row.outerHTML = voicing;'),
+        ('    practiceCopy = EMBED_PRACTICE_COPY[lang];',
+         '    practiceCopy = EMBED_PRACTICE_COPY[lang];\n    labelFullPracticeFocus();'),
+        ('    controls.setAttribute("aria-label", isFlashcards() ? practiceCopy.flashcards : practiceCopy.progression);',
+         '    newProgression.hidden = isFlashcards();\n'
+         '    controls.setAttribute("aria-label", isFlashcards() ? practiceCopy.flashcards : practiceCopy.progression);'),
+        ('      if (restoreFocus) title.focus({ preventScroll: true });',
+         '      syncFullPracticeFocus();\n      if (restoreFocus && !practiceFullscreen) title.focus({ preventScroll: true });'),
+        ('      modeGroup.hidden = modeNotice.hidden = true;',
+         '      newProgression.hidden = true;\n      syncFullPracticeFocus();\n      modeGroup.hidden = modeNotice.hidden = true;'),
+        ('location.pathname === "/embed/v1/scale/"', 'location.pathname === "/embed/v2/scale/"'),
+    ):
+        player = replace_once(player, before, after)
+    return player
+
+
+def full_practice_template(template, main):
+    start = main.index('<div id="fullscreen-bar" hidden>')
+    exit_bar = main[start:main.index("\n", start)]
+    start = main.index('<button class="mode" type="button" id="fullscreen-enter"')
+    entry = main[start:main.index("</button>", start) + len("</button>")]
+    template = replace_once(template, '</h1>', '</h1>\n' + exit_bar)
+    template = replace_once(template, '  <button id="next"', '  ' + entry + '\n  <button id="next"')
+    template = replace_once(template, '</nav>', '</nav>\n'
+                            '<button type="button" id="new-progression" hidden>New progression</button>\n'
+                            '<a id="fullscreen-fallback" target="_blank" rel="noopener noreferrer" hidden></a>')
+    return replace_once(template, '</style>', (
+        '#controls{position:relative}\n'
+        'body:not([data-practice-fullscreen]) #controls{width:min(100%,calc(var(--card-width) + 48px))}\n'
+        'body:not([data-practice-fullscreen]) .flashcard-hint{max-inline-size:calc(var(--card-width) - 50px);margin-inline:auto}\n'
+        '#controls #fullscreen-enter{position:absolute;inset-inline-end:0;bottom:calc(100% + 4px);width:44px}\n'
+        '#controls:has(#next[hidden]) #fullscreen-enter{position:static;margin-inline-start:auto}\n'
+        '#fullscreen-bar{display:flex;justify-content:flex-end;width:var(--card-width)}\n'
+        'html[data-widget-placement] body[data-practice-fullscreen] main{'
+        '--card-width:min(456px,100%,max(160px,calc((100dvh - 200px)*63/87)));'
+        'padding-top:max(12px,env(safe-area-inset-top));padding-bottom:max(12px,env(safe-area-inset-bottom))}\n'
+        'body[data-practice-fullscreen] :is(#practice-mode,#practice-mode-notice,#snapshot-practice,#attribution,#fullscreen-fallback){display:none}\n'
+        '@media (orientation:landscape) and (min-width:568px) and (max-height:520px){'
+        'html[data-widget-placement] body[data-practice-fullscreen] main{'
+        '--card-width:min(300px,calc((100dvh - 36px)*63/87));'
+        'grid-template-columns:var(--card-width) minmax(180px,240px);'
+        'justify-content:center;align-items:center;gap:8px 18px}'
+        'body[data-practice-fullscreen] #touch-surface{grid-column:1;grid-row:1/span 4}'
+        'body[data-practice-fullscreen] #fullscreen-bar{grid-column:2;grid-row:1;width:100%}'
+        'body[data-practice-fullscreen] #count{grid-column:2;grid-row:2}'
+        'body[data-practice-fullscreen] #controls{grid-column:2;grid-row:3;width:100%}'
+        'body[data-practice-fullscreen] #new-progression{grid-column:2;grid-row:4}}\n'
+        '#new-progression{order:3}\n'
+        '#fullscreen-fallback{order:3;display:inline-flex;min-height:44px;align-items:center}\n'
+        '.widget-name .widget-prompt:has(+ .lines){min-height:0;padding-bottom:0}\n'
+        '#fullscreen-exit,#new-progression{min-height:44px;border:1px solid #3a352d;border-radius:12px;'
+        'background:#1a1814;color:#f6f4ed;padding-inline:12px;cursor:pointer}\n'
+        '</style>'
+    ))
+
+
+def generate(registry_archive=None, *, authoring_credit=False, practice_routes=None, registry_schema=1):
+    if registry_schema == 2 and registry_archive is None:
+        raise ValueError("Full Practice requires a versioned registry archive")
     template = read("tools/embed_player.html")
     template = template.replace("Generated by tools/gen_embed_player.py.", "Generated by tools/gen_embed_snapshot_player.py.")
     template = template.replace("Handpan Theory chord player", "Chord player")
@@ -99,6 +210,11 @@ def generate(registry_archive=None, *, authoring_credit=False, practice_routes=N
         '.flashcard-hint{display:grid;align-content:center}\n'
         '#practice-mode-notice{max-width:var(--card-width);margin-top:0;min-height:0}\n</style>'
     ))
+    if registry_archive is not None:
+        main = read("index.html")
+        pitch_css = main.split(".pitch-root-mark {", 1)[1].split("#fullscreen-bar", 1)[0]
+        template = template.replace("</style>", ".pitch-root-mark {" + pitch_css
+                                    + ".lines [data-palette-band]{color:#242424;box-shadow:inset 0 -.29em var(--palette-band)}\n</style>")
     attribution = ""
     if authoring_credit:
         mark = read("brand/mark.svg").replace('role="img" aria-label="Handpan Theory"', 'aria-hidden="true"')
@@ -142,14 +258,24 @@ def generate(registry_archive=None, *, authoring_credit=False, practice_routes=N
         raise ValueError("Missing shared player face or step hook")
     player = player.replace(face_end, face_end + "\n    syncPracticeFace(card, flipped);")
     player = player.replace(step_announcement, "    if (!announcePracticeStep()) " + step_announcement.strip())
+    if registry_schema == 2:
+        template = full_practice_template(template, main)
+        player = full_practice_player(player)
 
-    registry = package_registry(registry_archive) if registry_archive is not None else ""
-    readers = SNAPSHOT + (("embed_registry_runtime",) if registry else ())
-    source = "\n\n".join(
-        [read(f"src/engine/{name}.js") for name in ENGINE]
-        + [read(f"tools/{name}.js") for name in readers]
-    )
+    registry = package_registry(registry_archive, registry_schema) if registry_archive is not None else ""
+    readers = [read(f"tools/{name}.js") for name in SNAPSHOT]
+    if registry:
+        readers.append(registry_reader(registry_schema))
+    source = "\n\n".join([read(f"src/engine/{name}.js") for name in ENGINE] + readers)
     practice_copy = json.loads(read("tools/embed_practice_locales.json"))
+    if registry_schema == 2:
+        fallback_labels = json.loads(read("tools/embed_full_practice_locales.json"))
+        for lang, labels in practice_copy.items():
+            main_labels = json.loads(read(f"data/i18n/{lang}.json"))
+            labels["fullscreenEnter"] = main_labels["practice_fullscreen.enter"]
+            labels["fullscreenExit"] = main_labels["practice_fullscreen.exit"]
+            labels["newProgression"] = main_labels["seq.new_progression"]
+            labels["fullscreenFallback"] = fallback_labels[lang]
     replacements = {
         "@SHARED_SWIPE@": read("src/engine/swipe.js"),
         "@EMBED_CONTRACT@": source,
