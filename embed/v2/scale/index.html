@@ -192,6 +192,8 @@ html[data-widget-placement] .widget-prompt .bigname{font-family:"Widget Marcellu
 .bigname{text-align:center;overflow-wrap:anywhere}
 .bigname sup{font-size:.5em;vertical-align:.55em}
 #controls{position:relative}
+body:not([data-practice-fullscreen]) #controls{width:min(100%,calc(var(--card-width) + 48px))}
+body:not([data-practice-fullscreen]) .flashcard-hint{max-inline-size:calc(var(--card-width) - 50px);margin-inline:auto}
 #controls #fullscreen-enter{position:absolute;inset-inline-end:0;bottom:calc(100% + 4px);width:44px}
 #fullscreen-bar{display:flex;justify-content:flex-end;width:var(--card-width)}
 html[data-widget-placement] body[data-practice-fullscreen] main{--card-width:min(456px,100%,max(160px,calc((100dvh - 200px)*63/87)));padding-top:max(12px,env(safe-area-inset-top));padding-bottom:max(12px,env(safe-area-inset-bottom))}

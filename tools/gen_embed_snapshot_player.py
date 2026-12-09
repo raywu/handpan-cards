@@ -141,6 +141,8 @@ def full_practice_template(template, main):
                             '<a id="fullscreen-fallback" target="_blank" rel="noopener noreferrer" hidden></a>')
     return replace_once(template, '</style>', (
         '#controls{position:relative}\n'
+        'body:not([data-practice-fullscreen]) #controls{width:min(100%,calc(var(--card-width) + 48px))}\n'
+        'body:not([data-practice-fullscreen]) .flashcard-hint{max-inline-size:calc(var(--card-width) - 50px);margin-inline:auto}\n'
         '#controls #fullscreen-enter{position:absolute;inset-inline-end:0;bottom:calc(100% + 4px);width:44px}\n'
         '#fullscreen-bar{display:flex;justify-content:flex-end;width:var(--card-width)}\n'
         'html[data-widget-placement] body[data-practice-fullscreen] main{'

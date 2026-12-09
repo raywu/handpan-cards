@@ -16282,6 +16282,13 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         assert.equal(entry, true, "Use Main's fullscreen icon above Next");
         await b.click("#next");
         await b.click(".card:not([hidden]) .flip-card");
+        assert.equal(await b.eval(`
+          const hint = document.getElementById("flashcard-hint");
+          const range = document.createRange();
+          range.selectNodeContents(hint);
+          const text = range.getBoundingClientRect(), entry = document.getElementById("fullscreen-enter").getBoundingClientRect();
+          return text.right <= entry.left || text.bottom <= entry.top || text.top >= entry.bottom;
+        `), true, "Fullscreen does not cover the flipped-card hint");
         const cardWidth = () => b.eval('return document.querySelector(".card").getBoundingClientRect().width;');
         const normalWidth = await cardWidth();
         const read = () => b.eval(`return {url:location.href, count:document.getElementById("count").textContent,
