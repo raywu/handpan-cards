@@ -115,6 +115,11 @@ test("author copy waits for the preview to apply prefilled colors", async () => 
   const [search, hash] = wire.split("#");
   const view = page(search + "&palette=10&notes=pitch#" + hash, text => writes.push(text),
     { manualPreview: true });
+  const palettes = view.element("palette-choices").children;
+  assert.deepEqual(palettes.map(button => button.attrs["aria-label"]),
+    [1, 4, 2, 5, 7, 9, 3, 6, 8, 10].map(id => `Palette ${id}`), "paired widget palette order");
+  assert.deepEqual(palettes.filter(button => button.attrs["aria-pressed"] === "true")
+    .map(button => button.attrs["aria-label"]), ["Palette 10"]);
   const frame = view.element("player");
   assert.equal(view.element("copy-code").disabled, true);
   assert.equal(view.element("embed-code").value, "");

@@ -5167,10 +5167,11 @@ function run() {
       const flat = await b.eval(`const g = document.getElementById("editor-swatches"); const dots = [...g.querySelectorAll("button")];
         const label = document.getElementById("editor-palette-label"); const lq = label.getBoundingClientRect();
         return { chip: document.getElementById("editor-palette"), n: dots.length, shown: !g.hidden && g.offsetParent !== null,
-          tall: dots.every((d) => { const q = d.getBoundingClientRect(); return q.width >= 44 && q.height >= 44; }), names: dots.slice(0, 2).map((d) => d.getAttribute("aria-label")),
+          tall: dots.every((d) => { const q = d.getBoundingClientRect(); return q.width >= 44 && q.height >= 44; }), names: dots.map((d) => d.getAttribute("aria-label")),
           labelled: g.getAttribute("aria-labelledby") === "editor-palette-label", ownLabel: g.hasAttribute("aria-label"), labelShown: lq.width > 0 && lq.height > 0, labelText: label.textContent,
           notes: document.getElementById("editor-panel-scale").hasAttribute("hidden") };`);
-      assert.deepStrictEqual(flat, { chip: null, n: 10, shown: true, tall: true, names: ["Palette 1", "Palette 2"], labelled: true, ownLabel: false, labelShown: true, labelText: "Palette", notes: true });
+      const names = [1, 4, 2, 5, 7, 9, 3, 6, 8, 10].map(id => `Palette ${id}`);
+      assert.deepStrictEqual(flat, { chip: null, n: 10, shown: true, tall: true, names, labelled: true, ownLabel: false, labelShown: true, labelText: "Palette", notes: true });
       assert.deepStrictEqual(await noScroll(375, 667), { page: true, panel: true }, "dots always shown");
       assert.deepStrictEqual(await inView(["editor-palette-label", "editor-swatches", "editor-save", "editor-anchor-one"], 375, 667), []);
       const past = await pastLen();

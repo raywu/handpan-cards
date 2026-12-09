@@ -26,7 +26,7 @@
   const pitchToggle = element("pitch-toggle");
   const retry = element("preview-retry");
   const previewName = "handpan-author-preview-v1";
-  const paletteButtons = [element("palette-default")];
+  const paletteButtons = new Map([[0, element("palette-default")]]);
   let palette = null;
   let pitchColors = false;
   let previewSession;
@@ -42,20 +42,23 @@
       item.textContent = copyFor(item.dataset.label, item.textContent);
     }
   }
-  HPE.select.PALETTES.forEach(({ root, tone }, index) => {
+  CHORD_PALETTE_ORDER.forEach(index => {
+    const { root, tone } = HPE.select.PALETTES[index];
+    const id = index + 1;
     const button = document.createElement("button");
     button.type = "button";
     button.className = "palette-choice";
-    button.setAttribute("aria-label", copyFor("paletteNumber", "Palette {name}", String(index + 1)));
+    button.setAttribute("data-palette", String(id));
+    button.setAttribute("aria-label", copyFor("paletteNumber", "Palette {name}", String(id)));
     button.style.setProperty("--palette-root", root);
     button.style.setProperty("--palette-tone", tone);
     paletteChoices.append(button);
-    paletteButtons.push(button);
+    paletteButtons.set(id, button);
   });
-  paletteButtons.forEach((button, index) => {
+  paletteButtons.forEach((button, id) => {
     button.addEventListener("click", () => {
-      if (!selected || palette === (index || null)) return;
-      palette = index || null;
+      if (!selected || palette === (id || null)) return;
+      palette = id || null;
       updateColors();
     });
   });
@@ -127,8 +130,8 @@
   }
 
   function updateColors() {
-    for (const [index, button] of paletteButtons.entries()) {
-      button.setAttribute("aria-pressed", String(index === (palette ?? 0)));
+    for (const [id, button] of paletteButtons) {
+      button.setAttribute("aria-pressed", String(id === (palette ?? 0)));
     }
     pitchToggle.setAttribute("aria-pressed", String(pitchColors));
     element("pitch-state").textContent = pitchColors ? copyFor("pitchOn", "On") : copyFor("pitchOff", "Off");

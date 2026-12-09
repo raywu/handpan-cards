@@ -2824,6 +2824,9 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
   else root.HPEEmbedHandoff = api;
 })(globalThis);
 
+// Display order only. These indices still refer to the saved HPE.select.PALETTES IDs.
+const CHORD_PALETTE_ORDER = Object.freeze([0, 3, 1, 4, 6, 8, 2, 5, 7, 9]);
+
 const EMBED_PRESET_REVISIONS = Object.freeze({"builtin.amara": "0d3a0a16742cc899a5f7a7960f6db03822ea361e2e44bef791c5b6bbaf3ffb83", "builtin.amara10": "629558caf29f2de607abf9d9deeb0210b245261e157fc1db31852ac11a3e9f81", "builtin.hijaz": "9b26f837e7f979622168013802ae6af29de92e766bbb52c3a4ada73bcd0abef4", "builtin.kurd": "238eb8039e7a97ac089307616f24900f82543c4da532822fa0d5d36bb4ef8af3", "builtin.pygmy": "b96bd285680d663760f7707df8ed6d7921085d32b1ca49185be572d80583a0f4"});
 </script>
 <!-- embed:handoff end -->
@@ -17894,7 +17897,8 @@ function editorRenderPalette(m) {
   const current = m.options.palette || 0;
   const box = editorEl("editor-swatches");
   if (!box.children.length) {
-    HPE.select.PALETTES.forEach((p, i) => {
+    CHORD_PALETTE_ORDER.forEach(i => {
+      const p = HPE.select.PALETTES[i];
       const b = editorNode("button", { type: "button", class: "dot", "aria-label": t("editor.palette_n", { n: i + 1 }), "data-palette": String(i) });
       b.style.setProperty("--dga", p.root);
       b.style.setProperty("--dgb", p.tone);
@@ -17902,10 +17906,11 @@ function editorRenderPalette(m) {
       box.appendChild(b);
     });
   }
-  [...box.children].forEach((b, i) => {
-    b.classList.toggle("sel", i === current);
-    b.setAttribute("aria-pressed", String(i === current));
-  });
+  for (const b of box.children) {
+    const selected = Number(b.dataset.palette) === current;
+    b.classList.toggle("sel", selected);
+    b.setAttribute("aria-pressed", String(selected));
+  }
 }
 function editorPickPalette(i) {
   const s = editorSession;

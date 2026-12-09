@@ -94,7 +94,7 @@ def authoring_page(archive, version, practice_routes, *, registry_schema=1):
         template = replace_once(template, '<iframe id="player"', '<iframe id="player" allow="fullscreen"')
         author = replace_once(author, '/embed/v1/scale/', '/embed/v2/scale/')
         author = replace_once(author, 'referrerpolicy="origin"\',', 'referrerpolicy="origin" allow="fullscreen"\',')
-    template = template.replace('@EMBED_PREVIEW@', author)
+    template = template.replace('@EMBED_PREVIEW@', read("tools/chord_palette_order.js") + "\n" + author)
     if template.lower().count("</script") != 2:
         raise ValueError("unexpected script close in scale authoring template")
     return template.replace('\n<script>', '\n' + package_registry(archive, registry_schema) + '\n<script>', 1) + "\n"

@@ -22,6 +22,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const { launch, findBrowser, ANALYTICS_PATTERNS, APP_READY_EXPR, peekExceptions, expectUncaught, assertNoUncaught } = require("./helpers/cdp.js");
 
 const REPO = path.resolve(__dirname, "..");
+const CHORD_PALETTE_NUMBERS = [1, 4, 2, 5, 7, 9, 3, 6, 8, 10];
 // Loopback only, and by default port 0 - the OS hands out a free port, so two
 // suites running side by side (several agents share this machine) simply cannot
 // collide. E2E_PORT pins a specific port when you want one; a pinned port that
@@ -5612,7 +5613,11 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       await selectChipAt(at);
       await openEdit();
       await b.click("#editor-tab-layout");
+      assert.deepEqual(await b.eval(`return [...document.querySelectorAll("#editor-swatches button")]
+        .map(button => Number(button.dataset.palette) + 1);`), CHORD_PALETTE_NUMBERS, "paired editor palette order");
       await b.click('#editor-swatches button[data-palette="4"]');    // an OPTION only: the id cannot move
+      assert.deepEqual(await b.eval(`return [...document.querySelectorAll('#editor-swatches [aria-pressed="true"]')]
+        .map(button => button.dataset.palette);`), ["4"], "select and press the same palette by ID");
       await clickGenerate();
       await b.waitFor(`document.getElementById("scale-sheet").hasAttribute("hidden")`,
         { label: "the Edit sheet to close after SAVE CHANGES" });
@@ -5630,6 +5635,10 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         JSON.stringify(back.chips));
       assert.deepStrictEqual(back.chips, before.chips,
         `the chip row was reordered by an options-only edit: ${JSON.stringify(back.chips)}`);
+      await openEdit();
+      await b.click("#editor-tab-layout");
+      assert.deepEqual(await b.eval(`return [...document.querySelectorAll('#editor-swatches [aria-pressed="true"]')]
+        .map(button => button.dataset.palette);`), ["4"], "restore the saved palette by ID after reload");
     } finally {
       await b.setViewport(900, 900, false);
     }
@@ -16319,6 +16328,9 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           timeout: 2500, label: "Full Practice setup resolves its full registry revision",
         });
         await b.waitFor('Boolean(document.getElementById("embed-code")?.value)');
+        assert.deepEqual(await b.eval(`return [...document.querySelectorAll(".palette-choice")]
+          .map(button => button.getAttribute("aria-label"));`), CHORD_PALETTE_NUMBERS.map(id => `Palette ${id}`),
+        "paired Full Practice palette order");
         await b.click("#pitch-toggle");
         await b.waitFor('document.getElementById("embed-code")?.value.includes("notes=pitch")');
         const snippet = await value("embed-code");
@@ -16496,11 +16508,11 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           pitch: await b.eval(`return Boolean(document.querySelector(${JSON.stringify(active + " svg [data-pitch-field]")}));`),
         }));
         assert.deepEqual(colored, { state: before, pitch: true });
-        const paletteButtons = await b.eval('return document.querySelectorAll("#palette-choices .palette-choice").length;');
-        assert.equal(paletteButtons, 10);
-        for (let index = 0; index < paletteButtons; index++) {
-          await b.eval(`document.querySelectorAll("#palette-choices .palette-choice")[${index}].click();`);
-          await b.waitFor(`document.getElementById("embed-code").value.includes("palette=${index + 1}&amp;notes=pitch")`);
+        const paletteButtons = await b.eval('return [...document.querySelectorAll(".palette-choice")].map(button => Number(button.dataset.palette));');
+        assert.deepEqual(paletteButtons, CHORD_PALETTE_NUMBERS);
+        for (const id of paletteButtons) {
+          await b.eval(`document.querySelector('.palette-choice[data-palette="${id}"]').click();`);
+          await b.waitFor(`document.getElementById("embed-code").value.includes("palette=${id}&amp;notes=pitch")`);
         }
         await b.eval('document.getElementById("pitch-toggle").click();');
         await b.waitFor('document.getElementById("embed-code").value.includes("palette=10") && !document.getElementById("embed-code").value.includes("notes=pitch")');
@@ -16525,7 +16537,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         }
         const focusedProgression = await inPlayer(initial.src, state);
         assert.equal(focusedProgression.focus, true);
-        await b.eval('document.querySelectorAll(".palette-choice")[2].click(); document.getElementById("pitch-toggle").click();');
+        await b.eval(`document.querySelector('.palette-choice[data-palette="3"]').click(); document.getElementById("pitch-toggle").click();`);
         await b.waitFor('document.getElementById("embed-code").value.includes("palette=3&amp;notes=pitch")');
         assert.deepEqual(await inPlayer(initial.src, state), focusedProgression);
       });
@@ -16584,7 +16596,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           assert.ok(setup.targets.every(height => height >= 44));
           assert.equal(setup.overflow, false);
           assert.equal(setup.previewBeforeCopy, true);
-          await b.eval('document.querySelectorAll(".palette-choice")[4].click();');
+          await b.eval(`document.querySelector('.palette-choice[data-palette="5"]').click();`);
           await b.waitFor('document.getElementById("embed-code").value.includes("palette=5")');
           const explicit = await inPlayer(initial.src, paint);
           assert.notEqual(explicit.root, defaultPaint.root);
@@ -16631,8 +16643,8 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
             assert.ok(setup.content <= setup.width, lang);
             assert.equal(setup.language, lang);
             assert.ok(setup.heights.every(height => height >= 44), lang);
-            assert.deepEqual(setup.paletteNames, Array.from({length: 10}, (_, index) =>
-              translations["editor.palette_n"].replace("{n}", String(index + 1))), lang);
+            assert.deepEqual(setup.paletteNames, CHORD_PALETTE_NUMBERS.map(id =>
+              translations["editor.palette_n"].replace("{n}", String(id))), lang);
             assert.equal(setup.off, translations["practice_display.off"], lang);
             if (lang !== "de" && lang !== "zh-Hant") continue;
             const frame = await installedFrame();
