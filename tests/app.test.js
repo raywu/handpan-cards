@@ -4184,6 +4184,30 @@ describe("panel fit judge", () => {
     assert.deepEqual(failures(alreadyAdded, candidate), [1, 1, 1], "the rollout allowance expires");
   });
 
+  test("panel fit accepts only the measured, reachable first rollout of the listing control", () => {
+    const base = withControl(cell({ needed: 440 }), "print-download", ctl(430));
+    const next = withControl(withControl(base, "print-download", ctl(525)), "listing-image-download", ctl(502));
+    const listingImage = {
+      footprint: 100, neededWithout: 440, reachable: true,
+      bottomsWithout: { "print-download": 430 },
+    };
+    const candidate = { ...next, needed: 535, listingImage };
+    const compare = (b, c) => judge(b, c, { refRendered: [...ref, "print-download", "listing-image-download"] });
+    const failures = (b, c) => {
+      const r = compare(b, c);
+      return [r.rule1.fail.length, r.rule2.fail.length, r.rule3.fail.length];
+    };
+
+    assert.deepEqual(failures(base, candidate), [0, 0, 0]);
+    assert.deepEqual(failures(base, { ...candidate, listingImage: { ...listingImage, footprint: 145 } }), [1, 1, 1]);
+    assert.deepEqual(failures(base, { ...candidate, listingImage: { ...listingImage, reachable: false } }), [1, 1, 1]);
+    assert.deepEqual(failures({ ...base, listingImage }, candidate), [1, 1, 1]);
+    const unrelated = withControl(candidate, "deck-add", ctl(520));
+    assert.equal(compare(base, unrelated).rule2.fail.length, 1);
+    const alreadyMoved = { ...candidate, listingImage: { ...listingImage, bottomsWithout: { "print-download": 522 } } };
+    assert.equal(compare(base, alreadyMoved).rule2.fail.length, 1);
+  });
+
   test("panel fit allows only a reachable Replay row and its measured Language displacement", () => {
     const base = withControl(withControl(cell({ needed: 495 }), "ftue-replay", ctl(490)), "lang-select", ctl(490));
     const replayRow = { footprint: 50, reachable: true, neededWithout: 495, languageBottomWithout: 490 };

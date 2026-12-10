@@ -23,7 +23,7 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -19681,33 +19681,6 @@ function routedSubpage(name) {
+@@ -19681,37 +19681,6 @@ function routedSubpage(name) {
  document.getElementById("account-close").onclick = closeSubpage;
  document.getElementById("export-close").onclick = closeSubpage;
  
@@ -35,6 +35,10 @@ diff --git a/index.html b/index.html
 -// its modal wiring and `hidden` (irrelevant at desktop - see the CSS
 -// override above) change.
 -desktopMQ.addEventListener("change", (e) => {
+-  if (!e.matches && !panelOpen) {
+-    clearListingImageRequest();
+-    showListingImageStatus();
+-  }
 -  if (e.matches && panelOpen) {
 -    closePanel();
 -    // Reviewer finding N4: closePanel()'s own settingsTrigger.focus() call is

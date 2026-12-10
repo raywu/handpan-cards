@@ -4,12 +4,12 @@
 diff --git a/tools/gen_scale_page.py b/tools/gen_scale_page.py
 --- a/tools/gen_scale_page.py
 +++ b/tools/gen_scale_page.py
-@@ -885,7 +885,7 @@ def render(row, data, rows_by_slug, copy, alt=None, script="en", avail=None):
+@@ -1117,7 +1117,7 @@
      if not frozen:
          avail = avail if avail is not None else discover(list(rows_by_slug.values()))
          alternates = hreflang("scales/%s/" % row["slug"], [sc for sc in SCRIPTS if row["slug"] in avail.get(sc, ())])
--    out = head(title, description, og_description, url, light, brand=not frozen, alternates=alternates)
-+    out = head(title, description, og_description, SITE + "scales/neotone/" if single else url, light, brand=not frozen, alternates=alternates)
+-    out = head(title, description, og_description, url, light, brand=not frozen, alternates=alternates,
++    out = head(title, description, og_description, SITE + "scales/neotone/" if single else url, light, brand=not frozen, alternates=alternates,
+                share_slug=row["slug"])
      out.append("<style>\n" + CSS_HEAD.replace("@LIGHT@", light).replace("@DARK@", dark) + CSS_EXTRA
                 + (NEO_TABLE_CSS if neo else "") + "</style>\n")
-     if row["slug"] == SERENITY_SLUG:

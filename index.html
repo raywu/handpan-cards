@@ -14855,8 +14855,9 @@ const listingImageLoad = src => new Promise((resolve, reject) => {
   node.src = src;
 });
 const listingImageName = deck => {
-  const names = {"D KURD 10":"D Kurd 10","F3 LOW PYGMY 18":"F Low Pygmy 18"};
-  return names[deck.name] ?? deck.name;
+  if (deck.id === "kurd" && deck.name === "D KURD 10") return "D Kurd 10";
+  if (deck.id === "pygmy" && deck.name === "F3 LOW PYGMY 18") return "F Low Pygmy 18";
+  return deck.name;
 };
 const listingImageText = value => value.replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
 async function listingImageAsset(asset) {
@@ -21234,6 +21235,10 @@ document.getElementById("export-close").onclick = closeSubpage;
 // its modal wiring and `hidden` (irrelevant at desktop - see the CSS
 // override above) change.
 desktopMQ.addEventListener("change", (e) => {
+  if (!e.matches && !panelOpen) {
+    clearListingImageRequest();
+    showListingImageStatus();
+  }
   if (e.matches && panelOpen) {
     closePanel();
     // Reviewer finding N4: closePanel()'s own settingsTrigger.focus() call is
@@ -21387,7 +21392,16 @@ document.addEventListener("keydown", e => {
   // reaches the card underneath.
   if (panelOpen) {
     if (e.key === "Escape") { e.preventDefault(); closePanel(); return; }
-    if (e.key === "Tab") cycleTabStops(panelStops(), e);
+    if (e.key === "Tab") {
+      cycleTabStops(panelStops(), e);
+      const focused = document.activeElement;
+      if (settingsPanel.contains(focused)) {
+        const item = focused.getBoundingClientRect();
+        const panel = settingsPanel.getBoundingClientRect();
+        if (item.top < panel.top) settingsPanel.scrollTop += Math.floor(item.top - panel.top);
+        else if (item.bottom > panel.bottom) settingsPanel.scrollTop += Math.ceil(item.bottom - panel.bottom);
+      }
+    }
     return;
   }
   // Reviewer finding N3: on desktop the sidebar is never "opened"

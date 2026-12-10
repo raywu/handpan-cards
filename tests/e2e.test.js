@@ -491,7 +491,7 @@ function run() {
     hint: "C3 and C4 share a color across scales.",
   };
   const PRACTICE_DISPLAY_MAX = 166;
-  const PRACTICE_DISPLAY_FOLLOWS = new Set(["deck-restore", "scale-embed", "backup-open",
+  const PRACTICE_DISPLAY_FOLLOWS = new Set(["deck-restore", "scale-embed", "backup-open", "listing-image-download",
     "print-download", "print-paper", "res-explore", "res-handpan-101", "about-open", "lang-select", "ftue-replay"]);
   async function checkCompactPracticeFold(label, originallyAllowed) {
     const m = await b.eval(`
@@ -1881,6 +1881,52 @@ function run() {
     } finally {
       await b.send("Browser.setDownloadBehavior", { behavior: "default" }, false);
       await fs.promises.rm(files, { recursive: true, force: true });
+      await freshLoad();
+    }
+  });
+
+  test("Marketplace: valid custom titles are rendered as text even when they are object property names", async () => {
+    await freshLoad();
+    const rendered = await b.eval(`
+      return (async () => {
+        const results = [];
+        for (const name of ["constructor", "toString", "__proto__"]) {
+          const generated = buildGenerated("(D3) A3 Bb3 C4 D4 E4 F4 G4 A4", { name });
+          if (!generated.ok) throw new Error(generated.reason);
+          const image = await composeListingImage(generated.value);
+          results.push([generated.value.name, image.type, image.size > 0]);
+        }
+        return results;
+      })();`);
+    assert.deepStrictEqual(rendered,
+      ["constructor", "toString", "__proto__"].map(name => [name, "image/png", true]));
+  });
+
+  test("Marketplace: leaving pinned Settings cancels a download before the old result completes", async () => {
+    try {
+      await freshLoad();
+      await b.setViewport(1440, 900, false);
+      await b.waitFor('matchMedia("(min-width:1024px) and (min-height:700px)").matches');
+      await b.eval(`
+        window.listingTransitions = [];
+        matchMedia("(min-width:1024px) and (min-height:700px)").addEventListener("change",
+          event => window.listingTransitions.push(event.matches));
+        composeListingImage = () => new Promise(resolve => { window.finishListingImage = resolve; });
+        document.getElementById("listing-image-download").scrollIntoView({ block: "nearest" });
+        return true;`);
+      await b.click("#listing-image-download");
+      await b.waitFor('typeof window.finishListingImage === "function"');
+      await b.setViewport(900, 900, false);
+      await b.waitFor("window.listingTransitions.includes(false)");
+      await b.setViewport(1440, 900, false);
+      await b.waitFor("window.listingTransitions.includes(true)");
+      const state = () => b.eval(`return [document.getElementById("listing-image-status").textContent,
+        document.getElementById("listing-image-download").getAttribute("aria-disabled")];`);
+      assert.deepEqual(await state(), ["", null], "returning to Settings is ready for a new download");
+      await b.eval("window.finishListingImage(new Blob([])); return true;");
+      assert.deepEqual(await state(), ["", null], "late composition cannot update the reopened Settings");
+    } finally {
+      await b.setViewport(900, 900, false);
       await freshLoad();
     }
   });
@@ -7777,10 +7823,10 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           const head = ["settings-trigger", "deck-add", "modeA", "modeB", "tier-basic", "tier-intermediate", "tier-advanced", "seq-source-link", "pitch-color-toggle"];
           for (const [w, h] of [[844, 390], [800, 340]]) {
             const ids = await stopsAt(w, h);
-            assert.deepStrictEqual(shape(ids), [...head, "print-download", "print-paper", "deck-restore", "scale-embed", "backup-open", "res", "about-open", "ftue-replay", "lang-select", "menu-support"], `${w}x${h}: ${JSON.stringify(ids)}`);
+            assert.deepStrictEqual(shape(ids), [...head, "print-download", "print-paper", "deck-restore", "scale-embed", "backup-open", "listing-image-download", "res", "about-open", "ftue-replay", "lang-select", "menu-support"], `${w}x${h}: ${JSON.stringify(ids)}`);
           }
           const dom = await stopsAt(380, 780);
-          assert.deepStrictEqual(shape(dom), [...head, "deck-restore", "scale-embed", "backup-open", "print-download", "print-paper", "res", "about-open", "ftue-replay", "lang-select", "menu-support"], `380x780: ${JSON.stringify(dom)}`);
+          assert.deepStrictEqual(shape(dom), [...head, "deck-restore", "scale-embed", "backup-open", "listing-image-download", "print-download", "print-paper", "res", "about-open", "ftue-replay", "lang-select", "menu-support"], `380x780: ${JSON.stringify(dom)}`);
         } finally {
           await rb.setViewport(900, 900, false);
           await rb.goto(URL);
@@ -8096,7 +8142,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     // D2 re-plan step 4 (owner's five-button design, §4.2a): five mutually
     // exclusive practice buttons. There is no #modeS and no disabled state.
     const FLASH_STOPS = ["settings-trigger", "deck-add", "modeA", "modeB", "tier-basic", "tier-intermediate",
-      "tier-advanced", "pitch-color-toggle", "scale-embed", "backup-open", "print-download", "print-paper", ...RES_IDS,
+      "tier-advanced", "pitch-color-toggle", "scale-embed", "backup-open", "listing-image-download", "print-download", "print-paper", ...RES_IDS,
       "about-open", "ftue-replay", "lang-select", "menu-support"];
     const PROG_STOPS = [...FLASH_STOPS.slice(0, 7), "seq-source-link", ...FLASH_STOPS.slice(7)];
     const landscapeGridOrder = (stops) => {
@@ -12055,7 +12101,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
             label + ": Practice and Scales stay left while Print and Resources stay right");
           }
 
-          const scales = [...(reset ? ["deck-restore"] : []), "scale-embed", "backup-open"];
+          const scales = [...(reset ? ["deck-restore"] : []), "scale-embed", "backup-open", "listing-image-download"];
           const print = ["print-download", "print-paper"];
           const printOnLeft = w >= 740 && (h <= 430 || (mode === "S" && reset));
           const order = ["settings-trigger", ...(account ? ["sync-open"] : []), "deck-add",
