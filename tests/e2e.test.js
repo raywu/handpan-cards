@@ -16265,8 +16265,10 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         assert.equal(easy.active, easy.rail[0]);
         await b.click("#previous");
         assert.equal((await view()).active, easy.rail.at(-1));
-        assert.equal(await b.eval('return document.getElementById("new-progression")?.textContent;'),
-          "New progression", "Full Practice exposes Main's New progression action");
+        assert.deepEqual(await b.eval(`
+          const button = document.getElementById("new-progression");
+          return [button.getAttribute("aria-label"), button.textContent, !!button.querySelector("svg")];
+        `), ["New progression", "", true], "Full Practice exposes Main's icon with an accessible name");
         await b.click("#new-progression");
         const newEasy = await view();
         assert.equal(newEasy.count, `1 / ${newEasy.rail.length}`);
@@ -16292,6 +16294,54 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         assert.equal(await b.eval('return document.getElementById("next").hidden && document.getElementById("previous").hidden;'), true);
         await b.click("#fullscreen-enter");
         await b.waitFor('document.body.hasAttribute("data-practice-fullscreen")');
+      }, { fullPractice: true });
+    });
+
+    test("EMBED: Full Practice matches Main's focused New Progression control", async () => {
+      await freshLoad();
+      await b.setViewport(380, 900, true);
+      const mainIcon = await b.eval(`
+        document.getElementById("tier-basic").click();
+        return document.querySelector("#shuffle svg").outerHTML;
+      `);
+      await withSandboxedScaleEmbed(async ({ playerOrigin, fullRevision }) => {
+        await b.setViewport(380, 900, true);
+        const url = playerOrigin + "/embed/v2/scale/?source=registry&placement=above" +
+          "#id=builtin.kurd&rev=" + fullRevision;
+        await b.send("Page.navigate", { url });
+        await b.waitFor('document.querySelector(".card:not([hidden])") !== null');
+        await b.click("#mode-progression");
+        const widgetIcon = await b.eval('return document.querySelector("#new-progression svg")?.outerHTML ?? null;');
+        assert.equal(widgetIcon, mainIcon, "Full Practice uses Main's exact refresh icon");
+        const count = () => b.eval('return document.getElementById("count").textContent.trim();');
+        const focus = () => b.eval('return document.activeElement.id;');
+        assert.match(await count(), /^1 \/ [2-4]$/);
+        for (const action of ["Click", "Enter", "Space"]) {
+          await b.click("#next");
+          assert.match(await count(), /^2 \/ [2-4]$/);
+          await b.eval('document.getElementById("new-progression").focus();');
+          if (action === "Click") await b.click("#new-progression");
+          if (action === "Enter") {
+            for (const type of ["rawKeyDown", "char", "keyUp"]) {
+              await b.send("Input.dispatchKeyEvent", { type, key:"Enter", code:"Enter",
+                text:type === "char" ? "\r" : "", unmodifiedText:type === "char" ? "\r" : "",
+                windowsVirtualKeyCode:13, nativeVirtualKeyCode:13 });
+            }
+          }
+          if (action === "Space") {
+            await b.send("Input.dispatchKeyEvent", { type:"keyDown", key:" ", code:"Space", text:" ",
+              unmodifiedText:" ", windowsVirtualKeyCode:32, nativeVirtualKeyCode:32 });
+            await b.send("Input.dispatchKeyEvent", { type:"keyUp", key:" ", code:"Space",
+              windowsVirtualKeyCode:32, nativeVirtualKeyCode:32 });
+          }
+          assert.match(await count(), /^1 \/ [2-4]$/, action + " redeals and resets to step 1");
+          assert.equal(await focus(), "new-progression", action + " preserves focus after redeal");
+          await b.key("ArrowRight", "ArrowRight", 39);
+          assert.match(await count(), /^2 \/ [2-4]$/, "ArrowRight advances after " + action + " on focused New Progression");
+          assert.equal(await focus(), "new-progression", "ArrowRight preserves focus after " + action);
+          await b.key("ArrowLeft", "ArrowLeft", 37);
+          assert.match(await count(), /^1 \/ [2-4]$/, "ArrowLeft reverses after " + action + " on focused New Progression");
+        }
       }, { fullPractice: true });
     });
 
