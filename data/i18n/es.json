@@ -454,5 +454,10 @@
   "editor.guided.place": "Colocar",
   "editor.guided.switch_input": "Cambiar al formulario de escala",
   "editor.guided.switch_visual": "Cambiar al editor visual de escalas",
-  "editor.guided.save_pitch": "{name} debe ser más aguda que el ding {ding} aquí. Mueve {name} a la parte inferior o cambia el ding."
+  "editor.guided.save_pitch": "{name} debe ser más aguda que el ding {ding} aquí. Mueve {name} a la parte inferior o cambia el ding.",
+  "listing_image.action": "Descargar imagen",
+  "listing_image.benefit": "Exporta una imagen de tu escala con las notas diferenciadas por colores para compartirla, por ejemplo, en Facebook Marketplace.",
+  "listing_image.preparing": "Preparando la imagen…",
+  "listing_image.requested": "Busca el PNG en las descargas del navegador.",
+  "listing_image.error": "No se pudo preparar la imagen. Vuelve a pulsar «Descargar imagen»."
 }

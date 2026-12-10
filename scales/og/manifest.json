@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "raster": {
+    "version": "158.0.8127.36",
+    "platform": "darwin",
+    "arch": "arm64"
+  },
+  "images": {
+    "d-kurd-10": {
+      "asset": "scales/og/d-kurd-10.f18ac302243d5cac.png",
+      "sha256": "f18ac302243d5cac4f351372cf1b887248a5877388e713904ff956563815218b",
+      "width": 1200,
+      "height": 630,
+      "alt": "D Kurd 10 handpan layout with Dm highlighted",
+      "input_sha256": "987c9824413eb5b3ed2f7e1bd5b9cdf32f1fa0f6380d5173851f6e188acd0e50"
+    },
+    "f-sharp-serenity-neotone": {
+      "asset": "scales/og/f-sharp-serenity-neotone.bde9baa1051c52af.png",
+      "sha256": "bde9baa1051c52af1289d6dd772b8d1e339262b1a60c9d40d96604bca2ece005",
+      "width": 1200,
+      "height": 630,
+      "alt": "F# Serenity Neotone handpan layout with F#m highlighted",
+      "input_sha256": "ecb9e346783f1d1783bba4c14c62da0344b6861da217dd2ac2d60c32b432ea8d"
+    }
+  },
+  "retained": []
+}

@@ -321,6 +321,27 @@ class SiteFilesTest(unittest.TestCase):
                 self.assertEqual(len(subtitles), 6)
                 self.assertEqual({tag.get("lang") for tag in subtitles}, {None if locale == "en" else "en"})
 
+    def test_marketplace_selling_tips_use_localized_copy_and_the_approved_image(self):
+        image = "/brand/d-kurd-10-listing.png"
+        english_caption = "A buyer can match this D Kurd 10 note map to the instrument"
+        for locale, path in CUSTOM_SCALE_LOCALES.items():
+            with self.subTest(locale=locale):
+                page = read(path + "/index.html")
+                self.assertIn(f'src="{image}"', page)
+                self.assertIn('class="guide-listing-link"', page)
+                self.assertEqual(english_caption in page, locale == "en")
+                self.assertIn("Handpan Theory", page.split('id="guide-sell"', 1)[1])
+
+    def test_preset_share_image_alt_is_localized_on_all_ten_guide_paths(self):
+        for slug in ("d-kurd-10", "f-sharp-serenity-neotone"):
+            alts = []
+            for prefix in ("", "de/", "ja/", "zh-hant/", "zh-hans/"):
+                head = read(prefix + f"scales/{slug}/index.html").split("</head>", 1)[0]
+                match = re.search(r'<meta property="og:image:alt" content="([^"]+)">', head)
+                self.assertIsNotNone(match, f"{prefix}{slug}")
+                alts.append(match.group(1))
+            self.assertEqual(len(set(alts)), 5, alts)
+
     def test_custom_scale_guides_match_the_checked_generator(self):
         subprocess.run([sys.executable, os.path.join(ROOT, "tools", "gen_scale_page.py"),
                         "--custom-scale", "--check"], cwd=ROOT, check=True)
@@ -400,6 +421,79 @@ def publish_fake(optional, *, sitemap=None):
 
 
 class OptionalPublishTest(unittest.TestCase):
+    def test_publish_preflights_share_metadata_before_copying_static_assets(self):
+        slugs = ("d-kurd-10", "f-sharp-serenity-neotone")
+        fixture = {}
+        for index, slug in enumerate(slugs, 1):
+            digest = str(index) * 64
+            fixture[slug] = {"asset": f"scales/og/{slug}.{digest[:16]}.png",
+                             "sha256": digest, "input_sha256": "3" * 64,
+                             "width": 1200, "height": 630, "alt": f"{slug} notes"}
+        retained = {"asset": "scales/og/d-kurd-10." + "4" * 16 + ".png", "sha256": "4" * 64,
+                    "width": 1200, "height": 630}
+        for scenario in ("complete", "missing-manifest", "missing-image", "wrong-guide-image",
+                         "missing-twitter-card", "missing-localized-guide"):
+            with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp) / "source"
+                root.mkdir()
+                fake_site(root, [])
+                for source in ("tools/gen_scale_page.py", "tools/share_image_alt.json", "src/engine/swipe.js"):
+                    target = root / source
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy(Path(ROOT) / source, target)
+                # Isolate the shell/metadata contract. Render validation has its own tests.
+                (root / "tools/gen_share_images.cjs").write_text(
+                    'const fs = require("node:fs");\n'
+                    'if (process.argv[2] !== "--verify") process.exit(1);\n'
+                    'const m = JSON.parse(fs.readFileSync("scales/og/manifest.json", "utf8"));\n'
+                    'if (![...Object.values(m.images), ...m.retained].every(e => fs.existsSync(e.asset))) '
+                    'process.exit(2);\n',
+                    encoding="utf-8",
+                )
+                (root / "scales/og").mkdir()
+                if scenario != "missing-manifest":
+                    (root / "scales/og/manifest.json").write_text(
+                        json.dumps({"version": 1, "images": fixture, "retained": [retained]}),
+                        encoding="utf-8")
+                for slug, image in fixture.items():
+                    filename = image["asset"]
+                    if not (scenario == "missing-image" and slug == slugs[0]):
+                        (root / filename).write_bytes(slug.encode())
+                    alts = json.loads((root / "tools/share_image_alt.json").read_text())
+                    for locale, directory in (("en", ""), ("de", "de"), ("ja", "ja"),
+                                              ("zh-Hant", "zh-hant"), ("zh-Hans", "zh-hans")):
+                        guide = root / directory / "scales" / slug / "index.html"
+                        guide.parent.mkdir(parents=True, exist_ok=True)
+                        if directory in ("de", "ja"):
+                            for companion in ("handpan-101", "scales"):
+                                page = root / directory / companion / "index.html"
+                                page.parent.mkdir(parents=True, exist_ok=True)
+                                page.touch()
+                        if scenario == "missing-localized-guide" and locale == "zh-Hant" and slug == slugs[0]:
+                            continue
+                        asset = fixture[slugs[1]]["asset"] if scenario == "wrong-guide-image" and slug == slugs[0] else filename
+                        tags = [
+                            f'<meta property="og:image" content="{SITE}{asset}">',
+                            '<meta property="og:image:type" content="image/png">',
+                            '<meta property="og:image:width" content="1200">',
+                            '<meta property="og:image:height" content="630">',
+                            f'<meta property="og:image:alt" content="{alts[locale][slug]}">',
+                        ]
+                        if not (scenario == "missing-twitter-card" and slug == slugs[0]):
+                            tags.append('<meta name="twitter:card" content="summary_large_image">')
+                        guide.write_text("<head>\n" + "\n".join(tags) + "\n</head>", encoding="utf-8")
+                (root / retained["asset"]).write_bytes(b"retained")
+                output = Path(temp) / "published"
+                result = subprocess.run(["sh", root / "tools/publish.sh", output], capture_output=True)
+                if scenario == "complete":
+                    self.assertEqual(result.returncode, 0, result.stderr.decode())
+                    for image in [*fixture.values(), retained]:
+                        self.assertEqual((output / image["asset"]).read_bytes(),
+                                         (root / image["asset"]).read_bytes())
+                else:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertFalse(output.exists())
+
     def test_publish_refuses_an_incomplete_japanese_cohort_before_copying(self):
         code, built = publish_fake(["ja/", "ja/handpan-101/", "ja/scales/"])
         self.assertNotEqual(code, 0)

@@ -454,5 +454,10 @@
   "editor.guided.place": "Platzieren",
   "editor.guided.switch_input": "Zum Tonleiterformular wechseln",
   "editor.guided.switch_visual": "Zum visuellen Tonleiter-Editor wechseln",
-  "editor.guided.save_pitch": "{name} muss hier höher als der Ding-Ton {ding} sein. Verschiebe {name} auf die Unterseite oder ändere das Ding."
+  "editor.guided.save_pitch": "{name} muss hier höher als der Ding-Ton {ding} sein. Verschiebe {name} auf die Unterseite oder ändere das Ding.",
+  "listing_image.action": "Bild herunterladen",
+  "listing_image.benefit": "Exportiere ein farbcodiertes Bild deiner Skala, um es beispielsweise auf Facebook Marketplace zu teilen.",
+  "listing_image.preparing": "Bild wird vorbereitet…",
+  "listing_image.requested": "Die PNG-Datei findest du in den Downloads deines Browsers.",
+  "listing_image.error": "Das Bild konnte nicht vorbereitet werden. Wähle erneut „Bild herunterladen“."
 }

@@ -454,5 +454,10 @@
   "editor.guided.place": "Posiziona",
   "editor.guided.switch_input": "Passa al modulo della scala",
   "editor.guided.switch_visual": "Passa all’editor visivo della scala",
-  "editor.guided.save_pitch": "{name} deve essere più acuta del ding {ding} qui. Sposta {name} sul lato inferiore o cambia il ding."
+  "editor.guided.save_pitch": "{name} deve essere più acuta del ding {ding} qui. Sposta {name} sul lato inferiore o cambia il ding.",
+  "listing_image.action": "Scarica immagine",
+  "listing_image.benefit": "Esporta un’immagine della tua scala con le note contraddistinte da colori per condividerla, per esempio su Facebook Marketplace.",
+  "listing_image.preparing": "Preparazione dell’immagine…",
+  "listing_image.requested": "Trovi il PNG nei download del browser.",
+  "listing_image.error": "Impossibile preparare l’immagine. Riprova con «Scarica immagine»."
 }

@@ -34,6 +34,7 @@ const ELEMENT_IDS = ["app", "ftue", "ftue-heading", "ftue-progress", "ftue-copy"
   "scale-sheet",
   "fullscreen-enter", "fullscreen-exit", "fullscreen-bar",
   "deck-add", "deck-restore",
+  "listing-image-setting", "listing-image-download", "listing-image-benefit", "listing-image-status",
   "backup-open", "scale-embed", "scale-embed-status", "backup-panel", "backup-intro", "backup-session", "backup-restore", "backup-text", "backup-share", "backup-copy",
   "backup-download", "backup-status", "backup-last", "backup-signin",
   "account", "account-close", "export", "export-close",

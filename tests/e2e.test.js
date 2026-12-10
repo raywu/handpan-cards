@@ -18,6 +18,7 @@ const assert = require("node:assert");
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
+const os = require("node:os");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const { launch, findBrowser, ANALYTICS_PATTERNS, APP_READY_EXPR, peekExceptions, expectUncaught, assertNoUncaught } = require("./helpers/cdp.js");
 
@@ -103,7 +104,9 @@ function run() {
       fs.readFile(file, (err, buf) => {
         if (err) { res.writeHead(404).end(); return; }
         const type = file.endsWith(".html") ? "text/html; charset=utf-8"
-          : file.endsWith(".js") ? "text/javascript" : "application/octet-stream";
+          : file.endsWith(".js") ? "text/javascript"
+          : file.endsWith(".svg") ? "image/svg+xml"
+          : file.endsWith(".woff") ? "font/woff" : "application/octet-stream";
         res.writeHead(200, { "Content-Type": type, "Cache-Control": "no-store" });
         res.end(file === path.join(REPO, "index.html") ? buf.toString("utf8") : buf);
       });
@@ -1825,6 +1828,61 @@ function run() {
       "the card must not have flipped from Space while the panel is open");
     assert.strictEqual(state.count, `1 / ${n}`,
       "Space must not step the card while the panel is open");
+  });
+
+  test("Marketplace: the pinned desktop Settings downloads a PNG without opening the modal", async () => {
+    const files = await fs.promises.mkdtemp(path.join(os.tmpdir(), "hpe-listing-image-"));
+    try {
+      await freshLoad({ target: URL + "?listing-image-qa=1#deck=f-low-pygmy-18" });
+      await b.setViewport(1440, 900, false);
+      await b.waitFor('selectedDeck()?.name.includes("LOW PYGMY")');
+      await b.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: files }, false);
+      const before = await b.eval(`const panel = document.getElementById("settings-panel");
+        const button = document.getElementById("listing-image-download");
+        button.scrollIntoView({ block: "nearest" });
+        return [panel.hidden, panelOpen, button.getClientRects().length > 0];`);
+      assert.deepStrictEqual(before, [true, false, true], "pinned sidebar is visible without modal state");
+      await b.click("#listing-image-download");
+      const filename = path.join(files, "f-low-pygmy-18-layout.png");
+      let bytes;
+      for (let attempt = 0; attempt < 100 && !bytes; attempt++) {
+        try { bytes = await fs.promises.readFile(filename); }
+        catch (error) {
+          if (error.code !== "ENOENT") throw error;
+          await sleep(50);
+        }
+      }
+      assert.ok(bytes, "a trusted click in pinned Settings should deliver the PNG");
+      assert.strictEqual(bytes.toString("hex", 0, 8), "89504e470d0a1a0a");
+      assert.deepStrictEqual([bytes.readUInt32BE(16), bytes.readUInt32BE(20)], [1200, 1200]);
+      const title = await b.eval(`
+        return (async () => {
+          const png = await composeListingImage({...selectedDeck(), name: "M".repeat(40)});
+          const image = await createImageBitmap(png);
+          const canvas = document.createElement("canvas");
+          canvas.width = image.width;
+          canvas.height = image.height;
+          const context = canvas.getContext("2d");
+          context.drawImage(image, 0, 0);
+          image.close();
+          const row = context.getImageData(0, 205, canvas.width, 80);
+          let left = canvas.width, right = -1;
+          for (let offset = 0; offset < row.data.length; offset += 4) {
+            if (row.data[offset] < 100 && row.data[offset+1] < 100 && row.data[offset+2] < 100) {
+              const x = offset / 4 % canvas.width;
+              left = Math.min(left, x);
+              right = Math.max(right, x);
+            }
+          }
+          return { left, right };
+        })();`);
+      assert.ok(title.left >= 65 && title.right <= 1135 && title.left < title.right,
+        "a wide valid name should fit in the published PNG title area");
+    } finally {
+      await b.send("Browser.setDownloadBehavior", { behavior: "default" }, false);
+      await fs.promises.rm(files, { recursive: true, force: true });
+      await freshLoad();
+    }
   });
 
   test("the settings trigger opens and closes the full-screen panel, and reports its own state", async () => {

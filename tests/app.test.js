@@ -4706,7 +4706,7 @@ describe("SB sandbox contract", () => {
     const code = html.slice(html.indexOf("const DECKS"));
     const looked = new Set([...code.matchAll(/(?:getElementById|\$)\("([^"]+)"\)/g)].map((m) => m[1]));
     const staticStrings = code.slice(code.indexOf("const STATIC_STRINGS = ["), code.indexOf("const staticBound"));
-    for (const match of staticStrings.matchAll(/\["#([\w-]+)", null, "support\.label"\]/g)) {
+    for (const match of staticStrings.matchAll(/\["#([\w-]+)", null, "(?:support\.label|listing_image\.benefit)"\]/g)) {
       looked.add(match[1]);
     }
     const problems = [];
@@ -6659,7 +6659,7 @@ describe("discoverability: structured data", () => {
     const bad = /Handpan Chords|Handpan Chord Cards/;
     const files = ["404.html", "scales/index.html", "handpan-101/index.html", "llms.txt", "README.md"];
     for (const d of fs.readdirSync(path.join(root, "scales"), { withFileTypes: true })) {
-      if (d.isDirectory()) files.push(`scales/${d.name}/index.html`);
+      if (d.isDirectory() && d.name !== "og") files.push(`scales/${d.name}/index.html`);
     }
     for (const f of files) {
       const src = fs.readFileSync(path.join(root, f), "utf8").replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/g, "");
@@ -9623,6 +9623,7 @@ describe("I18N", () => {
     const embedKeys = ["scale", "preparing", "wait", "unavailable", "stale", "https"].map(key => "panel.embed_" + key);
     const pitchDisplayKeys = ["heading", "pitch_colors", "scope", "on", "off"].map(key => "practice_display." + key);
     const fullscreenKeys = ["practice_fullscreen.enter", "practice_fullscreen.exit"];
+    const listingImageKeys = ["action", "benefit", "preparing", "requested", "error"].map(key => "listing_image." + key);
     const aboutResourceKeys = [
       "dialog_heading", "intro", "how", "pick_scale", "flip_card",
       "progression", "presets", "preset_cards", "add_scale", "generate_chords",
@@ -9635,12 +9636,12 @@ describe("I18N", () => {
       "scaleTitle", "completeTitle", "flip", "diagram", "try", "first", "rail", "add",
       "example", "resume", "saved", "choose",
     ].map(key => "ftue." + key);
-    const postBaselineKeys = [...savedKeys, ...addedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys, ...embedKeys];
+    const postBaselineKeys = [...savedKeys, ...addedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys, ...embedKeys, ...listingImageKeys];
     assert.strictEqual(Object.keys(en).length,
       contract.keyCount + postBaselineKeys.length - retiredKeys.length - removedLegacyKeys.length,
       "frozen base plus approved additions and restorations, less retired keys");
     for (const key of restoredFieldKeys) assert.ok(Object.hasOwn(en, key), key + " is a restored field message");
-    for (const key of [...savedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys, ...embedKeys])
+    for (const key of [...savedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys, ...embedKeys, ...listingImageKeys])
       assert.strictEqual(typeof en[key], "string", key + " is a required scalar message");
     const baseKeys = Object.keys(en).filter(key => !postBaselineKeys.includes(key)).concat(retiredKeys,
       removedLegacyKeys.filter(key => !postBaselineKeys.includes(key)));
