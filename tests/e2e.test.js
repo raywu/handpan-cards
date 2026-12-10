@@ -1931,6 +1931,38 @@ function run() {
     }
   });
 
+  test("Marketplace: covering pinned Settings cancels pending export before the overlay closes", async () => {
+    try {
+      for (const { opener, closer, covered } of [
+        { opener: "backup-open", closer: "export-close", covered: 'document.getElementById("settings-panel").inert' },
+        { opener: "about-open", closer: "about-close", covered: 'document.getElementById("settings-panel").inert' },
+        { opener: "fullscreen-enter", closer: "fullscreen-exit", covered: 'document.body.hasAttribute("data-practice-fullscreen")' },
+      ]) {
+        await freshLoad();
+        await b.setViewport(1440, 900, false);
+        await b.eval(`
+          composeListingImage = () => new Promise(resolve => { window.finishListingImage = resolve; });
+          document.getElementById("listing-image-download").scrollIntoView({ block: "nearest" });
+          return true;`);
+        await b.click("#listing-image-download");
+        await b.waitFor('typeof window.finishListingImage === "function"');
+        await b.eval(`document.getElementById("${opener}").scrollIntoView({ block: "nearest" }); return true;`);
+        await b.click("#" + opener);
+        await b.waitFor(covered);
+        await b.click("#" + closer);
+        await b.waitFor(`!(${covered}) && location.hash !== "#${closer.split("-")[0]}"`);
+        const state = () => b.eval(`return [document.getElementById("listing-image-status").textContent,
+          document.getElementById("listing-image-download").getAttribute("aria-disabled")];`);
+        assert.deepEqual(await state(), ["", null], opener + ": Settings is ready for a new download");
+        await b.eval("window.finishListingImage(new Blob([])); return true;");
+        assert.deepEqual(await state(), ["", null], opener + ": late composition cannot update reopened Settings");
+      }
+    } finally {
+      await b.setViewport(900, 900, false);
+      await freshLoad();
+    }
+  });
+
   test("the settings trigger opens and closes the full-screen panel, and reports its own state", async () => {
     await freshLoad();
     const haspopup = await b.eval(

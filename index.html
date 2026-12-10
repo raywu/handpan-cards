@@ -14822,7 +14822,7 @@ let listingImageRequest;
 let listingImageStatusKey;
 let listingImageGeneration = navigationGeneration;
 
-const listingSettingsVisible = () => desktopMQ.matches || !settingsPanel.hidden;
+const listingSettingsVisible = () => !settingsPanel.inert && listingImageSetting.getClientRects().length > 0;
 const listingImageEligible = d => Boolean(d?.geom && !d.geom.place);
 const activeListingImage = request => listingImageRequest === request && listingSettingsVisible() &&
   request.generation === navigationGeneration && request.deck === selectedDeck();
@@ -14838,14 +14838,15 @@ function clearListingImageRequest() {
   listingImageRequest = undefined;
   listingImageButton.removeAttribute("aria-disabled");
 }
+function cancelListingImage() {
+  clearListingImageRequest();
+  showListingImageStatus();
+  listingImageGeneration = navigationGeneration;
+}
 function syncListingImage() {
   const eligible = listingImageEligible(selectedDeck());
   listingImageSetting.hidden = listingImageButton.hidden = !eligible;
-  if (listingImageGeneration !== navigationGeneration) {
-    if (listingImageRequest && !activeListingImage(listingImageRequest)) clearListingImageRequest();
-    showListingImageStatus();
-    listingImageGeneration = navigationGeneration;
-  }
+  if (listingImageGeneration !== navigationGeneration) cancelListingImage();
 }
 
 const listingImageLoad = src => new Promise((resolve, reject) => {
@@ -20358,7 +20359,10 @@ let returnPop = false;
 function setInert(on, targets) {
   for (const el of targets) {
     el.inert = on;
-    if (on) el.setAttribute("aria-hidden", "true"); else el.removeAttribute("aria-hidden");
+    if (on) {
+      el.setAttribute("aria-hidden", "true");
+      if (el === settingsPanel) cancelListingImage();
+    } else el.removeAttribute("aria-hidden");
   }
 }
 function showSheet(opener) {
@@ -21235,10 +21239,7 @@ document.getElementById("export-close").onclick = closeSubpage;
 // its modal wiring and `hidden` (irrelevant at desktop - see the CSS
 // override above) change.
 desktopMQ.addEventListener("change", (e) => {
-  if (!e.matches && !panelOpen) {
-    clearListingImageRequest();
-    showListingImageStatus();
-  }
+  if (!e.matches && !panelOpen) cancelListingImage();
   if (e.matches && panelOpen) {
     closePanel();
     // Reviewer finding N4: closePanel()'s own settingsTrigger.focus() call is
@@ -21489,6 +21490,7 @@ function syncPracticeFullscreen() {
   if (focused === practiceFullscreen) return;
   practiceFullscreen = focused;
   document.body.toggleAttribute("data-practice-fullscreen", focused);
+  if (focused) cancelListingImage();
   fullscreenBar.hidden = !focused;
   ftueVisibility();
   if (!focused) fitFullscreenEntry();
