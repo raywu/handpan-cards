@@ -1977,7 +1977,7 @@ function run() {
   });
 
   test("Marketplace: a held incoming share prevents stale and new exports until its deck opens", async () => {
-    try {
+    const prepare = async () => {
       await freshLoad();
       await b.setViewport(1440, 900, false);
       await b.eval(`
@@ -1987,7 +1987,16 @@ function run() {
         HTMLAnchorElement.prototype.click = function () { window.listingHandoffs.push(this.download); };
         const commit = commitSaved;
         commitSaved = (command, options) => command.type !== "import" ? commit(command, options) :
-          new Promise(resolve => { window.finishShareImport = () => resolve(commit(command, options)); });
+          new Promise(resolve => {
+            window.finishShareImport = () => resolve(commit(command, options).then(result => {
+              window.shareImportSettled = true;
+              return result;
+            }));
+          });
+        window.originalListingHash = location.hash;
+        window.originalListingDeck = selectedDeck().name;
+        window.observedListingHash = "";
+        window.addEventListener("hashchange", () => { window.observedListingHash = location.hash; });
         const seed = HPE.core.parseSeed("(E3) B3 D4 E4 F#4 G4 A4 B4", { name: "Incoming fixture" });
         window.incomingListingCode = HPE.share.encode(seed.value).value;
         document.getElementById("listing-image-download").scrollIntoView({ block: "nearest" });
@@ -1996,6 +2005,9 @@ function run() {
       await b.waitFor("window.listingFinishes.length === 1");
       await b.eval('location.hash = "#s=" + window.incomingListingCode; return true;');
       await b.waitFor('typeof window.finishShareImport === "function"');
+    };
+    try {
+      await prepare();
       await b.eval("window.listingFinishes[0].resolve(new Blob([])); return true;");
       assert.equal(await b.eval("return window.listingHandoffs.length"), 0, "old deck cannot download during import");
       await b.click("#listing-image-download");
@@ -2013,6 +2025,22 @@ function run() {
       await b.eval("window.listingFinishes[2].resolve(new Blob([])); return true;");
       await b.waitFor("window.listingHandoffs.length === 1");
       assert.deepEqual(await b.eval("return window.listingHandoffs"), ["incoming-fixture-layout.png"]);
+
+      for (const route of ["back", "invalid"]) {
+        await prepare();
+        await b.eval(`location.hash = ${route === "back" ? "window.originalListingHash" : '"#s=invalid-share"'}; return true;`);
+        await b.waitFor('window.observedListingHash === window.originalListingHash || window.observedListingHash === "#s=invalid-share"');
+        await b.waitFor('location.hash === window.originalListingHash');
+        await b.click("#listing-image-download");
+        assert.equal(await b.eval("return window.listingFinishes.length"), 2, route + ": the displayed scale can start a new download immediately");
+        await b.eval("window.finishShareImport(); return true;");
+        await b.waitFor("window.shareImportSettled");
+        assert.equal(await b.eval("return selectedDeck().name"), await b.eval("return window.originalListingDeck"),
+          route + ": an abandoned import cannot reselect its scale");
+        await b.eval("window.listingFinishes[0].resolve(new Blob([])); window.listingFinishes[1].resolve(new Blob([])); return true;");
+        await b.waitFor("window.listingHandoffs.length === 1");
+        assert.deepEqual(await b.eval("return window.listingHandoffs"), ["d-kurd-10-layout.png"]);
+      }
     } finally {
       await b.setViewport(900, 900, false);
       await freshLoad();

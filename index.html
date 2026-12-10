@@ -14823,7 +14823,8 @@ let listingShareImport;
 
 const listingSettingsVisible = () => !settingsPanel.inert && listingImageSetting.getClientRects().length > 0;
 const listingImageEligible = d => Boolean(d?.geom && !d.geom.place);
-const listingSharePending = () => listingShareImport?.generation === navigationGeneration;
+const listingSharePending = () => listingShareImport?.generation === navigationGeneration &&
+  listingShareImport.hash === location.hash;
 const ownsListingImage = state => listingImageState === state && listingSettingsVisible() &&
   !listingSharePending() && state.generation === navigationGeneration && state.deck === selectedDeck();
 
@@ -22008,6 +22009,11 @@ function routeToDeck(routed) {
 
 window.addEventListener("hashchange", async () => {
   observeLinkRoute();
+  if (listingShareImport && listingShareImport.hash !== location.hash) {
+    shareRequestGeneration++;
+    if (pendingRecoveryShare === listingShareImport.code) pendingRecoveryShare = null;
+    listingShareImport = undefined;
+  }
   if (pageOpen || aboutOpen || subpage) return;
   if (location.hash === EXPORT_ROUTE || location.hash === ACCOUNT_ROUTE) {
     routedSubpage(location.hash === EXPORT_ROUTE ? "export" : "account");
@@ -22025,11 +22031,12 @@ window.addEventListener("hashchange", async () => {
       if (!read.ok) {
         await openShare(code);
       } else {
-        const incoming = { generation: navigationGeneration };
+        const incoming = { code, hash: location.hash, generation: navigationGeneration };
         listingShareImport = incoming;
         cancelListingImage();
         try {
           await openShare(code);
+          if (listingShareImport !== incoming) return;
         } finally {
           if (listingShareImport === incoming) listingShareImport = undefined;
         }
