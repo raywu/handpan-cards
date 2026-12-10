@@ -1,0 +1,13 @@
+# kills: EMBED: Full Practice matches Main's focused New Progression control
+# suite: node --test --test-name-pattern=Full.Practice.matches.Main.s.focused.New.Progression.control tests/e2e.test.js
+
+diff --git a/embed/v2/scale/index.html b/embed/v2/scale/index.html
+--- a/embed/v2/scale/index.html
++++ b/embed/v2/scale/index.html
+@@ -226,5 +226,5 @@ body[data-practice-fullscreen] :is(#practice-mode,#practice-mode-notice,#snapsho
+     </button>
+-  <button type="button" id="new-progression" hidden><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
+   <button id="next" type="button" aria-label="Next chord"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M5 12h14m0 0-6-6m6 6-6 6"/></svg></button>
+ </nav>
++  <button type="button" id="new-progression" style="min-height:44px" hidden><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
+ <a id="fullscreen-fallback" target="_blank" rel="noopener noreferrer" hidden></a>

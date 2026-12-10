@@ -4,6 +4,7 @@
 import argparse
 import base64
 import json
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -139,8 +140,20 @@ def full_practice_template(template, main):
     entry = main[start:main.index("</button>", start) + len("</button>")]
     template = replace_once(template, '</h1>', '</h1>\n' + exit_bar)
     template = replace_once(template, '  <button id="next"', '  ' + entry + '\n  <button id="next"')
+    # Consume the complete literal concatenation so a change to Main's
+    # declaration cannot silently produce a partial or different icon.
+    declarations = re.findall(
+        r"^const REFRESH_ICON_SVG\s*=\s*((?:'[^'\r\n]*'\s*\+\s*)*'[^'\r\n]*')[ \t]*;",
+        main, re.MULTILINE,
+    )
+    if len(declarations) != 1:
+        raise ValueError("Expected one Main refresh icon literal declaration")
+    refresh_icon = "".join(re.findall(r"'([^']*)'", declarations[0]))
+    if not refresh_icon.startswith("<svg ") or not refresh_icon.endswith("</svg>"):
+        raise ValueError("Main refresh icon must contain one SVG")
+    redeal = f'<button type="button" id="new-progression" hidden>{refresh_icon}</button>'
+    template = replace_once(template, '  <button id="next"', '  ' + redeal + '\n  <button id="next"')
     template = replace_once(template, '</nav>', '</nav>\n'
-                            '<button type="button" id="new-progression" hidden>New progression</button>\n'
                             '<a id="fullscreen-fallback" target="_blank" rel="noopener noreferrer" hidden></a>')
     return replace_once(template, '</style>', (
         '#controls{position:relative}\n'
@@ -161,12 +174,10 @@ def full_practice_template(template, main):
         'body[data-practice-fullscreen] #touch-surface{grid-column:1;grid-row:1/span 4}'
         'body[data-practice-fullscreen] #fullscreen-bar{grid-column:2;grid-row:1;width:100%}'
         'body[data-practice-fullscreen] #count{grid-column:2;grid-row:2}'
-        'body[data-practice-fullscreen] #controls{grid-column:2;grid-row:3;width:100%}'
-        'body[data-practice-fullscreen] #new-progression{grid-column:2;grid-row:4}}\n'
-        '#new-progression{order:3}\n'
+        'body[data-practice-fullscreen] #controls{grid-column:2;grid-row:3;width:100%}}\n'
         '#fullscreen-fallback{order:3;display:inline-flex;min-height:44px;align-items:center}\n'
         '.widget-name .widget-prompt:has(+ .lines){min-height:0;padding-bottom:0}\n'
-        '#fullscreen-exit,#new-progression{min-height:44px;border:1px solid #3a352d;border-radius:12px;'
+        '#fullscreen-exit{min-height:44px;border:1px solid #3a352d;border-radius:12px;'
         'background:#1a1814;color:#f6f4ed;padding-inline:12px;cursor:pointer}\n'
         '</style>'
     ))
