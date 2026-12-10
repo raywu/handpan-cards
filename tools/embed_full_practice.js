@@ -15,7 +15,8 @@
     fullscreenEnter.setAttribute("aria-label", practiceCopy.fullscreenEnter);
     fullscreenEnter.title = practiceCopy.fullscreenEnter;
     fullscreenExit.textContent = practiceCopy.fullscreenExit;
-    newProgression.textContent = practiceCopy.newProgression;
+    newProgression.setAttribute("aria-label", practiceCopy.newProgression);
+    newProgression.title = practiceCopy.newProgression;
     fullscreenFallback.textContent = practiceCopy.fullscreenFallback;
   }
 
@@ -122,8 +123,10 @@
 
   newProgression.addEventListener("click", () => {
     if (!sourceDeck || isFlashcards()) return;
+    const keepFocus = document.activeElement === newProgression;
     fullSequence = HPE.sequence.pick(sourceDeck, Math.random, fullSequence, "basic").chords;
     renderLocation();
+    if (keepFocus && !newProgression.hidden) newProgression.focus({ preventScroll: true });
   });
 
   function readFullPracticeLocation(search, hash) {
