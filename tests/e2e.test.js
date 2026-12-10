@@ -1941,11 +1941,14 @@ function run() {
         await freshLoad();
         await b.setViewport(1440, 900, false);
         await b.eval(`
-          composeListingImage = () => new Promise(resolve => { window.finishListingImage = resolve; });
+          window.listingFinishes = [];
+          window.listingHandoffs = [];
+          composeListingImage = () => new Promise((resolve, reject) => window.listingFinishes.push({ resolve, reject }));
+          HTMLAnchorElement.prototype.click = function () { window.listingHandoffs.push(this.download); };
           document.getElementById("listing-image-download").scrollIntoView({ block: "nearest" });
           return true;`);
         await b.click("#listing-image-download");
-        await b.waitFor('typeof window.finishListingImage === "function"');
+        await b.waitFor("window.listingFinishes.length === 1");
         await b.eval(`document.getElementById("${opener}").scrollIntoView({ block: "nearest" }); return true;`);
         await b.click("#" + opener);
         await b.waitFor(covered);
@@ -1954,9 +1957,62 @@ function run() {
         const state = () => b.eval(`return [document.getElementById("listing-image-status").textContent,
           document.getElementById("listing-image-download").getAttribute("aria-disabled")];`);
         assert.deepEqual(await state(), ["", null], opener + ": Settings is ready for a new download");
-        await b.eval("window.finishListingImage(new Blob([])); return true;");
-        assert.deepEqual(await state(), ["", null], opener + ": late composition cannot update reopened Settings");
+        await b.click("#listing-image-download");
+        await b.waitFor("window.listingFinishes.length === 2");
+        await b.click("#next");
+        assert.equal((await state())[1], "true", opener + ": a normal render preserves the new request");
+        await b.eval('setLang("de"); return true;');
+        assert.deepEqual(await state(), [await b.eval('return t("listing_image.preparing");'), "true"],
+          opener + ": changing language repaints the current request");
+        await b.eval(`window.listingFinishes[0].reject(new Error("old request")); return true;`);
+        assert.equal((await state())[1], "true", opener + ": the old request cannot clear the new one");
+        await b.eval(`window.listingFinishes[1].resolve(new Blob([])); return true;`);
+        await b.waitFor("window.listingHandoffs.length === 1");
+        assert.equal((await state())[1], null, opener + ": the new request finishes normally");
       }
+    } finally {
+      await b.setViewport(900, 900, false);
+      await freshLoad();
+    }
+  });
+
+  test("Marketplace: a held incoming share prevents stale and new exports until its deck opens", async () => {
+    try {
+      await freshLoad();
+      await b.setViewport(1440, 900, false);
+      await b.eval(`
+        window.listingFinishes = [];
+        window.listingHandoffs = [];
+        composeListingImage = () => new Promise((resolve, reject) => window.listingFinishes.push({ resolve, reject }));
+        HTMLAnchorElement.prototype.click = function () { window.listingHandoffs.push(this.download); };
+        const commit = commitSaved;
+        commitSaved = (command, options) => command.type !== "import" ? commit(command, options) :
+          new Promise(resolve => { window.finishShareImport = () => resolve(commit(command, options)); });
+        const seed = HPE.core.parseSeed("(E3) B3 D4 E4 F#4 G4 A4 B4", { name: "Incoming fixture" });
+        window.incomingListingCode = HPE.share.encode(seed.value).value;
+        document.getElementById("listing-image-download").scrollIntoView({ block: "nearest" });
+        return true;`);
+      await b.click("#listing-image-download");
+      await b.waitFor("window.listingFinishes.length === 1");
+      await b.eval('location.hash = "#s=" + window.incomingListingCode; return true;');
+      await b.waitFor('typeof window.finishShareImport === "function"');
+      await b.eval("window.listingFinishes[0].resolve(new Blob([])); return true;");
+      assert.equal(await b.eval("return window.listingHandoffs.length"), 0, "old deck cannot download during import");
+      await b.click("#listing-image-download");
+      assert.deepEqual(await b.eval(`return [window.listingFinishes.length, window.listingHandoffs.length,
+        document.getElementById("listing-image-download").getAttribute("aria-disabled")];`),
+        [1, 0, null], "old deck cannot start a new export or enter a busy state");
+      await b.eval("window.finishShareImport(); return true;");
+      await b.waitFor('selectedDeck()?.name === "Incoming fixture"');
+      await b.click("#listing-image-download");
+      await b.waitFor("window.listingFinishes.length === 2");
+      await b.eval('window.listingFinishes[1].reject(new Error("current request")); return true;');
+      await b.waitFor('document.getElementById("listing-image-status").textContent === t("listing_image.error")');
+      await b.click("#listing-image-download");
+      await b.waitFor("window.listingFinishes.length === 3");
+      await b.eval("window.listingFinishes[2].resolve(new Blob([])); return true;");
+      await b.waitFor("window.listingHandoffs.length === 1");
+      assert.deepEqual(await b.eval("return window.listingHandoffs"), ["incoming-fixture-layout.png"]);
     } finally {
       await b.setViewport(900, 900, false);
       await freshLoad();

@@ -14818,35 +14818,28 @@ function faceHTML(d, ch, n, kind, pitchColors) {
 const listingImageSetting = document.getElementById("listing-image-setting");
 const listingImageButton = document.getElementById("listing-image-download");
 const listingImageStatus = document.getElementById("listing-image-status");
-let listingImageRequest;
-let listingImageStatusKey;
-let listingImageGeneration = navigationGeneration;
+let listingImageState;
+let listingShareImport;
 
 const listingSettingsVisible = () => !settingsPanel.inert && listingImageSetting.getClientRects().length > 0;
 const listingImageEligible = d => Boolean(d?.geom && !d.geom.place);
-const activeListingImage = request => listingImageRequest === request && listingSettingsVisible() &&
-  request.generation === navigationGeneration && request.deck === selectedDeck();
+const listingSharePending = () => listingShareImport?.generation === navigationGeneration;
+const ownsListingImage = state => listingImageState === state && listingSettingsVisible() &&
+  !listingSharePending() && state.generation === navigationGeneration && state.deck === selectedDeck();
 
 function paintListingImageStatus() {
-  listingImageStatus.textContent = listingImageStatusKey ? t(listingImageStatusKey) : "";
-}
-function showListingImageStatus(key) {
-  listingImageStatusKey = key;
-  paintListingImageStatus();
-}
-function clearListingImageRequest() {
-  listingImageRequest = undefined;
-  listingImageButton.removeAttribute("aria-disabled");
+  listingImageStatus.textContent = listingImageState ? t(listingImageState.status) : "";
 }
 function cancelListingImage() {
-  clearListingImageRequest();
-  showListingImageStatus();
-  listingImageGeneration = navigationGeneration;
+  if (!listingImageState) return;
+  listingImageState = undefined;
+  listingImageButton.removeAttribute("aria-disabled");
+  paintListingImageStatus();
 }
 function syncListingImage() {
   const eligible = listingImageEligible(selectedDeck());
   listingImageSetting.hidden = listingImageButton.hidden = !eligible;
-  if (listingImageGeneration !== navigationGeneration) cancelListingImage();
+  if (listingImageState && !ownsListingImage(listingImageState)) cancelListingImage();
 }
 
 const listingImageLoad = src => new Promise((resolve, reject) => {
@@ -14922,16 +14915,17 @@ async function composeListingImage(deck) {
 
 async function downloadImage() {
   const deck = selectedDeck();
-  if (listingImageRequest || !listingSettingsVisible() || !listingImageEligible(deck)) return;
+  syncListingImage();
+  if (listingImageState?.pending || !listingSettingsVisible() || listingSharePending() || !listingImageEligible(deck)) return;
 
-  const request = { deck, generation: navigationGeneration };
-  listingImageRequest = request;
+  const request = { deck, generation: navigationGeneration, pending: true, status: "listing_image.preparing" };
+  listingImageState = request;
   listingImageButton.setAttribute("aria-disabled", "true");
-  showListingImageStatus("listing_image.preparing");
+  paintListingImageStatus();
 
   try {
     const png = await composeListingImage(deck);
-    if (!activeListingImage(request)) return;
+    if (!ownsListingImage(request)) return;
     if (!png) throw new Error("Missing PNG");
 
     const stem = listingImageName(deck).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "handpan";
@@ -14943,16 +14937,24 @@ async function downloadImage() {
     document.body.append(link);
     try {
       link.click();
-      showListingImageStatus("listing_image.requested");
+      if (ownsListingImage(request)) request.status = "listing_image.requested";
     } finally {
       link.remove();
       // Allow the browser time to take ownership of the Blob URL.
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     }
   } catch {
-    if (activeListingImage(request)) showListingImageStatus("listing_image.error");
+    if (ownsListingImage(request)) request.status = "listing_image.error";
   } finally {
-    if (listingImageRequest === request) clearListingImageRequest();
+    if (listingImageState === request) {
+      if (!ownsListingImage(request)) {
+        cancelListingImage();
+      } else {
+        request.pending = false;
+        listingImageButton.removeAttribute("aria-disabled");
+        paintListingImageStatus();
+      }
+    }
   }
 }
 
@@ -22019,7 +22021,20 @@ window.addEventListener("hashchange", async () => {
     const code = location.hash.slice(SHARE_PREFIX.length);
     const read = HPE.share.decode(code);
     const again = read.ok ? HPE.share.encode(read.value) : null;
-    if (!(again && again.ok && SHARE_PREFIX + again.value === routeFor(deck()))) await openShare(code);
+    if (!(again && again.ok && SHARE_PREFIX + again.value === routeFor(deck()))) {
+      if (!read.ok) {
+        await openShare(code);
+      } else {
+        const incoming = { generation: navigationGeneration };
+        listingShareImport = incoming;
+        cancelListingImage();
+        try {
+          await openShare(code);
+        } finally {
+          if (listingShareImport === incoming) listingShareImport = undefined;
+        }
+      }
+    }
     syncRoute();
     return;
   }
