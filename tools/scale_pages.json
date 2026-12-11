@@ -482,6 +482,7 @@
    18
   ],
   "cta": "/#s=6/(E3)_A3_B3_C4_Ds4_E4_Fs4_G4_B4/E+ROMANIAN+HIJAZ+9/101212",
+  "related_scale": "e-romanian-hijaz-21",
   "cards_total": 30,
   "cross": {
    "to": "c-sharp-hijaz-9",
@@ -518,5 +519,35 @@
    "to": "d-kurd-10",
    "href": "/scales/d-kurd-10/"
   }
+ },
+ {
+  "slug": "e-romanian-hijaz-21",
+  "kind": "new",
+  "name": "E Romanian Hijaz 21",
+  "root": "E",
+  "family": "hijaz",
+  "group": "Middle Eastern and Japanese",
+  "notes": 21,
+  "deck": null,
+  "seed": null,
+  "typed": null,
+  "palette": 0,
+  "popularized": false,
+  "colors": {
+   "root": "#E0559A",
+   "tone": "#E2761B"
+  },
+  "accent_light": "#CF267A",
+  "accent_dark": "#E0559A",
+  "pick": [
+   1,
+   18,
+   42
+  ],
+  "cta": "/#s=B/uB2_uC3_(E3)_uFs3_uG3_A3_B3_C4_Ds4_E4_Fs4_G4_A4_B4_-_C5_Ds5_E5_uFs5_uG5_uA5_uB5/E+Romanian+Hijaz+21+Yishama+Pantam/between/at-225,315,165,10,140,45,110,70/grid-rim-9.5.4.6.3.7.2.8.1.0/grid-inner-3.2.1.0/703e4f",
+  "cards_total": 79,
+  "related_scale": "e-romanian-hijaz-9",
+  "exact_share": true,
+  "updated": "2026-12-10"
  }
 ]

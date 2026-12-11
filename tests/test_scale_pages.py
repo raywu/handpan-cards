@@ -62,6 +62,7 @@ ROWS = {
     "e-amara-20": ("new", 2, 77, False, "d-amara-9"),
     "e-equinox-9": ("new", 9, 19, False, "e-romanian-hijaz-9"),
     "f-magic-voyage-8": ("new", 8, 11, False, "f-low-pygmy-9"),
+    "e-romanian-hijaz-21": ("new", 0, 79, False, None),
 }
 LEADS = {
     "d-kurd-10": "Nine notes?", "d-amara-9": "Ten notes?", "d-amara-10": "Nine notes?",
@@ -262,8 +263,13 @@ class TableOracleTest(unittest.TestCase):
                     self.assertEqual(row["cta"], "/#deck=" + slug)
                 else:
                     self.assertIsNone(row["deck"])
-                    self.assertTrue(row["seed"] and row["typed"])
-                    self.assertTrue(row["cta"].startswith("/#s=6/"))
+                    if slug == "e-romanian-hijaz-21":
+                        self.assertTrue(row["exact_share"])
+                        self.assertIsNone(row["seed"])
+                        self.assertTrue(row["cta"].startswith("/#s=B/"))
+                    else:
+                        self.assertTrue(row["seed"] and row["typed"])
+                        self.assertTrue(row["cta"].startswith("/#s=6/"))
 
     def test_no_row_is_frozen(self):
         self.assertEqual([r["slug"] for r in gen.load_rows() if r["kind"] == "frozen"], [])
@@ -383,14 +389,14 @@ class GeneratorTest(unittest.TestCase):
             pages = gen.pages_for(slugs)
         finally:
             gen.load_copy = real
-        self.assertEqual(loaded, slugs)
+        self.assertEqual([slug for slug in loaded if slug != "e-romanian-hijaz-21"], slugs)
         for slug in slugs:
             self.assertEqual(pages[slug], read("scales/%s/index.html" % slug))
 
     def test_english_pages_carry_hreflang_only_for_available_localized_guides(self):
         available = gen.discover(gen.load_rows())
         for slug in ROWS:
-            have = [sc for sc in gen.SCRIPTS if slug in available[sc]]
+            have = [sc for sc in gen.SCALE_PAGE_SCRIPTS if slug in available[sc]]
             p = Page(read("scales/%s/index.html" % slug))
             got = sorted(a["hreflang"] for t, a in p.tags if t == "link" and a.get("rel") == "alternate")
             with self.subTest(page=slug):
@@ -461,7 +467,7 @@ const out = JSON.parse(require("fs").readFileSync(0, "utf8")).map(([slug, code, 
   const d = HPE.share.decode(code);
   if (!d.ok) return [slug, "refused " + d.code];
   const again = HPE.share.encode(d.value);
-  const b = HPE.select.build(d.value);
+  const b = HPE.select.materialize(HPE.core.formatSeed(d.value.fields), d.value.options);
   if (!b.ok) return [slug, "build " + b.code];
   if (id && b.value.id !== id) return [slug, "id " + b.value.id + " != " + id];
   if (!again.ok || again.value !== code) return [slug, "not canonical " + (again.value || again.code)];
@@ -581,11 +587,11 @@ class ScalePagesTest(unittest.TestCase):
             row = table()[slug]
             with self.subTest(page=slug):
                 self.assertIn(slug, p.links)
-                self.assertIn(row["cta"], p.links[slug])
+                self.assertIn(gen.practice_href(row), p.links[slug])
                 self.assertIn("/#add", p.links[slug])
                 if kind(slug) == "built-in":
                     self.assertIn("/#deck=" + slug, p.links[slug])
-                else:
+                elif slug != "e-romanian-hijaz-21":
                     self.assertTrue(any(h.startswith("/#s=6/") for h in p.links[slug]))
 
     def test_cross_link_wording_and_target(self):
@@ -743,7 +749,7 @@ class SwipeScriptTest(unittest.TestCase):
     FIXTURE_DIR = os.path.join("tests", "fixtures", "scale_pages_pre_swipe")
 
     def fixture_slugs(self):
-        return [s for s in ROWS if s != "d-kurd-10"]
+        return [s for s in ROWS if s not in {"d-kurd-10", "e-romanian-hijaz-21"}]
 
     def test_swipe_script_is_inline_with_no_network_or_globals(self):
         js = gen.SWIPE_JS
@@ -843,8 +849,14 @@ class SwipeScriptTest(unittest.TestCase):
                     self.assertEqual(page.count(embed), 1)
                     self.assertRegex(page, r'<div class="ctas">[^\n]+</div>\n' + re.escape(embed))
                     page = page.replace(embed, "", 1)
-                self.assertEqual(self.without_card_css(page.replace(s, "", 1)),
-                                 self.without_card_css(read("%s/%s.html" % (self.FIXTURE_DIR, slug))))
+                before = read("%s/%s.html" % (self.FIXTURE_DIR, slug))
+                before = before.replace("All 16 handpan scale chord charts", "All 17 handpan scale chord charts")
+                if slug == "e-romanian-hijaz-9":
+                    prior = '<li><a href="/scales/d-kurd-10/">D Kurd 10 handpan chords</a></li>'
+                    added = '<li><a href="/scales/e-romanian-hijaz-21/">E Romanian Hijaz 21 handpan chords</a></li>'
+                    marker = '<h2>Related scales</h2>\n<ul class="rel">\n'
+                    before = before.replace(marker, marker + added + "\n").replace("\n" + prior, "")
+                self.assertEqual(self.without_card_css(page.replace(s, "", 1)), self.without_card_css(before))
 
     def test_the_card_css_copies_the_apps_values(self):
         app = re.sub(r"\s+", " ", read("index.html"))
@@ -1039,13 +1051,13 @@ GROUPS = ["Minor", "Celtic minor", "Pentatonic minor", "Major and bright", "Midd
 
 
 class HubAndSiblingsTest(unittest.TestCase):
-    def test_every_entry_has_a_known_group_and_the_groups_hold_sixteen(self):
+    def test_every_entry_has_a_known_group_and_the_groups_hold_seventeen(self):
         rows = gen.load_rows()
         self.assertEqual([r["group"] for r in rows if r["group"] not in GROUPS], [])
-        self.assertEqual(len(rows), 16)
+        self.assertEqual(len(rows), 17)
         self.assertEqual(list(dict.fromkeys(r["group"] for r in rows)), GROUPS)
 
-    def test_the_hub_lists_all_sixteen_under_the_five_headings_in_order(self):
+    def test_the_hub_lists_all_seventeen_under_the_five_headings_in_order(self):
         html = read("scales/index.html")
         self.assertEqual(html, gen.hub_page())
         self.assertEqual(re.findall(r"<h1>(.*?)</h1>", html), ["Handpan scale chord charts"])
@@ -1061,13 +1073,13 @@ class HubAndSiblingsTest(unittest.TestCase):
         hub = gen.hub_page()
         links = re.findall(r'<a class="practice-link" href="([^"]+)" aria-label="([^"]+)">Practice</a>', hub)
         rows = gen.load_rows()
-        self.assertEqual(links, [(escape(row["cta"], quote=True), escape("Practice " + row["name"], quote=True))
+        self.assertEqual(links, [(escape(gen.practice_href(row), quote=True), escape("Practice " + row["name"], quote=True))
                                  for row in rows] + [(escape(gen.serenity_practice()[0]["cta"], quote=True),
                                                       "Practice F# Serenity")])
         for row in rows:
             with self.subTest(slug=row["slug"]):
                 detail = html_of(row["slug"])
-                self.assertIn('href="' + escape(row["cta"], quote=True) + '"', detail)
+                self.assertIn('href="' + escape(gen.practice_href(row), quote=True) + '"', detail)
         neotone = hub.split("<h2>Neotone</h2>", 1)[1].split("</section>", 1)[0]
         self.assertIn('<ul class="rel">', neotone)
         self.assertIn('<li><a href="/scales/neotone/">Neotone handpan chords</a></li>', neotone)
@@ -1092,7 +1104,7 @@ class HubAndSiblingsTest(unittest.TestCase):
                 self.assertEqual(len(set(sib)), 3)
                 self.assertNotIn(slug, sib)
                 self.assertTrue(set(sib) <= set(ROWS))
-                self.assertIn('<a href="/scales/">All 16 handpan scale chord charts</a>', html)
+                self.assertIn('<a href="/scales/">All 17 handpan scale chord charts</a>', html)
 
     def test_siblings_come_from_the_same_group_first_then_the_next(self):
         rows = gen.load_rows()
@@ -1305,12 +1317,13 @@ class NeotoneSizeCutTest(unittest.TestCase):
                     self.assertNotIn("font-family=", t)
                     self.assertNotIn("text-anchor=", t)
 
-    def test_the_rule_is_in_each_shadow_style_and_on_no_other_page(self):
-        for slug in self.PAGES:
+    def test_the_rule_is_limited_to_neotone_and_the_21_note_scale(self):
+        shared = (*self.PAGES, "e-romanian-hijaz-21")
+        for slug in shared:
             with self.subTest(slug=slug):
                 self.assertEqual(self.page(slug).count(NEO_TEXT_RULE), self.page(slug).count("<template shadowrootmode"))
         for path in glob.glob(os.path.join(ROOT, "scales", "*", "index.html")):
-            if os.path.basename(os.path.dirname(path)) not in self.PAGES:
+            if os.path.basename(os.path.dirname(path)) not in shared:
                 with self.subTest(path=path):
                     self.assertNotIn(NEO_TEXT_RULE, open(path, encoding="utf-8").read())
 
@@ -1329,7 +1342,7 @@ class NeotonePageTest(unittest.TestCase):
     def test_the_row_is_separate_from_the_scale_table_and_carries_the_p0_profile(self):
         row = gen.load_neotone_row()
         self.assertNotIn("neotone", table())
-        self.assertEqual(len(gen.load_rows()), 16)
+        self.assertEqual(len(gen.load_rows()), 17)
         self.assertEqual(row["slug"], "neotone")
         self.assertEqual(row["profile"], {"id": "paired", "rev": 2, "map": EX_MAP})
         self.assertEqual(row["cta"], EX_LINK)
@@ -1479,10 +1492,10 @@ class NeotonePageTest(unittest.TestCase):
         imgs = re.findall(r'<img\b[^>]*src="([^"]*)"', html)
         self.assertTrue(all(s.startswith("/brand/") for s in imgs), imgs)
 
-    def test_related_has_no_sibling_links_and_says_all_sixteen(self):
+    def test_related_has_no_sibling_links_and_says_all_seventeen(self):
         html = neo()["html"]
         self.assertEqual(re.findall(r'<li><a href="/scales/([a-z0-9-]+)/">', html), [])
-        self.assertIn('<a href="/scales/">All 16 handpan scale chord charts</a>', html)
+        self.assertIn('<a href="/scales/">All 17 handpan scale chord charts</a>', html)
 
     def test_a_row_without_updated_still_renders_the_old_date_in_both_places(self):
         row = {k: v for k, v in gen.load_neotone_row().items() if k != "updated"}
@@ -1531,7 +1544,7 @@ class NeotonePageTest(unittest.TestCase):
         self.assertEqual(re.findall(r"<h2>(.*?)</h2>", last), ["Neotone"])
         self.assertRegex(last, r'<p class="muted">[^<]+</p>')
         self.assertIn('<li><a href="/scales/neotone/">Neotone handpan chords</a></li>', last)
-        self.assertEqual(len(re.findall(r'<li><a href="/scales/', html)), 18)
+        self.assertEqual(len(re.findall(r'<li><a href="/scales/', html)), 19)
         self.assertEqual(re.findall(r'<a href="/scales/neotone[^"]*"', last), ['<a href="/scales/neotone/"'])
 
     def test_the_example_is_f2_astronaut_16_with_the_default_chords_and_no_annaziska(self):

@@ -58,6 +58,9 @@ COHORT_NAMES = {"ja": "Japanese", "de": "German"}
 SITE_DIR = ROOT
 CHINESE_SCRIPTS = ("zh-Hant", "zh-Hans")
 SCRIPTS = (*CHINESE_SCRIPTS, *COHORT_NAMES)
+EXACT_SCALE_SLUG = "e-romanian-hijaz-21"
+STANDALONE_SCRIPTS = ("es", "fr", "it")
+SCALE_PAGE_SCRIPTS = (*SCRIPTS, *STANDALONE_SCRIPTS)
 EMBED_CATALOG_SLUGS = frozenset(("d-kurd-9", "d-kurd-10"))
 NEOTONE_ROW = os.path.join(ROOT, "tools", "neotone_page.json")
 NEOTONE_FIXTURE = os.path.join(ROOT, "tests", "fixtures", "neotone_page_v1.json")
@@ -144,7 +147,19 @@ const out = { rows: {}, alt: {}, defaults: [] };
 for (const r of input.rows) {
   let d, p = null;
   if (r.deck) d = decks.find((x) => x.id === r.deck);
-  else if (r.profile) {
+  else if (r.exact_share) {
+    if (!r.cta.startsWith("/#s=")) throw new Error(r.slug + ": missing exact share CTA");
+    const code = r.cta.slice(4);
+    p = HPE.share.decode(code);
+    if (!p.ok || shareOf(p) !== code) throw new Error(r.slug + ": invalid exact share");
+    const b = app.get("buildGenerated(" + JSON.stringify(HPE.core.formatSeed(p.value.fields)) + "," +
+      JSON.stringify(p.value.options) + ")");
+    if (!b.ok) throw new Error(r.slug + ": " + (b.code || b.reason));
+    d = b.value;
+    if (Object.keys(d.fields).length !== r.notes || d.chords.length !== r.cards_total) {
+      throw new Error(r.slug + ": unexpected note or chord count");
+    }
+  } else if (r.profile) {
     p = seedOf(r, r);
     const b = app.get("buildGenerated(" + JSON.stringify(r.seed) + "," + JSON.stringify({ palette: r.palette, name: r.typed, profile: r.profile }) + ")");
     if (!b.ok) throw new Error(r.slug + ": " + (b.code || b.reason));
@@ -232,9 +247,10 @@ def cross_lead(row, target):
 
 def siblings(row, rows):
     i = next(n for n, r in enumerate(rows) if r["slug"] == row["slug"])
-    same = [r["slug"] for r in rows if r["group"] == row["group"] and r["slug"] != row["slug"]]
-    rest = [r["slug"] for r in rows[i + 1:] + rows[:i] if r["group"] != row["group"]]
-    return (same + rest)[:3]
+    same = [r["slug"] for r in rows if r["group"] == row["group"] and r["slug"] != row["slug"] and not r.get("exact_share")]
+    rest = [r["slug"] for r in rows[i + 1:] + rows[:i] if r["group"] != row["group"] and not r.get("exact_share")]
+    related = [row["related_scale"]] if any(r["slug"] == row.get("related_scale") for r in rows) else []
+    return list(dict.fromkeys(related + same + rest))[:3]
 
 
 def link_item(row):
@@ -246,6 +262,12 @@ def localized_app_href(href, script):
     if script != "en" and (href == "/" or href.startswith("/#")):
         return f"/?lang={script}{href[1:]}"
     return href
+
+
+def practice_href(row, script="en"):
+    if row.get("exact_share") and script == "en":
+        return "/?lang=en" + row["cta"][1:]
+    return localized_app_href(row["cta"], script)
 
 
 def localized_handpan_101_href(script):
@@ -284,7 +306,7 @@ def hub_sections(rows, script, avail=None):
             continue
         label, description = locale["groups"][name] if locale else (name, blurb)
         yield hub_section(label, description, (
-            hub_item(r["slug"], r["name"], r["cta"], script=script) for r in members
+            hub_item(r["slug"], r["name"], practice_href(r, script), script=script) for r in members
         ))
     serenity, _ = serenity_practice()
     summary = locale["hub_neotone_intro"] if locale else "Chord cards for any Neotone layout."
@@ -320,6 +342,12 @@ def load_zh():
 
 @functools.lru_cache(maxsize=None)
 def locale_labels(script):
+    if script in STANDALONE_SCRIPTS:
+        labels = json.loads((Path(ROOT) / "tools" / "scale_page_standalone.json").read_text(encoding="utf-8"))[script]
+        guide = custom_scale_copy()[script]
+        return {**guide, **labels, "dir": script, "stack": "Arial",
+                "home_aria": guide["home"], "cta_add": guide["add"],
+                "card_copy_lang": "en"}
     if script in COHORT_NAMES:
         with open(os.path.join(ROOT, "tools", f"scale_page_{script}.json"), encoding="utf-8") as f:
             return json.load(f)
@@ -343,15 +371,36 @@ def expected_chart_artifacts(slugs):
 
 
 def discover(rows):
-    slugs = guide_slugs(rows)
+    slugs = guide_slugs(rows) - {EXACT_SCALE_SLUG}
     available = {script: {slug for slug in slugs if has_localized_copy(slug, script)} for script in SCRIPTS}
-    # Languages in this group publish complete cohorts. Draft copy is not a live alternate.
-    all_slugs = guide_slugs(load_rows())
+    available.update({script: set() for script in STANDALONE_SCRIPTS})
+    # Existing Japanese and German catalogs require the complete published cohort.
+    all_slugs = guide_slugs(load_rows()) - {EXACT_SCALE_SLUG}
     for script in COHORT_NAMES:
         if (available[script] != all_slugs or
-                chart_artifacts(script) != expected_chart_artifacts(all_slugs) or
+                chart_artifacts(script) - {f"{EXACT_SCALE_SLUG}/index.html"} != expected_chart_artifacts(all_slugs) or
                 not localized_handpan_101_href(script)):
             available[script] = set()
+    # Plan the separate eight-page cohort from source before generating any HTML.
+    if EXACT_SCALE_SLUG in guide_slugs(rows):
+        copies = {script for script in ("en", *SCALE_PAGE_SCRIPTS) if has_localized_copy(EXACT_SCALE_SLUG, script)}
+        if copies:
+            missing = {"en", *SCALE_PAGE_SCRIPTS} - copies
+            if missing:
+                raise SystemExit(f"gen_scale_page: incomplete {EXACT_SCALE_SLUG} copy (missing {sorted(missing)})")
+            for script in ("en", *SCALE_PAGE_SCRIPTS):
+                copy = load_copy({"slug": EXACT_SCALE_SLUG, "kind": "new"}, script)
+                fields = {"description", "lead_html", "progression_tail_html"}
+                if script != "en":
+                    fields |= {"title", "updated"}
+                if script in STANDALONE_SCRIPTS:
+                    fields.add("related_9_label")
+                if (any(not isinstance(copy.get(key), str) or not copy[key].strip() for key in fields)
+                        or not isinstance(copy.get("history_html"), list) or not copy["history_html"] or
+                        any(not isinstance(paragraph, str) or not paragraph.strip() for paragraph in copy["history_html"])):
+                    raise SystemExit(f"gen_scale_page: incomplete {EXACT_SCALE_SLUG} copy for {script}")
+                if script != "en":
+                    available[script].add(EXACT_SCALE_SLUG)
     return available
 
 
@@ -363,12 +412,12 @@ def chart_artifacts(script):
 def localized_links(script, avail):
     # While generating a cohort, direct local links to sibling pages in that build.
     # Keep public alternate metadata gated by discover().
-    if script not in COHORT_NAMES or avail.get(script):
+    if script not in COHORT_NAMES or avail.get(script, set()) - {EXACT_SCALE_SLUG}:
         return avail
-    slugs = guide_slugs(load_rows())
+    slugs = guide_slugs(load_rows()) - {EXACT_SCALE_SLUG}
     if not all(has_localized_copy(slug, script) for slug in slugs):
-        return {**avail, script: set()}
-    return {**avail, script: slugs}
+        return avail
+    return {**avail, script: slugs | avail.get(script, set())}
 
 
 def neotone_chart_label(slug, script, avail):
@@ -498,6 +547,16 @@ def zh_link_item(row, script, avail):
     z = locale_labels(script)
     href = "/" + prefix(script) + "scales/%s/" % row["slug"] if row["slug"] in avail[script] else "/scales/%s/" % row["slug"]
     return '<li><a href="%s">%s</a></li>' % (href, esc(z["related_link"].format(name=row["name"])))
+
+
+def scale_language_nav(script, slug):
+    label = custom_scale_copy()[script]["languages"]
+    out = [f'<nav aria-label="{html.escape(label)}"><ul class="rel">\n']
+    for code, (_, endonym) in CUSTOM_SCALE_ROUTES.items():
+        current = ' aria-current="page"' if code == script else ""
+        out.append(f'<li><a href="/{prefix(code)}scales/{slug}/" hreflang="{code}" lang="{code}"{current}>'
+                   f'{esc(endonym)}</a></li>\n')
+    return "".join(out) + "</ul></nav>\n"
 
 
 def hub_page_zh(rows, script, scripts, avail):
@@ -813,7 +872,7 @@ th[scope=row]{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0
 .note td{grid-column:1/-1;padding:6px 2px 0}
 }
 """
-NEO_TEXT_CSS = '\ntext{font-family:"Nunito Sans",sans-serif;text-anchor:middle}'
+PAN_TEXT_CSS = '\ntext{font-family:"Nunito Sans",sans-serif;text-anchor:middle}'
 
 
 def card_answer(row, data, c, z=None):
@@ -847,8 +906,8 @@ def chord_name_html(c):
 def card_html(row, data, c, i, n, z=None):
     colors = data["colors"]
     css = CARD_CSS % {"root": colors["root"], "frame": colors["ga"]}
-    if "profile" in row:
-        css += NEO_TEXT_CSS
+    if "profile" in row or row.get("exact_share"):
+        css += PAN_TEXT_CSS
         c = dict(c, svg=c["svg"].replace(' text-anchor="middle"', "").replace(' font-family="Nunito Sans, sans-serif"', ""))
     if c["bottom"]:
         css += BADGE_CSS
@@ -1025,11 +1084,13 @@ def render(row, data, rows_by_slug, copy, alt=None, script="en", avail=None):
                        "then practice it free.") % (name, ", ".join(names))
     og_description = copy["og_description"] if frozen else description
     light, dark = row["accent_light"], row["accent_dark"]
-    cta = row["cta"]
+    if row.get("exact_share"):
+        description = og_description = copy["description"]
+    cta = practice_href(row)
     alternates = ""
     if not frozen:
         avail = avail if avail is not None else discover(list(rows_by_slug.values()))
-        alternates = hreflang("scales/%s/" % row["slug"], [sc for sc in SCRIPTS if row["slug"] in avail.get(sc, ())])
+        alternates = hreflang("scales/%s/" % row["slug"], [sc for sc in SCALE_PAGE_SCRIPTS if row["slug"] in avail.get(sc, ())])
     out = head(title, description, og_description, url, light, brand=not frozen, alternates=alternates)
     out.append("<style>\n" + CSS_HEAD.replace("@LIGHT@", light).replace("@DARK@", dark) + CSS_EXTRA
                + (NEO_TABLE_CSS if neo else "") + "</style>\n")
@@ -1088,7 +1149,8 @@ def render(row, data, rows_by_slug, copy, alt=None, script="en", avail=None):
         out.append("\n<li>Orange M numbers are mutant notes. A lit lens inside a circle is a mutant note to strike "
                    "together with the chord.</li>")
     elif any(f[3] == "bottom" for f in data["fields"].values()):
-        out.append("\n<li>Orange U numbers and dashed circles are bottom-shell notes, played from inside the pan.</li>")
+        notation = copy.get("read_bottom", "Orange U numbers and dashed circles are bottom-shell notes, played from inside the pan.")
+        out.append("\n<li>%s</li>" % esc(notation))
     out.append("</ol>\n</section>\n")
     out.append('<section class="scale" id="%s">\n' % row["slug"])
     if neo:
@@ -1139,6 +1201,8 @@ def render(row, data, rows_by_slug, copy, alt=None, script="en", avail=None):
     out.append('<section class="related">\n<h2>Related scales</h2>\n<ul class="rel">\n%s\n</ul>\n'
                '<p><a href="/scales/">All %d handpan scale chord charts</a></p>\n</section>\n'
                % ("\n".join(link_item(rows_by_slug[s]) for s in siblings(row, all_rows)), len(all_rows)))
+    if row.get("exact_share"):
+        out.append(scale_language_nav(script, row["slug"]))
     if not frozen:
         out.append('<p class="muted">Last updated <time datetime="%s">%s</time></p>\n' % (updated, updated))
     out.append('<p class="muted">Handpan Theory is free in your browser. Your scales stay on your device.</p>\n'
@@ -1156,7 +1220,7 @@ def render_zh(row, data, rows_by_slug, copy, alt, script, avail):
     if neo:
         z = dict(z, card_copy_lang="en")
     avail = avail if avail is not None else discover(list(rows_by_slug.values()))
-    scripts = [sc for sc in SCRIPTS if row["slug"] in avail.get(sc, ())]
+    scripts = [sc for sc in SCALE_PAGE_SCRIPTS if row["slug"] in avail.get(sc, ())]
     avail = localized_links(script, avail)
     updated = copy["updated"]
     name = row["name"]
@@ -1193,8 +1257,10 @@ def render_zh(row, data, rows_by_slug, copy, alt, script, avail):
     out.append('<script type="application/ld+json">%s</script>\n' % json.dumps(graph, ensure_ascii=False,
                                                                              separators=(",", ":")))
     out.append("</head>\n<body>\n<main>\n")
-    out.append('<header><p>%s</p>\n<p><a href="%sscales/">%s</a> &rsaquo; %s</p>\n'
-               % (localized_lockup(script, z["home_aria"]), pre, esc(z["crumb_hub"]), trail))
+    hub_href = "/scales/" if script in STANDALONE_SCRIPTS else pre + "scales/"
+    hub_lang = ' hreflang="en"' if script in STANDALONE_SCRIPTS else ""
+    out.append('<header><p>%s</p>\n<p><a href="%s"%s>%s</a> &rsaquo; %s</p>\n'
+               % (localized_lockup(script, z["home_aria"]), hub_href, hub_lang, esc(z["crumb_hub"]), trail))
     out.append("<h1>%s</h1>\n" % esc(title))
     intro_101 = z["intro_101"]
     handpan_101 = localized_handpan_101_href(script)
@@ -1219,7 +1285,7 @@ def render_zh(row, data, rows_by_slug, copy, alt, script, avail):
     if neo:
         out.append("\n<li>%s</li>" % esc(z["neo_read_mutant"]))
     elif any(f[3] == "bottom" for f in data["fields"].values()):
-        out.append("\n<li>%s</li>" % esc(z["read_bottom"]))
+        out.append("\n<li>%s</li>" % esc(copy.get("read_bottom", z["read_bottom"])))
     out.append("</ol>\n")
     if "note_names" in z:
         out.append('<p class="muted">%s</p>\n' % esc(z["note_names"]))
@@ -1234,7 +1300,7 @@ def render_zh(row, data, rows_by_slug, copy, alt, script, avail):
                                              copy["progression_tail_html"]))
     out.append(progression_html(row, data, z))
     out.append('<div class="ctas"><a class="open" href="%s">%s</a><a class="open ghost" href="%s">%s</a></div>\n'
-               % (html.escape(localized_app_href(row["cta"], script)), esc(z["cta"].format(name=practice_name)),
+               % (html.escape(practice_href(row, script)), esc(z["cta"].format(name=practice_name)),
                   localized_app_href("/#add", script), esc(z["cta_add"])))
     out.append(embed_scale_link(row["slug"], script))
     if neo:
@@ -1271,10 +1337,15 @@ def render_zh(row, data, rows_by_slug, copy, alt, script, avail):
     out.append(alternate_practice_html(row, alt, z, script=script))
     out.append("</section>\n")
     all_rows = list(rows_by_slug.values())
+    if script in STANDALONE_SCRIPTS:
+        related = '<li><a href="/scales/%s/" hreflang="en">%s</a></li>' % (row["related_scale"], esc(copy["related_9_label"]))
+    else:
+        related = "\n".join(zh_link_item(rows_by_slug[s], script, avail) for s in siblings(row, all_rows))
     out.append('<section class="related">\n<h2>%s</h2>\n<ul class="rel">\n%s\n</ul>\n'
-               '<p><a href="%sscales/">%s</a></p>\n</section>\n'
-               % (esc(z["related_heading"]), "\n".join(zh_link_item(rows_by_slug[s], script, avail) for s in siblings(row, all_rows)),
-                  pre, esc(z["all_link"].format(n=len(all_rows)))))
+               '<p><a href="%s"%s>%s</a></p>\n</section>\n'
+               % (esc(z["related_heading"]), related, hub_href, hub_lang, esc(z["all_link"].format(n=len(all_rows)))))
+    if row.get("exact_share"):
+        out.append(scale_language_nav(script, row["slug"]))
     out.append('<p class="muted">%s <time datetime="%s">%s</time></p>\n' % (esc(z["updated"]), updated, updated))
     out.append('<p class="muted">%s</p>\n<script>' % esc(z["footer"]) + ZH_SWIPE_JS + "</script>\n</main>\n</body>\n</html>\n")
     return "".join(out)
@@ -1389,13 +1460,25 @@ def emit(path, text, check, stdout):
 
 def sync_app_locales(check):
     routes = {}
-    for script, slugs in discover(load_rows()).items():
+    available = discover(load_rows())
+    article = f"/scales/{EXACT_SCALE_SLUG}/"
+    if all(EXACT_SCALE_SLUG in available[script] for script in SCALE_PAGE_SCRIPTS):
+        for script in ("en", *SCALE_PAGE_SCRIPTS):
+            target = Path(SITE_DIR) / prefix(script) / article[1:] / "index.html"
+            if not target.is_file():
+                raise SystemExit(f"gen_scale_page: missing scale artifact {target}")
+        routes["en"] = {article: article}
+    for script, slugs in available.items():
         directory = Path(SITE_DIR) / prefix(script)
         # The publisher copies existing locale trees. Draft copy alone has no app route.
         if not directory.is_dir():
             continue
-        if script in COHORT_NAMES and not slugs:
-            raise SystemExit(f"gen_scale_page: {COHORT_NAMES[script]} publication requires all 18 guides, the hub and Handpan 101")
+        if script in COHORT_NAMES and not slugs - {EXACT_SCALE_SLUG}:
+            raise SystemExit(f"gen_scale_page: {COHORT_NAMES[script]} publication requires all scale guides, the hub and Handpan 101")
+        if script in STANDALONE_SCRIPTS:
+            if slugs:
+                routes[script] = {article: f"/{prefix(script)}{article[1:]}"}
+            continue
         expected = expected_chart_artifacts(slugs)
         actual = chart_artifacts(script)
         if not slugs or expected != actual:
@@ -1421,8 +1504,8 @@ def lang_of(argv):
         return "en", argv
     i = argv.index("--lang")
     script = argv[i + 1] if i + 1 < len(argv) else ""
-    if script not in SCRIPTS:
-        raise SystemExit("gen_scale_page: --lang takes one of %s" % ", ".join(SCRIPTS))
+    if script not in SCALE_PAGE_SCRIPTS:
+        raise SystemExit("gen_scale_page: --lang takes one of %s" % ", ".join(SCALE_PAGE_SCRIPTS))
     return script, argv[:i] + argv[i + 2:]
 
 
@@ -1453,8 +1536,12 @@ def main(argv):
         avail = discover(rows)
         every = [slug for slug in [*(r["slug"] for r in rows), *NEOTONE_SLUGS]
                  if script == "en" or has_localized_copy(slug, script)]
+        if script in STANDALONE_SCRIPTS:
+            if "--hub" in argv or any(slug != EXACT_SCALE_SLUG for slug in args):
+                raise SystemExit(f"gen_scale_page: {script} publishes only {EXACT_SCALE_SLUG}")
+            every = [slug for slug in every if slug == EXACT_SCALE_SLUG]
         if script in COHORT_NAMES:
-            missing = guide_slugs(rows) - set(every)
+            missing = guide_slugs(rows) - {EXACT_SCALE_SLUG} - set(every)
             if missing:
                 raise SystemExit(f"gen_scale_page: complete the {COHORT_NAMES[script]} copy before generating pages (missing {sorted(missing)})")
         slugs = args or (every if "--all" in argv else [])
@@ -1467,7 +1554,7 @@ def main(argv):
         if slugs:
             pages = pages_for(slugs, rows, script=script, avail=avail)
             results += [emit(os.path.join(out, s, "index.html"), pages[s], check, stdout) for s in slugs]
-        if "--hub" in argv or ("--all" in argv and every):
+        if "--hub" in argv or ("--all" in argv and every and script not in STANDALONE_SCRIPTS):
             results.append(emit(os.path.join(out, "index.html"), hub_page(rows, script, avail), check, stdout))
         return max(results)
     if "--fixture" in argv:
