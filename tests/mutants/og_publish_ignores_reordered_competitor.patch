@@ -4,10 +4,10 @@
 diff --git a/tools/gen_scale_page.py b/tools/gen_scale_page.py
 --- a/tools/gen_scale_page.py
 +++ b/tools/gen_scale_page.py
-@@ -479,7 +479,7 @@ class ShareImageHead(HTMLParser):
-                 keys.append((name, key))
+@@ -521,7 +521,7 @@ class ShareImageHead(HTMLParser):
+                 keys.append((name, value))
              elif name == "name" and key == "twitter:card":
-                 keys.append((name, key))
+                 keys.append((name, value))
 -        if not keys:
 +        if not keys or attrs[0] == ("content", SITE + "og.png"):
              return

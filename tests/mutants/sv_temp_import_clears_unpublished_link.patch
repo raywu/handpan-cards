@@ -1,13 +1,15 @@
 # kills: Marketplace recovery: Use Temporarily keeps an unpublished incoming link and its localized explanation
-# suite: node --test --test-name-pattern Marketplace.recovery:.Use.Temporarily tests/app.test.js
+# suite: node --test --test-name-pattern Marketplace.recovery:.Use.Temporarily.keeps.an.unpublished tests/app.test.js
 # Treat an acknowledged session command as a published view.
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -20843,5 +20843,5 @@ document.getElementById("saved-temporary-use").onclick=()=>{
-   const temporary=makeSavedMigration({rows:[],sourceKey:null,raw:{hpfc:null,"hpfc.scales":null,"hpfc.scales.v3":null},preferences:{}});
+@@ -20848,7 +20848,7 @@ document.getElementById("saved-temporary-use").onclick=()=>{
    if(!temporary.ok){savedIssue=temporary;updateSavedStatus();return;}
    retireSavedAuthority();savedMode="session";applySavedSnapshot(temporary.envelope,temporary.views,"temporary");updateSavedStatus();
--  if (pendingRecoveryShare !== null) openShare(pendingRecoveryShare);
-+  if (pendingRecoveryShare !== null && openShare(pendingRecoveryShare).ok) pendingRecoveryShare = null;
- };
+   if (pendingRecoveryShare !== null && location.hash === SHARE_PREFIX + pendingRecoveryShare) {
+-    openShare(pendingRecoveryShare);
++    if (openShare(pendingRecoveryShare).ok) pendingRecoveryShare = null;
+   } else {
+     pendingRecoveryShare = null;
+   }

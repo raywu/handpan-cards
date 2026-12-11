@@ -461,24 +461,66 @@ def share_image_tags(image, slug, script):
 
 
 class ShareImageHead(HTMLParser):
+    HEAD_TEXT = {"title", "style", "script", "noscript", "noframes"}
+    HEAD_VOID = {"base", "basefont", "bgsound", "link", "meta"}
+
     def __init__(self):
         super().__init__()
         self.in_head = False
+        self.head_closed = False
+        self.template_depth = 0
+        self.head_text = None
         self.tags = []
 
     def handle_starttag(self, tag, attrs):
-        if tag == "head":
-            self.in_head = True
-        if not self.in_head or tag != "meta":
+        if self.head_closed or self.head_text:
             return
+        if self.template_depth:
+            if tag == "template":
+                self.template_depth += 1
+            elif tag in self.HEAD_TEXT:
+                self.head_text = tag
+            return
+        if not self.in_head:
+            self.in_head = tag == "head"
+            self.head_closed = tag not in ("html", "head")
+            return
+        if tag in self.HEAD_TEXT:
+            self.head_text = tag
+        elif tag == "template":
+            self.template_depth = 1
+        elif tag == "meta":
+            self.collect_meta(attrs)
+        elif tag not in self.HEAD_VOID and tag not in ("html", "head"):
+            self.head_closed = True
+
+    def handle_startendtag(self, tag, attrs):
+        # In HTML a slash on a non-void start tag does not close the element.
+        self.handle_starttag(tag, attrs)
+
+    def handle_endtag(self, tag):
+        if self.head_text:
+            if self.head_text == tag:
+                self.head_text = None
+        elif self.template_depth:
+            if tag == "template":
+                self.template_depth -= 1
+        elif tag in ("head", "body", "html", "br"):
+            self.head_closed = True
+
+    def handle_data(self, data):
+        if not self.head_text and not self.template_depth and data.strip(" \t\r\n\f"):
+            self.head_closed = True
+
+    def collect_meta(self, attrs):
         relevant = [(name, value) for name, value in attrs if name in ("property", "name", "content")]
         keys = []
         for name, value in relevant:
             key = (value or "").lower()
             if name == "property" and (key == "og:image" or key.startswith("og:image:")):
-                keys.append((name, key))
+                keys.append((name, value))
             elif name == "name" and key == "twitter:card":
-                keys.append((name, key))
+                keys.append((name, value))
         if not keys:
             return
         attributes = dict(relevant)
@@ -486,10 +528,6 @@ class ShareImageHead(HTMLParser):
             raise ValueError("ambiguous share image metadata attributes")
         name, key = keys[0]
         self.tags.append((name, key, attributes.get("content")))
-
-    def handle_endtag(self, tag):
-        if tag == "head":
-            self.in_head = False
 
 
 def preflight_share_images():

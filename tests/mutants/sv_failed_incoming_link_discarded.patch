@@ -12,4 +12,4 @@ diff --git a/index.html b/index.html
 +  pendingRecoveryShare=null;
    const res = HPE.share.decode(code);
    if (!res.ok) { if(current()){pendingRecoveryShare=null;say(reasonText(res), "err");} return res; }
-   function rememberListingShare(publication = null) {
+   if (savedMode === "protected") {
