@@ -10,6 +10,8 @@ import subprocess
 import sys
 import unittest
 from html.parser import HTMLParser
+from pathlib import Path
+from unittest.mock import patch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
@@ -964,6 +966,53 @@ class ContrastTest(unittest.TestCase):
                 self.assertIn("background:#fff;color:#242424", html)
 
 
+class ShareImageHeadTest(unittest.TestCase):
+    def test_two_public_guides_get_explicit_share_images_and_keep_canonical_links(self):
+        picks = ("d-kurd-10", "f-sharp-serenity-neotone")
+        manifest = {}
+        for index, slug in enumerate(picks, 1):
+            digest = hex(index)[2:] * 64
+            manifest[slug] = {
+                "asset": f"scales/og/{slug}.{digest[:16]}.png", "sha256": digest,
+                "width": 1200, "height": 630, "alt": f'{slug} layout & chord notes',
+                "input_sha256": "3" * 64,
+            }
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "manifest.json"
+            path.write_text(json.dumps({"version": 1, "images": manifest, "retained": []}), encoding="utf-8")
+            for slug, script, prefix in [(slug, script, prefix) for slug in picks
+                                         for script, prefix in [("en", ""), ("ja", "ja/")]]:
+                with self.subTest(slug=slug, script=script):
+                    with patch.object(gen, "SHARE_IMAGE_MANIFEST", path.with_name("missing.json"),
+                                      create=True):
+                        before = gen.page_for(slug, script=script)
+                    with patch.object(gen, "SHARE_IMAGE_MANIFEST", path, create=True):
+                        after = gen.page_for(slug, script=script)
+                    original, page = Page(before), Page(after)
+                    self.assertEqual(page.canonical(), SITE + prefix + f"scales/{slug}/")
+                    self.assertEqual(page.meta("og:url", "property"), page.canonical())
+                    self.assertEqual([a for t, a in page.tags if t == "link"],
+                                     [a for t, a in original.tags if t == "link"])
+                    self.assertEqual(page.hrefs(), original.hrefs())
+                    self.assertEqual(page.meta("og:image", "property"), SITE + manifest[slug]["asset"])
+                    self.assertEqual(page.meta("og:image:width", "property"), "1200")
+                    self.assertEqual(page.meta("og:image:height", "property"), "630")
+                    self.assertEqual(page.meta("og:image:type", "property"), "image/png")
+                    expected_alt = {
+                        ("d-kurd-10", "en"): "D Kurd 10 handpan layout with Dm highlighted",
+                        ("f-sharp-serenity-neotone", "en"): "F# Serenity Neotone handpan layout with F#m highlighted",
+                        ("d-kurd-10", "ja"): "D Kurd 10 の音の配置。Dm の構成音を強調表示",
+                        ("f-sharp-serenity-neotone", "ja"): "F# Serenity Neotone の音の配置。F#m の構成音を強調表示",
+                    }
+                    self.assertEqual(page.meta("og:image:alt", "property"), expected_alt[slug, script])
+                    self.assertEqual(page.meta("twitter:card"), "summary_large_image")
+                    if slug == "f-sharp-serenity-neotone" and script == "en":
+                        self.assertLess(len(after.encode("utf-8")), SIZE_CAP)
+            with patch.object(gen, "SHARE_IMAGE_MANIFEST", path, create=True):
+                other = Page(gen.page_for("d-kurd-9"))
+                self.assertEqual(other.meta("og:image", "property"), SITE + "og.png")
+
+
 class SeoDeltaTest(unittest.TestCase):
     def new_slugs(self):
         return list(ROWS)
@@ -972,7 +1021,8 @@ class SeoDeltaTest(unittest.TestCase):
         for slug in self.new_slugs():
             p = Page(html_of(slug))
             with self.subTest(page=slug):
-                self.assertEqual(p.meta("og:image", "property"), SITE + "og.png")
+                if slug != "d-kurd-10":
+                    self.assertEqual(p.meta("og:image", "property"), SITE + "og.png")
                 self.assertEqual(p.meta("og:site_name", "property"), "Handpan Theory")
                 self.assertEqual(p.meta("og:description", "property"), p.meta("description"))
                 title = [t for t in re.findall(r"<title>(.*?)</title>", html_of(slug))][0]

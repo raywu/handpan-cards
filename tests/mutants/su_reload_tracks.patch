@@ -5,16 +5,16 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -12222,7 +12222,7 @@ function openShare(text) {
+@@ -13674,7 +13674,7 @@ function openShare(text, route) {
+       return built;
      }
-     if(built.published===false){say(savedPublicationText(built,"import"),"warn");syncRoute();return built;}
-     if (built.published !== false) selectDeck({kind:"saved",id:built.instanceId}, false);
+     selectDeck({kind:"saved",id:built.instanceId}, false);
 -    if (built.instanceId !== bootStored) track("share_open");
 +    track("share_open");
      return built;
    };
    const built = generateDeck(HPE.core.formatSeed(res.value.fields),res.value.options);
-@@ -21765,7 +21765,7 @@ function finishSavedBoot() {
+@@ -23255,7 +23255,7 @@ function finishSavedBoot() {
    const wanted=routed || storedAtBoot;
    const finish=(imported)=>{
      setOrder();applyLang();paintLangSelect();setMode(mode,false);updateSavedStatus();syncRoute();

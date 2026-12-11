@@ -4184,6 +4184,30 @@ describe("panel fit judge", () => {
     assert.deepEqual(failures(alreadyAdded, candidate), [1, 1, 1], "the rollout allowance expires");
   });
 
+  test("panel fit accepts only the measured, reachable first rollout of the listing control", () => {
+    const base = withControl(cell({ needed: 440 }), "print-download", ctl(430));
+    const next = withControl(withControl(base, "print-download", ctl(525)), "listing-image-download", ctl(502));
+    const listingImage = {
+      footprint: 100, neededWithout: 440, reachable: true,
+      bottomsWithout: { "print-download": 430 },
+    };
+    const candidate = { ...next, needed: 535, listingImage };
+    const compare = (b, c) => judge(b, c, { refRendered: [...ref, "print-download", "listing-image-download"] });
+    const failures = (b, c) => {
+      const r = compare(b, c);
+      return [r.rule1.fail.length, r.rule2.fail.length, r.rule3.fail.length];
+    };
+
+    assert.deepEqual(failures(base, candidate), [0, 0, 0]);
+    assert.deepEqual(failures(base, { ...candidate, listingImage: { ...listingImage, footprint: 145 } }), [1, 1, 1]);
+    assert.deepEqual(failures(base, { ...candidate, listingImage: { ...listingImage, reachable: false } }), [1, 1, 1]);
+    assert.deepEqual(failures({ ...base, listingImage }, candidate), [1, 1, 1]);
+    const unrelated = withControl(candidate, "deck-add", ctl(520));
+    assert.equal(compare(base, unrelated).rule2.fail.length, 1);
+    const alreadyMoved = { ...candidate, listingImage: { ...listingImage, bottomsWithout: { "print-download": 522 } } };
+    assert.equal(compare(base, alreadyMoved).rule2.fail.length, 1);
+  });
+
   test("panel fit allows only a reachable Replay row and its measured Language displacement", () => {
     const base = withControl(withControl(cell({ needed: 495 }), "ftue-replay", ctl(490)), "lang-select", ctl(490));
     const replayRow = { footprint: 50, reachable: true, neededWithout: 495, languageBottomWithout: 490 };
@@ -4706,7 +4730,7 @@ describe("SB sandbox contract", () => {
     const code = html.slice(html.indexOf("const DECKS"));
     const looked = new Set([...code.matchAll(/(?:getElementById|\$)\("([^"]+)"\)/g)].map((m) => m[1]));
     const staticStrings = code.slice(code.indexOf("const STATIC_STRINGS = ["), code.indexOf("const staticBound"));
-    for (const match of staticStrings.matchAll(/\["#([\w-]+)", null, "support\.label"\]/g)) {
+    for (const match of staticStrings.matchAll(/\["#([\w-]+)", null, "(?:support\.label|listing_image\.benefit)"\]/g)) {
       looked.add(match[1]);
     }
     const problems = [];
@@ -6659,7 +6683,7 @@ describe("discoverability: structured data", () => {
     const bad = /Handpan Chords|Handpan Chord Cards/;
     const files = ["404.html", "scales/index.html", "handpan-101/index.html", "llms.txt", "README.md"];
     for (const d of fs.readdirSync(path.join(root, "scales"), { withFileTypes: true })) {
-      if (d.isDirectory()) files.push(`scales/${d.name}/index.html`);
+      if (d.isDirectory() && d.name !== "og") files.push(`scales/${d.name}/index.html`);
     }
     for (const f of files) {
       const src = fs.readFileSync(path.join(root, f), "utf8").replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/g, "");
@@ -7180,6 +7204,97 @@ describe("share url", () => {
     const first=await durableBoot(),d=await makeCustom(first);
     return {first,d,app:await durableBoot({origin:first.fixtureOrigin,href:PAGE})};
   };
+
+  test("SV-ROUTE-2: a durable share result retires before a newer Export event", async () => {
+    const app = await durableBoot();
+    const locks = app.sandbox.navigator.locks;
+    const request = locks.request;
+    const incoming = "#s=6/(D3)_A3_C4_D4_E4_F4_G4_A4_C5/PUBLIC+PAN+B/0fe2ca";
+    let release;
+    locks.request = function (...args) {
+      const result = request.apply(this, args);
+      if (args[0] !== "handpan-cards:saved-scales:v1") return result;
+      return result.then(value => new Promise(resolve => {
+        release = () => resolve(value);
+        app.sandbox.listingImportWritten = true;
+      }));
+    };
+    try {
+      app.hashchange(incoming);
+      await app.waitFor("globalThis.listingImportWritten === true");
+      assert.match(savedRaw(app), /PUBLIC PAN B/, "the real transaction committed before release");
+      app.location.hash = "#export";
+      release();
+      await app.waitFor("listingShareImport === undefined");
+      assert.strictEqual(app.location.hash, "#export", "the unhandled newer route retains the address");
+      assert.strictEqual(app.currentDeck().id, "kurd", "the expired UI request cannot select the written scale");
+      assert.strictEqual(app.get("pendingRecoveryShare"), null, "the expired import cannot remain available for recovery");
+      assert.strictEqual(app.get("subpage"), null, "the routing event has not been dispatched");
+      app.hashchange("#export", { force: true });
+      assert.strictEqual(app.get("subpage"), "export", "the independent newer route can open normally");
+      assert.match(savedRaw(app), /PUBLIC PAN B/, "retiring the UI request does not undo its transaction");
+    } finally {
+      if (release) release();
+      locks.request = request;
+    }
+  });
+
+  test("SV-ROUTE-3: opening Settings retires a held import and restores the displayed route", async () => {
+    const app = await durableBoot();
+    const locks = app.sandbox.navigator.locks;
+    const request = locks.request;
+    const incoming = "#s=6/(D3)_A3_C4_D4_E4_F4_G4_A4_C5/PUBLIC+PAN+B/0fe2ca";
+    const downloads = [];
+    let release;
+    locks.request = function (...args) {
+      const result = request.apply(this, args);
+      if (args[0] !== "handpan-cards:saved-scales:v1") return result;
+      return result.then(value => new Promise(resolve => {
+        release = () => resolve(value);
+        app.sandbox.listingImportWritten = true;
+      }));
+    };
+    try {
+      app.hashchange(incoming);
+      await app.waitFor("globalThis.listingImportWritten === true");
+      assert.match(savedRaw(app), /PUBLIC PAN B/);
+      app.els["settings-trigger"].dispatchEvent({ type: "click", isTrusted: true });
+      assert.deepStrictEqual([app.get("panelOpen"), app.location.hash], [true, incoming]);
+      release();
+      await app.waitFor("listingShareImport === undefined");
+      assert.strictEqual(app.location.hash, "#deck=d-kurd-10", "the shown layout owns the canonical URL");
+      assert.strictEqual(app.get("pendingRecoveryShare"), null, "the retired import has no recovery marker");
+      assert.strictEqual(app.currentDeck().id, "kurd");
+      assert.match(savedRaw(app), /PUBLIC PAN B/, "the completed storage write remains saved");
+      app.sandbox.URL = class extends URL {
+        static createObjectURL() { return "blob:test-download"; }
+        static revokeObjectURL() {}
+      };
+      const document = app.sandbox.document;
+      const make = document.createElement.bind(document);
+      document.body.append = child => document.body.appendChild(child);
+      document.createElement = tag => {
+        const element = make(tag);
+        if (tag === "a") element.click = () => downloads.push(element.download);
+        return element;
+      };
+      app.run(`globalThis.listingCompositionNames = [];
+        composeListingImage = async deck => {
+          globalThis.listingCompositionNames.push(deck.id);
+          return { type: "image/png" };
+        };`);
+      app.els["listing-image-setting"].getClientRects = () => [{}];
+      app.els["listing-image-download"].dispatchEvent({ type: "click", isTrusted: true });
+      await app.waitFor("listingImageState?.pending === false");
+      assert.deepStrictEqual(downloads, ["d-kurd-10-layout.png"]);
+      assert.deepStrictEqual(Array.from(app.get("globalThis.listingCompositionNames")), ["kurd"]);
+      const reopened = await durableBoot({ origin: app.fixtureOrigin, href: "https://example.test/" + app.location.hash });
+      assert.strictEqual(reopened.currentDeck().id, "kurd", "reload opens the displayed layout");
+    } finally {
+      if (release) release();
+      locks.request = request;
+    }
+  });
 
   test("SV-ROUTE-1: modeled prior preference ACKs and unchanged rereads preserve a pending hash destination", async () => {
     const HIJAZ = "#deck=c-sharp-hijaz-9", PYGMY = "#deck=f-low-pygmy-18";
@@ -9686,6 +9801,7 @@ describe("I18N", () => {
     const embedKeys = ["scale", "preparing", "wait", "unavailable", "stale", "https"].map(key => "panel.embed_" + key);
     const pitchDisplayKeys = ["heading", "pitch_colors", "scope", "on", "off"].map(key => "practice_display." + key);
     const fullscreenKeys = ["practice_fullscreen.enter", "practice_fullscreen.exit"];
+    const listingImageKeys = ["action", "benefit", "preparing", "requested", "error"].map(key => "listing_image." + key);
     const aboutResourceKeys = [
       "dialog_heading", "intro", "how", "pick_scale", "flip_card",
       "progression", "presets", "preset_cards", "add_scale", "generate_chords",
@@ -9698,12 +9814,12 @@ describe("I18N", () => {
       "scaleTitle", "completeTitle", "flip", "diagram", "try", "first", "rail", "add",
       "example", "resume", "saved", "choose",
     ].map(key => "ftue." + key);
-    const postBaselineKeys = [...savedKeys, ...addedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys, ...embedKeys];
+    const postBaselineKeys = [...savedKeys, ...addedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys, ...embedKeys, ...listingImageKeys];
     assert.strictEqual(Object.keys(en).length,
       contract.keyCount + postBaselineKeys.length - retiredKeys.length - removedLegacyKeys.length,
       "frozen base plus approved additions and restorations, less retired keys");
     for (const key of restoredFieldKeys) assert.ok(Object.hasOwn(en, key), key + " is a restored field message");
-    for (const key of [...savedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys, ...embedKeys])
+    for (const key of [...savedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys, ...embedKeys, ...listingImageKeys])
       assert.strictEqual(typeof en[key], "string", key + " is a required scalar message");
     const baseKeys = Object.keys(en).filter(key => !postBaselineKeys.includes(key)).concat(retiredKeys,
       removedLegacyKeys.filter(key => !postBaselineKeys.includes(key)));
@@ -11152,6 +11268,118 @@ describe("SHC asynchronous LINK ownership", () => {
     assert.strictEqual(app.els["share-copy"].disabled,true,"unpublished incoming content cannot share the previous view");
     assert.ok(app.announcer().textContent.length>0);
     assert.doesNotMatch(app.announcer().textContent,/(?:^|[.!?]\s*)(?:please\s+)?reload\b|\breload\s+to\s+(?:review|recover|restore)\b/i,"session-only publication failure cannot recommend reload recovery");
+  });
+
+  function listingRecoveryCode(app, name = "PUBLIC PAN B") {
+    const {s, o} = SV.portableRecords.amaraB;
+    const encoded = plain(app.get(`HPE.share.encode({fields:HPE.core.parseSeed(${JSON.stringify(s)}).value.fields,options:${JSON.stringify({...o, name})}})`));
+    assert.equal(encoded.ok, true, "incoming share fixture must encode");
+    return encoded.value;
+  }
+
+  async function assertListingRecovery(app, code, messageKey) {
+    const button = app.els["listing-image-download"], status = app.els["listing-image-status"];
+    const hash = "#s=" + code;
+    assert.equal(app.currentDeck().id, "kurd");
+    assert.equal(app.location.hash, hash);
+    assert.equal(app.get("pendingRecoveryShare"), code);
+    assert.equal(button.hidden, false);
+    assert.equal(button.disabled, true, "the retained share cannot export the incumbent scale");
+    assert.equal(status.hidden, false);
+    assert.equal(status.textContent, app.get(`t(${JSON.stringify(messageKey)})`));
+    await app.getAsync("downloadImage()");
+    assert.equal(app.get("listingImageState"), undefined);
+  }
+
+  test("Marketplace recovery: Use Temporarily keeps an unpublished incoming link and its localized explanation", async () => {
+    const code = listingRecoveryCode(boot());
+    const storage = {[SV_KEY]: "{malformed"};
+    const href = "https://example.test/index.html#s=" + code;
+    const {app} = await load({storage, href});
+    assert.equal(app.get("savedMode"), "protected");
+    await assertListingRecovery(app, code, "saved.recovery");
+
+    failPublication(app, "session");
+    app.els["saved-temporary-use"].click();
+    const ack = plain(app.get("globalThis.__publicationAck"));
+    assert.equal(ack.ok, true);
+    assert.equal(ack.published, false);
+    assert.ok(ack.envelope.entries.some(entry => entry.record.o.name === "PUBLIC PAN B"));
+    assert.equal(app.store[SV_KEY], storage[SV_KEY], "the corrupt durable bytes stay intact");
+    await assertListingRecovery(app, code, "saved.sessionImportAckPending");
+    const english = app.els["listing-image-status"].textContent;
+    app.run('setLang("de")');
+    await assertListingRecovery(app, code, "saved.sessionImportAckPending");
+    assert.notEqual(app.els["listing-image-status"].textContent, english);
+
+    app.run('selectDeck({kind:"builtin",id:"pygmy"}, false)');
+    assert.equal(app.currentDeck().id, "pygmy");
+    assert.equal(app.location.hash, "#deck=f-low-pygmy-18");
+    assert.equal(app.els["listing-image-download"].disabled, false);
+    assert.equal(app.els["listing-image-status"].hidden, true);
+
+    const noIncomingShare = (await load({storage})).app;
+    assert.equal(noIncomingShare.get("savedMode"), "protected");
+    assert.equal(noIncomingShare.els["listing-image-download"].disabled, false);
+    assert.equal(noIncomingShare.els["listing-image-status"].hidden, true);
+
+    const healthy = (await load({storage, href})).app;
+    healthy.els["saved-temporary-use"].click();
+    assert.equal(healthy.currentDeck().name, "PUBLIC PAN B");
+    assert.equal(healthy.get("pendingRecoveryShare"), null);
+    assert.equal(healthy.els["listing-image-download"].disabled, false);
+    assert.equal(healthy.els["listing-image-status"].hidden, true);
+  });
+
+  test("Marketplace recovery: a warm protected share defers the latest layout until Use Temporarily", async () => {
+    const base = "https://example.test/index.html";
+    const fixture = boot();
+    const first = listingRecoveryCode(fixture, "Protected first");
+    const second = listingRecoveryCode(fixture, "Protected second");
+    const storage = {[SV_KEY]: "{malformed"};
+    const {app} = await load({href: base + "#s=" + first, storage});
+    app.run('openPanel(); listingImageSetting.getClientRects = () => [{}];');
+    await assertListingRecovery(app, first, "saved.recovery");
+    app.hashchange("#s=" + second);
+    await app.waitFor("listingShareImport === undefined && pendingRecoveryShare === " + JSON.stringify(second));
+    await assertListingRecovery(app, second, "saved.recovery");
+    assert.equal(app.store[SV_KEY], storage[SV_KEY]);
+    app.run("closePanel()");
+    app.els["saved-temporary-use"].click();
+    assert.equal(app.currentDeck().name, "Protected second");
+    assert.equal(app.location.hash, "#s=" + second);
+    assert.deepEqual(plain(app.get("savedState.entries.map(row => row.record.o.name)")), ["Protected second"]);
+    assert.equal(app.els["listing-image-download"].disabled, false);
+  });
+
+  test("Marketplace recovery: Use Temporarily does not revive a departed protected share", async () => {
+    const code = listingRecoveryCode(boot());
+    const storage = {[SV_KEY]: "{malformed"};
+    const routes = [
+      {hash: "#deck=d-kurd-10", selected: "kurd", dispatch: true},
+      {hash: "#deck=f-low-pygmy-18", selected: "pygmy", dispatch: true},
+      {hash: "#deck=d-kurd-10", selected: "kurd", dispatch: false},
+    ];
+    for (const {hash, selected, dispatch} of routes) {
+      const {app} = await load({href: "https://example.test/index.html#s=" + code, storage});
+      await assertListingRecovery(app, code, "saved.recovery");
+      if (dispatch) {
+        app.hashchange(hash);
+        assert.equal(app.els["listing-image-download"].disabled, false);
+        assert.equal(app.get("pendingRecoveryShare"), null, "processed navigation retires recovery");
+      } else {
+        app.location.hash=hash;
+        assert.equal(app.get("pendingRecoveryShare"), code, "hashchange has not been delivered");
+      }
+      assert.equal(app.location.hash, hash);
+      assert.equal(app.currentDeck().id, selected);
+      app.els["saved-temporary-use"].click();
+      assert.equal(app.get("savedMode"), "session");
+      assert.equal(app.location.hash, hash, "temporary mode cannot revive the abandoned share URL");
+      assert.equal(app.currentDeck().id, selected, "temporary mode keeps the explicitly selected preset");
+      assert.equal(app.get("savedState.entries.length"), 0, "a retired incoming share was never imported");
+      assert.equal(app.get("pendingRecoveryShare"), null);
+    }
   });
 
   test("SV14 U3: unpublished durable Save really commits and offers the approved reload review", async () => {

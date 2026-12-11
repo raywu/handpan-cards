@@ -1,0 +1,15 @@
+# kills: test_publish_preflights_share_metadata_before_copying_static_assets
+# suite: python3 -m unittest tests.test_site_files.OptionalPublishTest.test_publish_preflights_share_metadata_before_copying_static_assets
+# Treat inert template metadata as if it were directly in the document head.
+diff --git a/tools/gen_scale_page.py b/tools/gen_scale_page.py
+--- a/tools/gen_scale_page.py
++++ b/tools/gen_scale_page.py
+@@ -488,7 +488,7 @@ class ShareImageHead(HTMLParser):
+         if tag in self.HEAD_TEXT:
+             self.head_text = tag
+         elif tag == "template":
+-            self.template_depth = 1
++            pass
+         elif tag == "meta":
+             self.collect_meta(attrs)
+         elif tag not in self.HEAD_VOID and tag not in ("html", "head"):

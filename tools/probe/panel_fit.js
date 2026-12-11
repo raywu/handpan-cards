@@ -108,6 +108,19 @@ function pitchDisplayAllowance(base, cand) {
   return info;
 }
 
+// The approved listing button and its help text add one Settings row.
+// Measure the effect of hiding just that row. Once both revisions have the
+// row, the normal fit comparison applies without a rollout allowance.
+const LISTING_IMAGE_CAP_PX = 144;
+const LISTING_IMAGE_DOWNSTREAM = ["print-download", "print-paper", "res-explore",
+  "res-handpan-101", "about-open", "ftue-replay", "lang-select"];
+
+function listingImageAllowance(base, cand) {
+  const info = cand.listingImage;
+  if (base.listingImage || !info?.reachable || !cand.controls["listing-image-download"]?.rendered) return null;
+  return info.footprint > 0 && info.footprint <= LISTING_IMAGE_CAP_PX ? info : null;
+}
+
 // LS (short iPhone landscape): mode S, with the progression note, takes an explicit
 // two-column grid at 300 to 359px tall and 740px wide and up, and may scroll there.
 // The base's auto-fit grid fits at 845px and up only by splitting a long label mid-word.
@@ -149,6 +162,8 @@ function judgeCell({ base: b, cand: c, refRendered, od8FailBaseOverflow = OD8_FA
   const backupA = backupAllowance(b.controls, c.controls);
   const pitchA = pitchDisplayAllowance(b, c);
   const pitchGrowth = pitchA ? Math.max(0, Math.min(c.needed - pitchA.neededWithout, pitchA.footprint)) : 0;
+  const listing = listingImageAllowance(b, c);
+  const listingGrowth = listing ? Math.max(0, Math.min(c.needed - listing.neededWithout, listing.footprint)) : 0;
 
   // Only the move from beside Language to a reachable row after About
   // earns extra height. Other controls retain their existing limits.
@@ -157,7 +172,7 @@ function judgeCell({ base: b, cand: c, refRendered, od8FailBaseOverflow = OD8_FA
   const replayGrowth = replay ? Math.max(0, Math.min(c.needed - replay.neededWithout, replay.footprint)) : 0;
 
   // 1 fit
-  if (c.needed > Math.max(b.needed + allowance + footerGridAllowance + resA + aboutA + langA + backupA + pitchGrowth + replayGrowth, avail) + FIT_TOL) {
+  if (c.needed > Math.max(b.needed + allowance + footerGridAllowance + resA + aboutA + langA + backupA + pitchGrowth + listingGrowth + replayGrowth, avail) + FIT_TOL) {
     out.rule1.fail.push(offender(id, `${c.needed.toFixed(1)} / ${b.needed.toFixed(1)} / ${avail.toFixed(1)}`));
   }
 
@@ -179,7 +194,10 @@ function judgeCell({ base: b, cand: c, refRendered, od8FailBaseOverflow = OD8_FA
         const replayDisplacement = replay && key === "lang-select"
           ? Math.max(0, Math.min(cc.bottom - replay.languageBottomWithout, replay.footprint))
           : 0;
-        if (cc.bottom - displacement - replayDisplacement <= Math.max(bc.bottom + existing, avail) + CTRL_TOL) continue;
+        const listingDisplacement = listing && LISTING_IMAGE_DOWNSTREAM.includes(key)
+          ? Math.max(0, Math.min(cc.bottom - (listing.bottomsWithout[key] ?? cc.bottom), listing.footprint))
+          : 0;
+        if (cc.bottom - displacement - listingDisplacement - replayDisplacement <= Math.max(bc.bottom + existing, avail) + CTRL_TOL) continue;
         const o = offender(id, `${key} bottom ${cc.bottom.toFixed(1)} vs base ${bc.bottom.toFixed(1)} / avail ${avail.toFixed(1)}`);
         if (baseFits || od8FailBaseOverflow) out.rule2.fail.push(o);
         else out.rule2.reported.push(o);
@@ -187,6 +205,7 @@ function judgeCell({ base: b, cand: c, refRendered, od8FailBaseOverflow = OD8_FA
     } else if (cc.rendered && cc.bottom > Math.max(avail, isRes(key) ? b.needed + resA : key === "about-open" ? b.needed + aboutA : key === "lang-select" ? b.needed + langA : key === "backup-open" ? b.needed + backupA : 0) + CTRL_TOL) {
       // 3 new control
       if (key === "pitch-color-toggle" && pitchA?.reachable && cc.bottom <= avail + pitchA.footprint + CTRL_TOL) continue;
+      if (key === "listing-image-download" && listing && cc.bottom <= Math.max(b.needed, avail) + listing.footprint + CTRL_TOL) continue;
       const o = offender(id, `${key} bottom ${cc.bottom.toFixed(1)} vs avail ${avail.toFixed(1)}`);
       (baseFits ? out.rule3.fail : out.rule3.reported).push(o);
     }
@@ -510,36 +529,38 @@ const MEASURE_SRC = `
       const r = el.getBoundingClientRect();
       controls[k] = { exists: true, rendered: rendered(el), disabled: !!el.disabled, bottom: r.bottom - top };
     }
-    const pitchSection = document.getElementById("pitch-color-setting");
-    const toggle = document.getElementById("pitch-color-toggle");
-    let pitchDisplay = null;
-    if (pitchSection && toggle && rendered(toggle)) {
-      const style = getComputedStyle(pitchSection);
-      const footprint = pitchSection.getBoundingClientRect().height
+    const measureAddedSetting = (sectionId, buttonId) => {
+      const section = document.getElementById(sectionId);
+      const button = document.getElementById(buttonId);
+      if (!section || !button || !rendered(button)) return null;
+      const style = getComputedStyle(section);
+      const footprint = section.getBoundingClientRect().height
         + parseFloat(style.marginBlockStart) + parseFloat(style.marginBlockEnd)
-        + (parseFloat(getComputedStyle(pitchSection.parentElement).rowGap) || 0);
-      const initial = toggle.getBoundingClientRect();
+        + (parseFloat(getComputedStyle(section.parentElement).rowGap) || 0);
+      const initial = button.getBoundingClientRect();
       if (initial.bottom > panel.getBoundingClientRect().bottom) {
         panel.scrollTop += initial.bottom - panel.getBoundingClientRect().bottom;
       }
-      const r = toggle.getBoundingClientRect(), scrollport = panel.getBoundingClientRect();
+      const r = button.getBoundingClientRect(), scrollport = panel.getBoundingClientRect();
       const reachable = r.width >= 44 && r.height >= 44 && r.top >= scrollport.top
         && r.bottom <= scrollport.bottom + 0.5
-        && toggle.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        && button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
       panel.scrollTop = 0;
-      const saved = pitchSection.style.display;
+      const saved = section.style.display;
       try {
-        pitchSection.style.display = "none";
+        section.style.display = "none";
         const bottomsWithout = {};
         for (const el of panel.querySelectorAll(SEL)) {
           if (rendered(el)) bottomsWithout[keyOf(el)] = el.getBoundingClientRect().bottom - top;
         }
-        pitchDisplay = { footprint, reachable, neededWithout: naturalHeight(), bottomsWithout };
+        return { footprint, reachable, neededWithout: naturalHeight(), bottomsWithout };
       } finally {
-        pitchSection.style.display = saved;
+        section.style.display = saved;
         panel.scrollTop = 0;
       }
-    }
+    };
+    const pitchDisplay = measureAddedSetting("pitch-color-setting", "pitch-color-toggle");
+    const listingImage = measureAddedSetting("listing-image-setting", "listing-image-download");
     const replay = document.getElementById("ftue-replay");
     const language = document.getElementById("lang-select");
     let replayRow = null;
@@ -568,7 +589,7 @@ const MEASURE_SRC = `
     const stops = panelStops().map((el) => ({ key: keyOf(el), disabled: !!el.disabled, rendered: el.getClientRects().length > 0 }));
     const de = document.documentElement;
     return {
-      needed, avail: panel.clientHeight, footerPresent: !!support, footerHeight, footerHit, footerGrid, scrollHeight: panel.scrollHeight, modal, controls, stops, pitchDisplay, replayRow,
+      needed, avail: panel.clientHeight, footerPresent: !!support, footerHeight, footerHit, footerGrid, scrollHeight: panel.scrollHeight, modal, controls, stops, pitchDisplay, listingImage, replayRow,
       gutter: panel.offsetWidth - panel.clientWidth - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth),
       overflowX: { panel: panel.scrollWidth - panel.clientWidth, doc: de.scrollWidth - de.clientWidth },
     };
