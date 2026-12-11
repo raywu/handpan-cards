@@ -2396,6 +2396,72 @@ function run() {
     }
   });
 
+  test("Marketplace: Settings preserves a pending share only when its write fails", async () => {
+    const filename = "d-kurd-10-layout.png";
+    try {
+      for (const shouldFail of [true, false]) {
+        await freshLoad();
+        await b.setViewport(380, 780, true);
+        await b.click("#settings-trigger");
+        await prepareRealListingCapture();
+        const before = await captureRealListing(1, filename);
+        await b.click("#settings-trigger");
+        await b.waitFor("!panelOpen");
+        const name = shouldFail ? "Pending Settings failed write" : "Pending Settings successful write";
+        const fragment = await listingShareForTest(name);
+        await b.eval(`
+          const locks = navigator.locks;
+          const request = locks.request.bind(locks);
+          const put = IDBObjectStore.prototype.put;
+          window.listingWriteCommitted = false;
+          IDBObjectStore.prototype.put = function (value, key) {
+            const result = put.call(this, value, key);
+            if (key === "current" && typeof value === "string" && value.includes(${JSON.stringify(name)})) {
+              this.transaction.addEventListener("complete", () => { window.listingWriteCommitted = true; }, { once: true });
+            }
+            return result;
+          };
+          if (${shouldFail}) (${listingImportWriteFault.toString()})(${JSON.stringify(name)});
+          const held = new Promise(resolve => { window.releaseListingSave = resolve; });
+          locks.request = (name, ...args) => {
+            if (name !== SAVED_LOCK) return request(name, ...args);
+            locks.request = request;
+            window.listingWriteWaiting = true;
+            return held.then(() => request(name, ...args));
+          };
+          location.hash = ${JSON.stringify(fragment)};
+          return true;`);
+        await b.waitFor("window.listingWriteWaiting && !!listingShareImport");
+        await b.click("#settings-trigger");
+        await b.waitFor("panelOpen");
+        await b.eval('document.querySelector("#listing-image-download").scrollIntoView({ block: "nearest" });');
+        await b.click("#listing-image-download");
+        assert.equal(await b.eval("return window.listingPngs.length"), 1, "a pending write still blocks export");
+        await b.eval("window.releaseListingSave();");
+        await b.waitFor("listingShareImport === undefined");
+        if (shouldFail) {
+          assert.equal(await b.eval("return location.hash"), fragment, "Settings must retain the failed share URL");
+          await assertListingImportFailed(fragment);
+        } else {
+          assert.equal(await b.eval("return window.listingWriteCommitted"), true, "the delayed success really committed");
+          assert.deepEqual(await b.eval("return [selectedDeck().id, location.hash, pendingRecoveryShare];"),
+            ["kurd", "#deck=d-kurd-10", null]);
+        }
+        assert.deepEqual(await captureRealListing(2, filename), before);
+        if (shouldFail) {
+          await b.click("#settings-trigger");
+          await b.waitFor("!panelOpen");
+          await b.click("#settings-trigger");
+          assert.equal(await b.eval("return location.hash"), fragment);
+          assert.deepEqual(await captureRealListing(3, filename), before);
+        }
+      }
+    } finally {
+      await b.setViewport(900, 900, false);
+      await freshLoad();
+    }
+  });
+
   test("Marketplace: a settled failed share at mobile boot survives Settings reopen", async () => {
     let hook;
     try {

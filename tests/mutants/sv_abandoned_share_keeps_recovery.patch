@@ -3,11 +3,10 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -22062,7 +22062,6 @@ window.addEventListener("hashchange", async () => {
-         } finally {
+@@ -22277,6 +22277,4 @@
            if (listingShareImport === incoming) {
              const superseded = location.hash !== incoming.hash || incoming.generation !== navigationGeneration;
--            if (superseded && pendingRecoveryShare === incoming.code) pendingRecoveryShare = null;
+-            if (superseded && incoming.request === shareRequestGeneration &&
+-                pendingRecoveryShare === incoming.code && !listingFailedShareOwned()) pendingRecoveryShare = null;
              listingShareImport = undefined;
            }
-         }

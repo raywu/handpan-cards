@@ -11,5 +11,5 @@ diff --git a/index.html b/index.html
    const res = HPE.share.decode(code);
 -  if (!res.ok) { if(current()){pendingRecoveryShare=null;say(reasonText(res), "err");} return res; }
 +  if (!res.ok) { if(current()){pendingRecoveryShare=null;say("Sorry, that link did not work.", "err");} return res; }
-   const finish = built => {
-     if(!current())return built;
+   function rememberFailedListingShare() {
+     if (request !== shareRequestGeneration || pendingRecoveryShare !== code || location.hash !== hash ||

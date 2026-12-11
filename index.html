@@ -13649,15 +13649,23 @@ function openShare(text, route) {
   pendingRecoveryShare=code;
   const res = HPE.share.decode(code);
   if (!res.ok) { if(current()){pendingRecoveryShare=null;say(reasonText(res), "err");} return res; }
+  function rememberFailedListingShare() {
+    if (request !== shareRequestGeneration || pendingRecoveryShare !== code || location.hash !== hash ||
+        selectedDeck() !== listingDeck || pageOpen || aboutOpen || subpage) return false;
+    listingFailedShare = { code, hash, request, deck: listingDeck };
+    return true;
+  }
   const finish = built => {
-    if(!current())return built;
+    if (!current()) {
+      // Settings can retire the view while this request still owns the exact recovery link.
+      if (!built.ok && !built.reason && !built.code && rememberFailedListingShare()) {
+        say(t("saved.importFailure"), "err");
+      }
+      return built;
+    }
     if (!built.ok) {
       if(built.reason||built.code)pendingRecoveryShare=null;
-      // The failed route is retained for retry. Only the still-displayed
-      // layout can export while that exact recovery request owns the URL.
-      if (pendingRecoveryShare === code && location.hash === hash && selectedDeck() === listingDeck) {
-        listingFailedShare = { code, hash, request, deck: listingDeck };
-      }
+      else rememberFailedListingShare();
       say(built.reason||built.code?reasonText(built):t("saved.importFailure"), "err"); syncRoute(); return built;
     }
     if(built.published===false){say(savedPublicationText(built,"import"),"warn");syncRoute();return built;}
@@ -22245,13 +22253,15 @@ function routeToDeck(routed) {
 
 window.addEventListener("hashchange", async event => {
   observeLinkRoute();
-  if (listingFailedShare && (!listingFailedShareOwned() ||
-      (event.newURL && new URL(event.newURL, location.href).hash !== listingFailedShare.hash))) {
+  const changedHash = event?.newURL ? new URL(event.newURL, location.href).hash : location.hash;
+  if (listingFailedShare && (!listingFailedShareOwned() || changedHash !== listingFailedShare.hash)) {
     listingFailedShare = undefined;
   }
-  if (listingShareImport && listingShareImport.hash !== location.hash) {
-    shareRequestGeneration++;
-    if (pendingRecoveryShare === listingShareImport.code) pendingRecoveryShare = null;
+  if (listingShareImport && (listingShareImport.hash !== location.hash || listingShareImport.hash !== changedHash)) {
+    if (listingShareImport.request === shareRequestGeneration) {
+      shareRequestGeneration++;
+      if (pendingRecoveryShare === listingShareImport.code) pendingRecoveryShare = null;
+    }
     listingShareImport = undefined;
   }
   if (pageOpen || aboutOpen || subpage) return;
@@ -22271,7 +22281,7 @@ window.addEventListener("hashchange", async event => {
       if (!read.ok) {
         await openShare(code);
       } else {
-        const incoming = { code, hash: location.hash, generation: navigationGeneration };
+        const incoming = { code, hash: location.hash, generation: navigationGeneration, request: shareRequestGeneration + 1 };
         listingShareImport = incoming;
         cancelListingImage();
         try {
@@ -22280,7 +22290,8 @@ window.addEventListener("hashchange", async event => {
         } finally {
           if (listingShareImport === incoming) {
             const superseded = location.hash !== incoming.hash || incoming.generation !== navigationGeneration;
-            if (superseded && pendingRecoveryShare === incoming.code) pendingRecoveryShare = null;
+            if (superseded && incoming.request === shareRequestGeneration &&
+                pendingRecoveryShare === incoming.code && !listingFailedShareOwned()) pendingRecoveryShare = null;
             listingShareImport = undefined;
           }
         }
