@@ -1,13 +1,13 @@
-# kills: SV-ROUTE-1: a durable share result retires before a newer Export event
-# suite: node --test --test-name-pattern SV-ROUTE-1:.a.durable.share.result.retires.before.a.newer.Export.event tests/app.test.js
+# kills: SV-ROUTE-2: a durable share result retires before a newer Export event
+# suite: node --test --test-name-pattern SV-ROUTE-2:.a.durable.share.result.retires.before.a.newer.Export.event tests/app.test.js
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -22058,7 +22058,6 @@ window.addEventListener("hashchange", async () => {
-           if (listingShareImport !== incoming || (location.hash !== incoming.hash && location.hash !== routeFor(deck()))) return;
+@@ -22062,7 +22062,6 @@ window.addEventListener("hashchange", async () => {
          } finally {
            if (listingShareImport === incoming) {
--            if (location.hash !== incoming.hash && pendingRecoveryShare === incoming.code) pendingRecoveryShare = null;
+             const superseded = location.hash !== incoming.hash || incoming.generation !== navigationGeneration;
+-            if (superseded && pendingRecoveryShare === incoming.code) pendingRecoveryShare = null;
              listingShareImport = undefined;
            }
          }

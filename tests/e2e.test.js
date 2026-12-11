@@ -1902,6 +1902,61 @@ function run() {
       ["constructor", "toString", "__proto__"].map(name => [name, "image/png", true]));
   });
 
+  test("Marketplace: valid Unicode names produce a PNG and preserve the saved scale", async () => {
+    const files = await fs.promises.mkdtemp(path.join(os.tmpdir(), "hpe-listing-unicode-"));
+    try {
+      await b.setViewport(1440, 900, false);
+      await freshLoad();
+      await b.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: files }, false);
+      for (const { name, heading, filename } of [
+        { name: "Rim \ufffe A", heading: "Rim \ufffd A", filename: "rim-a-layout.png" },
+        { name: "Rim \uffff B", heading: "Rim \ufffd B", filename: "rim-b-layout.png" },
+        { name: "Élan 月 𠮷", heading: "Élan 月 𠮷", filename: "lan-layout.png" },
+      ]) {
+        const wire = await b.eval(`const seed = HPE.core.parseSeed("(D3) A3 Bb3 C4 D4 E4 F4 G4 A4", {name:${JSON.stringify(name)}});
+          return HPE.share.encode(seed.value).value;`);
+        await freshLoad({ target: URL + "?unicode-listing=" + filename + "#s=" + wire });
+        await b.setViewport(1440, 900, false);
+        await b.waitFor(`booted && selectedDeck()?.name === ${JSON.stringify(name)} && routeFor(selectedDeck()) === location.hash`);
+        const state = () => b.eval(`const deck = selectedDeck();
+          return [deck.name, HPE.core.formatSeed(deck.fields), shareCode(deck).value];`);
+        const original = await state();
+        assert.deepEqual(original, [name, "(D3) A3 Bb3 C4 D4 E4 F4 G4 A4", wire]);
+        await b.eval(`
+          const create = URL.createObjectURL.bind(URL);
+          URL.createObjectURL = blob => {
+            if (blob.type === "image/svg+xml") window.listingSvg = blob.text();
+            return create(blob);
+          };
+          document.getElementById("listing-image-download").scrollIntoView({ block: "nearest" });
+          return true;`);
+        assert.equal(await b.eval("return listingSettingsVisible() && !listingRoutePending();"), true);
+        await b.click("#listing-image-download");
+        await b.waitFor("listingImageState?.pending === false");
+        assert.equal(await b.eval("return listingImageState?.status;"), "listing_image.requested",
+          "the SVG for " + name + " should finish its real PNG download");
+        assert.equal(await b.eval(`return window.listingSvg.then(markup => {
+          const svg = new DOMParser().parseFromString(markup, "image/svg+xml");
+          return svg.documentElement.querySelector(":scope > text")?.textContent;
+        });`), heading);
+        let png;
+        for (let attempt = 0; attempt < 50 && !png; attempt++) {
+          try { png = await fs.promises.readFile(path.join(files, filename)); }
+          catch (error) { if (error.code !== "ENOENT") throw error; await sleep(30); }
+        }
+        assert.ok(png, "the trusted click should download a PNG");
+        assert.equal(png.toString("hex", 0, 8), "89504e470d0a1a0a");
+        assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 1200]);
+        assert.deepEqual(await state(), original);
+      }
+    } finally {
+      await b.send("Browser.setDownloadBehavior", { behavior: "default" }, false);
+      await fs.promises.rm(files, { recursive: true, force: true });
+      await b.setViewport(900, 900, false);
+      await freshLoad();
+    }
+  });
+
   test("Marketplace: leaving pinned Settings cancels a download before the old result completes", async () => {
     try {
       await freshLoad();
@@ -2278,10 +2333,23 @@ function run() {
     const m = await browser.eval(`
       const panel = document.getElementById("settings-panel");
       const section = document.getElementById("pitch-color-setting");
+      const listing = document.getElementById("listing-image-setting");
+      const listingButton = document.getElementById("listing-image-download");
       const scrollTop = panel.scrollTop;
       panel.scrollTop = 0;
       const extraHeight = () => panel.scrollHeight - panel.clientHeight;
       const live = extraHeight();
+      const listingStyle = getComputedStyle(listing);
+      const listingFootprint = listing.getBoundingClientRect().height + parseFloat(listingStyle.marginBlockStart)
+        + parseFloat(listingStyle.marginBlockEnd) + (parseFloat(getComputedStyle(listing.parentElement).rowGap) || 0);
+      const firstListing = listingButton.getBoundingClientRect();
+      const scrollport = panel.getBoundingClientRect();
+      if (firstListing.bottom > scrollport.bottom) panel.scrollTop += firstListing.bottom - scrollport.bottom;
+      const target = listingButton.getBoundingClientRect();
+      const listingReachable = target.width >= 44 && target.height >= 44 && target.top >= scrollport.top
+        && target.bottom <= scrollport.bottom + 0.5
+        && listingButton.contains(document.elementFromPoint(target.x + target.width / 2, target.y + target.height / 2));
+      panel.scrollTop = 0;
       const style = getComputedStyle(section);
       const footprint = section.getBoundingClientRect().height + parseFloat(style.marginBlockStart)
         + parseFloat(style.marginBlockEnd) + parseFloat(getComputedStyle(section.parentElement).rowGap);
@@ -2290,7 +2358,10 @@ function run() {
         .filter(el => el.getBoundingClientRect().bottom - panelTop > panel.scrollHeight + 0.5).map(el => el.id);
       const resources = ${RES_IDS_JS}.every(id => document.getElementById(id)?.getClientRects().length > 0);
       const originalDisplay = section.style.display;
+      const originalListing = listing.style.display;
       try {
+        listing.style.display = "none";
+        const withoutListing = extraHeight();
         section.style.display = "none";
         const withoutDisplay = extraHeight();
         const replay = document.getElementById("ftue-replay");
@@ -2298,22 +2369,28 @@ function run() {
         const wasHidden = replay.hidden;
         try {
           replay.hidden = true;
-          return { live, withoutDisplay, withoutBoth: extraHeight(), replayFootprint, footprint, unreachable, resources };
+          return { live, withoutListing, listingFootprint, listingReachable, withoutDisplay, withoutBoth: extraHeight(),
+            replayFootprint, footprint, unreachable, resources };
         } finally {
           replay.hidden = wasHidden;
         }
       } finally {
         section.style.display = originalDisplay;
+        listing.style.display = originalListing;
         panel.scrollTop = scrollTop;
       }
     `);
+    assert.ok(m.listingReachable, `${label}: the Marketplace download is not a reachable 44px target`);
+    assert.ok(m.listingFootprint > 0 && m.listingFootprint <= 144 &&
+      m.live - m.withoutListing <= m.listingFootprint + 1,
+      `${label}: Marketplace adds more scroll than its own approved row`);
     if (exactFitWithoutDisplay) {
       assert.ok(m.withoutBoth <= 1,
         `${label}: the original sidebar overflows by ${m.withoutBoth}px with Practice display and Replay suppressed`);
     }
     assert.ok(m.withoutDisplay - m.withoutBoth <= m.replayFootprint + 1,
       `${label}: Replay adds more scroll than its own row`);
-    const extraScroll = m.live - m.withoutDisplay;
+    const extraScroll = m.withoutListing - m.withoutDisplay;
     assert.ok(m.footprint > 0 && extraScroll <= Math.min(m.footprint, 110) + 1,
       `${label}: Practice display adds ${extraScroll}px scroll (section footprint ${m.footprint}px, approved budget 110px)`);
     assert.deepStrictEqual(m.unreachable, [], `${label}: a control lies beyond the scrollable height`);
@@ -7345,8 +7422,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         await b.settle();
         const probe = await probeTargets(
           ["#modeA", "#modeB", "#deck-add",
-           "#settings-panel .prints button",
-           ...RES_IDS.map((id) => "#" + id)]);
+           "#settings-panel .prints button"]);
         const short = probe.filter((p) => !p.missing && p.h < 44);
         const stolen = probe.filter((p) => !p.missing && p.bad.length);
         assert.deepStrictEqual(probe.filter((p) => p.missing), []);
@@ -7354,6 +7430,9 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           "interactive controls under the 44px minimum in the desktop sidebar");
         assert.deepStrictEqual(stolen.map((p) => `${p.sel}: ${p.bad.join(", ")}`), [],
           "a control's own box hit-tests to something else in the desktop sidebar");
+        for (const id of ["listing-image-download", ...RES_IDS, "about-open"]) {
+          await revealMenuControl(b, id, "1280×800 sidebar");
+        }
       } finally {
         await b.setViewport(900, 900, false);
       }
@@ -12105,6 +12184,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       await b.setViewport(380, 780, false);
       try {
         await openSettingsPanel();
+        await revealMenuControl(b, "about-open", "380×780 Settings");
         await b.click("#about-open");
         await b.waitFor(`document.getElementById("about").hidden === false`, { label: "About to open" });
         await b.eval(`window.__noReload = true; document.querySelector('#about a[href="#deck=c-sharp-hijaz-9"]').scrollIntoView({ block: "center" }); return true;`);
@@ -12856,6 +12936,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       await b.setViewport(1280, 800, false);
       try {
         await b.settle();
+        await revealMenuControl(b, "about-open", "1280×800 sidebar");
         await b.click("#about-open");
         await b.waitFor(`document.getElementById("about").hidden === false`, { label: "About to open" });
         assert.strictEqual(await activeId(), "about-close");
@@ -17702,6 +17783,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       try {
         // Reset the recipient without booting Practice and claiming its ordinary tutorial.
         await resetPracticeProfile(null);
+        await b.setViewport(380,760,true);
         await openGuide("zh-Hant");
         const expected = "#s=6/(D3)_A3_Bb3_C4_D4_E4_F4_G4_A4_C5/D+Kurd+10/palette-7/6d15e5";
         const sample = await b.eval(`const a=document.querySelector(".guide-player .guide-example-link");
@@ -17713,11 +17795,17 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
             notes:guide.querySelector(".cardhost").shadowRoot.querySelector(".notesline").innerText};`);
         assert.deepEqual(sample,{hash:expected,locale:"?lang=zh-Hant&entry=custom-scale-guide",
           listing:"https://handpantheory.com/"+expected,step:"p1",notes:"D4 - F4 - A4"});
-        await b.setViewport(380,760,true);
-        await b.swipe(".slot:nth-child(1) .cardhost",-125);
-        await b.waitFor('document.querySelector(".prog input:checked").id === "p2"');
-        await b.swipe(".slot:nth-child(2) .cardhost",125);
-        await b.waitFor('document.querySelector(".prog input:checked").id === "p1"');
+        for (const [slot, delta, expectedStep] of [[1, -125, "p2"], [2, 125, "p1"]]) {
+          const pin = `.slot:nth-child(${slot}) .cardhost`;
+          const hit = await b.eval(`
+            const card = document.querySelector(${JSON.stringify(pin)});
+            card.scrollIntoView({block:"center"});
+            const rect = card.getBoundingClientRect();
+            return card.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));`);
+          assert.ok(hit, "the selected localized card can receive the swipe");
+          await b.swipe(pin, delta);
+          await b.waitFor(`document.querySelector(".prog input:checked").id === ${JSON.stringify(expectedStep)}`);
+        }
         await b.eval('document.querySelector(".guide-player .guide-example-link").scrollIntoView({block:"center"});');
         await b.click(".guide-player .guide-example-link");
         await b.waitFor('selectedDeck().name === "D Kurd 10"');

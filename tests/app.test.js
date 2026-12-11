@@ -7205,7 +7205,7 @@ describe("share url", () => {
     return {first,d,app:await durableBoot({origin:first.fixtureOrigin,href:PAGE})};
   };
 
-  test("SV-ROUTE-1: a durable share result retires before a newer Export event", async () => {
+  test("SV-ROUTE-2: a durable share result retires before a newer Export event", async () => {
     const app = await durableBoot();
     const locks = app.sandbox.navigator.locks;
     const request = locks.request;
@@ -7233,6 +7233,63 @@ describe("share url", () => {
       app.hashchange("#export", { force: true });
       assert.strictEqual(app.get("subpage"), "export", "the independent newer route can open normally");
       assert.match(savedRaw(app), /PUBLIC PAN B/, "retiring the UI request does not undo its transaction");
+    } finally {
+      if (release) release();
+      locks.request = request;
+    }
+  });
+
+  test("SV-ROUTE-3: opening Settings retires a held import and restores the displayed route", async () => {
+    const app = await durableBoot();
+    const locks = app.sandbox.navigator.locks;
+    const request = locks.request;
+    const incoming = "#s=6/(D3)_A3_C4_D4_E4_F4_G4_A4_C5/PUBLIC+PAN+B/0fe2ca";
+    const downloads = [];
+    let release;
+    locks.request = function (...args) {
+      const result = request.apply(this, args);
+      if (args[0] !== "handpan-cards:saved-scales:v1") return result;
+      return result.then(value => new Promise(resolve => {
+        release = () => resolve(value);
+        app.sandbox.listingImportWritten = true;
+      }));
+    };
+    try {
+      app.hashchange(incoming);
+      await app.waitFor("globalThis.listingImportWritten === true");
+      assert.match(savedRaw(app), /PUBLIC PAN B/);
+      app.els["settings-trigger"].dispatchEvent({ type: "click", isTrusted: true });
+      assert.deepStrictEqual([app.get("panelOpen"), app.location.hash], [true, incoming]);
+      release();
+      await app.waitFor("listingShareImport === undefined");
+      assert.strictEqual(app.location.hash, "#deck=d-kurd-10", "the shown layout owns the canonical URL");
+      assert.strictEqual(app.get("pendingRecoveryShare"), null, "the retired import has no recovery marker");
+      assert.strictEqual(app.currentDeck().id, "kurd");
+      assert.match(savedRaw(app), /PUBLIC PAN B/, "the completed storage write remains saved");
+      app.sandbox.URL = class extends URL {
+        static createObjectURL() { return "blob:test-download"; }
+        static revokeObjectURL() {}
+      };
+      const document = app.sandbox.document;
+      const make = document.createElement.bind(document);
+      document.body.append = child => document.body.appendChild(child);
+      document.createElement = tag => {
+        const element = make(tag);
+        if (tag === "a") element.click = () => downloads.push(element.download);
+        return element;
+      };
+      app.run(`globalThis.listingCompositionNames = [];
+        composeListingImage = async deck => {
+          globalThis.listingCompositionNames.push(deck.id);
+          return { type: "image/png" };
+        };`);
+      app.els["listing-image-setting"].getClientRects = () => [{}];
+      app.els["listing-image-download"].dispatchEvent({ type: "click", isTrusted: true });
+      await app.waitFor("listingImageState?.pending === false");
+      assert.deepStrictEqual(downloads, ["d-kurd-10-layout.png"]);
+      assert.deepStrictEqual(Array.from(app.get("globalThis.listingCompositionNames")), ["kurd"]);
+      const reopened = await durableBoot({ origin: app.fixtureOrigin, href: "https://example.test/" + app.location.hash });
+      assert.strictEqual(reopened.currentDeck().id, "kurd", "reload opens the displayed layout");
     } finally {
       if (release) release();
       locks.request = request;
