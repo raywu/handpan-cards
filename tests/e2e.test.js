@@ -9068,7 +9068,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           const group = document.getElementById("panel-practice-group");
           const all = [...panel.querySelectorAll("h3")];
           const inGroup = [...group.querySelectorAll(":scope > .panel-heading")];
-          const pos = (el) => [...group.querySelectorAll("*")].indexOf(el);
+          const pos = (el) => [...panel.querySelectorAll("*")].indexOf(el);
           const second = document.getElementById("panel-prog-heading");
           const display = document.getElementById("pitch-color-heading");
           return {
