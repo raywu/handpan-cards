@@ -2396,6 +2396,41 @@ function run() {
     }
   });
 
+  async function holdListingImport(name, fragment, { shouldFail = false, publicationFault = false } = {}) {
+    await b.eval(`
+      const locks = navigator.locks;
+      const request = locks.request.bind(locks);
+      const put = IDBObjectStore.prototype.put;
+      window.listingWriteCommitted = false;
+      IDBObjectStore.prototype.put = function (value, key) {
+        const result = put.call(this, value, key);
+        if (key === "current" && typeof value === "string" && value.includes(${JSON.stringify(name)})) {
+          this.transaction.addEventListener("complete", () => { window.listingWriteCommitted = true; }, { once: true });
+        }
+        return result;
+      };
+      if (${publicationFault}) {
+        const applySnapshot = applySavedSnapshot;
+        applySavedSnapshot = function (envelope, views, source) {
+          if (source === "commit" && envelope.entries.some(row => row.record.o.name === ${JSON.stringify(name)})) {
+            window.listingPublicationRejected = true;
+            throw new Error("Controlled listing publication failure");
+          }
+          return applySnapshot(envelope, views, source);
+        };
+      }
+      if (${shouldFail}) (${listingImportWriteFault.toString()})(${JSON.stringify(name)});
+      const held = new Promise(resolve => { window.releaseListingSave = resolve; });
+      locks.request = (name, ...args) => {
+        if (name !== SAVED_LOCK) return request(name, ...args);
+        locks.request = request;
+        window.listingWriteWaiting = true;
+        return held.then(() => request(name, ...args));
+      };
+      location.hash = ${JSON.stringify(fragment)};
+      return true;`);
+  }
+
   test("Marketplace: Settings preserves a pending share only when its write fails", async () => {
     const filename = "d-kurd-10-layout.png";
     try {
@@ -2409,28 +2444,7 @@ function run() {
         await b.waitFor("!panelOpen");
         const name = shouldFail ? "Pending Settings failed write" : "Pending Settings successful write";
         const fragment = await listingShareForTest(name);
-        await b.eval(`
-          const locks = navigator.locks;
-          const request = locks.request.bind(locks);
-          const put = IDBObjectStore.prototype.put;
-          window.listingWriteCommitted = false;
-          IDBObjectStore.prototype.put = function (value, key) {
-            const result = put.call(this, value, key);
-            if (key === "current" && typeof value === "string" && value.includes(${JSON.stringify(name)})) {
-              this.transaction.addEventListener("complete", () => { window.listingWriteCommitted = true; }, { once: true });
-            }
-            return result;
-          };
-          if (${shouldFail}) (${listingImportWriteFault.toString()})(${JSON.stringify(name)});
-          const held = new Promise(resolve => { window.releaseListingSave = resolve; });
-          locks.request = (name, ...args) => {
-            if (name !== SAVED_LOCK) return request(name, ...args);
-            locks.request = request;
-            window.listingWriteWaiting = true;
-            return held.then(() => request(name, ...args));
-          };
-          location.hash = ${JSON.stringify(fragment)};
-          return true;`);
+        await holdListingImport(name, fragment, { shouldFail });
         await b.waitFor("window.listingWriteWaiting && !!listingShareImport");
         await b.click("#settings-trigger");
         await b.waitFor("panelOpen");
@@ -2489,6 +2503,88 @@ function run() {
       assert.equal(await b.eval("return location.hash;"), fragment);
     } finally {
       if (hook) await b.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: hook.identifier });
+      await freshLoad();
+    }
+  });
+
+  test("Marketplace: unpublished durable share retains its Settings recovery message", async () => {
+    try {
+      await freshLoad();
+      await b.setViewport(380, 780, true);
+      const name = "Unpublished durable listing import";
+      const fragment = await listingShareForTest(name);
+      await holdListingImport(name, fragment, { publicationFault: true });
+      await b.waitFor("window.listingWriteWaiting && !!listingShareImport");
+      await b.click("#settings-trigger");
+      await prepareRealListingCapture();
+      await b.click("#listing-image-download");
+      assert.deepEqual(await b.eval("return window.listingPngs"), [], "the held write blocks export");
+      await b.eval("window.releaseListingSave();");
+      await b.waitFor("listingShareImport === undefined");
+      const captureState = () => b.eval(`
+        const status = document.getElementById("listing-image-status");
+        return [window.listingWriteCommitted, window.listingPublicationRejected,
+          selectedDeck().id, location.hash, document.getElementById("listing-image-download").disabled,
+          status.hidden, status.textContent === t("saved.ackPending"), window.listingPngs.length];`);
+      assert.deepEqual(await captureState(), [true, true, "kurd", fragment, true, false, true, 0],
+        "a real durable acknowledgment without publication keeps the incoming URL and blocks the old PNG");
+      await b.click("#settings-trigger");
+      await b.waitFor("!panelOpen");
+      await b.click("#settings-trigger");
+      assert.deepEqual(await captureState(), [true, true, "kurd", fragment, true, false, true, 0]);
+    } finally {
+      await freshLoad();
+    }
+  });
+
+  test("Marketplace: protected mobile share explains why Download Image is unavailable", async () => {
+    try {
+      await freshLoad();
+      const fragment = await listingShareForTest("Listing protected boot");
+      await resetPracticeProfile({ walkthroughShown: true });
+      await b.setViewport(380, 780, true);
+      await b.eval(`localStorage.setItem("hpfc.saved-scales.v1", "{malformed"); return true;`);
+      await navigate(URL + "?listing-protected=1" + fragment);
+      await b.waitFor("booted && savedMode === 'protected'");
+      await b.click("#settings-trigger");
+
+      async function recoveryState() {
+        return b.eval(`
+          const button = document.getElementById("listing-image-download");
+          const status = document.getElementById("listing-image-status");
+          const panel = document.getElementById("settings-panel");
+          status.scrollIntoView({ block: "nearest" });
+          const box = status.getBoundingClientRect(), port = panel.getBoundingClientRect();
+          const center = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+          return { disabled: button.disabled, message: status.textContent, hidden: status.hidden,
+            fits: box.width > 0 && box.height > 0 && box.left >= 0 && box.right <= innerWidth
+              && box.top >= port.top && box.bottom <= port.bottom + 1 && status.contains(center),
+            viewport: innerWidth, hash: location.hash, deck: selectedDeck().id,
+            expectedMessage: t("saved.recovery") };
+        `);
+      }
+
+      const first = await recoveryState();
+      assert.equal(first.disabled, true, "the protected incoming share must disable Download Image");
+      assert.equal(first.hidden, false);
+      assert.equal(first.message, first.expectedMessage);
+      assert.equal(first.fits, true, "recovery text is readable within the mobile Settings scrollport");
+      assert.deepEqual([first.viewport, first.hash, first.deck], [380, fragment, "kurd"]);
+      await b.click("#settings-trigger");
+      await b.waitFor("!panelOpen");
+      await b.click("#settings-trigger");
+      assert.deepEqual(await recoveryState(), first, "reopening the panel preserves the exact recovery explanation");
+
+      await b.click("#settings-trigger");
+      await b.waitFor("!panelOpen");
+      const meta = await decksMeta();
+      await selectDeck(meta.findIndex(deck => deck.id === "pygmy"), meta);
+      assert.equal(await b.eval("return location.hash"), "#deck=f-low-pygmy-18");
+      await b.click("#settings-trigger");
+      await prepareRealListingCapture();
+      assert.equal(await b.eval('return document.getElementById("listing-image-status").hidden'), true);
+      await captureRealListing(1, "f-low-pygmy-18-layout.png");
+    } finally {
       await freshLoad();
     }
   });

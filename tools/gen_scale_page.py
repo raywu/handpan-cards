@@ -36,6 +36,7 @@ import os
 import re
 import subprocess
 import sys
+from html.parser import HTMLParser
 from pathlib import Path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -496,8 +497,8 @@ def share_image_alt_copy():
     return copy
 
 
-def share_image_tags(image, slug, script):
-    tags = (
+def share_image_metadata(image, slug, script):
+    return (
         ("property", "og:image", SITE + image["asset"]),
         ("property", "og:image:type", "image/png"),
         ("property", "og:image:width", str(image["width"])),
@@ -505,7 +506,43 @@ def share_image_tags(image, slug, script):
         ("property", "og:image:alt", share_image_alt_copy()[script][slug]),
         ("name", "twitter:card", "summary_large_image"),
     )
-    return [f'<meta {attr}="{key}" content="{esc(value)}">\n' for attr, key, value in tags]
+
+
+def share_image_tags(image, slug, script):
+    return [f'<meta {attr}="{key}" content="{esc(value)}">\n'
+            for attr, key, value in share_image_metadata(image, slug, script)]
+
+
+class ShareImageHead(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.in_head = False
+        self.tags = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "head":
+            self.in_head = True
+        if not self.in_head or tag != "meta":
+            return
+        relevant = [(name, value) for name, value in attrs if name in ("property", "name", "content")]
+        keys = []
+        for name, value in relevant:
+            key = (value or "").lower()
+            if name == "property" and (key == "og:image" or key.startswith("og:image:")):
+                keys.append((name, key))
+            elif name == "name" and key == "twitter:card":
+                keys.append((name, key))
+        if not keys:
+            return
+        attributes = dict(relevant)
+        if len(attributes) != len(relevant) or len(keys) != 1:
+            raise ValueError("ambiguous share image metadata attributes")
+        name, key = keys[0]
+        self.tags.append((name, key, attributes.get("content")))
+
+    def handle_endtag(self, tag):
+        if tag == "head":
+            self.in_head = False
 
 
 def preflight_share_images():
@@ -515,11 +552,14 @@ def preflight_share_images():
             page = Path(SITE_DIR) / directory / "scales" / slug / "index.html"
             if not page.is_file():
                 raise ValueError(f"missing localized share image guide {page}")
-            head = page.read_text(encoding="utf-8").partition("</head>")[0]
-            # Match the complete generated group so duplicate or stale tags cannot
-            # compete with the selected image in a crawler's first response.
-            tags = re.findall(r'<meta (?:property="og:image(?::\w+)?"|name="twitter:card")[^>]*>', head)
-            if tags != [tag.rstrip("\n") for tag in share_image_tags(image, slug, script)]:
+            head = ShareImageHead()
+            try:
+                head.feed(page.read_text(encoding="utf-8"))
+                head.close()
+            except ValueError as error:
+                raise ValueError(f"invalid share image metadata in {page}: {error}") from error
+            # Crawler precedence depends on the order and count of the metadata.
+            if head.tags != list(share_image_metadata(image, slug, script)):
                 raise ValueError(f"share image metadata is missing or stale in {page}")
     return 0
 

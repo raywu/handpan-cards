@@ -4,10 +4,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -13643,5 +13643,5 @@
-   listingFailedShare = undefined;
+@@ -13643,7 +13643,7 @@ function openShare(text, route) {
+     (route === undefined || route === location.hash);
+   listingSettledShare = undefined;
    const code = String(text), hash = SHARE_PREFIX + code, listingDeck = selectedDeck();
 -  pendingRecoveryShare=code;
 +  pendingRecoveryShare=null;
    const res = HPE.share.decode(code);
    if (!res.ok) { if(current()){pendingRecoveryShare=null;say(reasonText(res), "err");} return res; }
+   function rememberListingShare(publication = null) {
