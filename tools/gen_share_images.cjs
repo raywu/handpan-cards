@@ -188,7 +188,8 @@ async function rasterize(browser, item) {
   return bytes;
 }
 
-async function generate(directory, preview) {
+async function generate(directory, checkPreviewDestination) {
+  const preview = Boolean(checkPreviewDestination);
   if (fs.existsSync(directory)) {
     assert(fs.lstatSync(directory).isDirectory(), "Share image directory must be a regular directory");
   }
@@ -214,6 +215,9 @@ async function generate(directory, preview) {
     await browser.close();
   }
 
+  // Verify the bound path again after the asynchronous browser work and before
+  // entering the synchronous publication phase.
+  checkPreviewDestination?.();
   publishCohort(directory, raster, rendered, { preview });
   console.log(`${preview ? "no_ci preview" : "Share image cohort"}: ${rendered.length} byte-stable PNGs, Chromium ${raster.version} (${raster.platform}/${raster.arch})`);
 }
@@ -294,20 +298,52 @@ function resolvePreviewPath(target) {
   return path.join(parent, path.basename(target));
 }
 
+function checkedPreviewPath(requested) {
+  assert(!fs.lstatSync(requested, { throwIfNoEntry: false })?.isSymbolicLink(),
+    "Preview directory must not be a symlink");
+  const directory = resolvePreviewPath(requested);
+  const relative = path.relative(fs.realpathSync.native(ROOT), directory);
+  assert(relative.startsWith(".." + path.sep), "Preview directory must be outside the checkout");
+  return directory;
+}
+
+function previewEntryIdentity(name) {
+  const info = fs.lstatSync(name, { bigint: true, throwIfNoEntry: false });
+  return info ? [info.dev, info.ino, info.birthtimeNs].join(":") : null;
+}
+
+function bindPreviewDestination(requested, directory) {
+  // Remember both paths, including symlink aliases and missing components. A
+  // previously missing directory is only created by publication, after the check.
+  const entries = new Map();
+  for (const leaf of [requested, directory]) {
+    for (let name = leaf; !entries.has(name); name = path.dirname(name)) {
+      entries.set(name, previewEntryIdentity(name));
+    }
+  }
+  return () => {
+    const message = "Preview destination changed while rendering";
+    let unchanged;
+    try {
+      unchanged = [...entries].every(([name, identity]) => previewEntryIdentity(name) === identity) &&
+        checkedPreviewPath(requested) === directory;
+    } catch (error) {
+      throw new Error(message, { cause: error });
+    }
+    assert(unchanged, message);
+  };
+}
+
 async function main([command, target, ...extra]) {
   if ((command === "--verify" || command === "--generate") && !target) {
-    if (command === "--generate") await generate(ASSETS, false);
+    if (command === "--generate") await generate(ASSETS);
     else verifyCohort(ASSETS);
     return;
   }
   if ((command === "--preview" || command === "--verify-preview") && target && !extra.length) {
     const requested = path.resolve(target);
-    assert(!fs.lstatSync(requested, { throwIfNoEntry: false })?.isSymbolicLink(),
-      "Preview directory must not be a symlink");
-    const directory = resolvePreviewPath(requested);
-    const relative = path.relative(fs.realpathSync.native(ROOT), directory);
-    assert(relative.startsWith(".." + path.sep), "Preview directory must be outside the checkout");
-    if (command === "--preview") await generate(directory, true);
+    const directory = checkedPreviewPath(requested);
+    if (command === "--preview") await generate(directory, bindPreviewDestination(requested, directory));
     else verifyCohort(directory, null, { preview: true });
     return;
   }

@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
-const { spawnSync } = require("node:child_process");
+const { fork, spawnSync } = require("node:child_process");
 const { createHash } = require("node:crypto");
+const { once } = require("node:events");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -241,5 +242,143 @@ test("preview refuses a checkout path behind an ancestor symlink before generati
       [cli, "--verify-preview", path.join(alternateCase, "scales", "og")], {encoding: "utf8"});
     assert.equal(caseResult.status, 1);
     assert.match(caseResult.stderr, /Preview directory must be outside the checkout/);
+  }
+});
+
+const pausedBrowser = String.raw`
+  const assert = require("node:assert/strict");
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const browser = require.resolve("./checkout/tests/helpers/cdp.js");
+  const png = fs.readFileSync(path.join(__dirname, "checkout", "og.png")).toString("base64");
+  require.cache[browser] = { exports: { launch: async () => {
+    let html, paused = false;
+    return {
+      async setViewport() {}, async close() {}, async waitFor() {},
+      async eval() {
+        return { count: [...html.matchAll(/<tspan\b/g)].length, left: 300, right: 900 };
+      },
+      async send(method, params) {
+        switch (method) {
+          case "Browser.getVersion": return { product: "Chrome/0.0.0.0" };
+          case "Page.navigate":
+            html = Buffer.from(params.url.split(",")[1], "base64").toString();
+            if (!paused) {
+              paused = true;
+              await new Promise(resolve => {
+                process.once("message", message => {
+                  assert.equal(message, "continue");
+                  resolve();
+                });
+                process.send("rendering");
+              });
+            }
+            return {};
+          case "DOM.getDocument": return { root: { nodeId: 1 } };
+          case "DOM.querySelector":
+            return { nodeId: params.selector === "#scale-title" ? 2 : 3 };
+          case "CSS.getPlatformFontsForNode":
+            return { fonts: [{ isCustomFont: true, familyName: params.nodeId === 2 ? "Marcellus" : "Nunito Sans" }] };
+          case "Page.captureScreenshot": return { data: png };
+          default: return {};
+        }
+      }
+    };
+  } } };
+`;
+
+function previewWorkspace(t) {
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "hpt-preview-render-"));
+  t.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
+  const source = path.resolve(__dirname, "..");
+  const checkout = path.join(scratch, "checkout");
+  for (const directory of ["tools", "tests/helpers", "scales", ".github/workflows"]) {
+    fs.mkdirSync(path.join(checkout, directory), { recursive: true });
+  }
+  for (const file of ["index.html", "og.png", "brand", "fonts", ".github/workflows/validate.yml",
+    "tools/sandbox.js", "tools/scale_pages.json", "tools/neotone_page.json"]) {
+    fs.symlinkSync(path.join(source, file), path.join(checkout, file));
+  }
+  fs.cpSync(path.join(source, "scales", "og"), path.join(checkout, "scales", "og"), { recursive: true });
+  fs.copyFileSync(path.join(source, "tools", "gen_share_images.cjs"), path.join(checkout, "tools", "gen_share_images.cjs"));
+  fs.writeFileSync(path.join(checkout, "tests", "helpers", "cdp.js"), 'throw new Error("Missing synthetic renderer");');
+  const preload = path.join(scratch, "paused-browser.cjs");
+  fs.writeFileSync(preload, pausedBrowser);
+  return { scratch, checkout, preload };
+}
+
+async function previewAtRender(t, workspace, target, change) {
+  const { checkout, preload } = workspace;
+  const file = path.join(checkout, "tools", "gen_share_images.cjs");
+  const child = fork(file, ["--preview", target], { execArgv: ["--require", preload], silent: true });
+  t.after(() => {
+    if (child.exitCode === null && child.signalCode === null) child.kill();
+  });
+  let stderr = "";
+  child.stderr.setEncoding("utf8").on("data", chunk => { stderr += chunk; });
+  child.stdout.resume();
+  const exit = once(child, "close").then(([status]) => ({ status, stderr }));
+  const reached = once(child, "message", { signal: AbortSignal.timeout(8000) }).then(([message]) => message);
+  const state = await Promise.race([reached, exit]);
+  assert.equal(state, "rendering", JSON.stringify(state));
+  change?.();
+  child.send("continue");
+  return exit;
+}
+
+test("preview accepts a stable external path and creates missing directories only after rendering", { timeout: 10000 }, async t => {
+  const workspace = previewWorkspace(t);
+  const directory = path.join(workspace.scratch, "external");
+  const alias = path.join(workspace.scratch, "external-alias");
+  fs.mkdirSync(directory);
+  fs.symlinkSync(directory, alias);
+  const target = path.join(alias, "missing", "preview");
+  const first = await previewAtRender(t, workspace, target, () => {
+    assert.deepEqual(fs.readdirSync(directory), []);
+  });
+  assert.equal(first.status, 0, first.stderr);
+  const before = inventory(target);
+  assert.equal(before.length, 3);
+  assert(before.some(([name]) => name === "manifest.json"));
+
+  const second = await previewAtRender(t, workspace, target);
+  assert.equal(second.status, 0, second.stderr);
+  assert.deepEqual(inventory(target), before);
+});
+
+test("preview revalidates its destination after the renderer closes", async t => {
+  const scenarios = [
+    ["a moved ancestor", ["external", "preview"], (ancestor, moved) => fs.renameSync(ancestor, moved)],
+    ["a replaced ancestor", ["external", "preview"], (ancestor, moved) => {
+      fs.renameSync(ancestor, moved);
+      fs.mkdirSync(ancestor);
+    }],
+    ["a replaced target", ["external"], (destination, moved) => {
+      fs.renameSync(destination, moved);
+      fs.mkdirSync(destination);
+    }],
+    ["a newly created intermediate", ["external", "missing", "preview"], ancestor => {
+      fs.mkdirSync(path.join(ancestor, "missing"));
+    }],
+    ["a newly created target", ["external", "preview"], ancestor => {
+      fs.mkdirSync(path.join(ancestor, "preview"));
+    }],
+  ];
+  for (const [name, parts, change] of scenarios) {
+    await t.test(name, { timeout: 10000 }, async child => {
+      const workspace = previewWorkspace(child);
+      const ancestor = path.join(workspace.scratch, parts[0]);
+      const destination = path.join(workspace.scratch, ...parts);
+      const moved = path.join(workspace.scratch, "moved");
+      const cohort = path.join(workspace.checkout, "scales", "og");
+      const before = inventory(cohort);
+      fs.mkdirSync(ancestor);
+      const result = await previewAtRender(child, workspace, destination, () => change(ancestor, moved));
+      assert.equal(result.status, 1, "preview must refuse " + name);
+      assert.match(result.stderr, /Preview destination changed while rendering/);
+      assert.deepEqual(inventory(cohort), before);
+      if (fs.existsSync(destination)) assert.deepEqual(fs.readdirSync(destination), []);
+      if (fs.existsSync(moved)) assert.deepEqual(fs.readdirSync(moved), []);
+    });
   }
 });

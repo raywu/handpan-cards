@@ -2311,6 +2311,122 @@ function run() {
     }
   });
 
+  function listingImportWriteFault(name) {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value, key) {
+      if (key === "current" && typeof value === "string" && value.includes(name)) {
+        IDBObjectStore.prototype.put = put;
+        window.listingFailedWrites = (window.listingFailedWrites || 0) + 1;
+        throw new DOMException("Injected listing import write failure", "QuotaExceededError");
+      }
+      return put.call(this, value, key);
+    };
+  }
+
+  async function prepareRealListingCapture() {
+    await b.eval(`
+      window.listingPngs = [];
+      HTMLAnchorElement.prototype.click = function () {
+        const filename = this.download;
+        window.listingPngs.push(fetch(this.href).then(response => response.arrayBuffer()).then(async bytes => ({
+          filename, type: Array.from(new Uint8Array(bytes, 0, 8)),
+          digest: Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)))
+        })));
+      };
+      document.getElementById("listing-image-download").scrollIntoView({ block: "nearest" });
+      return true;`);
+  }
+
+  async function captureRealListing(number, expectedFilename) {
+    await b.eval('document.getElementById("listing-image-download").scrollIntoView({ block: "nearest" }); return true;');
+    await b.click("#listing-image-download");
+    await b.waitFor(`window.listingPngs.length === ${number}`, {
+      timeout: 4000, label: "the displayed layout to hand off a PNG"
+    });
+    const png = await b.eval(`return window.listingPngs[${number - 1}];`);
+    assert.equal(png.filename, expectedFilename);
+    assert.deepEqual(png.type, [137, 80, 78, 71, 13, 10, 26, 10]);
+    return png;
+  }
+
+  async function listingShareForTest(name) {
+    return b.eval(`const seed = HPE.core.parseSeed("(E3) B3 D4 E4 F#4 G4 A4 B4", {name: ${JSON.stringify(name)}});
+      return "#s=" + HPE.share.encode(seed.value).value;`);
+  }
+
+  async function assertListingImportFailed(fragment) {
+    await b.waitFor(`booted && window.listingFailedWrites === 1 && listingShareImport === undefined &&
+      pendingRecoveryShare === ${JSON.stringify(fragment.slice(3))} &&
+      document.querySelector(".announce")?.textContent === t("saved.importFailure")`);
+    assert.deepEqual(await b.eval('return [savedMode, selectedDeck().id, location.hash];'),
+      ["durable", "kurd", fragment]);
+  }
+
+  test("Marketplace: a settled failed share still downloads the displayed layout", async () => {
+    try {
+      await freshLoad();
+      await b.setViewport(1440, 900, false);
+      await prepareRealListingCapture();
+      const filename = "d-kurd-10-layout.png";
+      const before = await captureRealListing(1, filename);
+      const failedName = "Listing failed write";
+      const failedFragment = await listingShareForTest(failedName);
+      const nextFragment = await listingShareForTest("Listing next route");
+      await b.eval(`(${listingImportWriteFault.toString()})(${JSON.stringify(failedName)});
+        location.hash = ${JSON.stringify(failedFragment)}; return true;`);
+      await assertListingImportFailed(failedFragment);
+      assert.deepEqual(await captureRealListing(2, filename), before,
+        "the preserved recovery URL never substitutes the failed import's layout");
+
+      await b.eval(`history.replaceState(history.state, "", ${JSON.stringify(nextFragment)}); return true;`);
+      await b.click("#listing-image-download");
+      assert.deepEqual(await b.eval(`return [window.listingPngs.length,
+        document.getElementById("listing-image-download").getAttribute("aria-disabled")];`), [2, null],
+      "a different raw route blocks the old layout even before its handler");
+      await b.eval('dispatchEvent(new HashChangeEvent("hashchange")); return true;');
+      await b.waitFor('selectedDeck().name === "Listing next route" && listingShareImport === undefined');
+      const next = await captureRealListing(3, "listing-next-route-layout.png");
+      assert.notDeepEqual(next.digest, before.digest, "the replacement selection owns a different PNG");
+
+      await b.eval(`location.hash = ${JSON.stringify(failedFragment)}; return true;`);
+      await b.waitFor('selectedDeck().name === "Listing failed write" && pendingRecoveryShare === null');
+      await captureRealListing(4, "listing-failed-write-layout.png");
+    } finally {
+      await freshLoad();
+    }
+  });
+
+  test("Marketplace: a settled failed share at mobile boot survives Settings reopen", async () => {
+    let hook;
+    try {
+      await freshLoad();
+      await b.setViewport(380, 780, true);
+      await b.click("#settings-trigger");
+      await prepareRealListingCapture();
+      const filename = "d-kurd-10-layout.png";
+      const before = await captureRealListing(1, filename);
+      const failedName = "Listing failed boot";
+      const fragment = await listingShareForTest(failedName);
+      hook = await b.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: `(${listingImportWriteFault.toString()})(${JSON.stringify(failedName)});`,
+      });
+      await navigate(URL + "?listing-failed-boot=1" + fragment);
+      await assertListingImportFailed(fragment);
+      await b.click("#settings-trigger");
+      await prepareRealListingCapture();
+      assert.deepEqual(await captureRealListing(1, filename), before);
+      await b.click("#settings-trigger");
+      await b.waitFor('document.getElementById("settings-panel").hidden');
+      await b.click("#settings-trigger");
+      assert.deepEqual(await captureRealListing(2, filename), before,
+        "closing and reopening Settings does not acknowledge or discard the failed share");
+      assert.equal(await b.eval("return location.hash;"), fragment);
+    } finally {
+      if (hook) await b.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: hook.identifier });
+      await freshLoad();
+    }
+  });
+
   test("the settings trigger opens and closes the full-screen panel, and reports its own state", async () => {
     await freshLoad();
     const haspopup = await b.eval(

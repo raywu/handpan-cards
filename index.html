@@ -13640,13 +13640,20 @@ function openShare(text, route) {
   const request=++shareRequestGeneration, context=navigationGeneration;
   const current=()=>request===shareRequestGeneration && context===navigationGeneration &&
     (route === undefined || route === location.hash);
-  pendingRecoveryShare=String(text);
-  const res = HPE.share.decode(String(text));
+  listingFailedShare = undefined;
+  const code = String(text), hash = SHARE_PREFIX + code, listingDeck = selectedDeck();
+  pendingRecoveryShare=code;
+  const res = HPE.share.decode(code);
   if (!res.ok) { if(current()){pendingRecoveryShare=null;say(reasonText(res), "err");} return res; }
   const finish = built => {
     if(!current())return built;
     if (!built.ok) {
       if(built.reason||built.code)pendingRecoveryShare=null;
+      // The failed route is retained for retry. Only the still-displayed
+      // layout can export while that exact recovery request owns the URL.
+      if (pendingRecoveryShare === code && location.hash === hash && selectedDeck() === listingDeck) {
+        listingFailedShare = { code, hash, request, deck: listingDeck };
+      }
       say(built.reason||built.code?reasonText(built):t("saved.importFailure"), "err"); syncRoute(); return built;
     }
     if(built.published===false){say(savedPublicationText(built,"import"),"warn");syncRoute();return built;}
@@ -14599,6 +14606,7 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden)reconcileS
 function selectDeck(wanted, persist = true, trackSelection = true) {
   navigationGeneration++;
   pendingRecoveryShare=null;
+  listingFailedShare = undefined;
   retireLinkUI();
   if (typeof wanted === "string") wanted = savedEntries.has(wanted) ? {kind:"saved",id:wanted} : {kind:"builtin",id:wanted};
   const a = document.activeElement;
@@ -15022,7 +15030,11 @@ const listingImageButton = document.getElementById("listing-image-download");
 const listingImageStatus = document.getElementById("listing-image-status");
 let listingImageState;
 let listingShareImport;
+let listingFailedShare;
 
+const listingFailedShareOwned = () => listingFailedShare?.hash === location.hash &&
+  listingFailedShare.request === shareRequestGeneration && listingFailedShare.code === pendingRecoveryShare &&
+  listingFailedShare.deck === selectedDeck();
 const listingSettingsVisible = () => !settingsPanel.inert && listingImageSetting.getClientRects().length > 0;
 const listingImageEligible = d => Boolean(d?.geom && !d.geom.place);
 const listingSharePending = () => listingShareImport?.generation === navigationGeneration &&
@@ -15031,6 +15043,7 @@ const listingRoutePending = () => {
   const hash = location.hash;
   if (hash === lastAcknowledgedRouteHash) return false;
   if (hash.startsWith(SHARE_PREFIX)) {
+    if (listingFailedShareOwned()) return false;
     const current = routeFor(selectedDeck());
     if (hash === current) return false;
     const seed = HPE.share.decode(hash.slice(SHARE_PREFIX.length));
@@ -15058,6 +15071,7 @@ function cancelListingImage() {
   paintListingImageStatus();
 }
 function syncListingImage() {
+  if (listingFailedShare && !listingFailedShareOwned()) listingFailedShare = undefined;
   const eligible = listingImageEligible(selectedDeck());
   listingImageSetting.hidden = listingImageButton.hidden = !eligible;
   if (listingImageState && !ownsListingImage(listingImageState)) cancelListingImage();
@@ -22215,8 +22229,12 @@ function routeToDeck(routed) {
   track("deck_route",{deck_id:routed});return deck().id;
 }
 
-window.addEventListener("hashchange", async () => {
+window.addEventListener("hashchange", async event => {
   observeLinkRoute();
+  if (listingFailedShare && (!listingFailedShareOwned() ||
+      (event.newURL && new URL(event.newURL, location.href).hash !== listingFailedShare.hash))) {
+    listingFailedShare = undefined;
+  }
   if (listingShareImport && listingShareImport.hash !== location.hash) {
     shareRequestGeneration++;
     if (pendingRecoveryShare === listingShareImport.code) pendingRecoveryShare = null;

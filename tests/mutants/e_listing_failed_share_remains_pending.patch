@@ -1,0 +1,14 @@
+# kills: Marketplace: a settled failed share still downloads the displayed layout
+# suite: node --test --test-name-pattern Marketplace:.a.settled.failed.share.still.downloads.the.displayed.layout tests/e2e.test.js
+# fault: Treat the completed failed share's retained recovery fragment as a still-pending import.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -15043,7 +15043,6 @@
+   const hash = location.hash;
+   if (hash === lastAcknowledgedRouteHash) return false;
+   if (hash.startsWith(SHARE_PREFIX)) {
+-    if (listingFailedShareOwned()) return false;
+     const current = routeFor(selectedDeck());
+     if (hash === current) return false;
+     const seed = HPE.share.decode(hash.slice(SHARE_PREFIX.length));

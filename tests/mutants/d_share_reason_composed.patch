@@ -6,12 +6,10 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -13441,7 +13441,7 @@
-     (route === undefined || route === location.hash);
-   pendingRecoveryShare=String(text);
-   const res = HPE.share.decode(String(text));
+@@ -13645,5 +13645,5 @@
+   pendingRecoveryShare=code;
+   const res = HPE.share.decode(code);
 -  if (!res.ok) { if(current()){pendingRecoveryShare=null;say(reasonText(res), "err");} return res; }
 +  if (!res.ok) { if(current()){pendingRecoveryShare=null;say("Sorry, that link did not work.", "err");} return res; }
    const finish = built => {
      if(!current())return built;
-     if (!built.ok) {
