@@ -210,14 +210,10 @@ function run() {
       await click("scale-next");
       await wait(`visible("scale-panel-layout")`, "the Layout tab");
     }
-    const saveId = editor ? "editor-save" : "scale-generate";
-    if (frame) {
-      await click(saveId);
-      await wait(`document.getElementById("scale-sheet").hasAttribute("hidden")`, "the sheet closing");
-    } else {
-      await b.click("#" + saveId);
-      await b.waitFor(`document.getElementById("scale-sheet").hasAttribute("hidden")`, { label: "the sheet closing" });
-    }
+    const save = editor ? "editor-save" : "scale-generate";
+    await wait(`visible(${JSON.stringify(save)}) && !document.getElementById(${JSON.stringify(save)}).disabled`, "the scale save control");
+    await click(save);
+    await wait(`document.getElementById("scale-sheet").hasAttribute("hidden")`, "the sheet closing");
   }
 
   test("a saved scale is pushed after sign-in, and sign-out keeps it", async () => {

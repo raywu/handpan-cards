@@ -7,7 +7,7 @@ diff --git a/tools/gen_scale_page.py b/tools/gen_scale_page.py
 @@ -1117,7 +1117,7 @@
      if not frozen:
          avail = avail if avail is not None else discover(list(rows_by_slug.values()))
-         alternates = hreflang("scales/%s/" % row["slug"], [sc for sc in SCRIPTS if row["slug"] in avail.get(sc, ())])
+         alternates = hreflang("scales/%s/" % row["slug"], [sc for sc in SCALE_PAGE_SCRIPTS if row["slug"] in avail.get(sc, ())])
 -    out = head(title, description, og_description, url, light, brand=not frozen, alternates=alternates,
 +    out = head(title, description, og_description, SITE + "scales/neotone/" if single else url, light, brand=not frozen, alternates=alternates,
                 share_slug=row["slug"])

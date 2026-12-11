@@ -2070,6 +2070,277 @@
   "seed": "(E3) G3 B3 C4 D4 E4 F#4 G4 B4",
   "share": "6/(E3)_G3_B3_C4_D4_E4_Fs4_G4_B4/E+EQUINOX+9/palette-10/851c45"
  },
+ "e-romanian-hijaz-21": {
+  "auto_pick": [
+   1,
+   18,
+   42
+  ],
+  "cards": [
+   {
+    "bottom": 0,
+    "degree": "i",
+    "fields": [
+     5,
+     7,
+     9
+    ],
+    "main": "Em",
+    "n": 1,
+    "notes": "E4 G4 B4",
+    "numbers": "5 - 7 - 9",
+    "roots": [
+     5
+    ],
+    "subtitle": "E MINOR",
+    "sup": ""
+   },
+   {
+    "bottom": 0,
+    "degree": "iv",
+    "fields": [
+     1,
+     3,
+     5
+    ],
+    "main": "Am",
+    "n": 18,
+    "notes": "A3 C4 E4",
+    "numbers": "1 - 3 - 5",
+    "roots": [
+     1
+    ],
+    "subtitle": "A MINOR",
+    "sup": ""
+   },
+   {
+    "bottom": 0,
+    "degree": "V",
+    "fields": [
+     2,
+     4,
+     6
+    ],
+    "main": "B",
+    "n": 42,
+    "notes": "B3 D#4 F#4",
+    "numbers": "2 - 4 - 6",
+    "roots": [
+     2
+    ],
+    "subtitle": "B MAJOR",
+    "sup": ""
+   }
+  ],
+  "colors": {
+   "ga": "#E0559A",
+   "gb": "#E2761B",
+   "root": "#E0559A",
+   "tone": "#E2761B"
+  },
+  "count": 79,
+  "deck_id": "custom:3f909157",
+  "degrees": {
+   "0": "VI",
+   "11": "V",
+   "3": "vii\u00b0",
+   "4": "i",
+   "6": "ii\u00b0",
+   "7": "III",
+   "9": "iv"
+  },
+  "fields": {
+   "0": [
+    "E",
+    3,
+    52,
+    "ding",
+    null,
+    "Ding"
+   ],
+   "1": [
+    "A",
+    3,
+    57,
+    "rim",
+    290,
+    "1"
+   ],
+   "10": [
+    "C",
+    5,
+    72,
+    "inner",
+    90,
+    "10"
+   ],
+   "101": [
+    "B",
+    2,
+    47,
+    "bottom",
+    225,
+    "U2"
+   ],
+   "102": [
+    "C",
+    3,
+    48,
+    "bottom",
+    315,
+    "U1"
+   ],
+   "103": [
+    "F#",
+    3,
+    54,
+    "bottom",
+    165,
+    "U4"
+   ],
+   "104": [
+    "G",
+    3,
+    55,
+    "bottom",
+    10,
+    "U3"
+   ],
+   "105": [
+    "F#",
+    5,
+    78,
+    "bottom",
+    140,
+    "U6"
+   ],
+   "106": [
+    "G",
+    5,
+    79,
+    "bottom",
+    45,
+    "U5"
+   ],
+   "107": [
+    "A",
+    5,
+    81,
+    "bottom",
+    110,
+    "U8"
+   ],
+   "108": [
+    "B",
+    5,
+    83,
+    "bottom",
+    70,
+    "U7"
+   ],
+   "11": [
+    "D#",
+    5,
+    75,
+    "inner",
+    14,
+    "11"
+   ],
+   "12": [
+    "E",
+    5,
+    76,
+    "inner",
+    166,
+    "12"
+   ],
+   "2": [
+    "B",
+    3,
+    59,
+    "rim",
+    250,
+    "2"
+   ],
+   "3": [
+    "C",
+    4,
+    60,
+    "rim",
+    330,
+    "3"
+   ],
+   "4": [
+    "D#",
+    4,
+    63,
+    "rim",
+    210,
+    "4"
+   ],
+   "5": [
+    "E",
+    4,
+    64,
+    "rim",
+    10,
+    "5"
+   ],
+   "6": [
+    "F#",
+    4,
+    66,
+    "rim",
+    170,
+    "6"
+   ],
+   "7": [
+    "G",
+    4,
+    67,
+    "rim",
+    50,
+    "7"
+   ],
+   "8": [
+    "A",
+    4,
+    69,
+    "rim",
+    130,
+    "8"
+   ],
+   "9": [
+    "B",
+    4,
+    71,
+    "rim",
+    90,
+    "9"
+   ]
+  },
+  "geom": {
+   "bottom": 1.15,
+   "ding_dy": 0.155,
+   "ext": 1.4619,
+   "f_bnote": 0.0931,
+   "f_ding": 0.114,
+   "f_note": 0.1112,
+   "f_num": 0.093,
+   "inner": 0.38,
+   "inner_ring": 0,
+   "n_in": 0.052,
+   "n_out": 0.068,
+   "r_bnote": 0.1188,
+   "r_ding": 0.19,
+   "r_note": 0.1453,
+   "rim": 0.722,
+   "rim_num_out": true
+  },
+  "name": "E Romanian Hijaz 21 Yishama Pantam",
+  "seed": "[B2] [C3] (E3) [F#3] [G3] A3 B3 C4 D#4 E4 F#4 G4 A4 B4 | C5 D#5 E5 [F#5] [G5] [A5] [B5]",
+  "share": "B/uB2_uC3_(E3)_uFs3_uG3_A3_B3_C4_Ds4_E4_Fs4_G4_A4_B4_-_C5_Ds5_E5_uFs5_uG5_uA5_uB5/E+Romanian+Hijaz+21+Yishama+Pantam/between/at-225,315,165,10,140,45,110,70/grid-rim-9.5.4.6.3.7.2.8.1.0/grid-inner-3.2.1.0/703e4f"
+ },
  "e-romanian-hijaz-9": {
   "auto_pick": [
    1,

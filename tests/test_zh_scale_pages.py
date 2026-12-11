@@ -27,6 +27,7 @@ SAMPLE = {
 }
 SLUG = "d-kurd-10"
 OTHER = "d-kurd-9"
+EXACT = "e-romanian-hijaz-21"
 BOTH = {"zh-Hant": {SLUG}, "zh-Hans": {SLUG}}
 NONE = {"zh-Hant": set(), "zh-Hans": set()}
 _CACHE = {}
@@ -44,7 +45,9 @@ def world():
 def page(slug=SLUG, script="en", avail=BOTH, copy=None):
     w = world()
     row = w["by"][slug]
-    if script == "en":
+    if slug == EXACT:
+        c = copy or gen.load_copy(row, script)
+    elif script == "en":
         c = copy or (dict(gen.SAMPLE_COPY, who_html=None) if not row["popularized"] else dict(gen.SAMPLE_COPY))
     else:
         c = copy or dict(SAMPLE[script])
@@ -55,6 +58,12 @@ def page(slug=SLUG, script="en", avail=BOTH, copy=None):
 
 def hub(script="en", avail=BOTH):
     return gen.hub_page(world()["rows"], script=script, avail=avail)
+
+
+def localized_app_href(href, script):
+    if href.startswith("/?lang=en#"):
+        return href.replace("lang=en", f"lang={script}", 1)
+    return f"/?lang={script}{href[1:]}"
 
 
 def alternates(html):
@@ -163,7 +172,7 @@ class ZhPageTest(unittest.TestCase):
     def test_chord_card_svgs_and_step_order_are_the_english_baseline(self):
         scripts = gen.discover(world()["rows"])
         standard = set(world()["by"])
-        self.assertEqual(len(scripts["zh-Hant"] & standard), 16)
+        self.assertEqual(len(scripts["zh-Hant"] & standard), 17)
         for slug in sorted(scripts["zh-Hant"] & standard):
             english = page(slug)
             english_svgs = svgs(english)
@@ -293,7 +302,7 @@ class ZhPageTest(unittest.TestCase):
                 practice = [attrs for tag, attrs in Page(complete).tags
                             if tag == "a" and attrs.get("class") == "practice-link"]
                 self.assertEqual([attrs["href"] for attrs in practice],
-                                 [f"/?lang={script}{href[1:]}" for href in english])
+                                 [localized_app_href(href, script) for href in english])
                 labels = gen.load_zh()[script]
                 expected_rows = rows + [serenity]
                 self.assertEqual([attrs["aria-label"] for attrs in practice],
@@ -505,13 +514,13 @@ class ZhCommittedBytesTest(unittest.TestCase):
 
         for script, directory in SCRIPTS.items():
             localized_pages = sorted((root / directory / "scales").glob("**/index.html"))
-            self.assertEqual(len(localized_pages), 19)
+            self.assertEqual(len(localized_pages), 20)
             for path in localized_pages:
                 english = root.joinpath(*path.relative_to(root).parts[1:])
                 with self.subTest(script=script, guide=path.parent.name):
                     targets = app_urls(english)
                     self.assertGreaterEqual(len(targets), 3)
-                    self.assertEqual(app_urls(path), [f"/?lang={script}{href[1:]}" for href in targets])
+                    self.assertEqual(app_urls(path), [localized_app_href(href, script) for href in targets])
 
     def test_app_chart_inventory_matches_published_chinese_pages(self):
         root = Path(ROOT)
@@ -523,7 +532,7 @@ class ZhCommittedBytesTest(unittest.TestCase):
             targets = {"/scales/": f"/{directory}/scales/"}
             for path in (root / directory / "scales").glob("*/index.html"):
                 targets[f"/scales/{path.parent.name}/"] = f"/{directory}/scales/{path.parent.name}/"
-            self.assertEqual(len(targets), 19)
+            self.assertEqual(len(targets), 20)
             self.assertTrue((root / directory / "handpan-101/index.html").is_file())
             targets["/handpan-101/"] = f"/{directory}/handpan-101/"
             expected[script] = targets
@@ -604,7 +613,7 @@ class JapaneseCohortTest(unittest.TestCase):
             gen.SITE_DIR = tmp
             self.addCleanup(setattr, gen, "SITE_DIR", old)
             rows = world()["rows"]
-            slugs = gen.guide_slugs(rows)
+            slugs = gen.guide_slugs(rows) - {EXACT}
             for slug in sorted(slugs):
                 copy = Path(gen.copy_path(slug, "ja"))
                 copy.parent.mkdir(parents=True)
@@ -656,7 +665,7 @@ class GermanCohortTest(unittest.TestCase):
             app = Path(tmp, "index.html")
             app.write_text("const LOCALIZED_CHART_ROUTES = {};\n", encoding="utf-8")
             rows = world()["rows"]
-            slugs = set(world()["by"]) | {"neotone", "f-sharp-serenity-neotone"}
+            slugs = (set(world()["by"]) - {EXACT}) | {"neotone", "f-sharp-serenity-neotone"}
             for slug in sorted(slugs):
                 copy = Path(tmp, "scales", slug, "copy.de.json")
                 copy.parent.mkdir(parents=True)

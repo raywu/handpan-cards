@@ -7,7 +7,7 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -1705,7 +1705,6 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
+@@ -1428,7 +1428,6 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
    /* The safe-area padding is an on-screen notch reservation and has no meaning
       on paper; left in, it shifts every page by the device's insets. */
    body{margin:0; padding:0; background:#fff; display:block}
