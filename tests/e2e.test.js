@@ -1976,6 +1976,142 @@ function run() {
     }
   });
 
+  async function prepareListingRouteWitness() {
+    await freshLoad();
+    await b.setViewport(1440, 900, false);
+    await b.eval(`
+      window.listingFinishes = [];
+      window.listingHandoffs = [];
+      composeListingImage = () => new Promise(resolve => window.listingFinishes.push(resolve));
+      HTMLAnchorElement.prototype.click = function () { window.listingHandoffs.push(this.download); };
+      document.getElementById("listing-image-download").scrollIntoView({ block: "nearest" });
+      return true;`);
+    await b.click("#listing-image-download");
+    await b.waitFor("window.listingFinishes.length === 1");
+  }
+
+  async function settleListingAtRawRoute(hash) {
+    await b.eval(`
+      history.replaceState(history.state, "", ${JSON.stringify(hash)});
+      window.listingFinishes[0](new Blob([]));
+      return true;`);
+    await b.waitFor('!document.getElementById("listing-image-download").hasAttribute("aria-disabled")');
+  }
+
+  test("Marketplace: ignored raw destinations preserve the still-visible download", async () => {
+    try {
+      for (const fragment of ["#edit-x", "#about", "#deck=no-such-scale", "#account", "#s=invalid-share"]) {
+        await prepareListingRouteWitness();
+        await settleListingAtRawRoute(fragment);
+        assert.deepEqual(await b.eval("return [location.hash, selectedDeck().id, window.listingHandoffs]"),
+          [fragment, "kurd", ["d-kurd-10-layout.png"]], fragment + ": the current layout still owns the download");
+        await b.eval('dispatchEvent(new PopStateEvent("popstate", {state: history.state})); dispatchEvent(new HashChangeEvent("hashchange")); return true;');
+        await b.click("#listing-image-download");
+        await b.waitFor("window.listingFinishes.length === 2");
+        await b.eval("window.listingFinishes[1](new Blob([])); return true;");
+        await b.waitFor("window.listingHandoffs.length === 2");
+        assert.deepEqual(await b.eval("return window.listingHandoffs"), ["d-kurd-10-layout.png", "d-kurd-10-layout.png"]);
+      }
+    } finally {
+      await b.setViewport(900, 900, false);
+      await freshLoad();
+    }
+  });
+
+  test("Marketplace: app-owned Edit clears busy state and leaves a fresh download usable", async () => {
+    try {
+      await prepareListingRouteWitness();
+      const activeScale = "#decks .chip.on";
+      await b.eval(`document.querySelector(${JSON.stringify(activeScale)}).scrollIntoView({block:"nearest"}); return true;`);
+      await b.click(activeScale);
+      await b.waitFor('!document.getElementById("scale-sheet").hidden');
+      const status = await b.eval(`return [document.getElementById("listing-image-status").textContent,
+        document.getElementById("listing-image-download").getAttribute("aria-disabled")];`);
+      assert.deepEqual(status, ["", null], "opening Edit retires the busy state before the old result resolves");
+      await b.click("#editor-back");
+      await b.waitFor('document.getElementById("scale-sheet").hidden');
+      await b.click("#listing-image-download");
+      await b.waitFor("window.listingFinishes.length === 2");
+      await b.eval("window.listingFinishes[0](new Blob([])); return true;");
+      assert.deepEqual(await b.eval(`return [window.listingHandoffs.length,
+        document.getElementById("listing-image-download").getAttribute("aria-disabled")];`), [0, "true"]);
+      await b.eval("window.listingFinishes[1](new Blob([])); return true;");
+      await b.waitFor("window.listingHandoffs.length === 1");
+      assert.deepEqual(await b.eval("return window.listingHandoffs"), ["d-kurd-10-layout.png"]);
+    } finally {
+      await b.setViewport(900, 900, false);
+      await freshLoad();
+    }
+  });
+
+  test("Marketplace: working raw destinations take ownership before their handlers", async () => {
+    try {
+      for (const [fragment, entered] of [
+        ["#add", "pageOpen"], ["#account", 'subpage === "account"'],
+        ["#export", 'subpage === "export"'], ["#deck=d-amara-9", 'selectedDeck().id === "amara"'],
+      ]) {
+        await prepareListingRouteWitness();
+        if (fragment === "#account") {
+          await b.eval(`syncStoreToken = () => "listing-fixture";
+            window.fetch = () => Promise.reject(new Error("Account fixture has no transport"));
+            return true;`);
+          assert.equal(await b.eval("return syncActive()"), true, "the Account fixture is available");
+        }
+        await settleListingAtRawRoute(fragment);
+        assert.deepEqual(await b.eval("return window.listingHandoffs"), [], fragment + ": the old layout cannot download");
+        await b.eval('dispatchEvent(new HashChangeEvent("hashchange")); return true;');
+        await b.waitFor(entered);
+      }
+    } finally {
+      await b.setViewport(900, 900, false);
+      await freshLoad();
+    }
+  });
+
+  test("Marketplace: a legacy link for the current layout preserves an active download", async () => {
+    const legacy = "1A4GpAI11Co13D214D215D216D217D211D213DGeo2JC9CGbKPNDq84HbOsiAjkBNKG";
+    try {
+      await freshLoad({target: URL + "?listing-legacy-qa=1#s=" + legacy});
+      await b.setViewport(1440, 900, false);
+      await b.waitFor('selectedDeck()?.name === "Test Deck" && location.hash.startsWith("#s=6/")');
+      await b.eval(`
+        window.listingHandoffs = [];
+        composeListingImage = () => new Promise(resolve => { window.resolveListingImage = resolve; });
+        HTMLAnchorElement.prototype.click = function () { window.listingHandoffs.push(this.download); };
+        document.getElementById("listing-image-download").scrollIntoView({ block: "nearest" });
+        return true;`);
+      await b.click("#listing-image-download");
+      await b.waitFor('typeof window.resolveListingImage === "function"');
+      await b.eval(`location.hash = "#s=" + ${JSON.stringify(legacy)}; window.resolveListingImage(new Blob([])); return true;`);
+      await b.waitFor('location.hash.startsWith("#s=6/")');
+      assert.deepEqual(await b.eval("return window.listingHandoffs"), ["test-deck-layout.png"]);
+    } finally {
+      await b.setViewport(900, 900, false);
+      await freshLoad();
+    }
+  });
+
+  test("Marketplace: a route to Export cancels the old image before the overlay event", async () => {
+    try {
+      await freshLoad();
+      await b.setViewport(1440, 900, false);
+      await b.eval(`
+        window.listingHandoffs = [];
+        composeListingImage = () => new Promise(resolve => { window.resolveListingImage = resolve; });
+        HTMLAnchorElement.prototype.click = function () { window.listingHandoffs.push(this.download); };
+        document.getElementById("listing-image-download").scrollIntoView({ block: "nearest" });
+        return true;`);
+      await b.click("#listing-image-download");
+      await b.waitFor('typeof window.resolveListingImage === "function"');
+      await b.eval('location.hash = "#export"; window.resolveListingImage(new Blob([])); return true;');
+      await b.waitFor('document.getElementById("settings-panel").inert');
+      assert.deepEqual(await b.eval("return window.listingHandoffs"), []);
+    } finally {
+      await b.setViewport(900, 900, false);
+      await freshLoad();
+    }
+  });
+
   test("Marketplace: a held incoming share prevents stale and new exports until its deck opens", async () => {
     const prepare = async () => {
       await freshLoad();
@@ -2003,12 +2139,14 @@ function run() {
         return true;`);
       await b.click("#listing-image-download");
       await b.waitFor("window.listingFinishes.length === 1");
-      await b.eval('location.hash = "#s=" + window.incomingListingCode; return true;');
+      await b.eval(`
+        location.hash = "#s=" + window.incomingListingCode;
+        window.listingFinishes[0].resolve(new Blob([]));
+        return true;`);
       await b.waitFor('typeof window.finishShareImport === "function"');
     };
     try {
       await prepare();
-      await b.eval("window.listingFinishes[0].resolve(new Blob([])); return true;");
       assert.equal(await b.eval("return window.listingHandoffs.length"), 0, "old deck cannot download during import");
       await b.click("#listing-image-download");
       assert.deepEqual(await b.eval(`return [window.listingFinishes.length, window.listingHandoffs.length,
@@ -2025,6 +2163,22 @@ function run() {
       await b.eval("window.listingFinishes[2].resolve(new Blob([])); return true;");
       await b.waitFor("window.listingHandoffs.length === 1");
       assert.deepEqual(await b.eval("return window.listingHandoffs"), ["incoming-fixture-layout.png"]);
+
+      await prepare();
+      await b.eval(`
+        location.hash = "#export";
+        window.finishShareImport();
+        return true;`);
+      await b.waitFor('subpage === "export" && window.shareImportSettled && listingShareImport === undefined');
+      assert.deepEqual(await b.eval(`return [selectedDeck().name === window.originalListingDeck, pendingRecoveryShare,
+        window.listingHandoffs.length];`), [true, null, 0], "the abandoned share leaves Export and Practice ownership intact");
+      await b.click("#export-close");
+      await b.waitFor('subpage === null && !pendingPop');
+      await b.click("#listing-image-download");
+      await b.waitFor("window.listingFinishes.length === 2");
+      await b.eval("window.listingFinishes[1].resolve(new Blob([])); return true;");
+      await b.waitFor("window.listingHandoffs.length === 1");
+      assert.deepEqual(await b.eval("return window.listingHandoffs"), ["d-kurd-10-layout.png"]);
 
       for (const route of ["back", "invalid"]) {
         await prepare();

@@ -4,10 +4,10 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -9951,7 +9951,7 @@ function generateDeck(text, options, guard) {
- function openShare(text) {
+@@ -13439,7 +13439,7 @@
    const request=++shareRequestGeneration, context=navigationGeneration;
-   const current=()=>request===shareRequestGeneration && context===navigationGeneration;
+   const current=()=>request===shareRequestGeneration && context===navigationGeneration &&
+     (route === undefined || route === location.hash);
 -  pendingRecoveryShare=String(text);
 +  pendingRecoveryShare=null;
    const res = HPE.share.decode(String(text));

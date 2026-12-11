@@ -1,0 +1,14 @@
+# kills: Marketplace: ignored raw destinations preserve the still-visible download
+# suite: node --test --test-name-pattern Marketplace:.ignored.raw.destinations.preserve.the.still-visible.download tests/e2e.test.js
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -14838,7 +14838,7 @@ const listingRoutePending = () => {
+   }
+   if (hash.startsWith(DECK_ROUTE)) return routedDeckId() !== null && hash !== routeFor(selectedDeck());
+   // Only raw fragments that can take over Practice may retire the download.
+-  return !pendingPop && (hash === ADD_ROUTE || hash === EXPORT_ROUTE ||
++  return !pendingPop && (hash === ADD_ROUTE || hash === EXPORT_ROUTE || hash.startsWith(EDIT_ROUTE) ||
+     (hash === ACCOUNT_ROUTE && syncActive()));
+ };
+ const ownsListingImage = state => listingImageState === state && listingSettingsVisible() &&

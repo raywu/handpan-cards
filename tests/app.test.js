@@ -7205,6 +7205,40 @@ describe("share url", () => {
     return {first,d,app:await durableBoot({origin:first.fixtureOrigin,href:PAGE})};
   };
 
+  test("SV-ROUTE-1: a durable share result retires before a newer Export event", async () => {
+    const app = await durableBoot();
+    const locks = app.sandbox.navigator.locks;
+    const request = locks.request;
+    const incoming = "#s=6/(D3)_A3_C4_D4_E4_F4_G4_A4_C5/PUBLIC+PAN+B/0fe2ca";
+    let release;
+    locks.request = function (...args) {
+      const result = request.apply(this, args);
+      if (args[0] !== "handpan-cards:saved-scales:v1") return result;
+      return result.then(value => new Promise(resolve => {
+        release = () => resolve(value);
+        app.sandbox.listingImportWritten = true;
+      }));
+    };
+    try {
+      app.hashchange(incoming);
+      await app.waitFor("globalThis.listingImportWritten === true");
+      assert.match(savedRaw(app), /PUBLIC PAN B/, "the real transaction committed before release");
+      app.location.hash = "#export";
+      release();
+      await app.waitFor("listingShareImport === undefined");
+      assert.strictEqual(app.location.hash, "#export", "the unhandled newer route retains the address");
+      assert.strictEqual(app.currentDeck().id, "kurd", "the expired UI request cannot select the written scale");
+      assert.strictEqual(app.get("pendingRecoveryShare"), null, "the expired import cannot remain available for recovery");
+      assert.strictEqual(app.get("subpage"), null, "the routing event has not been dispatched");
+      app.hashchange("#export", { force: true });
+      assert.strictEqual(app.get("subpage"), "export", "the independent newer route can open normally");
+      assert.match(savedRaw(app), /PUBLIC PAN B/, "retiring the UI request does not undo its transaction");
+    } finally {
+      if (release) release();
+      locks.request = request;
+    }
+  });
+
   test("SV-ROUTE-1: modeled prior preference ACKs and unchanged rereads preserve a pending hash destination", async () => {
     const HIJAZ = "#deck=c-sharp-hijaz-9", PYGMY = "#deck=f-low-pygmy-18";
     const literalShown = (app, id, total, route, label) => {

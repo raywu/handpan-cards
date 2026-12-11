@@ -13435,9 +13435,10 @@ function generateDeck(text, options, guard) {
   const finish = result => result.ok ? { ...built, ...result, value: savedEntries.get(result.instanceId)?.deck || built.value } : result;
   return savedMode === "session" ? finish(commitSavedSession(command)) : commitSaved(command).then(finish);
 }
-function openShare(text) {
+function openShare(text, route) {
   const request=++shareRequestGeneration, context=navigationGeneration;
-  const current=()=>request===shareRequestGeneration && context===navigationGeneration;
+  const current=()=>request===shareRequestGeneration && context===navigationGeneration &&
+    (route === undefined || route === location.hash);
   pendingRecoveryShare=String(text);
   const res = HPE.share.decode(String(text));
   if (!res.ok) { if(current()){pendingRecoveryShare=null;say(reasonText(res), "err");} return res; }
@@ -14825,8 +14826,25 @@ const listingSettingsVisible = () => !settingsPanel.inert && listingImageSetting
 const listingImageEligible = d => Boolean(d?.geom && !d.geom.place);
 const listingSharePending = () => listingShareImport?.generation === navigationGeneration &&
   listingShareImport.hash === location.hash;
+const listingRoutePending = () => {
+  const hash = location.hash;
+  if (hash === lastAcknowledgedRouteHash) return false;
+  if (hash.startsWith(SHARE_PREFIX)) {
+    const current = routeFor(selectedDeck());
+    if (hash === current) return false;
+    const seed = HPE.share.decode(hash.slice(SHARE_PREFIX.length));
+    if (!seed.ok) return false;
+    const canonical = HPE.share.encode(seed.value);
+    return !canonical.ok || SHARE_PREFIX + canonical.value !== current;
+  }
+  if (hash.startsWith(DECK_ROUTE)) return routedDeckId() !== null && hash !== routeFor(selectedDeck());
+  // Only raw fragments that can take over Practice may retire the download.
+  return !pendingPop && (hash === ADD_ROUTE || hash === EXPORT_ROUTE ||
+    (hash === ACCOUNT_ROUTE && syncActive()));
+};
 const ownsListingImage = state => listingImageState === state && listingSettingsVisible() &&
-  !listingSharePending() && state.generation === navigationGeneration && state.deck === selectedDeck();
+  !listingSharePending() && !listingRoutePending() && state.generation === navigationGeneration &&
+  state.deck === selectedDeck();
 
 function paintListingImageStatus() {
   listingImageStatus.textContent = listingImageState ? t(listingImageState.status) : "";
@@ -14917,7 +14935,8 @@ async function composeListingImage(deck) {
 async function downloadImage() {
   const deck = selectedDeck();
   syncListingImage();
-  if (listingImageState?.pending || !listingSettingsVisible() || listingSharePending() || !listingImageEligible(deck)) return;
+  if (listingImageState?.pending || !listingSettingsVisible() || listingSharePending() ||
+      listingRoutePending() || !listingImageEligible(deck)) return;
 
   const request = { deck, generation: navigationGeneration, pending: true, status: "listing_image.preparing" };
   listingImageState = request;
@@ -20638,7 +20657,8 @@ savedSnapshotListener=event=>{
     // A navigation fragment can precede its hashchange handler. Snapshot
     // publication must not replace that destination with the previous scale.
     const pendingRoute = location.hash !== lastAcknowledgedRouteHash &&
-      (location.hash.indexOf(DECK_ROUTE) === 0 || location.hash.indexOf(SHARE_PREFIX) === 0);
+      (location.hash.indexOf(DECK_ROUTE) === 0 || location.hash.indexOf(SHARE_PREFIX) === 0 ||
+       (listingShareImport && listingRoutePending()));
     if (!pendingRoute) syncRoute();
   }
   if(focusedTag && !focusedRemoved){
@@ -22035,10 +22055,13 @@ window.addEventListener("hashchange", async () => {
         listingShareImport = incoming;
         cancelListingImage();
         try {
-          await openShare(code);
-          if (listingShareImport !== incoming) return;
+          await openShare(code, incoming.hash);
+          if (listingShareImport !== incoming || (location.hash !== incoming.hash && location.hash !== routeFor(deck()))) return;
         } finally {
-          if (listingShareImport === incoming) listingShareImport = undefined;
+          if (listingShareImport === incoming) {
+            if (location.hash !== incoming.hash && pendingRecoveryShare === incoming.code) pendingRecoveryShare = null;
+            listingShareImport = undefined;
+          }
         }
       }
     }
