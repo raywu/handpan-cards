@@ -1,0 +1,14 @@
+# kills: Marketplace: unpublished durable share retains its Settings recovery message
+# suite: node --test --test-name-pattern Marketplace:.unpublished.durable.share tests/e2e.test.js
+# Lose the acknowledged-but-unpublished share when Settings retires its navigation context.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -13656,7 +13656,6 @@ function openShare(text, route) {
+     const publication = built.ok && built.published === false ? { persistence: built.persistence } : null;
+     if (!current()) {
+       // Settings can retire the view while this request still owns the exact recovery link.
+-      if (publication && rememberListingShare(publication)) syncListingImage();
+       if (!built.ok && !built.reason && !built.code && rememberListingShare()) {
+         say(t("saved.importFailure"), "err");
+       }

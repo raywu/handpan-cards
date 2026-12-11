@@ -36,6 +36,7 @@ import os
 import re
 import subprocess
 import sys
+from html.parser import HTMLParser
 from pathlib import Path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -66,6 +67,8 @@ NEOTONE_ROW = os.path.join(ROOT, "tools", "neotone_page.json")
 NEOTONE_FIXTURE = os.path.join(ROOT, "tests", "fixtures", "neotone_page_v1.json")
 NEOTONE_SLUG = "neotone"
 SERENITY_SLUG = "f-sharp-serenity-neotone"
+SHARE_IMAGE_MANIFEST = Path(ROOT) / "scales/og/manifest.json"
+SHARE_IMAGE_SLUGS = frozenset(("d-kurd-10", SERENITY_SLUG))
 NEOTONE_SLUGS = (NEOTONE_SLUG, SERENITY_SLUG)
 SERENITY_NAME = "F# Serenity"
 SERENITY_VIDEO = "https://www.youtube.com/shorts/9nxKowdOFwE"
@@ -461,7 +464,145 @@ def hreflang(rel, scripts):
     return "".join('<link rel="alternate" hreflang="%s" href="%s">\n' % pair for pair in pairs)
 
 
-def head(title, description, og_description, url, theme, brand=True, script="en", alternates=""):
+def share_images(required=False):
+    if not SHARE_IMAGE_MANIFEST.exists() and not required:
+        return {}
+    manifest = json.loads(SHARE_IMAGE_MANIFEST.read_text(encoding="utf-8"))
+    images = manifest["images"]
+    if manifest["version"] != 1 or set(images) != SHARE_IMAGE_SLUGS:
+        raise ValueError("share images require the complete public guide cohort")
+    for slug, image in images.items():
+        digest = image["sha256"]
+        path = f"scales/og/{slug}.{digest[:16]}.png"
+        if (not re.fullmatch(r"[0-9a-f]{64}", digest) or image["asset"] != path or
+                (image["width"], image["height"]) != (1200, 630) or
+                not isinstance(image["alt"], str) or not image["alt"].strip()):
+            raise ValueError(f"invalid share image metadata for {slug}")
+    return images
+
+
+SHARE_IMAGE_LOCALES = {"en": "", "de": "de", "ja": "ja", "zh-Hant": "zh-hant", "zh-Hans": "zh-hans"}
+SHARE_IMAGE_ALT = Path(ROOT) / "tools" / "share_image_alt.json"
+
+
+@functools.lru_cache(maxsize=1)
+def share_image_alt_copy():
+    copy = json.loads(SHARE_IMAGE_ALT.read_text(encoding="utf-8"))
+    if set(copy) != set(SHARE_IMAGE_LOCALES):
+        raise ValueError("share image alt requires every public guide locale")
+    for lang, images in copy.items():
+        if set(images) != SHARE_IMAGE_SLUGS or any(not isinstance(value, str) or not value.strip()
+                                                   for value in images.values()):
+            raise ValueError(f"incomplete share image alt text for {lang}")
+    return copy
+
+
+def share_image_metadata(image, slug, script):
+    return (
+        ("property", "og:image", SITE + image["asset"]),
+        ("property", "og:image:type", "image/png"),
+        ("property", "og:image:width", str(image["width"])),
+        ("property", "og:image:height", str(image["height"])),
+        ("property", "og:image:alt", share_image_alt_copy()[script][slug]),
+        ("name", "twitter:card", "summary_large_image"),
+    )
+
+
+def share_image_tags(image, slug, script):
+    return [f'<meta {attr}="{key}" content="{esc(value)}">\n'
+            for attr, key, value in share_image_metadata(image, slug, script)]
+
+
+class ShareImageHead(HTMLParser):
+    HEAD_TEXT = {"title", "style", "script", "noscript", "noframes"}
+    HEAD_VOID = {"base", "basefont", "bgsound", "link", "meta"}
+
+    def __init__(self):
+        super().__init__()
+        self.in_head = False
+        self.head_closed = False
+        self.template_depth = 0
+        self.head_text = None
+        self.tags = []
+
+    def handle_starttag(self, tag, attrs):
+        if self.head_closed or self.head_text:
+            return
+        if self.template_depth:
+            if tag == "template":
+                self.template_depth += 1
+            elif tag in self.HEAD_TEXT:
+                self.head_text = tag
+            return
+        if not self.in_head:
+            self.in_head = tag == "head"
+            self.head_closed = tag not in ("html", "head")
+            return
+        if tag in self.HEAD_TEXT:
+            self.head_text = tag
+        elif tag == "template":
+            self.template_depth = 1
+        elif tag == "meta":
+            self.collect_meta(attrs)
+        elif tag not in self.HEAD_VOID and tag not in ("html", "head"):
+            self.head_closed = True
+
+    def handle_startendtag(self, tag, attrs):
+        # In HTML a slash on a non-void start tag does not close the element.
+        self.handle_starttag(tag, attrs)
+
+    def handle_endtag(self, tag):
+        if self.head_text:
+            if self.head_text == tag:
+                self.head_text = None
+        elif self.template_depth:
+            if tag == "template":
+                self.template_depth -= 1
+        elif tag in ("head", "body", "html", "br"):
+            self.head_closed = True
+
+    def handle_data(self, data):
+        if not self.head_text and not self.template_depth and data.strip(" \t\r\n\f"):
+            self.head_closed = True
+
+    def collect_meta(self, attrs):
+        relevant = [(name, value) for name, value in attrs if name in ("property", "name", "content")]
+        keys = []
+        for name, value in relevant:
+            key = (value or "").lower()
+            if name == "property" and (key == "og:image" or key.startswith("og:image:")):
+                keys.append((name, value))
+            elif name == "name" and key == "twitter:card":
+                keys.append((name, value))
+        if not keys:
+            return
+        attributes = dict(relevant)
+        if len(attributes) != len(relevant) or len(keys) != 1:
+            raise ValueError("ambiguous share image metadata attributes")
+        name, key = keys[0]
+        self.tags.append((name, key, attributes.get("content")))
+
+
+def preflight_share_images():
+    images = share_images(required=True)
+    for script, directory in SHARE_IMAGE_LOCALES.items():
+        for slug, image in images.items():
+            page = Path(SITE_DIR) / directory / "scales" / slug / "index.html"
+            if not page.is_file():
+                raise ValueError(f"missing localized share image guide {page}")
+            head = ShareImageHead()
+            try:
+                head.feed(page.read_text(encoding="utf-8"))
+                head.close()
+            except ValueError as error:
+                raise ValueError(f"invalid share image metadata in {page}: {error}") from error
+            # Crawler precedence depends on the order and count of the metadata.
+            if head.tags != list(share_image_metadata(image, slug, script)):
+                raise ValueError(f"share image metadata is missing or stale in {page}")
+    return 0
+
+
+def head(title, description, og_description, url, theme, brand=True, script="en", alternates="", share_slug=None):
     zh = script != "en"
     out = ['<!doctype html>\n<html lang="%s">\n<head>\n<meta charset="utf-8">\n'
            '<meta name="viewport" content="width=device-width, initial-scale=1">\n' % script]
@@ -477,7 +618,11 @@ def head(title, description, og_description, url, theme, brand=True, script="en"
     out.append('<meta property="og:title" content="%s">\n' % html.escape(title))
     out.append('<meta property="og:description" content="%s">\n' % html.escape(og_description))
     if brand:
-        out.append('<meta property="og:image" content="%sog.png">\n' % SITE)
+        image = share_images().get(share_slug) if share_slug in SHARE_IMAGE_SLUGS else None
+        if image:
+            out.extend(share_image_tags(image, share_slug, script))
+        else:
+            out.append('<meta property="og:image" content="%sog.png">\n' % SITE)
         out.append('<meta property="og:site_name" content="Handpan Theory">\n')
     out.append('<meta name="theme-color" content="%s">\n' % theme)
     if zh:
@@ -719,6 +864,12 @@ CUSTOM_SCALE_CSS = """main{gap:clamp(26px,5vw,58px)}
 .guide-section ol{margin:0;padding-inline-start:1.35em}
 .guide-section li+li{margin-top:.65em}
 .guide-listing{margin:0;padding:12px 16px;background:#ebe6db;border-radius:12px;overflow-wrap:anywhere}
+.guide-sell-action{margin-top:14px}
+.guide-sell-return{margin-top:8px}
+.guide-listing-example{margin:20px 0 0;max-width:360px}
+.guide-listing-example img{display:block;width:100%;height:auto;border-radius:12px}
+.guide-listing-example figcaption{margin-top:6px;font-size:.875rem}
+.guide-sell-link{margin:22px 0 5px}
 .guide-listing-heading{margin-top:14px;margin-bottom:6px;font-weight:700}
 .guide-example-link{display:inline-flex;align-items:center;min-width:44px;min-height:44px;margin-top:5px}
 .guide-listing-link{display:block;inline-size:fit-content;max-inline-size:100%;min-height:44px;margin-top:5px;overflow-wrap:anywhere}
@@ -760,7 +911,16 @@ def custom_scale_page(lang, copy, row, data):
         progression_html(row, data, player_labels),
         f'<a class="guide-example-link" href="{practice_href}">{esc(copy["open_sample"])}</a></div></section>\n',
         f'<section class="guide-section" aria-labelledby="guide-sell"><h2 id="guide-sell">{esc(copy["sell"])}</h2>\n',
-        f'<p>{esc(copy["share"])}</p>\n<p class="guide-listing-heading">{esc(copy["listing_heading"])}</p>\n',
+        f'<p>{esc(copy["listing_intro"])}</p>\n<ol>\n',
+        "".join(f'<li>{esc(copy[step])}</li>\n' for step in ("listing_enter", "listing_download", "listing_add")),
+        '</ol>\n',
+        f'<p class="guide-sell-action"><a class="guide-cta" href="{entry}#add">{esc(copy["listing_map"])}</a></p>\n',
+        f'<p class="guide-sell-return">{esc(copy["listing_return"])}</p>\n',
+        '<figure class="guide-listing-example">\n',
+        f'<img src="/brand/d-kurd-10-listing.png" width="1200" height="1200" loading="lazy" alt="{esc(copy["listing_alt"])}">\n',
+        f'<figcaption>{esc(copy["listing_caption"])}</figcaption>\n</figure>\n',
+        f'<h3 class="guide-sell-link">{esc(copy["playable_heading"])}</h3>\n',
+        f'<p>{esc(copy["playable_copy"])}</p>\n<p class="guide-listing-heading">{esc(copy["listing_heading"])}</p>\n',
         f'<blockquote class="guide-listing">{esc(copy["listing"])}<br>\n',
         f'<a class="guide-listing-link" href="{share_href}">{share_href}</a></blockquote></section>\n',
         f'<nav class="guide-languages" aria-label="{html.escape(copy["languages"])}"><ul>\n',
@@ -902,7 +1062,12 @@ def card_html(row, data, c, i, n, z=None):
     css = CARD_CSS % {"root": colors["root"], "frame": colors["ga"]}
     if "profile" in row or row.get("exact_share"):
         css += PAN_TEXT_CSS
-        c = dict(c, svg=c["svg"].replace(' text-anchor="middle"', "").replace(' font-family="Nunito Sans, sans-serif"', ""))
+        svg = c["svg"].replace(' text-anchor="middle"', "").replace(' font-family="Nunito Sans, sans-serif"', "")
+        if row["slug"] == SERENITY_SLUG and z is None:
+            # HTML puts inline SVG in the SVG namespace without a declaration.
+            # Omit the repeated declaration to keep Serenity within its page budget.
+            svg = svg.replace(' xmlns="http://www.w3.org/2000/svg"', "", 1)
+        c = dict(c, svg=svg)
     if c["bottom"]:
         css += BADGE_CSS
     # The stylesheet repeats for each card. Omit separators between closed rules
@@ -1085,7 +1250,8 @@ def render(row, data, rows_by_slug, copy, alt=None, script="en", avail=None):
     if not frozen:
         avail = avail if avail is not None else discover(list(rows_by_slug.values()))
         alternates = hreflang("scales/%s/" % row["slug"], [sc for sc in SCALE_PAGE_SCRIPTS if row["slug"] in avail.get(sc, ())])
-    out = head(title, description, og_description, url, light, brand=not frozen, alternates=alternates)
+    out = head(title, description, og_description, url, light, brand=not frozen, alternates=alternates,
+               share_slug=row["slug"])
     out.append("<style>\n" + CSS_HEAD.replace("@LIGHT@", light).replace("@DARK@", dark) + CSS_EXTRA
                + (NEO_TABLE_CSS if neo else "") + "</style>\n")
     if row["slug"] == SERENITY_SLUG:
@@ -1224,7 +1390,7 @@ def render_zh(row, data, rows_by_slug, copy, alt, script, avail):
     title = copy["title"]
     light, dark = row["accent_light"], row["accent_dark"]
     out = head(title, copy["description"], copy["description"], url, light, script=script,
-               alternates=hreflang("scales/%s/" % row["slug"], scripts))
+               alternates=hreflang("scales/%s/" % row["slug"], scripts), share_slug=row["slug"])
     css = CSS_HEAD.replace("@LIGHT@", light).replace("@DARK@", dark) + CSS_EXTRA
     out.append("<style>\n" + zh_css(css + (NEO_TABLE_CSS if neo else ""), script) + "</style>\n")
     crumb = z["crumb_page"].format(name=name)
@@ -1508,6 +1674,11 @@ def lang_of(argv):
 
 
 def main(argv):
+    if argv == ["--share-images-preflight"]:
+        try:
+            return preflight_share_images()
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            raise SystemExit(f"gen_scale_page: {error}") from error
     if "--custom-scale" in argv:
         if any(arg not in ("--custom-scale", "--check") for arg in argv):
             raise SystemExit("gen_scale_page: --custom-scale accepts only --check")

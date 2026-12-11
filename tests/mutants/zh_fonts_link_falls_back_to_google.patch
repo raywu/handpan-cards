@@ -4,8 +4,8 @@
 diff --git a/tools/gen_scale_page.py b/tools/gen_scale_page.py
 --- a/tools/gen_scale_page.py
 +++ b/tools/gen_scale_page.py
-@@ -264,7 +264,7 @@
-         out.append('<meta property="og:image" content="%sog.png">\n' % SITE)
+@@ -494,7 +494,7 @@
+             out.append('<meta property="og:image" content="%sog.png">\n' % SITE)
          out.append('<meta property="og:site_name" content="Handpan Theory">\n')
      out.append('<meta name="theme-color" content="%s">\n' % theme)
 -    if zh:

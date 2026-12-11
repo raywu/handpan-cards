@@ -1,0 +1,22 @@
+{
+  "en": {
+    "d-kurd-10": "D Kurd 10 handpan layout with Dm highlighted",
+    "f-sharp-serenity-neotone": "F# Serenity Neotone handpan layout with F#m highlighted"
+  },
+  "de": {
+    "d-kurd-10": "Tonanordnung der D Kurd 10 mit hervorgehobenem Dm",
+    "f-sharp-serenity-neotone": "Tonanordnung der F# Serenity Neotone mit hervorgehobenem F#m"
+  },
+  "ja": {
+    "d-kurd-10": "D Kurd 10 の音の配置。Dm の構成音を強調表示",
+    "f-sharp-serenity-neotone": "F# Serenity Neotone の音の配置。F#m の構成音を強調表示"
+  },
+  "zh-Hant": {
+    "d-kurd-10": "D Kurd 10 手碟的音位配置，突顯 Dm 和弦的組成音",
+    "f-sharp-serenity-neotone": "F# Serenity Neotone 手碟的音位配置，突顯 F#m 和弦的組成音"
+  },
+  "zh-Hans": {
+    "d-kurd-10": "D Kurd 10 手碟的音位布局，突出显示 Dm 和弦的音",
+    "f-sharp-serenity-neotone": "F# Serenity Neotone 手碟的音位布局，突出显示 F#m 和弦的音"
+  }
+}

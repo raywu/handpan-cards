@@ -1,0 +1,13 @@
+# suite: node --test --test-name-pattern=preview.revalidates.its.destination.after.the.renderer.closes tests/gen_share_images.test.js
+# kills: preview revalidates its destination after the renderer closes
+# An awaited render can outlive the actual external destination's identity.
+diff --git a/tools/gen_share_images.cjs b/tools/gen_share_images.cjs
+--- a/tools/gen_share_images.cjs
++++ b/tools/gen_share_images.cjs
+@@ -218,6 +218,5 @@ async function generate(directory, checkPreviewDestination) {
+   // Verify the bound path again after the asynchronous browser work and before
+   // entering the synchronous publication phase.
+-  checkPreviewDestination?.();
+   publishCohort(directory, raster, rendered, { preview });
+   console.log(`${preview ? "no_ci preview" : "Share image cohort"}: ${rendered.length} byte-stable PNGs, Chromium ${raster.version} (${raster.platform}/${raster.arch})`);
+ }

@@ -4,8 +4,11 @@
 diff --git a/tools/probe/panel_fit.js b/tools/probe/panel_fit.js
 --- a/tools/probe/panel_fit.js
 +++ b/tools/probe/panel_fit.js
-@@ -159,3 +159,3 @@
+@@ -172,6 +172,6 @@
+   const replayGrowth = replay ? Math.max(0, Math.min(c.needed - replay.neededWithout, replay.footprint)) : 0;
+
    // 1 fit
--  if (c.needed > Math.max(b.needed + allowance + footerGridAllowance + resA + aboutA + langA + backupA + pitchGrowth + replayGrowth, avail) + FIT_TOL) {
-+  if (false && c.needed > Math.max(b.needed + allowance + footerGridAllowance + resA + aboutA + langA + backupA + pitchGrowth + replayGrowth, avail) + FIT_TOL) {
+-  if (c.needed > Math.max(b.needed + allowance + footerGridAllowance + resA + aboutA + langA + backupA + pitchGrowth + listingGrowth + replayGrowth, avail) + FIT_TOL) {
++  if (false && c.needed > Math.max(b.needed + allowance + footerGridAllowance + resA + aboutA + langA + backupA + pitchGrowth + listingGrowth + replayGrowth, avail) + FIT_TOL) {
      out.rule1.fail.push(offender(id, `${c.needed.toFixed(1)} / ${b.needed.toFixed(1)} / ${avail.toFixed(1)}`));
+   }
