@@ -4,11 +4,9 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -12328,7 +12328,6 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden)reconcileS
- function selectDeck(wanted, persist = true, trackSelection = true) {
-   navigationGeneration++;
+@@ -14608,5 +14608,4 @@
    pendingRecoveryShare=null;
+   listingFailedShare = undefined;
 -  retireLinkUI();
    if (typeof wanted === "string") wanted = savedEntries.has(wanted) ? {kind:"saved",id:wanted} : {kind:"builtin",id:wanted};
    const a = document.activeElement;
-   const pillFocused = a?.id === "strip-add";

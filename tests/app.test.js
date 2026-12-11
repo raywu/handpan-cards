@@ -4184,6 +4184,30 @@ describe("panel fit judge", () => {
     assert.deepEqual(failures(alreadyAdded, candidate), [1, 1, 1], "the rollout allowance expires");
   });
 
+  test("panel fit accepts only the measured, reachable first rollout of the listing control", () => {
+    const base = withControl(cell({ needed: 440 }), "print-download", ctl(430));
+    const next = withControl(withControl(base, "print-download", ctl(525)), "listing-image-download", ctl(502));
+    const listingImage = {
+      footprint: 100, neededWithout: 440, reachable: true,
+      bottomsWithout: { "print-download": 430 },
+    };
+    const candidate = { ...next, needed: 535, listingImage };
+    const compare = (b, c) => judge(b, c, { refRendered: [...ref, "print-download", "listing-image-download"] });
+    const failures = (b, c) => {
+      const r = compare(b, c);
+      return [r.rule1.fail.length, r.rule2.fail.length, r.rule3.fail.length];
+    };
+
+    assert.deepEqual(failures(base, candidate), [0, 0, 0]);
+    assert.deepEqual(failures(base, { ...candidate, listingImage: { ...listingImage, footprint: 145 } }), [1, 1, 1]);
+    assert.deepEqual(failures(base, { ...candidate, listingImage: { ...listingImage, reachable: false } }), [1, 1, 1]);
+    assert.deepEqual(failures({ ...base, listingImage }, candidate), [1, 1, 1]);
+    const unrelated = withControl(candidate, "deck-add", ctl(520));
+    assert.equal(compare(base, unrelated).rule2.fail.length, 1);
+    const alreadyMoved = { ...candidate, listingImage: { ...listingImage, bottomsWithout: { "print-download": 522 } } };
+    assert.equal(compare(base, alreadyMoved).rule2.fail.length, 1);
+  });
+
   test("panel fit allows only a reachable Replay row and its measured Language displacement", () => {
     const base = withControl(withControl(cell({ needed: 495 }), "ftue-replay", ctl(490)), "lang-select", ctl(490));
     const replayRow = { footprint: 50, reachable: true, neededWithout: 495, languageBottomWithout: 490 };
@@ -4706,7 +4730,7 @@ describe("SB sandbox contract", () => {
     const code = html.slice(html.indexOf("const DECKS"));
     const looked = new Set([...code.matchAll(/(?:getElementById|\$)\("([^"]+)"\)/g)].map((m) => m[1]));
     const staticStrings = code.slice(code.indexOf("const STATIC_STRINGS = ["), code.indexOf("const staticBound"));
-    for (const match of staticStrings.matchAll(/\["#([\w-]+)", null, "support\.label"\]/g)) {
+    for (const match of staticStrings.matchAll(/\["#([\w-]+)", null, "(?:support\.label|listing_image\.benefit)"\]/g)) {
       looked.add(match[1]);
     }
     const problems = [];
@@ -6659,7 +6683,7 @@ describe("discoverability: structured data", () => {
     const bad = /Handpan Chords|Handpan Chord Cards/;
     const files = ["404.html", "scales/index.html", "handpan-101/index.html", "llms.txt", "README.md"];
     for (const d of fs.readdirSync(path.join(root, "scales"), { withFileTypes: true })) {
-      if (d.isDirectory()) files.push(`scales/${d.name}/index.html`);
+      if (d.isDirectory() && d.name !== "og") files.push(`scales/${d.name}/index.html`);
     }
     for (const f of files) {
       const src = fs.readFileSync(path.join(root, f), "utf8").replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/g, "");
@@ -7180,6 +7204,97 @@ describe("share url", () => {
     const first=await durableBoot(),d=await makeCustom(first);
     return {first,d,app:await durableBoot({origin:first.fixtureOrigin,href:PAGE})};
   };
+
+  test("SV-ROUTE-2: a durable share result retires before a newer Export event", async () => {
+    const app = await durableBoot();
+    const locks = app.sandbox.navigator.locks;
+    const request = locks.request;
+    const incoming = "#s=6/(D3)_A3_C4_D4_E4_F4_G4_A4_C5/PUBLIC+PAN+B/0fe2ca";
+    let release;
+    locks.request = function (...args) {
+      const result = request.apply(this, args);
+      if (args[0] !== "handpan-cards:saved-scales:v1") return result;
+      return result.then(value => new Promise(resolve => {
+        release = () => resolve(value);
+        app.sandbox.listingImportWritten = true;
+      }));
+    };
+    try {
+      app.hashchange(incoming);
+      await app.waitFor("globalThis.listingImportWritten === true");
+      assert.match(savedRaw(app), /PUBLIC PAN B/, "the real transaction committed before release");
+      app.location.hash = "#export";
+      release();
+      await app.waitFor("listingShareImport === undefined");
+      assert.strictEqual(app.location.hash, "#export", "the unhandled newer route retains the address");
+      assert.strictEqual(app.currentDeck().id, "kurd", "the expired UI request cannot select the written scale");
+      assert.strictEqual(app.get("pendingRecoveryShare"), null, "the expired import cannot remain available for recovery");
+      assert.strictEqual(app.get("subpage"), null, "the routing event has not been dispatched");
+      app.hashchange("#export", { force: true });
+      assert.strictEqual(app.get("subpage"), "export", "the independent newer route can open normally");
+      assert.match(savedRaw(app), /PUBLIC PAN B/, "retiring the UI request does not undo its transaction");
+    } finally {
+      if (release) release();
+      locks.request = request;
+    }
+  });
+
+  test("SV-ROUTE-3: opening Settings retires a held import and restores the displayed route", async () => {
+    const app = await durableBoot();
+    const locks = app.sandbox.navigator.locks;
+    const request = locks.request;
+    const incoming = "#s=6/(D3)_A3_C4_D4_E4_F4_G4_A4_C5/PUBLIC+PAN+B/0fe2ca";
+    const downloads = [];
+    let release;
+    locks.request = function (...args) {
+      const result = request.apply(this, args);
+      if (args[0] !== "handpan-cards:saved-scales:v1") return result;
+      return result.then(value => new Promise(resolve => {
+        release = () => resolve(value);
+        app.sandbox.listingImportWritten = true;
+      }));
+    };
+    try {
+      app.hashchange(incoming);
+      await app.waitFor("globalThis.listingImportWritten === true");
+      assert.match(savedRaw(app), /PUBLIC PAN B/);
+      app.els["settings-trigger"].dispatchEvent({ type: "click", isTrusted: true });
+      assert.deepStrictEqual([app.get("panelOpen"), app.location.hash], [true, incoming]);
+      release();
+      await app.waitFor("listingShareImport === undefined");
+      assert.strictEqual(app.location.hash, "#deck=d-kurd-10", "the shown layout owns the canonical URL");
+      assert.strictEqual(app.get("pendingRecoveryShare"), null, "the retired import has no recovery marker");
+      assert.strictEqual(app.currentDeck().id, "kurd");
+      assert.match(savedRaw(app), /PUBLIC PAN B/, "the completed storage write remains saved");
+      app.sandbox.URL = class extends URL {
+        static createObjectURL() { return "blob:test-download"; }
+        static revokeObjectURL() {}
+      };
+      const document = app.sandbox.document;
+      const make = document.createElement.bind(document);
+      document.body.append = child => document.body.appendChild(child);
+      document.createElement = tag => {
+        const element = make(tag);
+        if (tag === "a") element.click = () => downloads.push(element.download);
+        return element;
+      };
+      app.run(`globalThis.listingCompositionNames = [];
+        composeListingImage = async deck => {
+          globalThis.listingCompositionNames.push(deck.id);
+          return { type: "image/png" };
+        };`);
+      app.els["listing-image-setting"].getClientRects = () => [{}];
+      app.els["listing-image-download"].dispatchEvent({ type: "click", isTrusted: true });
+      await app.waitFor("listingImageState?.pending === false");
+      assert.deepStrictEqual(downloads, ["d-kurd-10-layout.png"]);
+      assert.deepStrictEqual(Array.from(app.get("globalThis.listingCompositionNames")), ["kurd"]);
+      const reopened = await durableBoot({ origin: app.fixtureOrigin, href: "https://example.test/" + app.location.hash });
+      assert.strictEqual(reopened.currentDeck().id, "kurd", "reload opens the displayed layout");
+    } finally {
+      if (release) release();
+      locks.request = request;
+    }
+  });
 
   test("SV-ROUTE-1: modeled prior preference ACKs and unchanged rereads preserve a pending hash destination", async () => {
     const HIJAZ = "#deck=c-sharp-hijaz-9", PYGMY = "#deck=f-low-pygmy-18";
@@ -9686,6 +9801,7 @@ describe("I18N", () => {
     const embedKeys = ["scale", "preparing", "wait", "unavailable", "stale", "https"].map(key => "panel.embed_" + key);
     const pitchDisplayKeys = ["heading", "pitch_colors", "scope", "on", "off"].map(key => "practice_display." + key);
     const fullscreenKeys = ["practice_fullscreen.enter", "practice_fullscreen.exit"];
+    const listingImageKeys = ["action", "benefit", "preparing", "requested", "error"].map(key => "listing_image." + key);
     const aboutResourceKeys = [
       "dialog_heading", "intro", "how", "pick_scale", "flip_card",
       "progression", "presets", "preset_cards", "add_scale", "generate_chords",
@@ -9698,12 +9814,12 @@ describe("I18N", () => {
       "scaleTitle", "completeTitle", "flip", "diagram", "try", "first", "rail", "add",
       "example", "resume", "saved", "choose",
     ].map(key => "ftue." + key);
-    const postBaselineKeys = [...savedKeys, ...addedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys, ...embedKeys];
+    const postBaselineKeys = [...savedKeys, ...addedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys, ...embedKeys, ...listingImageKeys];
     assert.strictEqual(Object.keys(en).length,
       contract.keyCount + postBaselineKeys.length - retiredKeys.length - removedLegacyKeys.length,
       "frozen base plus approved additions and restorations, less retired keys");
     for (const key of restoredFieldKeys) assert.ok(Object.hasOwn(en, key), key + " is a restored field message");
-    for (const key of [...savedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys, ...embedKeys])
+    for (const key of [...savedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys, ...embedKeys, ...listingImageKeys])
       assert.strictEqual(typeof en[key], "string", key + " is a required scalar message");
     const baseKeys = Object.keys(en).filter(key => !postBaselineKeys.includes(key)).concat(retiredKeys,
       removedLegacyKeys.filter(key => !postBaselineKeys.includes(key)));

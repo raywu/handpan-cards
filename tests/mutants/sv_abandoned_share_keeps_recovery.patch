@@ -1,0 +1,13 @@
+# kills: SV-ROUTE-2: a durable share result retires before a newer Export event
+# suite: node --test --test-name-pattern SV-ROUTE-2:.a.durable.share.result.retires.before.a.newer.Export.event tests/app.test.js
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22062,7 +22062,6 @@ window.addEventListener("hashchange", async () => {
+         } finally {
+           if (listingShareImport === incoming) {
+             const superseded = location.hash !== incoming.hash || incoming.generation !== navigationGeneration;
+-            if (superseded && pendingRecoveryShare === incoming.code) pendingRecoveryShare = null;
+             listingShareImport = undefined;
+           }
+         }

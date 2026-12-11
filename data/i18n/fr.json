@@ -454,5 +454,10 @@
   "editor.guided.place": "Placer",
   "editor.guided.switch_input": "Passer au formulaire de gamme",
   "editor.guided.switch_visual": "Passer à l’éditeur visuel de gamme",
-  "editor.guided.save_pitch": "{name} doit être plus aiguë que le ding {ding} ici. Déplacez {name} sur le dessous ou changez le ding."
+  "editor.guided.save_pitch": "{name} doit être plus aiguë que le ding {ding} ici. Déplacez {name} sur le dessous ou changez le ding.",
+  "listing_image.action": "Télécharger l’image",
+  "listing_image.benefit": "Exporte une image de ta gamme avec un code couleur pour la partager, par exemple sur Facebook Marketplace.",
+  "listing_image.preparing": "Préparation de l’image…",
+  "listing_image.requested": "Retrouve le fichier PNG dans les téléchargements de ton navigateur.",
+  "listing_image.error": "Impossible de préparer l’image. Réessaie avec « Télécharger l’image »."
 }

@@ -1,0 +1,13 @@
+# kills: regeneration resumes exact orphaned PNGs and retains verified historical assets
+# suite: node --test --test-name-pattern regeneration.resumes.exact.orphaned.PNGs.and.retains.verified.historical.assets tests/gen_share_images.test.js
+diff --git a/tools/gen_share_images.cjs b/tools/gen_share_images.cjs
+--- a/tools/gen_share_images.cjs
++++ b/tools/gen_share_images.cjs
+@@ -238,6 +238,7 @@
+   const exists = fs.existsSync(directory);
+   if (exists) assert(fs.lstatSync(directory).isDirectory(), "Share image directory must be a regular directory");
+   const entries = new Set(exists ? fs.readdirSync(directory) : []);
++  if (entries.has("manifest.json")) verifyCohort(directory, null, { preview, historical: true });
+   const previous = entries.has("manifest.json")
+     ? readCohort(directory, null, { preview, historical: true }) : null;
+   validateRaster(raster, preview);

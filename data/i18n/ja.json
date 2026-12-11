@@ -446,5 +446,10 @@
   "editor.guided.place": "配置",
   "editor.guided.switch_input": "スケール入力フォームに切り替え",
   "editor.guided.switch_visual": "ビジュアルスケールエディターに切り替え",
-  "editor.guided.save_pitch": "ここでは{name}はディンの{ding}より高い音が必要です。{name}を裏面に移すか、ディンを変更してください。"
+  "editor.guided.save_pitch": "ここでは{name}はディンの{ding}より高い音が必要です。{name}を裏面に移すか、ディンを変更してください。",
+  "listing_image.action": "画像をダウンロード",
+  "listing_image.benefit": "スケールを色分けした画像として書き出し、Facebook Marketplace などで共有できます。",
+  "listing_image.preparing": "画像を準備しています…",
+  "listing_image.requested": "PNG はブラウザーのダウンロード一覧で確認できます。",
+  "listing_image.error": "画像を準備できませんでした。「画像をダウンロード」をもう一度お試しください。"
 }

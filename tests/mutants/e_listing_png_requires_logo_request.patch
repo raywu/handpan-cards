@@ -1,0 +1,15 @@
+# kills: Marketplace: D Kurd 10 downloads a branded PNG without artwork requests
+# suite: node --test --test-name-pattern Marketplace:.D.Kurd.10.downloads.a.branded.PNG.without.artwork.requests tests/e2e.test.js
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -15077,7 +15077,9 @@
+ const listingImageText = value => value
+   .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ud800-\udfff\ufffe\uffff]/gu, "\ufffd")
+   .replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
++const listingImageLogoReady = fetch("/brand/horizontal-mono-light.svg").then(response => response.ok, () => false);
+ async function composeListingImage(deck) {
++  if (!(await listingImageLogoReady)) throw new Error("Missing listing logo");
+   const { brand, nunito, nunitoSemibold, marcellus } = LISTING_IMAGE_ASSETS;
+   const size = 1200;
+   const scale = size / 630;

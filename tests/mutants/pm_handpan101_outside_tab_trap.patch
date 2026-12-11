@@ -4,10 +4,10 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -19925,7 +19925,7 @@ const desktopMQ = window.matchMedia("(min-width:1024px) and (min-height:700px)")
+@@ -21028,7 +21028,7 @@ const desktopMQ = window.matchMedia("(min-width:1024px) and (min-height:700px)")
  function panelStops() {
    const prints = [...settingsPanel.querySelectorAll(".prints button")];
-   const scales = [restoreBtn, document.getElementById("scale-embed"), backupOpen];
+   const scales = [restoreBtn, document.getElementById("scale-embed"), backupOpen, document.getElementById("listing-image-download")];
 -  const res = [...settingsPanel.querySelectorAll('#settings-panel a.mode[id^="res-"], #about-open')];
 +  const res = [...settingsPanel.querySelectorAll('#settings-panel a.mode[id^="res-"]:not(#res-handpan-101), #about-open')];
    const lang = document.getElementById("lang-select");

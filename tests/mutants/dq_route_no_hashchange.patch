@@ -5,9 +5,11 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -15192,4 +15192,3 @@ function routeToDeck(routed) {
+@@ -22229,6 +22229,5 @@
+   track("deck_route",{deck_id:routed});return deck().id;
  }
 -
--window.addEventListener("hashchange", async () => {
-+window.addEventListener("hashchange_off", async () => {
+-window.addEventListener("hashchange", async event => {
++window.addEventListener("hashchange_off", async event => {
    observeLinkRoute();
+   if (listingFailedShare && (!listingFailedShareOwned() ||

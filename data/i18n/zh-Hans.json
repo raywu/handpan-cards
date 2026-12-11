@@ -446,5 +446,10 @@
   "editor.guided.place": "放置",
   "editor.guided.switch_input": "切换到音阶输入表单",
   "editor.guided.switch_visual": "切换到可视化音阶编辑器",
-  "editor.guided.save_pitch": "{name} 在此处必须高于中央音 {ding}。请将 {name} 移到底面或更改中央音。"
+  "editor.guided.save_pitch": "{name} 在此处必须高于中央音 {ding}。请将 {name} 移到底面或更改中央音。",
+  "listing_image.action": "下载图片",
+  "listing_image.benefit": "将你的音阶导出为带颜色标记的图片，方便在 Facebook Marketplace 等平台分享",
+  "listing_image.preparing": "正在准备图片…",
+  "listing_image.requested": "请在浏览器的下载列表中查看 PNG 图片。",
+  "listing_image.error": "无法准备图片。请再次点击“下载图片”重试。"
 }

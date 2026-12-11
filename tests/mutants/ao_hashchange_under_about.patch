@@ -4,12 +4,8 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -17323,7 +17323,7 @@ function routeToDeck(routed) {
- 
- window.addEventListener("hashchange", async () => {
-   observeLinkRoute();
+@@ -22016,3 +22016,3 @@
+   }
 -  if (pageOpen || aboutOpen || subpage) return;
 +  if (pageOpen || subpage) return;
    if (location.hash === EXPORT_ROUTE || location.hash === ACCOUNT_ROUTE) {
-     routedSubpage(location.hash === EXPORT_ROUTE ? "export" : "account");
-     return;

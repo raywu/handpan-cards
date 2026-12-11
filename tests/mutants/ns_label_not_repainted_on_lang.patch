@@ -4,9 +4,9 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -11658,7 +11658,6 @@ function applyLang() {
-   applyStatic();
+@@ -13296,7 +13296,6 @@ function applyLang() {
    paintPitchColorState();
+   paintListingImageStatus();
    if (subpage === "export") paintBackup();
 -  paintShare();
    syncShuffleLabel();

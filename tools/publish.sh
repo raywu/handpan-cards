@@ -85,6 +85,11 @@ if [ -e embed/v2 ] ||
     python3 tools/gen_embed_scale_cohort.py --schema 2 --preflight
     full_practice_cohort="scale scale-preview"
 fi
+if [ -e scales/og ] ||
+   grep -Fqs 'https://handpantheory.com/scales/og/' scales/*/index.html */scales/*/index.html; then
+    node tools/gen_share_images.cjs --verify
+    python3 tools/gen_scale_page.py --share-images-preflight
+fi
 mkdir -p "$out"
 for f in index.html 404.html sitemap.xml robots.txt llms.txt _headers _redirects og.png apple-touch-icon.png favicon.ico; do
   cp "$f" "$out/$f"
