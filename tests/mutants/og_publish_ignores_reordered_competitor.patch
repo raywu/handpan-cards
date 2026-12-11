@@ -1,0 +1,15 @@
+# kills: test_publish_preflights_share_metadata_before_copying_static_assets
+# suite: python3 -m unittest tests.test_site_files.OptionalPublishTest.test_publish_preflights_share_metadata_before_copying_static_assets
+# A content-first generic OG image escapes crawler preflight.
+diff --git a/tools/gen_scale_page.py b/tools/gen_scale_page.py
+--- a/tools/gen_scale_page.py
++++ b/tools/gen_scale_page.py
+@@ -521,7 +521,7 @@ class ShareImageHead(HTMLParser):
+                 keys.append((name, value))
+             elif name == "name" and key == "twitter:card":
+                 keys.append((name, value))
+-        if not keys:
++        if not keys or attrs[0] == ("content", SITE + "og.png"):
+             return
+         attributes = dict(relevant)
+         if len(attributes) != len(relevant) or len(keys) != 1:

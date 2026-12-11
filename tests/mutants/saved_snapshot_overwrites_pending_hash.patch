@@ -4,8 +4,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -13560,3 +13560,3 @@ savedSnapshotListener=event=>{
-       (location.hash.indexOf(DECK_ROUTE) === 0 || location.hash.indexOf(SHARE_PREFIX) === 0);
+@@ -20657,7 +20657,7 @@
+     const pendingRoute = location.hash !== lastAcknowledgedRouteHash &&
+       (location.hash.indexOf(DECK_ROUTE) === 0 || location.hash.indexOf(SHARE_PREFIX) === 0 ||
+        (listingShareImport && listingRoutePending()));
 -    if (!pendingRoute) syncRoute();
 +    syncRoute();
    }
+   if(focusedTag && !focusedRemoved){
+     const chip=[...document.getElementById("decks").children].find(el=>el.getAttribute("data-selection-id")===focusedTag.id && el.getAttribute("data-selection-kind")===focusedTag.kind);

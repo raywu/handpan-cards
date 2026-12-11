@@ -4,12 +4,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -12962,7 +12962,7 @@ const OCTAVE_RATIO = HPE.core.LABEL_RULE.OCTAVE_RATIO;
+@@ -6555,7 +6555,7 @@ const OCTAVE_RATIO = HPE.core.LABEL_RULE.OCTAVE_RATIO;
  /* pan()'s two per-field emitters, hoisted so pan() is the loop only. `sets` is
   * chordSets()'s {blue, green}; C is the deck's colours. */
- function panField(sets, C, x, y, r, id, isBottom, pitchFor) {
+ function panField(sets, C, x, y, r, id, isBottom, pitchFor, colorLayout) {
 -  const st = sets.blue.has(id) ? "root" : sets.green.has(id) ? "tone" : isBottom ? "offb" : "off";
 +  const st = sets.blue.has(id) ? "root" : false ? "tone" : isBottom ? "offb" : "off";
-   const pitch = pitchFor && (st === "root" || st === "tone") ? pitchFor(id, st) : null;
+   const pitch = pitchFor && (colorLayout || st === "root" || st === "tone")
+     ? pitchFor(id, colorLayout ? "layout" : st) : null;
    if (pitch) {
-     return `<circle cx="${x}" cy="${y}" r="${r}" fill="${pitch.fill}" stroke="#242424"

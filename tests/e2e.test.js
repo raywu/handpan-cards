@@ -18,6 +18,7 @@ const assert = require("node:assert");
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
+const os = require("node:os");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const { launch, findBrowser, ANALYTICS_PATTERNS, APP_READY_EXPR, peekExceptions, expectUncaught, assertNoUncaught } = require("./helpers/cdp.js");
 
@@ -103,7 +104,9 @@ function run() {
       fs.readFile(file, (err, buf) => {
         if (err) { res.writeHead(404).end(); return; }
         const type = file.endsWith(".html") ? "text/html; charset=utf-8"
-          : file.endsWith(".js") ? "text/javascript" : "application/octet-stream";
+          : file.endsWith(".js") ? "text/javascript"
+          : file.endsWith(".svg") ? "image/svg+xml"
+          : file.endsWith(".woff") ? "font/woff" : "application/octet-stream";
         res.writeHead(200, { "Content-Type": type, "Cache-Control": "no-store" });
         res.end(file === path.join(REPO, "index.html") ? buf.toString("utf8") : buf);
       });
@@ -488,7 +491,7 @@ function run() {
     hint: "C3 and C4 share a color across scales.",
   };
   const PRACTICE_DISPLAY_MAX = 166;
-  const PRACTICE_DISPLAY_FOLLOWS = new Set(["deck-restore", "scale-embed", "backup-open",
+  const PRACTICE_DISPLAY_FOLLOWS = new Set(["deck-restore", "scale-embed", "backup-open", "listing-image-download",
     "print-download", "print-paper", "res-explore", "res-handpan-101", "about-open", "lang-select", "ftue-replay"]);
   async function checkCompactPracticeFold(label, originallyAllowed) {
     const m = await b.eval(`
@@ -1827,6 +1830,774 @@ function run() {
       "Space must not step the card while the panel is open");
   });
 
+  test("Marketplace: the pinned desktop Settings downloads a PNG without opening the modal", async () => {
+    const files = await fs.promises.mkdtemp(path.join(os.tmpdir(), "hpe-listing-image-"));
+    try {
+      await freshLoad({ target: URL + "?listing-image-qa=1#deck=f-low-pygmy-18" });
+      await b.setViewport(1440, 900, false);
+      await b.waitFor('selectedDeck()?.name.includes("LOW PYGMY")');
+      await b.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: files }, false);
+      const before = await b.eval(`const panel = document.getElementById("settings-panel");
+        const button = document.getElementById("listing-image-download");
+        button.scrollIntoView({ block: "nearest" });
+        return [panel.hidden, panelOpen, button.getClientRects().length > 0];`);
+      assert.deepStrictEqual(before, [true, false, true], "pinned sidebar is visible without modal state");
+      await b.click("#listing-image-download");
+      const filename = path.join(files, "f-low-pygmy-18-layout.png");
+      let bytes;
+      for (let attempt = 0; attempt < 100 && !bytes; attempt++) {
+        try { bytes = await fs.promises.readFile(filename); }
+        catch (error) {
+          if (error.code !== "ENOENT") throw error;
+          await sleep(50);
+        }
+      }
+      assert.ok(bytes, "a trusted click in pinned Settings should deliver the PNG");
+      assert.strictEqual(bytes.toString("hex", 0, 8), "89504e470d0a1a0a");
+      assert.deepStrictEqual([bytes.readUInt32BE(16), bytes.readUInt32BE(20)], [1200, 1200]);
+      const title = await b.eval(`
+        return (async () => {
+          const png = await composeListingImage({...selectedDeck(), name: "M".repeat(40)});
+          const image = await createImageBitmap(png);
+          const canvas = document.createElement("canvas");
+          canvas.width = image.width;
+          canvas.height = image.height;
+          const context = canvas.getContext("2d");
+          context.drawImage(image, 0, 0);
+          image.close();
+          const row = context.getImageData(0, 205, canvas.width, 80);
+          let left = canvas.width, right = -1;
+          for (let offset = 0; offset < row.data.length; offset += 4) {
+            if (row.data[offset] < 100 && row.data[offset+1] < 100 && row.data[offset+2] < 100) {
+              const x = offset / 4 % canvas.width;
+              left = Math.min(left, x);
+              right = Math.max(right, x);
+            }
+          }
+          return { left, right };
+        })();`);
+      assert.ok(title.left >= 65 && title.right <= 1135 && title.left < title.right,
+        "a wide valid name should fit in the published PNG title area");
+    } finally {
+      await b.send("Browser.setDownloadBehavior", { behavior: "default" }, false);
+      await fs.promises.rm(files, { recursive: true, force: true });
+      await freshLoad();
+    }
+  });
+
+  test("Marketplace: D Kurd 10 downloads a branded PNG without artwork requests", async () => {
+    const files = await fs.promises.mkdtemp(path.join(os.tmpdir(), "hpe-listing-standalone-"));
+    try {
+      await b.send("Network.setCacheDisabled", { cacheDisabled: true });
+      await b.send("Network.setBlockedURLs", { urls: [...b.blockedUrls, "*/brand/*", "*/fonts/*"] });
+      await freshLoad({ target: URL + "?listing-standalone-qa=1#deck=d-kurd-10" });
+      await b.setViewport(1440, 900, false);
+      await b.waitFor('selectedDeck()?.id === "kurd"');
+      await b.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: files }, false);
+      await b.eval(`
+        document.getElementById("listing-image-download").scrollIntoView({block:"nearest"});
+        return true;`);
+      await b.click("#listing-image-download");
+      await b.waitFor('["listing_image.requested", "listing_image.error"].includes(listingImageState?.status)');
+      assert.strictEqual(await b.eval("return listingImageState.status;"), "listing_image.requested",
+        "the real Settings action should request the PNG when artwork fetches are denied");
+      const filename = path.join(files, "d-kurd-10-layout.png");
+      let bytes;
+      for (let attempt = 0; attempt < 100 && !bytes; attempt++) {
+        try { bytes = await fs.promises.readFile(filename); }
+        catch (error) {
+          if (error.code !== "ENOENT") throw error;
+          await sleep(50);
+        }
+      }
+      assert.ok(bytes, "the trusted click saved a PNG");
+      assert.strictEqual(bytes.toString("hex", 0, 8), "89504e470d0a1a0a");
+      assert.deepStrictEqual([bytes.readUInt32BE(16), bytes.readUInt32BE(20)], [1200, 1200]);
+      const branded = await b.eval(`return (async () => {
+        const image = new Image();
+        image.src = "data:image/png;base64,${bytes.toString("base64")}";
+        await image.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const context = canvas.getContext("2d");
+        context.drawImage(image, 0, 0);
+        const logo = context.getImageData(390, 36, 420, 120).data;
+        let ink = 0;
+        for (let offset = 0; offset < logo.length; offset += 4) {
+          if (logo[offset] < 100 && logo[offset + 1] < 100 && logo[offset + 2] < 100) ink++;
+        }
+        return ink > 100;
+      })();`);
+      assert.ok(branded, "the logo area in the downloaded PNG should contain the branded artwork");
+    } finally {
+      await fs.promises.rm(files, { recursive: true, force: true });
+      await b.send("Network.setBlockedURLs", { urls: b.blockedUrls });
+      await b.send("Network.setCacheDisabled", { cacheDisabled: false });
+      await b.send("Browser.setDownloadBehavior", { behavior: "default" }, false);
+      await b.setViewport(900, 900, false);
+      await freshLoad();
+    }
+  });
+
+  test("Marketplace: valid custom titles are rendered as text even when they are object property names", async () => {
+    await freshLoad();
+    const rendered = await b.eval(`
+      return (async () => {
+        const results = [];
+        for (const name of ["constructor", "toString", "__proto__"]) {
+          const generated = buildGenerated("(D3) A3 Bb3 C4 D4 E4 F4 G4 A4", { name });
+          if (!generated.ok) throw new Error(generated.reason);
+          const image = await composeListingImage(generated.value);
+          results.push([generated.value.name, image.type, image.size > 0]);
+        }
+        return results;
+      })();`);
+    assert.deepStrictEqual(rendered,
+      ["constructor", "toString", "__proto__"].map(name => [name, "image/png", true]));
+  });
+
+  test("Marketplace: valid Unicode names produce a PNG and preserve the saved scale", async () => {
+    const files = await fs.promises.mkdtemp(path.join(os.tmpdir(), "hpe-listing-unicode-"));
+    try {
+      await b.setViewport(1440, 900, false);
+      await freshLoad();
+      await b.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: files }, false);
+      for (const { name, heading, filename } of [
+        { name: "Rim \ufffe A", heading: "Rim \ufffd A", filename: "rim-a-layout.png" },
+        { name: "Rim \uffff B", heading: "Rim \ufffd B", filename: "rim-b-layout.png" },
+        { name: "Élan 月 𠮷", heading: "Élan 月 𠮷", filename: "lan-layout.png" },
+      ]) {
+        const wire = await b.eval(`const seed = HPE.core.parseSeed("(D3) A3 Bb3 C4 D4 E4 F4 G4 A4", {name:${JSON.stringify(name)}});
+          return HPE.share.encode(seed.value).value;`);
+        await freshLoad({ target: URL + "?unicode-listing=" + filename + "#s=" + wire });
+        await b.setViewport(1440, 900, false);
+        await b.waitFor(`booted && selectedDeck()?.name === ${JSON.stringify(name)} && routeFor(selectedDeck()) === location.hash`);
+        const state = () => b.eval(`const deck = selectedDeck();
+          return [deck.name, HPE.core.formatSeed(deck.fields), shareCode(deck).value];`);
+        const original = await state();
+        assert.deepEqual(original, [name, "(D3) A3 Bb3 C4 D4 E4 F4 G4 A4", wire]);
+        await b.eval(`
+          const create = URL.createObjectURL.bind(URL);
+          URL.createObjectURL = blob => {
+            if (blob.type === "image/svg+xml") window.listingSvg = blob.text();
+            return create(blob);
+          };
+          document.getElementById("listing-image-download").scrollIntoView({ block: "nearest" });
+          return true;`);
+        assert.equal(await b.eval("return listingSettingsVisible() && !listingRoutePending();"), true);
+        await b.click("#listing-image-download");
+        await b.waitFor("listingImageState?.pending === false");
+        assert.equal(await b.eval("return listingImageState?.status;"), "listing_image.requested",
+          "the SVG for " + name + " should finish its real PNG download");
+        assert.equal(await b.eval(`return window.listingSvg.then(markup => {
+          const svg = new DOMParser().parseFromString(markup, "image/svg+xml");
+          return svg.documentElement.querySelector(":scope > text")?.textContent;
+        });`), heading);
+        let png;
+        for (let attempt = 0; attempt < 50 && !png; attempt++) {
+          try { png = await fs.promises.readFile(path.join(files, filename)); }
+          catch (error) { if (error.code !== "ENOENT") throw error; await sleep(30); }
+        }
+        assert.ok(png, "the trusted click should download a PNG");
+        assert.equal(png.toString("hex", 0, 8), "89504e470d0a1a0a");
+        assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 1200]);
+        assert.deepEqual(await state(), original);
+      }
+    } finally {
+      await b.send("Browser.setDownloadBehavior", { behavior: "default" }, false);
+      await fs.promises.rm(files, { recursive: true, force: true });
+      await b.setViewport(900, 900, false);
+      await freshLoad();
+    }
+  });
+
+  test("Marketplace: leaving pinned Settings cancels a download before the old result completes", async () => {
+    try {
+      await freshLoad();
+      await b.setViewport(1440, 900, false);
+      await b.waitFor('matchMedia("(min-width:1024px) and (min-height:700px)").matches');
+      await b.eval(`
+        window.listingTransitions = [];
+        matchMedia("(min-width:1024px) and (min-height:700px)").addEventListener("change",
+          event => window.listingTransitions.push(event.matches));
+        composeListingImage = () => new Promise(resolve => { window.finishListingImage = resolve; });
+        document.getElementById("listing-image-download").scrollIntoView({ block: "nearest" });
+        return true;`);
+      await b.click("#listing-image-download");
+      await b.waitFor('typeof window.finishListingImage === "function"');
+      await b.setViewport(900, 900, false);
+      await b.waitFor("window.listingTransitions.includes(false)");
+      await b.setViewport(1440, 900, false);
+      await b.waitFor("window.listingTransitions.includes(true)");
+      const state = () => b.eval(`return [document.getElementById("listing-image-status").textContent,
+        document.getElementById("listing-image-download").getAttribute("aria-disabled")];`);
+      assert.deepEqual(await state(), ["", null], "returning to Settings is ready for a new download");
+      await b.eval("window.finishListingImage(new Blob([])); return true;");
+      assert.deepEqual(await state(), ["", null], "late composition cannot update the reopened Settings");
+    } finally {
+      await b.setViewport(900, 900, false);
+      await freshLoad();
+    }
+  });
+
+  test("Marketplace: covering pinned Settings cancels pending export before the overlay closes", async () => {
+    try {
+      for (const { opener, closer, covered } of [
+        { opener: "backup-open", closer: "export-close", covered: 'document.getElementById("settings-panel").inert' },
+        { opener: "about-open", closer: "about-close", covered: 'document.getElementById("settings-panel").inert' },
+        { opener: "fullscreen-enter", closer: "fullscreen-exit", covered: 'document.body.hasAttribute("data-practice-fullscreen")' },
+      ]) {
+        await freshLoad();
+        await b.setViewport(1440, 900, false);
+        await b.eval(`
+          window.listingFinishes = [];
+          window.listingHandoffs = [];
+          composeListingImage = () => new Promise((resolve, reject) => window.listingFinishes.push({ resolve, reject }));
+          HTMLAnchorElement.prototype.click = function () { window.listingHandoffs.push(this.download); };
+          document.getElementById("listing-image-download").scrollIntoView({ block: "nearest" });
+          return true;`);
+        await b.click("#listing-image-download");
+        await b.waitFor("window.listingFinishes.length === 1");
+        await b.eval(`document.getElementById("${opener}").scrollIntoView({ block: "nearest" }); return true;`);
+        await b.click("#" + opener);
+        await b.waitFor(covered);
+        await b.click("#" + closer);
+        await b.waitFor(`!(${covered}) && location.hash !== "#${closer.split("-")[0]}"`);
+        const state = () => b.eval(`return [document.getElementById("listing-image-status").textContent,
+          document.getElementById("listing-image-download").getAttribute("aria-disabled")];`);
+        assert.deepEqual(await state(), ["", null], opener + ": Settings is ready for a new download");
+        await b.click("#listing-image-download");
+        await b.waitFor("window.listingFinishes.length === 2");
+        await b.click("#next");
+        assert.equal((await state())[1], "true", opener + ": a normal render preserves the new request");
+        await b.eval('setLang("de"); return true;');
+        assert.deepEqual(await state(), [await b.eval('return t("listing_image.preparing");'), "true"],
+          opener + ": changing language repaints the current request");
+        await b.eval(`window.listingFinishes[0].reject(new Error("old request")); return true;`);
+        assert.equal((await state())[1], "true", opener + ": the old request cannot clear the new one");
+        await b.eval(`window.listingFinishes[1].resolve(new Blob([])); return true;`);
+        await b.waitFor("window.listingHandoffs.length === 1");
+        assert.equal((await state())[1], null, opener + ": the new request finishes normally");
+      }
+    } finally {
+      await b.setViewport(900, 900, false);
+      await freshLoad();
+    }
+  });
+
+  async function prepareListingRouteWitness() {
+    await freshLoad();
+    await b.setViewport(1440, 900, false);
+    await b.eval(`
+      window.listingFinishes = [];
+      window.listingHandoffs = [];
+      composeListingImage = () => new Promise(resolve => window.listingFinishes.push(resolve));
+      HTMLAnchorElement.prototype.click = function () { window.listingHandoffs.push(this.download); };
+      document.getElementById("listing-image-download").scrollIntoView({ block: "nearest" });
+      return true;`);
+    await b.click("#listing-image-download");
+    await b.waitFor("window.listingFinishes.length === 1");
+  }
+
+  async function settleListingAtRawRoute(hash) {
+    await b.eval(`
+      history.replaceState(history.state, "", ${JSON.stringify(hash)});
+      window.listingFinishes[0](new Blob([]));
+      return true;`);
+    await b.waitFor('!document.getElementById("listing-image-download").hasAttribute("aria-disabled")');
+  }
+
+  test("Marketplace: ignored raw destinations preserve the still-visible download", async () => {
+    try {
+      for (const fragment of ["#edit-x", "#about", "#deck=no-such-scale", "#account", "#s=invalid-share"]) {
+        await prepareListingRouteWitness();
+        await settleListingAtRawRoute(fragment);
+        assert.deepEqual(await b.eval("return [location.hash, selectedDeck().id, window.listingHandoffs]"),
+          [fragment, "kurd", ["d-kurd-10-layout.png"]], fragment + ": the current layout still owns the download");
+        await b.eval('dispatchEvent(new PopStateEvent("popstate", {state: history.state})); dispatchEvent(new HashChangeEvent("hashchange")); return true;');
+        await b.click("#listing-image-download");
+        await b.waitFor("window.listingFinishes.length === 2");
+        await b.eval("window.listingFinishes[1](new Blob([])); return true;");
+        await b.waitFor("window.listingHandoffs.length === 2");
+        assert.deepEqual(await b.eval("return window.listingHandoffs"), ["d-kurd-10-layout.png", "d-kurd-10-layout.png"]);
+      }
+    } finally {
+      await b.setViewport(900, 900, false);
+      await freshLoad();
+    }
+  });
+
+  test("Marketplace: app-owned Edit clears busy state and leaves a fresh download usable", async () => {
+    try {
+      await prepareListingRouteWitness();
+      const activeScale = "#decks .chip.on";
+      await b.eval(`document.querySelector(${JSON.stringify(activeScale)}).scrollIntoView({block:"nearest"}); return true;`);
+      await b.click(activeScale);
+      await b.waitFor('!document.getElementById("scale-sheet").hidden');
+      const status = await b.eval(`return [document.getElementById("listing-image-status").textContent,
+        document.getElementById("listing-image-download").getAttribute("aria-disabled")];`);
+      assert.deepEqual(status, ["", null], "opening Edit retires the busy state before the old result resolves");
+      await b.click("#editor-back");
+      await b.waitFor('document.getElementById("scale-sheet").hidden');
+      await b.click("#listing-image-download");
+      await b.waitFor("window.listingFinishes.length === 2");
+      await b.eval("window.listingFinishes[0](new Blob([])); return true;");
+      assert.deepEqual(await b.eval(`return [window.listingHandoffs.length,
+        document.getElementById("listing-image-download").getAttribute("aria-disabled")];`), [0, "true"]);
+      await b.eval("window.listingFinishes[1](new Blob([])); return true;");
+      await b.waitFor("window.listingHandoffs.length === 1");
+      assert.deepEqual(await b.eval("return window.listingHandoffs"), ["d-kurd-10-layout.png"]);
+    } finally {
+      await b.setViewport(900, 900, false);
+      await freshLoad();
+    }
+  });
+
+  test("Marketplace: working raw destinations take ownership before their handlers", async () => {
+    try {
+      for (const [fragment, entered] of [
+        ["#add", "pageOpen"], ["#account", 'subpage === "account"'],
+        ["#export", 'subpage === "export"'], ["#deck=d-amara-9", 'selectedDeck().id === "amara"'],
+      ]) {
+        await prepareListingRouteWitness();
+        if (fragment === "#account") {
+          await b.eval(`syncStoreToken = () => "listing-fixture";
+            window.fetch = () => Promise.reject(new Error("Account fixture has no transport"));
+            return true;`);
+          assert.equal(await b.eval("return syncActive()"), true, "the Account fixture is available");
+        }
+        await settleListingAtRawRoute(fragment);
+        assert.deepEqual(await b.eval("return window.listingHandoffs"), [], fragment + ": the old layout cannot download");
+        await b.eval('dispatchEvent(new HashChangeEvent("hashchange")); return true;');
+        await b.waitFor(entered);
+      }
+    } finally {
+      await b.setViewport(900, 900, false);
+      await freshLoad();
+    }
+  });
+
+  test("Marketplace: a legacy link for the current layout preserves an active download", async () => {
+    const legacy = "1A4GpAI11Co13D214D215D216D217D211D213DGeo2JC9CGbKPNDq84HbOsiAjkBNKG";
+    try {
+      await freshLoad({target: URL + "?listing-legacy-qa=1#s=" + legacy});
+      await b.setViewport(1440, 900, false);
+      await b.waitFor('selectedDeck()?.name === "Test Deck" && location.hash.startsWith("#s=6/")');
+      await b.eval(`
+        window.listingHandoffs = [];
+        composeListingImage = () => new Promise(resolve => { window.resolveListingImage = resolve; });
+        HTMLAnchorElement.prototype.click = function () { window.listingHandoffs.push(this.download); };
+        document.getElementById("listing-image-download").scrollIntoView({ block: "nearest" });
+        return true;`);
+      await b.click("#listing-image-download");
+      await b.waitFor('typeof window.resolveListingImage === "function"');
+      await b.eval(`location.hash = "#s=" + ${JSON.stringify(legacy)}; window.resolveListingImage(new Blob([])); return true;`);
+      await b.waitFor('location.hash.startsWith("#s=6/")');
+      assert.deepEqual(await b.eval("return window.listingHandoffs"), ["test-deck-layout.png"]);
+    } finally {
+      await b.setViewport(900, 900, false);
+      await freshLoad();
+    }
+  });
+
+  test("Marketplace: a route to Export cancels the old image before the overlay event", async () => {
+    try {
+      await freshLoad();
+      await b.setViewport(1440, 900, false);
+      await b.eval(`
+        window.listingHandoffs = [];
+        composeListingImage = () => new Promise(resolve => { window.resolveListingImage = resolve; });
+        HTMLAnchorElement.prototype.click = function () { window.listingHandoffs.push(this.download); };
+        document.getElementById("listing-image-download").scrollIntoView({ block: "nearest" });
+        return true;`);
+      await b.click("#listing-image-download");
+      await b.waitFor('typeof window.resolveListingImage === "function"');
+      await b.eval('location.hash = "#export"; window.resolveListingImage(new Blob([])); return true;');
+      await b.waitFor('document.getElementById("settings-panel").inert');
+      assert.deepEqual(await b.eval("return window.listingHandoffs"), []);
+    } finally {
+      await b.setViewport(900, 900, false);
+      await freshLoad();
+    }
+  });
+
+  test("Marketplace: a held incoming share prevents stale and new exports until its deck opens", async () => {
+    const prepare = async () => {
+      await freshLoad();
+      await b.setViewport(1440, 900, false);
+      await b.eval(`
+        window.listingFinishes = [];
+        window.listingHandoffs = [];
+        composeListingImage = () => new Promise((resolve, reject) => window.listingFinishes.push({ resolve, reject }));
+        HTMLAnchorElement.prototype.click = function () { window.listingHandoffs.push(this.download); };
+        const commit = commitSaved;
+        commitSaved = (command, options) => command.type !== "import" ? commit(command, options) :
+          new Promise(resolve => {
+            window.finishShareImport = () => resolve(commit(command, options).then(result => {
+              window.shareImportSettled = true;
+              return result;
+            }));
+          });
+        window.originalListingHash = location.hash;
+        window.originalListingDeck = selectedDeck().name;
+        window.observedListingHash = "";
+        window.addEventListener("hashchange", () => { window.observedListingHash = location.hash; });
+        const seed = HPE.core.parseSeed("(E3) B3 D4 E4 F#4 G4 A4 B4", { name: "Incoming fixture" });
+        window.incomingListingCode = HPE.share.encode(seed.value).value;
+        document.getElementById("listing-image-download").scrollIntoView({ block: "nearest" });
+        return true;`);
+      await b.click("#listing-image-download");
+      await b.waitFor("window.listingFinishes.length === 1");
+      await b.eval(`
+        location.hash = "#s=" + window.incomingListingCode;
+        window.listingFinishes[0].resolve(new Blob([]));
+        return true;`);
+      await b.waitFor('typeof window.finishShareImport === "function"');
+    };
+    try {
+      await prepare();
+      assert.equal(await b.eval("return window.listingHandoffs.length"), 0, "old deck cannot download during import");
+      await b.click("#listing-image-download");
+      assert.deepEqual(await b.eval(`return [window.listingFinishes.length, window.listingHandoffs.length,
+        document.getElementById("listing-image-download").getAttribute("aria-disabled")];`),
+        [1, 0, null], "old deck cannot start a new export or enter a busy state");
+      await b.eval("window.finishShareImport(); return true;");
+      await b.waitFor('selectedDeck()?.name === "Incoming fixture"');
+      await b.click("#listing-image-download");
+      await b.waitFor("window.listingFinishes.length === 2");
+      await b.eval('window.listingFinishes[1].reject(new Error("current request")); return true;');
+      await b.waitFor('document.getElementById("listing-image-status").textContent === t("listing_image.error")');
+      await b.click("#listing-image-download");
+      await b.waitFor("window.listingFinishes.length === 3");
+      await b.eval("window.listingFinishes[2].resolve(new Blob([])); return true;");
+      await b.waitFor("window.listingHandoffs.length === 1");
+      assert.deepEqual(await b.eval("return window.listingHandoffs"), ["incoming-fixture-layout.png"]);
+
+      await prepare();
+      await b.eval(`
+        location.hash = "#export";
+        window.finishShareImport();
+        return true;`);
+      await b.waitFor('subpage === "export" && window.shareImportSettled && listingShareImport === undefined');
+      assert.deepEqual(await b.eval(`return [selectedDeck().name === window.originalListingDeck, pendingRecoveryShare,
+        window.listingHandoffs.length];`), [true, null, 0], "the abandoned share leaves Export and Practice ownership intact");
+      await b.click("#export-close");
+      await b.waitFor('subpage === null && !pendingPop');
+      await b.click("#listing-image-download");
+      await b.waitFor("window.listingFinishes.length === 2");
+      await b.eval("window.listingFinishes[1].resolve(new Blob([])); return true;");
+      await b.waitFor("window.listingHandoffs.length === 1");
+      assert.deepEqual(await b.eval("return window.listingHandoffs"), ["d-kurd-10-layout.png"]);
+
+      for (const route of ["back", "invalid"]) {
+        await prepare();
+        await b.eval(`location.hash = ${route === "back" ? "window.originalListingHash" : '"#s=invalid-share"'}; return true;`);
+        await b.waitFor('window.observedListingHash === window.originalListingHash || window.observedListingHash === "#s=invalid-share"');
+        await b.waitFor('location.hash === window.originalListingHash');
+        await b.click("#listing-image-download");
+        assert.equal(await b.eval("return window.listingFinishes.length"), 2, route + ": the displayed scale can start a new download immediately");
+        await b.eval("window.finishShareImport(); return true;");
+        await b.waitFor("window.shareImportSettled");
+        assert.equal(await b.eval("return selectedDeck().name"), await b.eval("return window.originalListingDeck"),
+          route + ": an abandoned import cannot reselect its scale");
+        await b.eval("window.listingFinishes[0].resolve(new Blob([])); window.listingFinishes[1].resolve(new Blob([])); return true;");
+        await b.waitFor("window.listingHandoffs.length === 1");
+        assert.deepEqual(await b.eval("return window.listingHandoffs"), ["d-kurd-10-layout.png"]);
+      }
+    } finally {
+      await b.setViewport(900, 900, false);
+      await freshLoad();
+    }
+  });
+
+  function listingImportWriteFault(name) {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value, key) {
+      if (key === "current" && typeof value === "string" && value.includes(name)) {
+        IDBObjectStore.prototype.put = put;
+        window.listingFailedWrites = (window.listingFailedWrites || 0) + 1;
+        throw new DOMException("Injected listing import write failure", "QuotaExceededError");
+      }
+      return put.call(this, value, key);
+    };
+  }
+
+  async function prepareRealListingCapture() {
+    await b.eval(`
+      window.listingPngs = [];
+      HTMLAnchorElement.prototype.click = function () {
+        const filename = this.download;
+        window.listingPngs.push(fetch(this.href).then(response => response.arrayBuffer()).then(async bytes => ({
+          filename, type: Array.from(new Uint8Array(bytes, 0, 8)),
+          digest: Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)))
+        })));
+      };
+      document.getElementById("listing-image-download").scrollIntoView({ block: "nearest" });
+      return true;`);
+  }
+
+  async function captureRealListing(number, expectedFilename) {
+    await b.eval('document.getElementById("listing-image-download").scrollIntoView({ block: "nearest" }); return true;');
+    await b.click("#listing-image-download");
+    await b.waitFor(`window.listingPngs.length === ${number}`, {
+      timeout: 4000, label: "the displayed layout to hand off a PNG"
+    });
+    const png = await b.eval(`return window.listingPngs[${number - 1}];`);
+    assert.equal(png.filename, expectedFilename);
+    assert.deepEqual(png.type, [137, 80, 78, 71, 13, 10, 26, 10]);
+    return png;
+  }
+
+  async function listingShareForTest(name) {
+    return b.eval(`const seed = HPE.core.parseSeed("(E3) B3 D4 E4 F#4 G4 A4 B4", {name: ${JSON.stringify(name)}});
+      return "#s=" + HPE.share.encode(seed.value).value;`);
+  }
+
+  async function assertListingImportFailed(fragment) {
+    await b.waitFor(`booted && window.listingFailedWrites === 1 && listingShareImport === undefined &&
+      pendingRecoveryShare === ${JSON.stringify(fragment.slice(3))} &&
+      document.querySelector(".announce")?.textContent === t("saved.importFailure")`);
+    assert.deepEqual(await b.eval('return [savedMode, selectedDeck().id, location.hash];'),
+      ["durable", "kurd", fragment]);
+  }
+
+  test("Marketplace: a settled failed share still downloads the displayed layout", async () => {
+    try {
+      await freshLoad();
+      await b.setViewport(1440, 900, false);
+      await prepareRealListingCapture();
+      const filename = "d-kurd-10-layout.png";
+      const before = await captureRealListing(1, filename);
+      const failedName = "Listing failed write";
+      const failedFragment = await listingShareForTest(failedName);
+      const nextFragment = await listingShareForTest("Listing next route");
+      await b.eval(`(${listingImportWriteFault.toString()})(${JSON.stringify(failedName)});
+        location.hash = ${JSON.stringify(failedFragment)}; return true;`);
+      await assertListingImportFailed(failedFragment);
+      assert.deepEqual(await captureRealListing(2, filename), before,
+        "the preserved recovery URL never substitutes the failed import's layout");
+
+      await b.eval(`history.replaceState(history.state, "", ${JSON.stringify(nextFragment)}); return true;`);
+      await b.click("#listing-image-download");
+      assert.deepEqual(await b.eval(`return [window.listingPngs.length,
+        document.getElementById("listing-image-download").getAttribute("aria-disabled")];`), [2, null],
+      "a different raw route blocks the old layout even before its handler");
+      await b.eval('dispatchEvent(new HashChangeEvent("hashchange")); return true;');
+      await b.waitFor('selectedDeck().name === "Listing next route" && listingShareImport === undefined');
+      const next = await captureRealListing(3, "listing-next-route-layout.png");
+      assert.notDeepEqual(next.digest, before.digest, "the replacement selection owns a different PNG");
+
+      await b.eval(`location.hash = ${JSON.stringify(failedFragment)}; return true;`);
+      await b.waitFor('selectedDeck().name === "Listing failed write" && pendingRecoveryShare === null');
+      await captureRealListing(4, "listing-failed-write-layout.png");
+    } finally {
+      await freshLoad();
+    }
+  });
+
+  async function holdListingImport(name, fragment, { shouldFail = false, publicationFault = false } = {}) {
+    await b.eval(`
+      const locks = navigator.locks;
+      const request = locks.request.bind(locks);
+      const put = IDBObjectStore.prototype.put;
+      window.listingWriteCommitted = false;
+      IDBObjectStore.prototype.put = function (value, key) {
+        const result = put.call(this, value, key);
+        if (key === "current" && typeof value === "string" && value.includes(${JSON.stringify(name)})) {
+          this.transaction.addEventListener("complete", () => { window.listingWriteCommitted = true; }, { once: true });
+        }
+        return result;
+      };
+      if (${publicationFault}) {
+        const applySnapshot = applySavedSnapshot;
+        applySavedSnapshot = function (envelope, views, source) {
+          if (source === "commit" && envelope.entries.some(row => row.record.o.name === ${JSON.stringify(name)})) {
+            window.listingPublicationRejected = true;
+            throw new Error("Controlled listing publication failure");
+          }
+          return applySnapshot(envelope, views, source);
+        };
+      }
+      if (${shouldFail}) (${listingImportWriteFault.toString()})(${JSON.stringify(name)});
+      const held = new Promise(resolve => { window.releaseListingSave = resolve; });
+      locks.request = (name, ...args) => {
+        if (name !== SAVED_LOCK) return request(name, ...args);
+        locks.request = request;
+        window.listingWriteWaiting = true;
+        return held.then(() => request(name, ...args));
+      };
+      location.hash = ${JSON.stringify(fragment)};
+      return true;`);
+  }
+
+  test("Marketplace: Settings preserves a pending share only when its write fails", async () => {
+    const filename = "d-kurd-10-layout.png";
+    try {
+      for (const shouldFail of [true, false]) {
+        await freshLoad();
+        await b.setViewport(380, 780, true);
+        await b.click("#settings-trigger");
+        await prepareRealListingCapture();
+        const before = await captureRealListing(1, filename);
+        await b.click("#settings-trigger");
+        await b.waitFor("!panelOpen");
+        const name = shouldFail ? "Pending Settings failed write" : "Pending Settings successful write";
+        const fragment = await listingShareForTest(name);
+        await holdListingImport(name, fragment, { shouldFail });
+        await b.waitFor("window.listingWriteWaiting && !!listingShareImport");
+        await b.click("#settings-trigger");
+        await b.waitFor("panelOpen");
+        await b.eval('document.querySelector("#listing-image-download").scrollIntoView({ block: "nearest" });');
+        await b.click("#listing-image-download");
+        assert.equal(await b.eval("return window.listingPngs.length"), 1, "a pending write still blocks export");
+        await b.eval("window.releaseListingSave();");
+        await b.waitFor("listingShareImport === undefined");
+        if (shouldFail) {
+          assert.equal(await b.eval("return location.hash"), fragment, "Settings must retain the failed share URL");
+          await assertListingImportFailed(fragment);
+        } else {
+          assert.equal(await b.eval("return window.listingWriteCommitted"), true, "the delayed success really committed");
+          assert.deepEqual(await b.eval("return [selectedDeck().id, location.hash, pendingRecoveryShare];"),
+            ["kurd", "#deck=d-kurd-10", null]);
+        }
+        assert.deepEqual(await captureRealListing(2, filename), before);
+        if (shouldFail) {
+          await b.click("#settings-trigger");
+          await b.waitFor("!panelOpen");
+          await b.click("#settings-trigger");
+          assert.equal(await b.eval("return location.hash"), fragment);
+          assert.deepEqual(await captureRealListing(3, filename), before);
+        }
+      }
+    } finally {
+      await b.setViewport(900, 900, false);
+      await freshLoad();
+    }
+  });
+
+  test("Marketplace: a settled failed share at mobile boot survives Settings reopen", async () => {
+    let hook;
+    try {
+      await freshLoad();
+      await b.setViewport(380, 780, true);
+      await b.click("#settings-trigger");
+      await prepareRealListingCapture();
+      const filename = "d-kurd-10-layout.png";
+      const before = await captureRealListing(1, filename);
+      const failedName = "Listing failed boot";
+      const fragment = await listingShareForTest(failedName);
+      hook = await b.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: `(${listingImportWriteFault.toString()})(${JSON.stringify(failedName)});`,
+      });
+      await navigate(URL + "?listing-failed-boot=1" + fragment);
+      await assertListingImportFailed(fragment);
+      await b.click("#settings-trigger");
+      await prepareRealListingCapture();
+      assert.deepEqual(await captureRealListing(1, filename), before);
+      await b.click("#settings-trigger");
+      await b.waitFor('document.getElementById("settings-panel").hidden');
+      await b.click("#settings-trigger");
+      assert.deepEqual(await captureRealListing(2, filename), before,
+        "closing and reopening Settings does not acknowledge or discard the failed share");
+      assert.equal(await b.eval("return location.hash;"), fragment);
+    } finally {
+      if (hook) await b.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: hook.identifier });
+      await freshLoad();
+    }
+  });
+
+  test("Marketplace: unpublished durable share retains its Settings recovery message", async () => {
+    try {
+      await freshLoad();
+      await b.setViewport(380, 780, true);
+      const name = "Unpublished durable listing import";
+      const fragment = await listingShareForTest(name);
+      await holdListingImport(name, fragment, { publicationFault: true });
+      await b.waitFor("window.listingWriteWaiting && !!listingShareImport");
+      await b.click("#settings-trigger");
+      await prepareRealListingCapture();
+      await b.click("#listing-image-download");
+      assert.deepEqual(await b.eval("return window.listingPngs"), [], "the held write blocks export");
+      await b.eval("window.releaseListingSave();");
+      await b.waitFor("listingShareImport === undefined");
+      const captureState = () => b.eval(`
+        const status = document.getElementById("listing-image-status");
+        return [window.listingWriteCommitted, window.listingPublicationRejected,
+          selectedDeck().id, location.hash, document.getElementById("listing-image-download").disabled,
+          status.hidden, status.textContent === t("saved.ackPending"), window.listingPngs.length];`);
+      assert.deepEqual(await captureState(), [true, true, "kurd", fragment, true, false, true, 0],
+        "a real durable acknowledgment without publication keeps the incoming URL and blocks the old PNG");
+      await b.click("#settings-trigger");
+      await b.waitFor("!panelOpen");
+      await b.click("#settings-trigger");
+      assert.deepEqual(await captureState(), [true, true, "kurd", fragment, true, false, true, 0]);
+    } finally {
+      await freshLoad();
+    }
+  });
+
+  test("Marketplace: protected mobile share explains why Download Image is unavailable", async () => {
+    try {
+      await freshLoad();
+      const fragment = await listingShareForTest("Listing protected boot");
+      await resetPracticeProfile({ walkthroughShown: true });
+      await b.setViewport(380, 780, true);
+      await b.eval(`localStorage.setItem("hpfc.saved-scales.v1", "{malformed"); return true;`);
+      await navigate(URL + "?listing-protected=1" + fragment);
+      await b.waitFor("booted && savedMode === 'protected'");
+      await b.click("#settings-trigger");
+
+      async function recoveryState() {
+        return b.eval(`
+          const button = document.getElementById("listing-image-download");
+          const status = document.getElementById("listing-image-status");
+          const panel = document.getElementById("settings-panel");
+          status.scrollIntoView({ block: "nearest" });
+          const box = status.getBoundingClientRect(), port = panel.getBoundingClientRect();
+          const center = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+          return { disabled: button.disabled, message: status.textContent, hidden: status.hidden,
+            fits: box.width > 0 && box.height > 0 && box.left >= 0 && box.right <= innerWidth
+              && box.top >= port.top && box.bottom <= port.bottom + 1 && status.contains(center),
+            viewport: innerWidth, hash: location.hash, deck: selectedDeck().id,
+            expectedMessage: t("saved.recovery") };
+        `);
+      }
+
+      const first = await recoveryState();
+      assert.equal(first.disabled, true, "the protected incoming share must disable Download Image");
+      assert.equal(first.hidden, false);
+      assert.equal(first.message, first.expectedMessage);
+      assert.equal(first.fits, true, "recovery text is readable within the mobile Settings scrollport");
+      assert.deepEqual([first.viewport, first.hash, first.deck], [380, fragment, "kurd"]);
+      await b.click("#settings-trigger");
+      await b.waitFor("!panelOpen");
+      await b.click("#settings-trigger");
+      assert.deepEqual(await recoveryState(), first, "reopening the panel preserves the exact recovery explanation");
+
+      const second = await listingShareForTest("Listing protected warm share");
+      await b.eval(`location.hash = ${JSON.stringify(second)}; return true;`);
+      await b.waitFor(`pendingRecoveryShare === ${JSON.stringify(second.slice(3))} && listingShareImport === undefined`);
+      assert.deepEqual(await recoveryState(), { ...first, hash: second },
+        "a different shared scale stays blocked in protected storage and owns the visible recovery URL");
+      await b.eval("return downloadImage();");
+      assert.equal(await b.eval("return listingImageState === undefined"), true,
+        "the previous scale cannot supply the new share's PNG");
+
+      await b.click("#settings-trigger");
+      await b.waitFor("!panelOpen");
+      const meta = await decksMeta();
+      await selectDeck(meta.findIndex(deck => deck.id === "pygmy"), meta);
+      assert.equal(await b.eval("return location.hash"), "#deck=f-low-pygmy-18");
+      await b.click("#settings-trigger");
+      await prepareRealListingCapture();
+      assert.equal(await b.eval('return document.getElementById("listing-image-status").hidden'), true);
+      await captureRealListing(1, "f-low-pygmy-18-layout.png");
+    } finally {
+      await freshLoad();
+    }
+  });
+
   test("the settings trigger opens and closes the full-screen panel, and reports its own state", async () => {
     await freshLoad();
     const haspopup = await b.eval(
@@ -1904,10 +2675,23 @@ function run() {
     const m = await browser.eval(`
       const panel = document.getElementById("settings-panel");
       const section = document.getElementById("pitch-color-setting");
+      const listing = document.getElementById("listing-image-setting");
+      const listingButton = document.getElementById("listing-image-download");
       const scrollTop = panel.scrollTop;
       panel.scrollTop = 0;
       const extraHeight = () => panel.scrollHeight - panel.clientHeight;
       const live = extraHeight();
+      const listingStyle = getComputedStyle(listing);
+      const listingFootprint = listing.getBoundingClientRect().height + parseFloat(listingStyle.marginBlockStart)
+        + parseFloat(listingStyle.marginBlockEnd) + (parseFloat(getComputedStyle(listing.parentElement).rowGap) || 0);
+      const firstListing = listingButton.getBoundingClientRect();
+      const scrollport = panel.getBoundingClientRect();
+      if (firstListing.bottom > scrollport.bottom) panel.scrollTop += firstListing.bottom - scrollport.bottom;
+      const target = listingButton.getBoundingClientRect();
+      const listingReachable = target.width >= 44 && target.height >= 44 && target.top >= scrollport.top
+        && target.bottom <= scrollport.bottom + 0.5
+        && listingButton.contains(document.elementFromPoint(target.x + target.width / 2, target.y + target.height / 2));
+      panel.scrollTop = 0;
       const style = getComputedStyle(section);
       const footprint = section.getBoundingClientRect().height + parseFloat(style.marginBlockStart)
         + parseFloat(style.marginBlockEnd) + parseFloat(getComputedStyle(section.parentElement).rowGap);
@@ -1916,7 +2700,10 @@ function run() {
         .filter(el => el.getBoundingClientRect().bottom - panelTop > panel.scrollHeight + 0.5).map(el => el.id);
       const resources = ${RES_IDS_JS}.every(id => document.getElementById(id)?.getClientRects().length > 0);
       const originalDisplay = section.style.display;
+      const originalListing = listing.style.display;
       try {
+        listing.style.display = "none";
+        const withoutListing = extraHeight();
         section.style.display = "none";
         const withoutDisplay = extraHeight();
         const replay = document.getElementById("ftue-replay");
@@ -1924,22 +2711,28 @@ function run() {
         const wasHidden = replay.hidden;
         try {
           replay.hidden = true;
-          return { live, withoutDisplay, withoutBoth: extraHeight(), replayFootprint, footprint, unreachable, resources };
+          return { live, withoutListing, listingFootprint, listingReachable, withoutDisplay, withoutBoth: extraHeight(),
+            replayFootprint, footprint, unreachable, resources };
         } finally {
           replay.hidden = wasHidden;
         }
       } finally {
         section.style.display = originalDisplay;
+        listing.style.display = originalListing;
         panel.scrollTop = scrollTop;
       }
     `);
+    assert.ok(m.listingReachable, `${label}: the Marketplace download is not a reachable 44px target`);
+    assert.ok(m.listingFootprint > 0 && m.listingFootprint <= 144 &&
+      m.live - m.withoutListing <= m.listingFootprint + 1,
+      `${label}: Marketplace adds more scroll than its own approved row`);
     if (exactFitWithoutDisplay) {
       assert.ok(m.withoutBoth <= 1,
         `${label}: the original sidebar overflows by ${m.withoutBoth}px with Practice display and Replay suppressed`);
     }
     assert.ok(m.withoutDisplay - m.withoutBoth <= m.replayFootprint + 1,
       `${label}: Replay adds more scroll than its own row`);
-    const extraScroll = m.live - m.withoutDisplay;
+    const extraScroll = m.withoutListing - m.withoutDisplay;
     assert.ok(m.footprint > 0 && extraScroll <= Math.min(m.footprint, 110) + 1,
       `${label}: Practice display adds ${extraScroll}px scroll (section footprint ${m.footprint}px, approved budget 110px)`);
     assert.deepStrictEqual(m.unreachable, [], `${label}: a control lies beyond the scrollable height`);
@@ -6971,8 +7764,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         await b.settle();
         const probe = await probeTargets(
           ["#modeA", "#modeB", "#deck-add",
-           "#settings-panel .prints button",
-           ...RES_IDS.map((id) => "#" + id)]);
+           "#settings-panel .prints button"]);
         const short = probe.filter((p) => !p.missing && p.h < 44);
         const stolen = probe.filter((p) => !p.missing && p.bad.length);
         assert.deepStrictEqual(probe.filter((p) => p.missing), []);
@@ -6980,6 +7772,9 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           "interactive controls under the 44px minimum in the desktop sidebar");
         assert.deepStrictEqual(stolen.map((p) => `${p.sel}: ${p.bad.join(", ")}`), [],
           "a control's own box hit-tests to something else in the desktop sidebar");
+        for (const id of ["listing-image-download", ...RES_IDS, "about-open"]) {
+          await revealMenuControl(b, id, "1280×800 sidebar");
+        }
       } finally {
         await b.setViewport(900, 900, false);
       }
@@ -7719,10 +8514,10 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           const head = ["settings-trigger", "deck-add", "modeA", "modeB", "tier-basic", "tier-intermediate", "tier-advanced", "seq-source-link", "pitch-color-toggle"];
           for (const [w, h] of [[844, 390], [800, 340]]) {
             const ids = await stopsAt(w, h);
-            assert.deepStrictEqual(shape(ids), [...head, "print-download", "print-paper", "deck-restore", "scale-embed", "backup-open", "res", "about-open", "ftue-replay", "lang-select", "menu-support"], `${w}x${h}: ${JSON.stringify(ids)}`);
+            assert.deepStrictEqual(shape(ids), [...head, "print-download", "print-paper", "deck-restore", "scale-embed", "backup-open", "listing-image-download", "res", "about-open", "ftue-replay", "lang-select", "menu-support"], `${w}x${h}: ${JSON.stringify(ids)}`);
           }
           const dom = await stopsAt(380, 780);
-          assert.deepStrictEqual(shape(dom), [...head, "deck-restore", "scale-embed", "backup-open", "print-download", "print-paper", "res", "about-open", "ftue-replay", "lang-select", "menu-support"], `380x780: ${JSON.stringify(dom)}`);
+          assert.deepStrictEqual(shape(dom), [...head, "deck-restore", "scale-embed", "backup-open", "listing-image-download", "print-download", "print-paper", "res", "about-open", "ftue-replay", "lang-select", "menu-support"], `380x780: ${JSON.stringify(dom)}`);
         } finally {
           await rb.setViewport(900, 900, false);
           await rb.goto(URL);
@@ -8038,7 +8833,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     // D2 re-plan step 4 (owner's five-button design, §4.2a): five mutually
     // exclusive practice buttons. There is no #modeS and no disabled state.
     const FLASH_STOPS = ["settings-trigger", "deck-add", "modeA", "modeB", "tier-basic", "tier-intermediate",
-      "tier-advanced", "pitch-color-toggle", "scale-embed", "backup-open", "print-download", "print-paper", ...RES_IDS,
+      "tier-advanced", "pitch-color-toggle", "scale-embed", "backup-open", "listing-image-download", "print-download", "print-paper", ...RES_IDS,
       "about-open", "ftue-replay", "lang-select", "menu-support"];
     const PROG_STOPS = [...FLASH_STOPS.slice(0, 7), "seq-source-link", ...FLASH_STOPS.slice(7)];
     const landscapeGridOrder = (stops) => {
@@ -11731,6 +12526,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       await b.setViewport(380, 780, false);
       try {
         await openSettingsPanel();
+        await revealMenuControl(b, "about-open", "380×780 Settings");
         await b.click("#about-open");
         await b.waitFor(`document.getElementById("about").hidden === false`, { label: "About to open" });
         await b.eval(`window.__noReload = true; document.querySelector('#about a[href="#deck=c-sharp-hijaz-9"]').scrollIntoView({ block: "center" }); return true;`);
@@ -11997,7 +12793,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
             label + ": Practice and Scales stay left while Print and Resources stay right");
           }
 
-          const scales = [...(reset ? ["deck-restore"] : []), "scale-embed", "backup-open"];
+          const scales = [...(reset ? ["deck-restore"] : []), "scale-embed", "backup-open", "listing-image-download"];
           const print = ["print-download", "print-paper"];
           const printOnLeft = w >= 740 && (h <= 430 || (mode === "S" && reset));
           const order = ["settings-trigger", ...(account ? ["sync-open"] : []), "deck-add",
@@ -12482,6 +13278,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       await b.setViewport(1280, 800, false);
       try {
         await b.settle();
+        await revealMenuControl(b, "about-open", "1280×800 sidebar");
         await b.click("#about-open");
         await b.waitFor(`document.getElementById("about").hidden === false`, { label: "About to open" });
         assert.strictEqual(await activeId(), "about-close");
@@ -17328,6 +18125,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       try {
         // Reset the recipient without booting Practice and claiming its ordinary tutorial.
         await resetPracticeProfile(null);
+        await b.setViewport(380,760,true);
         await openGuide("zh-Hant");
         const expected = "#s=6/(D3)_A3_Bb3_C4_D4_E4_F4_G4_A4_C5/D+Kurd+10/palette-7/6d15e5";
         const sample = await b.eval(`const a=document.querySelector(".guide-player .guide-example-link");
@@ -17339,11 +18137,17 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
             notes:guide.querySelector(".cardhost").shadowRoot.querySelector(".notesline").innerText};`);
         assert.deepEqual(sample,{hash:expected,locale:"?lang=zh-Hant&entry=custom-scale-guide",
           listing:"https://handpantheory.com/"+expected,step:"p1",notes:"D4 - F4 - A4"});
-        await b.setViewport(380,760,true);
-        await b.swipe(".slot:nth-child(1) .cardhost",-125);
-        await b.waitFor('document.querySelector(".prog input:checked").id === "p2"');
-        await b.swipe(".slot:nth-child(2) .cardhost",125);
-        await b.waitFor('document.querySelector(".prog input:checked").id === "p1"');
+        for (const [slot, delta, expectedStep] of [[1, -125, "p2"], [2, 125, "p1"]]) {
+          const pin = `.slot:nth-child(${slot}) .cardhost`;
+          const hit = await b.eval(`
+            const card = document.querySelector(${JSON.stringify(pin)});
+            card.scrollIntoView({block:"center"});
+            const rect = card.getBoundingClientRect();
+            return card.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));`);
+          assert.ok(hit, "the selected localized card can receive the swipe");
+          await b.swipe(pin, delta);
+          await b.waitFor(`document.querySelector(".prog input:checked").id === ${JSON.stringify(expectedStep)}`);
+        }
         await b.eval('document.querySelector(".guide-player .guide-example-link").scrollIntoView({block:"center"});');
         await b.click(".guide-player .guide-example-link");
         await b.waitFor('selectedDeck().name === "D Kurd 10"');

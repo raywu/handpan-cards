@@ -454,5 +454,10 @@
   "editor.guided.place": "Place",
   "editor.guided.switch_input": "Switch to scale input form",
   "editor.guided.switch_visual": "Switch to visual scale editor",
-  "editor.guided.save_pitch": "{name} must be higher than the {ding} ding here. Move {name} to the underside or change the ding."
+  "editor.guided.save_pitch": "{name} must be higher than the {ding} ding here. Move {name} to the underside or change the ding.",
+  "listing_image.action": "Download Image",
+  "listing_image.benefit": "Export a color-coded image of your scale to be used for sharing, e.g. on Facebook Marketplace",
+  "listing_image.preparing": "Preparing image…",
+  "listing_image.requested": "Check your browser’s downloads for the PNG.",
+  "listing_image.error": "Couldn’t prepare the image. Try Download Image again."
 }

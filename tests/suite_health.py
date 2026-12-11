@@ -56,8 +56,9 @@ FLOORS = {
     "tests/test_web_fonts.py": 10,
     "tests/test_zh_scale_pages.py": 39,
     # node
-    "tests/app.test.js": 808,
-    "tests/e2e.test.js": 454,
+    "tests/app.test.js": 812,
+    "tests/gen_share_images.test.js": 29,  # static lead thumbnails and interrupted generation
+    "tests/e2e.test.js": 461,
     "tests/e2e_sync.test.js": 50,
     "tests/harness.test.js": 67,
     # pre-seeded for the scale-engine lanes; each lane raises its own row only.

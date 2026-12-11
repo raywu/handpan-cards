@@ -3975,9 +3975,10 @@ const OCTAVE_RATIO = HPE.core.LABEL_RULE.OCTAVE_RATIO;
 
 /* pan()'s two per-field emitters, hoisted so pan() is the loop only. `sets` is
  * chordSets()'s {blue, green}; C is the deck's colours. */
-function panField(sets, C, x, y, r, id, isBottom, pitchFor) {
+function panField(sets, C, x, y, r, id, isBottom, pitchFor, colorLayout) {
   const st = sets.blue.has(id) ? "root" : sets.green.has(id) ? "tone" : isBottom ? "offb" : "off";
-  const pitch = pitchFor && (st === "root" || st === "tone") ? pitchFor(id, st) : null;
+  const pitch = pitchFor && (colorLayout || st === "root" || st === "tone")
+    ? pitchFor(id, colorLayout ? "layout" : st) : null;
   if (pitch) {
     return `<circle cx="${x}" cy="${y}" r="${r}" fill="${pitch.fill}" stroke="#242424"
       stroke-width="2"${pitch.attrs}/>`;
@@ -4002,7 +4003,7 @@ function panLabel(x, y, name, oct, fs, col, rootId = null) {
 /* The Neotone card's pan: every figure comes from HPE.pdfcards.neoPlan, the
  * same plan print draws, in a y-down frame of R = 100. Shapes are analytic
  * paths (no clip paths), so print and app emit the same vectors. */
-function neoSvg(d, sets, C, R, pitchFor) {
+function neoSvg(d, sets, C, R, pitchFor, colorLayout) {
   const PD = HPE.pdfcards.PROFILE_DRAW, stk = PD.stroke, g = d.geom;
   const plan = HPE.pdfcards.neoPlan(d.fields, g, (id) =>
     sets.blue.has(+id) ? "root" : sets.green.has(+id) ? "tone" : "off");
@@ -4024,7 +4025,8 @@ function neoSvg(d, sets, C, R, pitchFor) {
     }).join("");
   };
   const out = R * stk.outline;
-  const fieldPitch = field => pitchFor && field && field.st !== "off" ? pitchFor(field.id, field.st) : null;
+  const fieldPitch = field => pitchFor && field && (colorLayout || field.st !== "off")
+    ? pitchFor(field.id, colorLayout ? "layout" : field.st) : null;
   const name = (x, y, field, size) =>
     panLabel(x, y, field.name, field.oct, size * R, "#242424", pitchFor && field.st === "root" ? field.id : null);
   const ring = (x, y, r, w, col) =>
@@ -4105,7 +4107,10 @@ function pan(d, ch, opts) {
   const sets = ch ? chordSets(d, ch) : { blue: new Set(), green: new Set() };
   const { blue, green } = sets;
   const C = d.colors;
-  const pitchFor = opts?.pitchColors ? (id, role) => pitchAppearance(d, id, role) : null;
+  // Full-layout images opt in only without a chord. Flashcards retain their
+  // existing root and chord tones, even if an export caller passes both options.
+  const colorLayout = ch == null && opts?.colorLayout === true;
+  const pitchFor = colorLayout || opts?.pitchColors ? (id, role) => pitchAppearance(d, id, role) : null;
   const rootMark = id => pitchFor && blue.has(id) ? id : null;
   const hasBottom = !!g.bottom;
   // Generated decks carry the solver's own extent (ENGINE-SPEC section 11);
@@ -4130,7 +4135,7 @@ function pan(d, ch, opts) {
   if (g.inner_ring && !placed)
     s += `<circle r="${R*g.inner_ring}"${opts?.innerRingDy ? ` cy="${R*opts.innerRingDy}"` : ""} fill="none" stroke="#000" stroke-width="1"/>`;
 
-  if (placed) s += neoSvg(d, sets, C, R, pitchFor);
+  if (placed) s += neoSvg(d, sets, C, R, pitchFor, colorLayout);
   const numFs = placed ? 0 : numSize(R * g.r_note);
   for (const fid in d.fields) {
     const id = +fid;
@@ -4141,7 +4146,7 @@ function pan(d, ch, opts) {
     if (zone === "ding") {
       if (!placed) {
         const dy = (g.ding_dy || 0) * R, rr = R * g.r_ding;
-        s += panField(sets, C, 0, dy, rr, id, false, pitchFor);
+        s += panField(sets, C, 0, dy, rr, id, false, pitchFor, colorLayout);
         s += panLabel(0, dy, name, oct, labelSize(rr, zone), "#242424", rootMark(id));
       }
       continue;
@@ -4152,8 +4157,8 @@ function pan(d, ch, opts) {
     const [x, y] = P(orb, ang);
     if (!placed) {
       if (scale) s += `<g data-editor-drawn-zone="${zone}">`;
-      s += panField(sets, C, x, y, rr, id, isB, pitchFor);
-      const lit = blue.has(id) || green.has(id);
+      s += panField(sets, C, x, y, rr, id, isB, pitchFor, colorLayout);
+      const lit = colorLayout || blue.has(id) || green.has(id);
       s += panLabel(x, y, name, oct, labelSize(rr, zone),
                  isB && !lit ? (pitchFor ? "#59544d" : "#8a8a8a") : "#242424", rootMark(id));
       let nr, col, fs = numFs;

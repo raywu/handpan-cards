@@ -4,10 +4,10 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -12328,7 +12328,6 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden)reconcileS
- function selectDeck(wanted, persist = true, trackSelection = true) {
+@@ -14623,7 +14623,6 @@ function selectDeck(wanted, persist = true, trackSelection = true) {
    navigationGeneration++;
    pendingRecoveryShare=null;
+   listingSettledShare = undefined;
 -  retireLinkUI();
    if (typeof wanted === "string") wanted = savedEntries.has(wanted) ? {kind:"saved",id:wanted} : {kind:"builtin",id:wanted};
    const a = document.activeElement;

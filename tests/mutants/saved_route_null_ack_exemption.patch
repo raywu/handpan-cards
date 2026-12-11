@@ -4,8 +4,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -13558,3 +13558,3 @@ savedSnapshotListener=event=>{
+@@ -20654,7 +20654,7 @@
+     if(!savedEqual(oldSelection,selection) || beforeRow?.revision!==afterRow?.revision){setOrder();render();}
+     // A navigation fragment can precede its hashchange handler. Snapshot
      // publication must not replace that destination with the previous scale.
 -    const pendingRoute = location.hash !== lastAcknowledgedRouteHash &&
 +    const pendingRoute = lastAcknowledgedRouteHash !== null && location.hash !== lastAcknowledgedRouteHash &&
-       (location.hash.indexOf(DECK_ROUTE) === 0 || location.hash.indexOf(SHARE_PREFIX) === 0);
+       (location.hash.indexOf(DECK_ROUTE) === 0 || location.hash.indexOf(SHARE_PREFIX) === 0 ||
+        (listingShareImport && listingRoutePending()));
+     if (!pendingRoute) syncRoute();

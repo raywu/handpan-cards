@@ -1,0 +1,17 @@
+# kills: Marketplace: protected mobile share explains why Download Image is unavailable
+# suite: node --test --test-name-pattern Marketplace:.protected.mobile.share tests/e2e.test.js
+# Treat the warm protected share as if a storage write was attempted and failed.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -13646,10 +13646,6 @@ function openShare(text, route) {
+   pendingRecoveryShare=code;
+   const res = HPE.share.decode(code);
+   if (!res.ok) { if(current()){pendingRecoveryShare=null;say(reasonText(res), "err");} return res; }
+-  if (savedMode === "protected") {
+-    syncRoute();
+-    return savedFailure("protected");
+-  }
+   function rememberListingShare(publication = null) {
+     if (request !== shareRequestGeneration || pendingRecoveryShare !== code || location.hash !== hash ||
+         selectedDeck() !== listingDeck || pageOpen || aboutOpen || subpage) return false;
