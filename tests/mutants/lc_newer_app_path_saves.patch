@@ -9,5 +9,5 @@ diff --git a/index.html b/index.html
    const res = HPE.share.decode(code);
 -  if (!res.ok) { if(current()){pendingRecoveryShare=null;say(reasonText(res), "err");} return res; }
 +  if (!res.ok) { if (res.code === "NEEDS_NEWER_APP") generateDeck("(D3) A3 C4 D4 E4 F4 G4 A4 C5", {}); if(current()){pendingRecoveryShare=null;say(reasonText(res), "err");} return res; }
-   const finish = built => {
-     if(!current())return built;
+   function rememberFailedListingShare() {
+     if (request !== shareRequestGeneration || pendingRecoveryShare !== code || location.hash !== hash ||
