@@ -9442,6 +9442,39 @@ describe("I18N", () => {
       "a valid guide hint can be removed without trusting the malformed widget campaign");
   });
 
+  test("CUSTOM-GUIDE: Copy Link cleans a captured Add visit after returning to a built-in scale", async () => {
+    const root = "https://example.test/";
+    const hint = "lang=fr&entry=custom-scale-guide";
+    const deck = "#deck=d-kurd-10";
+    const app = await durableBoot({ languages: ["en"], href: root + "?" + hint + "#add" });
+    assert.equal(app.get("uiLang()"), "fr");
+    assert.equal(app.sheetOpen(), true);
+    app.run("closeScaleSheet();");
+
+    const copied = [];
+    app.sandbox.navigator.clipboard = { writeText: async (value) => { copied.push(value); } };
+    const search = "?keep=one&" + hint + "&keep=two";
+    const cases = [
+      [search, "?keep=one&keep=two"],
+      [search.replace("lang=fr", "lang=es"), search.replace("lang=fr", "lang=es")],
+      [search + "&lang=fr", search + "&lang=fr"],
+      [search + "&entry=unrelated", search + "&entry=unrelated"],
+    ];
+    for (const [outgoing, expected] of cases) {
+      app.location.href = root + outgoing + deck;
+      app.els["share-copy"].click();
+      await settle();
+      assert.equal(copied.pop(), root + expected + deck);
+      assert.equal(app.location.search, outgoing, "the address retains its query");
+    }
+
+    const forged = boot({ languages: ["en"], href: root + "?" + hint + deck });
+    assert.equal(forged.get("uiLang()"), "en");
+    assert.equal(forged.get("shareHref(location.href)"), root + "?" + hint + deck);
+    const bare = await durableBoot({ languages: ["en"], href: root + "?lang=fr#add" });
+    assert.equal(bare.get("uiLang()"), "en");
+  });
+
   test("CUSTOM-GUIDE: importing an example leaves chart-only first-time entry intact", async () => {
     for (const [search, lang, showTour] of [
       ["?lang=de&entry=custom-scale-guide", "de", false],

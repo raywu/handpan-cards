@@ -21729,11 +21729,19 @@ function shareHref(href) {
   const customEntry = customScaleGuideEntry(url);
   const sameVisit = url.origin === entryUrl.origin && url.pathname === entryUrl.pathname && url.search === entryUrl.search;
   const currentGuideLang = guideEntryLang(url) || (!customGuideEntry && sameVisit ? visitLang : null);
-  const entryLang = customEntry ? customEntry.lang : currentGuideLang;
+  // Closing a validated Add visit restores the selection's route in this document.
+  const addVisitLang = ftueEntryHash === "#add" ? customGuideEntry?.lang : null;
+  const langs = url.searchParams.getAll("lang");
+  const entries = url.searchParams.getAll("entry");
+  const fromAdd = addVisitLang && url.origin === entryUrl.origin && url.pathname === "/" &&
+    langs.length === 1 && langs[0] === addVisitLang &&
+    entries.length === 1 && entries[0] === entryUrl.searchParams.get("entry");
+  const customLang = customEntry?.lang || (fromAdd ? addVisitLang : null);
+  const entryLang = customLang || (customEntry ? null : currentGuideLang);
   const campaign = widgetCampaign(url);
   if (!entryLang && !campaign) return href;
   if (entryLang) url.searchParams.delete("lang");
-  if (customEntry?.lang) url.searchParams.delete("entry");
+  if (customLang) url.searchParams.delete("entry");
   if (campaign) for (const key of WIDGET_CAMPAIGN_FIELDS) url.searchParams.delete(key);
   return url.href;
 }

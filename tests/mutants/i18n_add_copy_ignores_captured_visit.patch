@@ -1,0 +1,14 @@
+# kills: CUSTOM-GUIDE: Copy Link cleans a captured Add visit after returning to a built-in scale
+# suite: node --test --test-name-pattern=CUSTOM-GUIDE:.Copy.Link.cleans.a.captured.Add.visit tests/app.test.js
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -21736,7 +21736,7 @@ function shareHref(href) {
+   const fromAdd = addVisitLang && url.origin === entryUrl.origin && url.pathname === "/" &&
+     langs.length === 1 && langs[0] === addVisitLang &&
+     entries.length === 1 && entries[0] === entryUrl.searchParams.get("entry");
+-  const customLang = customEntry?.lang || (fromAdd ? addVisitLang : null);
++  const customLang = customEntry?.lang;
+   const entryLang = customLang || (customEntry ? null : currentGuideLang);
+   const campaign = widgetCampaign(url);
+   if (!entryLang && !campaign) return href;

@@ -1,0 +1,14 @@
+# kills: test_localized_add_links_keep_a_valid_guide_entry
+# suite: python3 -m unittest -k test_localized_add_links_keep_a_valid_guide_entry tests.test_romanian_hijaz_21
+diff --git a/tools/gen_scale_page.py b/tools/gen_scale_page.py
+--- a/tools/gen_scale_page.py
++++ b/tools/gen_scale_page.py
+@@ -1305,7 +1305,7 @@ def render_zh(row, data, rows_by_slug, copy, alt, script, avail):
+     out.append(progression_html(row, data, z))
+     add_href = localized_app_href("/#add", script)
+     if row["slug"] == EXACT_SCALE_SLUG and script in STANDALONE_SCRIPTS:
+-        add_href = custom_scale_guide_entry_href(script) + "#add"
++        add_href = f"/?lang={script}#add"
+     out.append('<div class="ctas"><a class="open" href="%s">%s</a><a class="open ghost" href="%s">%s</a></div>\n'
+                % (html.escape(practice_href(row, script)), esc(z["cta"].format(name=practice_name)),
+                   html.escape(add_href), esc(z["cta_add"])))

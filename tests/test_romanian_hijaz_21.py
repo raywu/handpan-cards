@@ -87,6 +87,15 @@ class RomanianHijaz21Test(unittest.TestCase):
                 self.assertIn("79", page.norm())
                 self.assertEqual(page.hrefs().count(MAKER), 1)
 
+    def test_localized_add_links_keep_a_valid_guide_entry(self):
+        for lang in ("fr", "es", "it"):
+            with self.subTest(lang=lang):
+                expected = f"/?lang={lang}&entry=custom-scale-guide#add"
+                for html in (gen.page_for(SLUG, script=lang), (Path(ROOT) / file_for(ROUTES[lang])).read_text()):
+                    add, = [a["href"] for tag, a in Page(html).tags
+                            if tag == "a" and a.get("class") == "open ghost"]
+                    self.assertEqual(add, expected)
+
     def test_bottom_shell_copy_explains_the_notation(self):
         expected = {
             "en": "Orange U numbers and dashed circles indicate bottom-shell notes.",

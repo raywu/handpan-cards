@@ -264,6 +264,10 @@ def localized_app_href(href, script):
     return href
 
 
+def custom_scale_guide_entry_href(script):
+    return f"/?lang={script}&entry=custom-scale-guide"
+
+
 def practice_href(row, script="en"):
     if row.get("exact_share") and script == "en":
         return "/?lang=en" + row["cta"][1:]
@@ -749,7 +753,7 @@ def custom_scale_page(lang, copy, row, data):
     out.append('<script type="application/ld+json">' + json.dumps(structured).replace("<", "\\u003c") + '</script>\n')
     css = INDEX_CSS_HEAD + CUSTOM_SCALE_CSS + PROGRESSION_FRAME.replace("@DARK@", row["accent_dark"]) + "\n" + CSS_EXTRA
     out.append("<style>\n" + (zh_css(css, lang) if lang in SCRIPTS else css) + "</style>\n")
-    entry = f"/?lang={lang}&amp;entry=custom-scale-guide"
+    entry = html.escape(custom_scale_guide_entry_href(lang))
     share_href = html.escape(SITE + "#s=" + data["share"])
     player_labels = {**copy, "card_copy_lang": "en"} if lang != "en" else copy
     practice_href = f'{entry}#s={html.escape(data["share"])}'
@@ -1299,9 +1303,12 @@ def render_zh(row, data, rows_by_slug, copy, alt, script, avail):
     out.append("<p>%s<b>%s</b>%s%s</p>\n" % (esc(z["progression"]), esc(", ".join(names)), prog_degs,
                                              copy["progression_tail_html"]))
     out.append(progression_html(row, data, z))
+    add_href = localized_app_href("/#add", script)
+    if row["slug"] == EXACT_SCALE_SLUG and script in STANDALONE_SCRIPTS:
+        add_href = custom_scale_guide_entry_href(script) + "#add"
     out.append('<div class="ctas"><a class="open" href="%s">%s</a><a class="open ghost" href="%s">%s</a></div>\n'
                % (html.escape(practice_href(row, script)), esc(z["cta"].format(name=practice_name)),
-                  localized_app_href("/#add", script), esc(z["cta_add"])))
+                  html.escape(add_href), esc(z["cta_add"])))
     out.append(embed_scale_link(row["slug"], script))
     if neo:
         out.append("</section>\n")

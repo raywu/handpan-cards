@@ -55,10 +55,10 @@ FLOORS = {
     "tests/test_ci_scope.py": 36,
     "tests/test_web_fonts.py": 10,
     "tests/test_zh_scale_pages.py": 39,
-    "tests/test_romanian_hijaz_21.py": 7,
+    "tests/test_romanian_hijaz_21.py": 8,
     # node
-    "tests/app.test.js": 809,
-    "tests/e2e.test.js": 454,
+    "tests/app.test.js": 810,
+    "tests/e2e.test.js": 462,
     "tests/e2e_sync.test.js": 50,
     "tests/harness.test.js": 67,
     # pre-seeded for the scale-engine lanes; each lane raises its own row only.
