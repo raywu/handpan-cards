@@ -553,16 +553,6 @@ def zh_link_item(row, script, avail):
     return '<li><a href="%s">%s</a></li>' % (href, esc(z["related_link"].format(name=row["name"])))
 
 
-def scale_language_nav(script, slug):
-    label = custom_scale_copy()[script]["languages"]
-    out = [f'<nav aria-label="{html.escape(label)}"><ul class="rel">\n']
-    for code, (_, endonym) in CUSTOM_SCALE_ROUTES.items():
-        current = ' aria-current="page"' if code == script else ""
-        out.append(f'<li><a href="/{prefix(code)}scales/{slug}/" hreflang="{code}" lang="{code}"{current}>'
-                   f'{esc(endonym)}</a></li>\n')
-    return "".join(out) + "</ul></nav>\n"
-
-
 def hub_page_zh(rows, script, scripts, avail):
     z = locale_labels(script)
     url = SITE + prefix(script) + "scales/"
@@ -1205,8 +1195,6 @@ def render(row, data, rows_by_slug, copy, alt=None, script="en", avail=None):
     out.append('<section class="related">\n<h2>Related scales</h2>\n<ul class="rel">\n%s\n</ul>\n'
                '<p><a href="/scales/">All %d handpan scale chord charts</a></p>\n</section>\n'
                % ("\n".join(link_item(rows_by_slug[s]) for s in siblings(row, all_rows)), len(all_rows)))
-    if row.get("exact_share"):
-        out.append(scale_language_nav(script, row["slug"]))
     if not frozen:
         out.append('<p class="muted">Last updated <time datetime="%s">%s</time></p>\n' % (updated, updated))
     out.append('<p class="muted">Handpan Theory is free in your browser. Your scales stay on your device.</p>\n'
@@ -1351,8 +1339,6 @@ def render_zh(row, data, rows_by_slug, copy, alt, script, avail):
     out.append('<section class="related">\n<h2>%s</h2>\n<ul class="rel">\n%s\n</ul>\n'
                '<p><a href="%s"%s>%s</a></p>\n</section>\n'
                % (esc(z["related_heading"]), related, hub_href, hub_lang, esc(z["all_link"].format(n=len(all_rows)))))
-    if row.get("exact_share"):
-        out.append(scale_language_nav(script, row["slug"]))
     out.append('<p class="muted">%s <time datetime="%s">%s</time></p>\n' % (esc(z["updated"]), updated, updated))
     out.append('<p class="muted">%s</p>\n<script>' % esc(z["footer"]) + ZH_SWIPE_JS + "</script>\n</main>\n</body>\n</html>\n")
     return "".join(out)

@@ -117,6 +117,8 @@ class RomanianHijaz21Test(unittest.TestCase):
     def test_built_pages_sitemap_and_llms_share_the_exact_locale_set(self):
         expected = {lang: SITE.rstrip("/") + route for lang, route in ROUTES.items()}
         alternate_map = {**expected, "x-default": expected["en"]}
+        language_labels = {copy["languages"] for copy in gen.custom_scale_copy().values()}
+
         with tempfile.TemporaryDirectory() as out:
             publish(out)
             built = Path(out)
@@ -141,9 +143,19 @@ class RomanianHijaz21Test(unittest.TestCase):
                     alternates = [(a["hreflang"], a["href"]) for tag, a in page.tags
                                   if tag == "link" and a.get("rel") == "alternate"]
                     self.assertCountEqual(alternates, alternate_map.items())
-                    menu = [(a["hreflang"], a["href"]) for tag, a in page.tags
-                            if tag == "a" and a.get("lang") == a.get("hreflang") and "lang" in a]
-                    self.assertCountEqual(menu, ROUTES.items())
+                    for source in (gen.page_for(SLUG, script=lang), data.decode()):
+                        article = Page(source)
+                        self.assertFalse(
+                            any(tag == "nav" and attrs.get("aria-label") in language_labels
+                                for tag, attrs in article.tags),
+                            f"{lang} scale article has a language navigation landmark",
+                        )
+                        self.assertFalse(
+                            any(tag == "a" and attrs.get("hreflang") and
+                                urlsplit(attrs.get("href", "")).path in ROUTES.values()
+                                for tag, attrs in article.tags),
+                            f"{lang} scale article has visible links to its translated versions",
+                        )
                     if lang in HUBS:
                         hub_url = f"/{LOCALES[lang]}scales/"
                         hub = Page((built / file_for(hub_url)).read_text(encoding="utf-8"))
