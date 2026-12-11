@@ -3,11 +3,11 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -14873,7 +14873,6 @@ const listingImageName = deck => {
+@@ -15075,7 +15075,6 @@ const listingImageName = deck => {
    return deck.name;
  };
  const listingImageText = value => value
 -  .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ud800-\udfff\ufffe\uffff]/gu, "\ufffd")
    .replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
- async function listingImageAsset(asset) {
-   const response = await fetch(asset);
+ async function composeListingImage(deck) {
+   const { brand, nunito, nunitoSemibold, marcellus } = LISTING_IMAGE_ASSETS;
