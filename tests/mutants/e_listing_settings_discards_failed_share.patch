@@ -1,12 +1,14 @@
 # kills: Marketplace: Settings preserves a pending share only when its write fails
-# suite: node --test --test-name-pattern="^Marketplace:.Settings.preserves.a.pending.share.only.when.its.write.fails$" tests/e2e.test.js
+# suite: node --test --test-name-pattern Marketplace:.Settings.preserves.a.pending.share.only.when.its.write.fails tests/e2e.test.js
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -22278,5 +22278,5 @@
+@@ -22300,7 +22300,7 @@ window.addEventListener("hashchange", async event => {
+           if (listingShareImport === incoming) {
              const superseded = location.hash !== incoming.hash || incoming.generation !== navigationGeneration;
              if (superseded && incoming.request === shareRequestGeneration &&
--                pendingRecoveryShare === incoming.code && !listingFailedShareOwned()) pendingRecoveryShare = null;
+-                pendingRecoveryShare === incoming.code && !listingSettledShareOwned()) pendingRecoveryShare = null;
 +                pendingRecoveryShare === incoming.code) pendingRecoveryShare = null;
              listingShareImport = undefined;
            }
+         }

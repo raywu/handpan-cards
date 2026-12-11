@@ -1,0 +1,14 @@
+# kills: Marketplace: protected mobile share explains why Download Image is unavailable
+# suite: node --test --test-name-pattern Marketplace:.protected.mobile.share tests/e2e.test.js
+# Leave the protected incoming share with an enabled-looking, silent download.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -15081,6 +15081,6 @@ function listingRecoveryMessage() {
+     return savedPublicationText(listingSettledShare.publication, "import");
+   if (savedMode === "protected" && pendingRecoveryShare !== null &&
+       location.hash === SHARE_PREFIX + pendingRecoveryShare && listingRoutePending())
+-    return t("saved.recovery");
++    return "";
+   return "";
+ }

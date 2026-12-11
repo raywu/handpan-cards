@@ -11207,6 +11207,67 @@ describe("SHC asynchronous LINK ownership", () => {
     assert.doesNotMatch(app.announcer().textContent,/(?:^|[.!?]\s*)(?:please\s+)?reload\b|\breload\s+to\s+(?:review|recover|restore)\b/i,"session-only publication failure cannot recommend reload recovery");
   });
 
+  function listingRecoveryCode(app) {
+    const {s, o} = SV.portableRecords.amaraB;
+    const encoded = plain(app.get(`HPE.share.encode({fields:HPE.core.parseSeed(${JSON.stringify(s)}).value.fields,options:${JSON.stringify(o)}})`));
+    assert.equal(encoded.ok, true, "incoming share fixture must encode");
+    return encoded.value;
+  }
+
+  async function assertListingRecovery(app, code, messageKey) {
+    const button = app.els["listing-image-download"], status = app.els["listing-image-status"];
+    const hash = "#s=" + code;
+    assert.equal(app.currentDeck().id, "kurd");
+    assert.equal(app.location.hash, hash);
+    assert.equal(app.get("pendingRecoveryShare"), code);
+    assert.equal(button.hidden, false);
+    assert.equal(button.disabled, true, "the retained share cannot export the incumbent scale");
+    assert.equal(status.hidden, false);
+    assert.equal(status.textContent, app.get(`t(${JSON.stringify(messageKey)})`));
+    await app.getAsync("downloadImage()");
+    assert.equal(app.get("listingImageState"), undefined);
+  }
+
+  test("Marketplace recovery: Use Temporarily keeps an unpublished incoming link and its localized explanation", async () => {
+    const code = listingRecoveryCode(boot());
+    const storage = {[SV_KEY]: "{malformed"};
+    const href = "https://example.test/index.html#s=" + code;
+    const {app} = await load({storage, href});
+    assert.equal(app.get("savedMode"), "protected");
+    await assertListingRecovery(app, code, "saved.recovery");
+
+    failPublication(app, "session");
+    app.els["saved-temporary-use"].click();
+    const ack = plain(app.get("globalThis.__publicationAck"));
+    assert.equal(ack.ok, true);
+    assert.equal(ack.published, false);
+    assert.ok(ack.envelope.entries.some(entry => entry.record.o.name === "PUBLIC PAN B"));
+    assert.equal(app.store[SV_KEY], storage[SV_KEY], "the corrupt durable bytes stay intact");
+    await assertListingRecovery(app, code, "saved.sessionImportAckPending");
+    const english = app.els["listing-image-status"].textContent;
+    app.run('setLang("de")');
+    await assertListingRecovery(app, code, "saved.sessionImportAckPending");
+    assert.notEqual(app.els["listing-image-status"].textContent, english);
+
+    app.run('selectDeck({kind:"builtin",id:"pygmy"}, false)');
+    assert.equal(app.currentDeck().id, "pygmy");
+    assert.equal(app.location.hash, "#deck=f-low-pygmy-18");
+    assert.equal(app.els["listing-image-download"].disabled, false);
+    assert.equal(app.els["listing-image-status"].hidden, true);
+
+    const noIncomingShare = (await load({storage})).app;
+    assert.equal(noIncomingShare.get("savedMode"), "protected");
+    assert.equal(noIncomingShare.els["listing-image-download"].disabled, false);
+    assert.equal(noIncomingShare.els["listing-image-status"].hidden, true);
+
+    const healthy = (await load({storage, href})).app;
+    healthy.els["saved-temporary-use"].click();
+    assert.equal(healthy.currentDeck().name, "PUBLIC PAN B");
+    assert.equal(healthy.get("pendingRecoveryShare"), null);
+    assert.equal(healthy.els["listing-image-download"].disabled, false);
+    assert.equal(healthy.els["listing-image-status"].hidden, true);
+  });
+
   test("SV14 U3: unpublished durable Save really commits and offers the approved reload review", async () => {
     const {app}=await seeded([SV.portableRecords.amaraA]);editSelected(app);rename(app,"DURABLE ACK RETAINED");
     failPublication(app,"durable");await submit(app);

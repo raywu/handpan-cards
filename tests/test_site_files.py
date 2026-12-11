@@ -431,8 +431,8 @@ class OptionalPublishTest(unittest.TestCase):
                              "width": 1200, "height": 630, "alt": f"{slug} notes"}
         retained = {"asset": "scales/og/d-kurd-10." + "4" * 16 + ".png", "sha256": "4" * 64,
                     "width": 1200, "height": 630}
-        for scenario in ("complete", "missing-manifest", "missing-image", "wrong-guide-image",
-                         "missing-twitter-card", "missing-localized-guide"):
+        for scenario in ("complete", "reordered-meta", "earlier-competing-meta", "ambiguous-meta", "missing-manifest",
+                         "missing-image", "wrong-guide-image", "missing-twitter-card", "missing-localized-guide"):
             with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp) / "source"
                 root.mkdir()
@@ -481,11 +481,18 @@ class OptionalPublishTest(unittest.TestCase):
                         ]
                         if not (scenario == "missing-twitter-card" and slug == slugs[0]):
                             tags.append('<meta name="twitter:card" content="summary_large_image">')
-                        guide.write_text("<head>\n" + "\n".join(tags) + "\n</head>", encoding="utf-8")
+                        body = '<body><meta property="og:image" content="body-only.png"></body>'
+                        if scenario == "reordered-meta":
+                            tags[0] = f"<META CONTENT='{SITE}{asset}' PROPERTY='og:image' />"
+                        if scenario == "earlier-competing-meta" and locale == "ja" and slug == slugs[0]:
+                            tags.insert(0, f'<meta content="{SITE}og.png" property="og:image">')
+                        if scenario == "ambiguous-meta" and locale == "en" and slug == slugs[0]:
+                            tags[0] = tags[0][:-1] + ' content="ambiguous.png">'
+                        guide.write_text("<head>\n" + "\n".join(tags) + "\n</head>" + body, encoding="utf-8")
                 (root / retained["asset"]).write_bytes(b"retained")
                 output = Path(temp) / "published"
                 result = subprocess.run(["sh", root / "tools/publish.sh", output], capture_output=True)
-                if scenario == "complete":
+                if scenario in ("complete", "reordered-meta"):
                     self.assertEqual(result.returncode, 0, result.stderr.decode())
                     for image in [*fixture.values(), retained]:
                         self.assertEqual((output / image["asset"]).read_bytes(),

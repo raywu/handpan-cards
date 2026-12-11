@@ -4,10 +4,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -13645,5 +13645,5 @@
+@@ -13645,7 +13645,7 @@ function openShare(text, route) {
+   const code = String(text), hash = SHARE_PREFIX + code, listingDeck = selectedDeck();
    pendingRecoveryShare=code;
    const res = HPE.share.decode(code);
 -  if (!res.ok) { if(current()){pendingRecoveryShare=null;say(reasonText(res), "err");} return res; }
 +  if (!res.ok) { if (res.code === "NEEDS_NEWER_APP") generateDeck("(D3) A3 C4 D4 E4 F4 G4 A4 C5", {}); if(current()){pendingRecoveryShare=null;say(reasonText(res), "err");} return res; }
-   function rememberFailedListingShare() {
+   function rememberListingShare(publication = null) {
      if (request !== shareRequestGeneration || pendingRecoveryShare !== code || location.hash !== hash ||
+         selectedDeck() !== listingDeck || pageOpen || aboutOpen || subpage) return false;

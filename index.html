@@ -1499,6 +1499,7 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
 #pitch-color-setting h3, :is(#pitch-color-setting, #listing-image-setting) p { margin:0; }
 #pitch-color-scope, #listing-image-benefit { color:#5e5850; }
 html[lang="en"] #listing-image-download { text-transform:uppercase; }
+#listing-image-download:disabled { opacity:.55; cursor:default; }
 #pitch-color-toggle {
   min-inline-size:44px; min-block-size:44px; justify-content:space-between;
   gap:var(--sp-2); text-align:start; text-transform:none;
@@ -13640,32 +13641,39 @@ function openShare(text, route) {
   const request=++shareRequestGeneration, context=navigationGeneration;
   const current=()=>request===shareRequestGeneration && context===navigationGeneration &&
     (route === undefined || route === location.hash);
-  listingFailedShare = undefined;
+  listingSettledShare = undefined;
   const code = String(text), hash = SHARE_PREFIX + code, listingDeck = selectedDeck();
   pendingRecoveryShare=code;
   const res = HPE.share.decode(code);
   if (!res.ok) { if(current()){pendingRecoveryShare=null;say(reasonText(res), "err");} return res; }
-  function rememberFailedListingShare() {
+  function rememberListingShare(publication = null) {
     if (request !== shareRequestGeneration || pendingRecoveryShare !== code || location.hash !== hash ||
         selectedDeck() !== listingDeck || pageOpen || aboutOpen || subpage) return false;
-    listingFailedShare = { code, hash, request, deck: listingDeck };
+    listingSettledShare = { code, hash, request, deck: listingDeck, publication };
     return true;
   }
   const finish = built => {
+    const publication = built.ok && built.published === false ? { persistence: built.persistence } : null;
     if (!current()) {
       // Settings can retire the view while this request still owns the exact recovery link.
-      if (!built.ok && !built.reason && !built.code && rememberFailedListingShare()) {
+      if (publication && rememberListingShare(publication)) syncListingImage();
+      if (!built.ok && !built.reason && !built.code && rememberListingShare()) {
         say(t("saved.importFailure"), "err");
       }
       return built;
     }
     if (!built.ok) {
       if(built.reason||built.code)pendingRecoveryShare=null;
-      else rememberFailedListingShare();
+      else rememberListingShare();
       say(built.reason||built.code?reasonText(built):t("saved.importFailure"), "err"); syncRoute(); return built;
     }
-    if(built.published===false){say(savedPublicationText(built,"import"),"warn");syncRoute();return built;}
-    if (built.published !== false) selectDeck({kind:"saved",id:built.instanceId}, false);
+    if (publication) {
+      rememberListingShare(publication);
+      say(savedPublicationText(built,"import"), "warn");
+      syncRoute();
+      return built;
+    }
+    selectDeck({kind:"saved",id:built.instanceId}, false);
     if (built.instanceId !== bootStored) track("share_open");
     return built;
   };
@@ -14614,7 +14622,7 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden)reconcileS
 function selectDeck(wanted, persist = true, trackSelection = true) {
   navigationGeneration++;
   pendingRecoveryShare=null;
-  listingFailedShare = undefined;
+  listingSettledShare = undefined;
   retireLinkUI();
   if (typeof wanted === "string") wanted = savedEntries.has(wanted) ? {kind:"saved",id:wanted} : {kind:"builtin",id:wanted};
   const a = document.activeElement;
@@ -15038,11 +15046,11 @@ const listingImageButton = document.getElementById("listing-image-download");
 const listingImageStatus = document.getElementById("listing-image-status");
 let listingImageState;
 let listingShareImport;
-let listingFailedShare;
+let listingSettledShare;
 
-const listingFailedShareOwned = () => listingFailedShare?.hash === location.hash &&
-  listingFailedShare.request === shareRequestGeneration && listingFailedShare.code === pendingRecoveryShare &&
-  listingFailedShare.deck === selectedDeck();
+const listingSettledShareOwned = () => listingSettledShare?.hash === location.hash &&
+  listingSettledShare.request === shareRequestGeneration && listingSettledShare.code === pendingRecoveryShare &&
+  listingSettledShare.deck === selectedDeck();
 const listingSettingsVisible = () => !settingsPanel.inert && listingImageSetting.getClientRects().length > 0;
 const listingImageEligible = d => Boolean(d?.geom && !d.geom.place);
 const listingSharePending = () => listingShareImport?.generation === navigationGeneration &&
@@ -15051,7 +15059,7 @@ const listingRoutePending = () => {
   const hash = location.hash;
   if (hash === lastAcknowledgedRouteHash) return false;
   if (hash.startsWith(SHARE_PREFIX)) {
-    if (listingFailedShareOwned()) return false;
+    if (listingSettledShareOwned() && !listingSettledShare.publication) return false;
     const current = routeFor(selectedDeck());
     if (hash === current) return false;
     const seed = HPE.share.decode(hash.slice(SHARE_PREFIX.length));
@@ -15065,12 +15073,24 @@ const listingRoutePending = () => {
     (hash === ACCOUNT_ROUTE && syncActive()));
 };
 const ownsListingImage = state => listingImageState === state && listingSettingsVisible() &&
-  !listingSharePending() && !listingRoutePending() && state.generation === navigationGeneration &&
+  !listingImageButton.disabled && !listingSharePending() && !listingRoutePending() && state.generation === navigationGeneration &&
   state.deck === selectedDeck();
 
+function listingRecoveryMessage() {
+  if (listingSettledShareOwned() && listingSettledShare.publication)
+    return savedPublicationText(listingSettledShare.publication, "import");
+  if (savedMode === "protected" && pendingRecoveryShare !== null &&
+      location.hash === SHARE_PREFIX + pendingRecoveryShare && listingRoutePending())
+    return t("saved.recovery");
+  return "";
+}
+
 function paintListingImageStatus() {
-  listingImageStatus.textContent = listingImageState ? t(listingImageState.status) : "";
-  listingImageStatus.hidden = !listingImageState;
+  const recovery = listingImageSetting.hidden ? "" : listingRecoveryMessage();
+  listingImageButton.disabled = Boolean(recovery);
+  const text = recovery || (listingImageState ? t(listingImageState.status) : "");
+  if (listingImageStatus.textContent !== text) listingImageStatus.textContent = text;
+  listingImageStatus.hidden = !text;
 }
 function cancelListingImage() {
   if (!listingImageState) return;
@@ -15079,9 +15099,10 @@ function cancelListingImage() {
   paintListingImageStatus();
 }
 function syncListingImage() {
-  if (listingFailedShare && !listingFailedShareOwned()) listingFailedShare = undefined;
+  if (listingSettledShare && !listingSettledShareOwned()) listingSettledShare = undefined;
   const eligible = listingImageEligible(selectedDeck());
   listingImageSetting.hidden = listingImageButton.hidden = !eligible;
+  paintListingImageStatus();
   if (listingImageState && !ownsListingImage(listingImageState)) cancelListingImage();
 }
 
@@ -15145,7 +15166,7 @@ async function composeListingImage(deck) {
 async function downloadImage() {
   const deck = selectedDeck();
   syncListingImage();
-  if (listingImageState?.pending || !listingSettingsVisible() || listingSharePending() ||
+  if (listingImageButton.disabled || listingImageState?.pending || !listingSettingsVisible() || listingSharePending() ||
       listingRoutePending() || !listingImageEligible(deck)) return;
 
   const request = { deck, generation: navigationGeneration, pending: true, status: "listing_image.preparing" };
@@ -20822,7 +20843,7 @@ document.getElementById("saved-temporary-use").onclick=()=>{
   const temporary=makeSavedMigration({rows:[],sourceKey:null,raw:{hpfc:null,"hpfc.scales":null,"hpfc.scales.v3":null},preferences:{}});
   if(!temporary.ok){savedIssue=temporary;updateSavedStatus();return;}
   retireSavedAuthority();savedMode="session";applySavedSnapshot(temporary.envelope,temporary.views,"temporary");updateSavedStatus();
-  if(pendingRecoveryShare!==null){const result=openShare(pendingRecoveryShare);if(result.ok)pendingRecoveryShare=null;}
+  if (pendingRecoveryShare !== null) openShare(pendingRecoveryShare);
 };
 
 
@@ -22113,6 +22134,7 @@ function syncRoute() {
     shareCopy.disabled=true;
     shareCopy.title=t("saved.importFailure");
     observeLinkRoute();
+    syncListingImage();
     return;
   }
   const { route, reason } = routeInfo(deck());
@@ -22240,9 +22262,10 @@ function routeToDeck(routed) {
 window.addEventListener("hashchange", async event => {
   observeLinkRoute();
   const changedHash = event?.newURL ? new URL(event.newURL, location.href).hash : location.hash;
-  if (listingFailedShare && (!listingFailedShareOwned() || changedHash !== listingFailedShare.hash)) {
-    listingFailedShare = undefined;
+  if (listingSettledShare && (!listingSettledShareOwned() || changedHash !== listingSettledShare.hash)) {
+    listingSettledShare = undefined;
   }
+  syncListingImage();
   if (listingShareImport && (listingShareImport.hash !== location.hash || listingShareImport.hash !== changedHash)) {
     if (listingShareImport.request === shareRequestGeneration) {
       shareRequestGeneration++;
@@ -22277,7 +22300,7 @@ window.addEventListener("hashchange", async event => {
           if (listingShareImport === incoming) {
             const superseded = location.hash !== incoming.hash || incoming.generation !== navigationGeneration;
             if (superseded && incoming.request === shareRequestGeneration &&
-                pendingRecoveryShare === incoming.code && !listingFailedShareOwned()) pendingRecoveryShare = null;
+                pendingRecoveryShare === incoming.code && !listingSettledShareOwned()) pendingRecoveryShare = null;
             listingShareImport = undefined;
           }
         }
