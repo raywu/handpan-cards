@@ -437,7 +437,8 @@ class OptionalPublishTest(unittest.TestCase):
         retained = {"asset": "scales/og/d-kurd-10." + "4" * 16 + ".png", "sha256": "4" * 64,
                     "width": 1200, "height": 630}
         for scenario in ("complete", "reordered-meta", "earlier-competing-meta", "ambiguous-meta", "missing-manifest",
-                         "missing-image", "wrong-guide-image", "missing-twitter-card", "missing-localized-guide"):
+                         "missing-image", "wrong-guide-image", "missing-twitter-card", "missing-localized-guide",
+                         "ignored-inert-lookalikes", "template-only-meta", "title-only-meta", "body-started", "text-started"):
             with self.subTest(scenario=scenario), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp) / "source"
                 root.mkdir()
@@ -493,11 +494,26 @@ class OptionalPublishTest(unittest.TestCase):
                             tags.insert(0, f'<meta content="{SITE}og.png" property="og:image">')
                         if scenario == "ambiguous-meta" and locale == "en" and slug == slugs[0]:
                             tags[0] = tags[0][:-1] + ' content="ambiguous.png">'
-                        guide.write_text("<head>\n" + "\n".join(tags) + "\n</head>" + body, encoding="utf-8")
+                        head = "\n".join(tags)
+                        if slug == slugs[0] and locale == "en":
+                            lookalike = '<meta property="og:image" content="inert.png">'
+                            if scenario == "ignored-inert-lookalikes":
+                                head = (f"<title>{lookalike}</title><noscript>{lookalike}</noscript>"
+                                        f"<!-- {lookalike} --><template><template>{lookalike}</template>"
+                                        f"{lookalike}</template>\n{head}")
+                            if scenario == "template-only-meta":
+                                head = f"<template>\n{head}\n</template>"
+                            if scenario == "title-only-meta":
+                                head = f"<title>\n{head}\n</title>"
+                            if scenario == "body-started":
+                                head = f"<div>\n{head}\n</div>"
+                            if scenario == "text-started":
+                                head = "visible body text\n" + head
+                        guide.write_text("<head>\n" + head + "\n</head>" + body, encoding="utf-8")
                 (root / retained["asset"]).write_bytes(b"retained")
                 output = Path(temp) / "published"
                 result = subprocess.run(["sh", root / "tools/publish.sh", output], capture_output=True)
-                if scenario in ("complete", "reordered-meta"):
+                if scenario in ("complete", "reordered-meta", "ignored-inert-lookalikes"):
                     self.assertEqual(result.returncode, 0, result.stderr.decode())
                     for image in [*fixture.values(), retained]:
                         self.assertEqual((output / image["asset"]).read_bytes(),

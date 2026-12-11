@@ -13650,6 +13650,10 @@ function openShare(text, route) {
   pendingRecoveryShare=code;
   const res = HPE.share.decode(code);
   if (!res.ok) { if(current()){pendingRecoveryShare=null;say(reasonText(res), "err");} return res; }
+  if (savedMode === "protected") {
+    syncRoute();
+    return savedFailure("protected");
+  }
   function rememberListingShare(publication = null) {
     if (request !== shareRequestGeneration || pendingRecoveryShare !== code || location.hash !== hash ||
         selectedDeck() !== listingDeck || pageOpen || aboutOpen || subpage) return false;
@@ -20847,7 +20851,11 @@ document.getElementById("saved-temporary-use").onclick=()=>{
   const temporary=makeSavedMigration({rows:[],sourceKey:null,raw:{hpfc:null,"hpfc.scales":null,"hpfc.scales.v3":null},preferences:{}});
   if(!temporary.ok){savedIssue=temporary;updateSavedStatus();return;}
   retireSavedAuthority();savedMode="session";applySavedSnapshot(temporary.envelope,temporary.views,"temporary");updateSavedStatus();
-  if (pendingRecoveryShare !== null) openShare(pendingRecoveryShare);
+  if (pendingRecoveryShare !== null && location.hash === SHARE_PREFIX + pendingRecoveryShare) {
+    openShare(pendingRecoveryShare);
+  } else {
+    pendingRecoveryShare = null;
+  }
 };
 
 
@@ -22269,7 +22277,7 @@ document.addEventListener("visibilitychange", () => {
 function routeToDeck(routed) {
   if(!routed)return null;
   selectDeck({kind:"builtin",id:routed});
-  if(savedState.hidden.includes(routed) && !savedState.slots[routed])say(t("boot.gone",{name:deck().name}),"warn");
+  if(savedState?.hidden.includes(routed) && !savedState.slots[routed])say(t("boot.gone",{name:deck().name}),"warn");
   track("deck_route",{deck_id:routed});return deck().id;
 }
 
@@ -22279,7 +22287,6 @@ window.addEventListener("hashchange", async event => {
   if (listingSettledShare && (!listingSettledShareOwned() || changedHash !== listingSettledShare.hash)) {
     listingSettledShare = undefined;
   }
-  syncListingImage();
   if (listingShareImport && (listingShareImport.hash !== location.hash || listingShareImport.hash !== changedHash)) {
     if (listingShareImport.request === shareRequestGeneration) {
       shareRequestGeneration++;
@@ -22287,6 +22294,9 @@ window.addEventListener("hashchange", async event => {
     }
     listingShareImport = undefined;
   }
+  if (savedMode === "protected" && pendingRecoveryShare !== null &&
+      location.hash !== SHARE_PREFIX + pendingRecoveryShare) pendingRecoveryShare = null;
+  syncListingImage();
   if (pageOpen || aboutOpen || subpage) return;
   if (location.hash === EXPORT_ROUTE || location.hash === ACCOUNT_ROUTE) {
     routedSubpage(location.hash === EXPORT_ROUTE ? "export" : "account");

@@ -11270,9 +11270,9 @@ describe("SHC asynchronous LINK ownership", () => {
     assert.doesNotMatch(app.announcer().textContent,/(?:^|[.!?]\s*)(?:please\s+)?reload\b|\breload\s+to\s+(?:review|recover|restore)\b/i,"session-only publication failure cannot recommend reload recovery");
   });
 
-  function listingRecoveryCode(app) {
+  function listingRecoveryCode(app, name = "PUBLIC PAN B") {
     const {s, o} = SV.portableRecords.amaraB;
-    const encoded = plain(app.get(`HPE.share.encode({fields:HPE.core.parseSeed(${JSON.stringify(s)}).value.fields,options:${JSON.stringify(o)}})`));
+    const encoded = plain(app.get(`HPE.share.encode({fields:HPE.core.parseSeed(${JSON.stringify(s)}).value.fields,options:${JSON.stringify({...o, name})}})`));
     assert.equal(encoded.ok, true, "incoming share fixture must encode");
     return encoded.value;
   }
@@ -11329,6 +11329,57 @@ describe("SHC asynchronous LINK ownership", () => {
     assert.equal(healthy.get("pendingRecoveryShare"), null);
     assert.equal(healthy.els["listing-image-download"].disabled, false);
     assert.equal(healthy.els["listing-image-status"].hidden, true);
+  });
+
+  test("Marketplace recovery: a warm protected share defers the latest layout until Use Temporarily", async () => {
+    const base = "https://example.test/index.html";
+    const fixture = boot();
+    const first = listingRecoveryCode(fixture, "Protected first");
+    const second = listingRecoveryCode(fixture, "Protected second");
+    const storage = {[SV_KEY]: "{malformed"};
+    const {app} = await load({href: base + "#s=" + first, storage});
+    app.run('openPanel(); listingImageSetting.getClientRects = () => [{}];');
+    await assertListingRecovery(app, first, "saved.recovery");
+    app.hashchange("#s=" + second);
+    await app.waitFor("listingShareImport === undefined && pendingRecoveryShare === " + JSON.stringify(second));
+    await assertListingRecovery(app, second, "saved.recovery");
+    assert.equal(app.store[SV_KEY], storage[SV_KEY]);
+    app.run("closePanel()");
+    app.els["saved-temporary-use"].click();
+    assert.equal(app.currentDeck().name, "Protected second");
+    assert.equal(app.location.hash, "#s=" + second);
+    assert.deepEqual(plain(app.get("savedState.entries.map(row => row.record.o.name)")), ["Protected second"]);
+    assert.equal(app.els["listing-image-download"].disabled, false);
+  });
+
+  test("Marketplace recovery: Use Temporarily does not revive a departed protected share", async () => {
+    const code = listingRecoveryCode(boot());
+    const storage = {[SV_KEY]: "{malformed"};
+    const routes = [
+      {hash: "#deck=d-kurd-10", selected: "kurd", dispatch: true},
+      {hash: "#deck=f-low-pygmy-18", selected: "pygmy", dispatch: true},
+      {hash: "#deck=d-kurd-10", selected: "kurd", dispatch: false},
+    ];
+    for (const {hash, selected, dispatch} of routes) {
+      const {app} = await load({href: "https://example.test/index.html#s=" + code, storage});
+      await assertListingRecovery(app, code, "saved.recovery");
+      if (dispatch) {
+        app.hashchange(hash);
+        assert.equal(app.els["listing-image-download"].disabled, false);
+        assert.equal(app.get("pendingRecoveryShare"), null, "processed navigation retires recovery");
+      } else {
+        app.location.hash=hash;
+        assert.equal(app.get("pendingRecoveryShare"), code, "hashchange has not been delivered");
+      }
+      assert.equal(app.location.hash, hash);
+      assert.equal(app.currentDeck().id, selected);
+      app.els["saved-temporary-use"].click();
+      assert.equal(app.get("savedMode"), "session");
+      assert.equal(app.location.hash, hash, "temporary mode cannot revive the abandoned share URL");
+      assert.equal(app.currentDeck().id, selected, "temporary mode keeps the explicitly selected preset");
+      assert.equal(app.get("savedState.entries.length"), 0, "a retired incoming share was never imported");
+      assert.equal(app.get("pendingRecoveryShare"), null);
+    }
   });
 
   test("SV14 U3: unpublished durable Save really commits and offers the approved reload review", async () => {

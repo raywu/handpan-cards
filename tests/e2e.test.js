@@ -2575,6 +2575,15 @@ function run() {
       await b.click("#settings-trigger");
       assert.deepEqual(await recoveryState(), first, "reopening the panel preserves the exact recovery explanation");
 
+      const second = await listingShareForTest("Listing protected warm share");
+      await b.eval(`location.hash = ${JSON.stringify(second)}; return true;`);
+      await b.waitFor(`pendingRecoveryShare === ${JSON.stringify(second.slice(3))} && listingShareImport === undefined`);
+      assert.deepEqual(await recoveryState(), { ...first, hash: second },
+        "a different shared scale stays blocked in protected storage and owns the visible recovery URL");
+      await b.eval("return downloadImage();");
+      assert.equal(await b.eval("return listingImageState === undefined"), true,
+        "the previous scale cannot supply the new share's PNG");
+
       await b.click("#settings-trigger");
       await b.waitFor("!panelOpen");
       const meta = await decksMeta();

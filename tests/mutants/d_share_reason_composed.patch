@@ -12,6 +12,6 @@ diff --git a/index.html b/index.html
    const res = HPE.share.decode(code);
 -  if (!res.ok) { if(current()){pendingRecoveryShare=null;say(reasonText(res), "err");} return res; }
 +  if (!res.ok) { if(current()){pendingRecoveryShare=null;say("Sorry, that link did not work.", "err");} return res; }
-   function rememberListingShare(publication = null) {
-     if (request !== shareRequestGeneration || pendingRecoveryShare !== code || location.hash !== hash ||
-         selectedDeck() !== listingDeck || pageOpen || aboutOpen || subpage) return false;
+   if (savedMode === "protected") {
+     syncRoute();
+     return savedFailure("protected");

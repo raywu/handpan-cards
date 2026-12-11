@@ -4,8 +4,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -22016,3 +22016,3 @@
-   }
+@@ -22283,7 +22283,7 @@ window.addEventListener("hashchange", async event => {
+   if (savedMode === "protected" && pendingRecoveryShare !== null &&
+       location.hash !== SHARE_PREFIX + pendingRecoveryShare) pendingRecoveryShare = null;
+   syncListingImage();
 -  if (pageOpen || aboutOpen || subpage) return;
 +  if (aboutOpen || subpage) return;
    if (location.hash === EXPORT_ROUTE || location.hash === ACCOUNT_ROUTE) {
+     routedSubpage(location.hash === EXPORT_ROUTE ? "export" : "account");
+     return;
