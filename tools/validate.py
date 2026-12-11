@@ -30,6 +30,7 @@ import inline_fonts  # noqa: E402
 import make_icons  # noqa: E402
 import sync_decks  # noqa: E402  (tools/ is on sys.path, above)
 import sync_i18n  # noqa: E402
+import sync_listing_image_assets  # noqa: E402
 
 PY = {"kurd": D.KURD, "amara10": D.AMARA10, "hijaz": D.HIJAZ,
       "pygmy": D.PYGMY, "amara": D.AMARA}
@@ -175,6 +176,11 @@ def main():
         assert make_icons.main(["make_icons.py", "--check"]) == 0, \
             "the brand lockup, favicon or a PNG is stale - run `python3 tools/make_icons.py`"
     run_check(7, "brand:lockup region, favicon URI and icon PNGs == brand/", check_7, failures)
+
+    def check_8():
+        assert sync_listing_image_assets.main(["--check"]) == 0, \
+            "listing-image assets or font notices are stale"
+    run_check(8, "listing-image assets and font notices match their sources", check_8, failures)
 
     return failures
 

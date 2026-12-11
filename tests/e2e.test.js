@@ -1885,6 +1885,61 @@ function run() {
     }
   });
 
+  test("Marketplace: D Kurd 10 downloads a branded PNG without artwork requests", async () => {
+    const files = await fs.promises.mkdtemp(path.join(os.tmpdir(), "hpe-listing-standalone-"));
+    try {
+      await b.send("Network.setCacheDisabled", { cacheDisabled: true });
+      await b.send("Network.setBlockedURLs", { urls: [...b.blockedUrls, "*/brand/*", "*/fonts/*"] });
+      await freshLoad({ target: URL + "?listing-standalone-qa=1#deck=d-kurd-10" });
+      await b.setViewport(1440, 900, false);
+      await b.waitFor('selectedDeck()?.id === "kurd"');
+      await b.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: files }, false);
+      await b.eval(`
+        document.getElementById("listing-image-download").scrollIntoView({block:"nearest"});
+        return true;`);
+      await b.click("#listing-image-download");
+      await b.waitFor('["listing_image.requested", "listing_image.error"].includes(listingImageState?.status)');
+      assert.strictEqual(await b.eval("return listingImageState.status;"), "listing_image.requested",
+        "the real Settings action should request the PNG when artwork fetches are denied");
+      const filename = path.join(files, "d-kurd-10-layout.png");
+      let bytes;
+      for (let attempt = 0; attempt < 100 && !bytes; attempt++) {
+        try { bytes = await fs.promises.readFile(filename); }
+        catch (error) {
+          if (error.code !== "ENOENT") throw error;
+          await sleep(50);
+        }
+      }
+      assert.ok(bytes, "the trusted click saved a PNG");
+      assert.strictEqual(bytes.toString("hex", 0, 8), "89504e470d0a1a0a");
+      assert.deepStrictEqual([bytes.readUInt32BE(16), bytes.readUInt32BE(20)], [1200, 1200]);
+      const branded = await b.eval(`return (async () => {
+        const image = new Image();
+        image.src = "data:image/png;base64,${bytes.toString("base64")}";
+        await image.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = image.width;
+        canvas.height = image.height;
+        const context = canvas.getContext("2d");
+        context.drawImage(image, 0, 0);
+        const logo = context.getImageData(390, 36, 420, 120).data;
+        let ink = 0;
+        for (let offset = 0; offset < logo.length; offset += 4) {
+          if (logo[offset] < 100 && logo[offset + 1] < 100 && logo[offset + 2] < 100) ink++;
+        }
+        return ink > 100;
+      })();`);
+      assert.ok(branded, "the logo area in the downloaded PNG should contain the branded artwork");
+    } finally {
+      await fs.promises.rm(files, { recursive: true, force: true });
+      await b.send("Network.setBlockedURLs", { urls: b.blockedUrls });
+      await b.send("Network.setCacheDisabled", { cacheDisabled: false });
+      await b.send("Browser.setDownloadBehavior", { behavior: "default" }, false);
+      await b.setViewport(900, 900, false);
+      await freshLoad();
+    }
+  });
+
   test("Marketplace: valid custom titles are rendered as text even when they are object property names", async () => {
     await freshLoad();
     const rendered = await b.eval(`

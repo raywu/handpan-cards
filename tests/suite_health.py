@@ -58,7 +58,7 @@ FLOORS = {
     # node
     "tests/app.test.js": 809,
     "tests/gen_share_images.test.js": 6,  # static lead thumbnails and publication provenance
-    "tests/e2e.test.js": 455,
+    "tests/e2e.test.js": 456,
     "tests/e2e_sync.test.js": 50,
     "tests/harness.test.js": 67,
     # pre-seeded for the scale-engine lanes; each lane raises its own row only.
