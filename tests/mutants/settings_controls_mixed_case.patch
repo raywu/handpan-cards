@@ -1,5 +1,5 @@
-# kills: Settings puts the Practice shortcuts first and uses one control style
-# suite: node --test --test-name-pattern Settings.puts.the.Practice.shortcuts tests/e2e.test.js
+# kills: Tab is trapped inside the settings panel and cycles every stop, wrapping both ways
+# suite: node --test --test-name-pattern Tab.is.trapped.inside.the.settings.panel tests/e2e.test.js
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html

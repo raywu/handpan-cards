@@ -2739,55 +2739,55 @@ function run() {
     assert.ok(m.resources, `${label}: the Resources links are not all rendered in the sidebar`);
   }
 
-  test("Settings puts the Practice shortcuts first and uses one control style",
-    async () => {
-      try {
-        for (const [width, height] of [[320, 568], [740, 360], [1366, 900]]) {
-          await b.setViewport(width, height, width < 1024);
-          await freshLoad();
-          await openSettingsPanel();
-          const view = await b.eval(`
-            const panel = document.querySelector("#settings-panel");
-            const get = id => document.getElementById(id);
-            const ids = ["deck-add", "modeA", "modeB"];
-            const commands = ["listing-image-download", "res-explore", "res-handpan-101", "about-open"];
-            const look = node => {
-              const style = getComputedStyle(node);
-              return [style.borderTopColor, style.fontSize, style.fontWeight, style.borderRadius, style.textDecorationLine];
-            };
-            const aboveFold = ids.every(id => {
-              const el = get(id), r = el.getBoundingClientRect();
-              return r.width >= 44 && r.height >= 44 &&
-                el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
-            });
-            const direct = commands.every(id => get(id).getClientRects().length);
-            return {
-              aboveFold, direct,
-              order: ["pitch-color-toggle", "listing-image-download", "print-download", "res-explore", "lang-select"].map(id =>
-                [...panel.querySelectorAll("button, a, select")].indexOf(get(id))),
-              titles: [...ids, ...commands].map(id => get(id).textContent.trim()),
-              roles: commands.map(id => get(id).tagName),
-              styles: commands.slice(1).map(id => look(get(id))),
-              imageTransform: getComputedStyle(get("listing-image-download")).textTransform,
-            };
-          `);
-          const size = `${width}x${height}`;
-          assert.ok(view.aboveFold, `${size}: Add and Practice modes are reachable without scrolling`);
-          assert.ok(view.direct, `${size}: secondary tools remain directly visible`);
-          assert.deepStrictEqual(view.titles, ["+ Add a scale", "Name → notes", "Notes → name",
-            "Download image", "Explore scales", "Handpan 101", "About"], size);
-          assert.deepStrictEqual(view.roles, ["BUTTON", "A", "A", "BUTTON"], size);
-          assert.deepStrictEqual(view.styles, [view.styles[0], view.styles[0], view.styles[0]], size);
-          assert.strictEqual(view.imageTransform, "none", size);
-          assert.deepStrictEqual(view.order, [...view.order].sort((a, b) => a - b), size);
-        }
-      } finally {
-        await b.setViewport(900, 900, false);
+  async function assertSettingsControlDesign() {
+    try {
+      for (const [width, height] of [[320, 568], [740, 360], [1366, 900]]) {
+        await b.setViewport(width, height, width < 1024);
+        await freshLoad();
+        await openSettingsPanel();
+        const view = await b.eval(`
+          const panel = document.querySelector("#settings-panel");
+          const get = id => document.getElementById(id);
+          const ids = ["deck-add", "modeA", "modeB"];
+          const commands = ["listing-image-download", "res-explore", "res-handpan-101", "about-open"];
+          const look = node => {
+            const style = getComputedStyle(node);
+            return [style.borderTopColor, style.fontSize, style.fontWeight, style.borderRadius, style.textDecorationLine];
+          };
+          const aboveFold = ids.every(id => {
+            const el = get(id), r = el.getBoundingClientRect();
+            return r.width >= 44 && r.height >= 44 &&
+              el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+          });
+          const direct = commands.every(id => get(id).getClientRects().length);
+          return {
+            aboveFold, direct,
+            order: ["pitch-color-toggle", "listing-image-download", "print-download", "res-explore", "lang-select"].map(id =>
+              [...panel.querySelectorAll("button, a, select")].indexOf(get(id))),
+            titles: [...ids, ...commands].map(id => get(id).textContent.trim()),
+            roles: commands.map(id => get(id).tagName),
+            styles: commands.slice(1).map(id => look(get(id))),
+            imageTransform: getComputedStyle(get("listing-image-download")).textTransform,
+          };
+        `);
+        const size = `${width}x${height}`;
+        assert.ok(view.aboveFold, `${size}: Add and Practice modes are reachable without scrolling`);
+        assert.ok(view.direct, `${size}: secondary tools remain directly visible`);
+        assert.deepStrictEqual(view.titles, ["+ Add a scale", "Name → notes", "Notes → name",
+          "Download image", "Explore scales", "Handpan 101", "About"], size);
+        assert.deepStrictEqual(view.roles, ["BUTTON", "A", "A", "BUTTON"], size);
+        assert.deepStrictEqual(view.styles, [view.styles[0], view.styles[0], view.styles[0]], size);
+        assert.strictEqual(view.imageTransform, "none", size);
+        assert.deepStrictEqual(view.order, [...view.order].sort((a, b) => a - b), size);
       }
-    });
+    } finally {
+      await b.setViewport(900, 900, false);
+    }
+  }
 
   test("Tab is trapped inside the settings panel and cycles every stop, wrapping both ways",
     async () => {
+      await assertSettingsControlDesign();
       await freshLoad();
       await openSettingsPanel();
       // Some panel stops (the print buttons) carry no id, so tag each stop
