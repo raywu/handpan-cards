@@ -1460,7 +1460,8 @@ def emit(path, text, check, stdout):
 
 def sync_app_locales(check):
     routes = {}
-    available = discover(load_rows())
+    rows = load_rows()
+    available = discover(rows)
     article = f"/scales/{EXACT_SCALE_SLUG}/"
     if all(EXACT_SCALE_SLUG in available[script] for script in SCALE_PAGE_SCRIPTS):
         for script in ("en", *SCALE_PAGE_SCRIPTS):
@@ -1492,8 +1493,12 @@ def sync_app_locales(check):
 
     app = Path(SITE_DIR) / "index.html"
     inline = f"const LOCALIZED_CHART_ROUTES = {json.dumps(routes, separators=(',', ':'))};"
-    rendered, count = re.subn(r"^const LOCALIZED_CHART_ROUTES = \{[^\r\n]*\};$", lambda _: inline,
-                              app.read_text(encoding="utf-8"), flags=re.M)
+    if "en" in routes:
+        exact = next(row for row in rows if row["slug"] == EXACT_SCALE_SLUG)
+        fragment = "#" + exact["cta"].partition("#")[2]
+        inline += f"\nconst EXACT_SCALE_CHART_HASH = {json.dumps(fragment)};"
+    pattern = r'^const LOCALIZED_CHART_ROUTES = \{[^\r\n]*\};(?:\nconst EXACT_SCALE_CHART_HASH = "[^\r\n]*";)?$'
+    rendered, count = re.subn(pattern, lambda _: inline, app.read_text(encoding="utf-8"), flags=re.M)
     if count != 1:
         raise SystemExit("gen_scale_page: expected one LOCALIZED_CHART_ROUTES declaration in index.html")
     return emit(app, rendered, check, False)

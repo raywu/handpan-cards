@@ -5,7 +5,7 @@ diff --git a/sitemap.xml b/sitemap.xml
 --- a/sitemap.xml
 +++ b/sitemap.xml
 @@ -2,6 +2,7 @@
- <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+ <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
    <url>
      <loc>https://handpantheory.com/</loc>
 +    <lastmod>2026-10-16</lastmod>

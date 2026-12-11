@@ -1,0 +1,16 @@
+# kills: I18N: standalone scale locales only override Automatic for the matching chart
+# suite: node --test --test-name-pattern I18N:.standalone.scale.locales.only.override.Automatic.for.the.matching.chart tests/app.test.js
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -13048,9 +13048,7 @@ function guideEntryLang(url) {
+   if (languages.length !== 1) return null;
+   const [lang] = languages;
+   if (!LANGS.includes(lang) || !Object.prototype.hasOwnProperty.call(LOCALIZED_CHART_ROUTES, lang)) return null;
+-  if (Object.prototype.hasOwnProperty.call(LOCALIZED_CHART_ROUTES[lang], "/scales/")) return lang;
+-  return typeof EXACT_SCALE_CHART_HASH !== "undefined" && url.pathname === "/" &&
+-    url.hash === EXACT_SCALE_CHART_HASH ? lang : null;
++  return lang;
+ }
+ // A reserved marker stays separate from chart entry even when its hint is invalid.
+ function customScaleGuideEntry(url) {

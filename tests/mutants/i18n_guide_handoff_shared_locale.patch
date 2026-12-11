@@ -3,8 +3,8 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -20793,7 +20793,6 @@ function shareHref(href) {
-   const entryLang = customEntry ? customEntry.lang : guideEntryLang(url);
+@@ -21732,7 +21732,6 @@ function shareHref(href) {
+   const entryLang = customEntry ? customEntry.lang : currentGuideLang;
    const campaign = widgetCampaign(url);
    if (!entryLang && !campaign) return href;
 -  if (entryLang) url.searchParams.delete("lang");
