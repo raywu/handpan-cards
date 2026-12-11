@@ -129,7 +129,7 @@ function verifyAsset(directory, row, slugs, names) {
   names.add(name);
 }
 
-function verifyCohort(directory, inputs, { preview = false, historical = false } = {}) {
+function readCohort(directory, inputs, { preview = false, historical = false } = {}) {
   assert(fs.lstatSync(directory).isDirectory(), "Share image directory must be a regular directory");
   const manifest = JSON.parse(readRegularFile(path.join(directory, "manifest.json")));
   assert(manifest.version === 1 && manifest.images && Array.isArray(manifest.retained), "Invalid share image manifest");
@@ -151,6 +151,11 @@ function verifyCohort(directory, inputs, { preview = false, historical = false }
     }
   }
   for (const row of manifest.retained) verifyAsset(directory, row, PILOT, names);
+  return { manifest, names };
+}
+
+function verifyCohort(directory, inputs, options) {
+  const { manifest, names } = readCohort(directory, inputs, options);
   for (const name of fs.readdirSync(directory)) {
     assert(names.has(name), "Share image cohort has unlisted file " + name);
   }
@@ -187,8 +192,6 @@ async function generate(directory, preview) {
   if (fs.existsSync(directory)) {
     assert(fs.lstatSync(directory).isDirectory(), "Share image directory must be a regular directory");
   }
-  const previous = fs.existsSync(directory) && fs.readdirSync(directory).length
-    ? verifyCohort(directory, null, { preview, historical: true }) : null;
   const { launch } = require("../tests/helpers/cdp.js");
   const browser = await launch();
   assert(browser, "Share image generation needs Chromium; set CHROME_BIN");
@@ -211,35 +214,84 @@ async function generate(directory, preview) {
     await browser.close();
   }
 
+  publishCohort(directory, raster, rendered, { preview });
+  console.log(`${preview ? "no_ci preview" : "Share image cohort"}: ${rendered.length} byte-stable PNGs, Chromium ${raster.version} (${raster.platform}/${raster.arch})`);
+}
+
+function assertImageBytes(file, bytes) {
+  assert(bytes.equals(readRegularFile(file)), "Immutable share image path collision " + path.basename(file));
+}
+
+function installImage(scratch, directory, name, bytes) {
+  const staged = path.join(scratch, name);
+  const destination = path.join(directory, name);
+  fs.writeFileSync(staged, bytes, { flag: "wx" });
+  try {
+    fs.linkSync(staged, destination);
+  } catch (error) {
+    if (error.code !== "EEXIST") throw error;
+    assertImageBytes(destination, bytes);
+  }
+}
+
+function publishCohort(directory, raster, rendered, { preview = false } = {}) {
+  const exists = fs.existsSync(directory);
+  if (exists) assert(fs.lstatSync(directory).isDirectory(), "Share image directory must be a regular directory");
+  const entries = new Set(exists ? fs.readdirSync(directory) : []);
+  const previous = entries.has("manifest.json")
+    ? readCohort(directory, null, { preview, historical: true }) : null;
+  validateRaster(raster, preview);
   const images = {};
-  fs.mkdirSync(directory, { recursive: true });
+  const output = new Map();
   for (const { item, bytes } of rendered) {
     const sha256 = digest(bytes);
     const name = item.slug + "." + sha256.slice(0, 16) + ".png";
-    const file = path.join(directory, name);
-    if (fs.existsSync(file)) {
-      assert(bytes.equals(readRegularFile(file)), "Immutable share image path collision " + name);
-    } else {
-      fs.writeFileSync(file, bytes, { flag: "wx" });
-    }
+    verifyPng(bytes, name);
+    output.set(name, bytes);
     images[item.slug] = {
       asset: "scales/og/" + name, sha256, width: WIDTH, height: HEIGHT,
       alt: item.alt, input_sha256: item.inputSha,
     };
   }
+  assert.deepEqual(Object.keys(images).sort(), [...PILOT].sort(), "Expected exactly the public image cohort");
+  // Adopt only complete images from this exact render, not arbitrary extras.
+  for (const name of entries) {
+    if (output.has(name)) assertImageBytes(path.join(directory, name), output.get(name));
+    else assert(previous?.names.has(name), "Share image cohort has unlisted file " + name);
+  }
 
   const current = new Set(Object.values(images).map(row => row.asset));
   const retained = new Map();
-  for (const row of [...previous?.retained ?? [], ...Object.values(previous?.images ?? {})]) {
+  for (const row of [...previous?.manifest.retained ?? [], ...Object.values(previous?.manifest.images ?? {})]) {
     const { asset, sha256, width, height } = row;
     if (!current.has(asset)) retained.set(asset, { asset, sha256, width, height });
   }
   const manifest = { version: 1, raster, images, retained: [...retained.values()] };
-  const staged = path.join(path.dirname(directory), ".share-image-manifest-" + process.pid);
-  fs.writeFileSync(staged, JSON.stringify(manifest, null, 2) + "\n", { flag: "wx" });
-  fs.renameSync(staged, path.join(directory, "manifest.json"));
-  verifyCohort(directory, inputs, { preview });
-  console.log(`${preview ? "no_ci preview" : "Share image cohort"}: ${rendered.length} byte-stable PNGs, Chromium ${raster.version} (${raster.platform}/${raster.arch})`);
+  fs.mkdirSync(directory, { recursive: true });
+  // The publisher copies all of scales/, so its staging directory belongs at
+  // the repo root. Preview staging stays beside its external target.
+  const scratch = fs.mkdtempSync(path.join(preview ? path.dirname(directory) : ROOT, ".share-image-stage-"));
+  try {
+    for (const [name, bytes] of output) {
+      if (!entries.has(name)) installImage(scratch, directory, name, bytes);
+    }
+    for (const name of fs.readdirSync(directory)) {
+      assert(output.has(name) || previous?.names.has(name), "Share image cohort has unlisted file " + name);
+    }
+    const staged = path.join(scratch, "manifest.json");
+    fs.writeFileSync(staged, JSON.stringify(manifest, null, 2) + "\n", { flag: "wx" });
+    fs.renameSync(staged, path.join(directory, "manifest.json"));
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+  return verifyCohort(directory, rendered.map(({ item }) => item), { preview });
+}
+
+function resolvePreviewPath(target) {
+  const entry = fs.lstatSync(target, { throwIfNoEntry: false });
+  if (entry) return fs.realpathSync.native(target);
+  const parent = resolvePreviewPath(path.dirname(target));
+  return path.join(parent, path.basename(target));
 }
 
 async function main([command, target, ...extra]) {
@@ -249,8 +301,11 @@ async function main([command, target, ...extra]) {
     return;
   }
   if ((command === "--preview" || command === "--verify-preview") && target && !extra.length) {
-    const directory = path.resolve(target);
-    const relative = path.relative(ROOT, directory);
+    const requested = path.resolve(target);
+    assert(!fs.lstatSync(requested, { throwIfNoEntry: false })?.isSymbolicLink(),
+      "Preview directory must not be a symlink");
+    const directory = resolvePreviewPath(requested);
+    const relative = path.relative(fs.realpathSync.native(ROOT), directory);
     assert(relative.startsWith(".." + path.sep), "Preview directory must be outside the checkout");
     if (command === "--preview") await generate(directory, true);
     else verifyCohort(directory, null, { preview: true });
@@ -265,4 +320,4 @@ if (require.main === module) {
     process.exitCode = 1;
   });
 }
-module.exports = { sourceImages, verifyCohort };
+module.exports = { sourceImages, verifyCohort, publishCohort };

@@ -1,10 +1,11 @@
 const assert = require("node:assert/strict");
+const { spawnSync } = require("node:child_process");
 const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { test } = require("node:test");
-const { sourceImages, verifyCohort } = require("../tools/gen_share_images.cjs");
+const { sourceImages, verifyCohort, publishCohort } = require("../tools/gen_share_images.cjs");
 
 const generic = fs.readFileSync(path.join(__dirname, "..", "og.png"));
 const pngHash = createHash("sha256").update(generic).digest("hex");
@@ -108,4 +109,137 @@ test("a truthful digest cannot hide a wrong-size PNG or a symlink", t => {
   fs.unlinkSync(path.join(directory, name));
   fs.symlinkSync(path.join(__dirname, "..", "apple-touch-icon.png"), path.join(directory, name));
   assert.throws(() => verifyCohort(directory, inputs), /regular file.*d-kurd-10/);
+});
+
+function renderedOutputs(inputs) {
+  return inputs.map((item, index) => {
+    const bytes = Buffer.concat([generic, Buffer.from([index])]);
+    const digest = createHash("sha256").update(bytes).digest("hex");
+    return {item, bytes, name: `${item.slug}.${digest.slice(0, 16)}.png`};
+  });
+}
+
+function seedInterruptedFiles(directory, outputs) {
+  for (const {name, bytes} of outputs) fs.writeFileSync(path.join(directory, name), bytes);
+}
+
+test("regeneration resumes exact orphaned PNGs and retains verified historical assets", async t => {
+  for (const count of [1, 2]) {
+    await t.test(`${count} complete output(s) before manifest replacement`, child => {
+      const {directory, manifest, save, inputs} = fixture(child);
+      const raster = {...manifest.raster};
+      manifest.raster.version = "0.0.0.0";
+      manifest.images["d-kurd-10"].input_sha256 = "a".repeat(64);
+      save();
+      const outputs = renderedOutputs(inputs);
+      seedInterruptedFiles(directory, outputs.slice(0, count));
+      assert.throws(() => verifyCohort(directory, inputs, {historical: true}), /unlisted file/);
+      const result = publishCohort(directory, raster, outputs);
+      assert.deepEqual(result.retained.map(row => row.asset), Object.values(manifest.images).map(row => row.asset));
+      assert.deepEqual(Object.values(result.images).map(row => row.asset), outputs.map(row => "scales/og/" + row.name));
+      for (const {name, bytes} of outputs) assert.deepEqual(fs.readFileSync(path.join(directory, name)), bytes);
+      assert.equal(fs.readdirSync(directory).length, 5);
+      assert.deepEqual(verifyCohort(directory, inputs), result);
+    });
+  }
+});
+
+test("first generation resumes only exact orphaned PNGs without an existing manifest", async t => {
+  for (const count of [0, 1, 2]) {
+    await t.test(`${count} complete output(s) before the first manifest`, child => {
+      const {directory, manifest, inputs} = fixture(child);
+      for (const name of fs.readdirSync(directory)) fs.unlinkSync(path.join(directory, name));
+      const outputs = renderedOutputs(inputs);
+      seedInterruptedFiles(directory, outputs.slice(0, count));
+      assert.throws(() => verifyCohort(directory, inputs), /missing file manifest/);
+      const result = publishCohort(directory, manifest.raster, outputs);
+      assert.deepEqual(result.retained, []);
+      assert.deepEqual(verifyCohort(directory, inputs), result);
+      assert.deepEqual(fs.readdirSync(directory).sort(), ["manifest.json", ...outputs.map(row => row.name)].sort());
+    });
+  }
+});
+
+function inventory(directory) {
+  return fs.readdirSync(directory).sort().map(name => {
+    const file = path.join(directory, name);
+    return [name, fs.lstatSync(file).isSymbolicLink() ? fs.readlinkSync(file) : fs.readFileSync(file)];
+  });
+}
+
+test("retry refuses unknown, mismatched or symlink orphans without touching the cohort", async t => {
+  for (const withManifest of [true, false]) {
+    for (const problem of ["unlisted file", "Immutable share image path collision", "regular file"]) {
+      await t.test(`${withManifest ? "existing" : "first"} generation rejects ${problem}`, child => {
+        const {directory, manifest, inputs} = fixture(child);
+        if (!withManifest) {
+          for (const name of fs.readdirSync(directory)) fs.unlinkSync(path.join(directory, name));
+        }
+        const outputs = renderedOutputs(inputs);
+        const file = path.join(directory, outputs[0].name);
+        if (problem === "unlisted file") fs.writeFileSync(path.join(directory, "unrelated.png"), generic);
+        else if (problem === "regular file") fs.symlinkSync(path.join(__dirname, "..", "og.png"), file);
+        else fs.writeFileSync(file, generic);
+        const before = inventory(directory);
+        assert.throws(() => publishCohort(directory, manifest.raster, outputs), new RegExp(problem));
+        assert.deepEqual(inventory(directory), before);
+      });
+    }
+  }
+});
+
+test("an interrupted asset install leaves only complete PNGs and the historical manifest", t => {
+  const {directory, manifest, inputs} = fixture(t);
+  const outputs = renderedOutputs(inputs);
+  const before = inventory(directory);
+  const originalLink = fs.linkSync;
+  let writes = 0;
+  const link = t.mock.method(fs, "linkSync", (source, destination) => {
+    if (++writes === 2) throw new Error("simulated install interruption");
+    originalLink(source, destination);
+  });
+  assert.throws(() => publishCohort(directory, manifest.raster, outputs), /simulated install interruption/);
+  link.mock.restore();
+  const after = inventory(directory);
+  assert.deepEqual(after.filter(([name]) => name !== outputs[0].name), before);
+  assert.deepEqual(fs.readFileSync(path.join(directory, outputs[0].name)), outputs[0].bytes);
+  assert.throws(() => verifyCohort(directory, inputs), /unlisted file/);
+  const result = publishCohort(directory, manifest.raster, outputs);
+  assert.deepEqual(verifyCohort(directory, inputs), result);
+});
+
+test("preview refuses a checkout path behind an ancestor symlink before generation", t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "hpt-share-preview-alias-"));
+  t.after(() => fs.rmSync(directory, {recursive: true, force: true}));
+  const root = path.resolve(__dirname, "..");
+  const alias = path.join(directory, "checkout");
+  fs.symlinkSync(root, alias);
+  const cli = path.join(root, "tools", "gen_share_images.cjs");
+  const target = path.join(alias, "scales", "nonexistent-preview");
+  const result = spawnSync(process.execPath, [cli, "--verify-preview", target], {encoding: "utf8"});
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Preview directory must be outside the checkout/);
+
+  const external = path.join(directory, "external");
+  fs.mkdirSync(external);
+  const {directory: cohort} = fixture(t);
+  fs.cpSync(cohort, path.join(external, "cohort"), {recursive: true});
+  const externalAlias = path.join(directory, "external-alias");
+  fs.symlinkSync(external, externalAlias);
+  const accepted = spawnSync(process.execPath, [cli, "--verify-preview", path.join(externalAlias, "cohort")],
+    {encoding: "utf8"});
+  assert.equal(accepted.status, 0, accepted.stderr);
+  const terminal = spawnSync(process.execPath, [cli, "--verify-preview", externalAlias], {encoding: "utf8"});
+  assert.equal(terminal.status, 1);
+  assert.match(terminal.stderr, /Preview directory must not be a symlink/);
+
+  const alternateCase = path.join(path.dirname(root), path.basename(root).toUpperCase());
+  const alternate = fs.statSync(alternateCase, {throwIfNoEntry: false});
+  const checkout = fs.statSync(root);
+  if (alternateCase !== root && alternate?.dev === checkout.dev && alternate.ino === checkout.ino) {
+    const caseResult = spawnSync(process.execPath,
+      [cli, "--verify-preview", path.join(alternateCase, "scales", "og")], {encoding: "utf8"});
+    assert.equal(caseResult.status, 1);
+    assert.match(caseResult.stderr, /Preview directory must be outside the checkout/);
+  }
 });

@@ -57,7 +57,7 @@ FLOORS = {
     "tests/test_zh_scale_pages.py": 39,
     # node
     "tests/app.test.js": 809,
-    "tests/gen_share_images.test.js": 6,  # static lead thumbnails and publication provenance
+    "tests/gen_share_images.test.js": 22,  # static lead thumbnails and interrupted generation
     "tests/e2e.test.js": 456,
     "tests/e2e_sync.test.js": 50,
     "tests/harness.test.js": 67,
