@@ -9163,8 +9163,8 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           const { nodes } = await b.send("Accessibility.getFullAXTree", {});
           const byId = new Map(nodes.map((n) => [n.nodeId, n]));
           const btns = nodes.filter((n) => n.role && n.role.value === "button" && !n.ignored
-            && ["EASY", "MEDIUM", "HARD"].includes((n.name && n.name.value || "").trim()));
-          assert.deepStrictEqual(btns.map((n) => n.name.value.trim()).sort(), ["EASY", "HARD", "MEDIUM"], `${w}x${h}: tier names`);
+            && ["Easy", "Medium", "Hard"].includes((n.name && n.name.value || "").trim()));
+          assert.deepStrictEqual(btns.map((n) => n.name.value.trim()).sort(), ["Easy", "Hard", "Medium"], `${w}x${h}: tier names`);
           const src = await b.eval(`const g = document.querySelector(".tierbar");
             return { labelledby: g.getAttribute("aria-labelledby"), label: g.getAttribute("aria-label"),
               heading: document.getElementById("panel-prog-heading") && document.getElementById("panel-prog-heading").textContent.trim() };`);
@@ -10021,7 +10021,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           };
         `);
         assert.strictEqual(m.front, m.back);
-        assert.match(m.button, /^(EASY|MEDIUM|HARD)$/);
+        assert.match(m.button, /^(Easy|Medium|Hard)$/);
         assert.ok(m.front.includes(`no ${m.button} progressions`),
           `the empty message for ${t} must use the button's own spelling "${m.button}"`);
         assert.doesNotMatch(m.front, /BASIC|INTERMEDIATE|ADVANCED/);
@@ -12233,7 +12233,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       const cells = [[320, 568], [380, 740], [768, 1024], [427, 320], [568, 320], [640, 320], [667, 375],
                      [860, 400], [1024, 700], [1280, 800]];
       const barWidth = { "320x568": 292, "427x320": 200, "1024x700": 199 };
-      const full = { "tier-basic": "EASY", "tier-intermediate": "MEDIUM", "tier-advanced": "HARD" };
+      const full = { "tier-basic": "Easy", "tier-intermediate": "Medium", "tier-advanced": "Hard" };
       const states = [["A", null], ["B", null], ["S", "basic"], ["S", "intermediate"], ["S", "advanced"]];
       for (const [fm, br] of Object.entries(fonts)) {
         for (const [w, h] of cells) {
