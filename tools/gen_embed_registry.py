@@ -55,7 +55,7 @@ def read_if_present(path):
 
 def public_sources(schema=1):
     decks = read(ROOT / "data/decks.json")
-    standard = guides.load_rows()
+    standard = [row for row in guides.load_rows() if not row.get("exact_share")]
     neotone = guides.load_neotone_row()
     guide_rows = [*standard, neotone, guides.serenity_row(neotone)]
     slugs = {row["slug"] for row in guide_rows}

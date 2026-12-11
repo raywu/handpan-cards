@@ -8210,7 +8210,8 @@ describe("about overlay", () => {
   });
 
   test("About lists 16 popular scale links in five groups, each to an existing /scales/<slug>/ page, then the hub link", async () => {
-    const rows = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "tools", "scale_pages.json"), "utf8"));
+    const rows = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "tools", "scale_pages.json"), "utf8"))
+      .filter(row => row.slug !== "e-romanian-hijaz-21");
     const groups = ["Minor", "Celtic minor", "Pentatonic minor", "Major and bright", "Middle Eastern and Japanese"];
     const m = /<h3>Popular scales<\/h3>([\s\S]*?)<h3>Privacy<\/h3>/.exec(aboutHtml());
     assert.ok(m, "no Popular scales section before Privacy");
@@ -9329,6 +9330,35 @@ describe("I18N", () => {
     }
   });
 
+  test("I18N: standalone scale locales only override Automatic for the matching chart", async () => {
+    const exact = "#s=B/uB2_uC3_(E3)_uFs3_uG3_A3_B3_C4_Ds4_E4_Fs4_G4_A4_B4_-_C5_Ds5_E5_uFs5_uG5_uA5_uB5/" +
+      "E+Romanian+Hijaz+21+Yishama+Pantam/between/at-225,315,165,10,140,45,110,70/" +
+      "grid-rim-9.5.4.6.3.7.2.8.1.0/grid-inner-3.2.1.0/703e4f";
+    for (const lang of ["en", "es", "fr", "it"]) {
+      const url = "https://example.test/?lang=" + lang;
+      const guide = boot({ href: url + exact, languages: ["ja"] });
+      const unrelated = boot({ href: url + "#deck=d-kurd-10", languages: ["ja"] });
+      assert.strictEqual(guide.get("uiLang()"), lang);
+      assert.strictEqual(unrelated.get("uiLang()"), "ja", "an unrelated deck retains browser Automatic");
+    }
+    const visit = async hash => {
+      const app = await durableBoot({ href: "https://example.test/?lang=fr" + hash, languages: ["ja"] });
+      await settle();
+      return [app.get("uiLang()"), app.get("ftueStep === 'read'"),
+        JSON.parse(app.store.hpfc || "{}").walkthroughShown];
+    };
+    assert.deepEqual(await visit(exact), ["fr", true, true], "the article retains chart-only onboarding");
+    assert.deepEqual(await visit(customGuideShare), ["ja", false, undefined],
+      "an unrelated custom share does not claim the article's locale or onboarding");
+    const kept = await durableBoot({ href: "https://example.test/?lang=fr" + exact, languages: ["ja"] });
+    kept.run('routeToDeck("kurd"); syncRoute();');
+    assert.strictEqual(kept.get("shareHref(location.href)"), "https://example.test/#deck=d-kurd-10",
+      "the captured article hint stays out of Copy Link after switching decks");
+    const direct = boot({ href: "https://example.test/?lang=fr#deck=d-kurd-10", languages: ["ja"] });
+    assert.strictEqual(direct.get("shareHref(location.href)"), "https://example.test/?lang=fr#deck=d-kurd-10",
+      "an unrelated direct visit keeps its unrecognized query");
+  });
+
   const customGuideShare = "#s=6/(D3)_A3_Bb3_C4_D4_E4_F4_G4_A4/D+Kurd+9/300038";
   for (const lang of ["en", "es", "de", "fr", "it", "ja", "zh-Hant", "zh-Hans"]) {
     test(`CUSTOM-GUIDE: Add uses the ${lang} guide locale in Automatic`, async () => {
@@ -9410,6 +9440,39 @@ describe("I18N", () => {
     assert.strictEqual(app.get(`shareHref(${JSON.stringify(tagged)})`),
       "https://example.test/?keep=one&keep=two" + invalidWidget + customGuideShare,
       "a valid guide hint can be removed without trusting the malformed widget campaign");
+  });
+
+  test("CUSTOM-GUIDE: Copy Link cleans a captured Add visit after returning to a built-in scale", async () => {
+    const root = "https://example.test/";
+    const hint = "lang=fr&entry=custom-scale-guide";
+    const deck = "#deck=d-kurd-10";
+    const app = await durableBoot({ languages: ["en"], href: root + "?" + hint + "#add" });
+    assert.equal(app.get("uiLang()"), "fr");
+    assert.equal(app.sheetOpen(), true);
+    app.run("closeScaleSheet();");
+
+    const copied = [];
+    app.sandbox.navigator.clipboard = { writeText: async (value) => { copied.push(value); } };
+    const search = "?keep=one&" + hint + "&keep=two";
+    const cases = [
+      [search, "?keep=one&keep=two"],
+      [search.replace("lang=fr", "lang=es"), search.replace("lang=fr", "lang=es")],
+      [search + "&lang=fr", search + "&lang=fr"],
+      [search + "&entry=unrelated", search + "&entry=unrelated"],
+    ];
+    for (const [outgoing, expected] of cases) {
+      app.location.href = root + outgoing + deck;
+      app.els["share-copy"].click();
+      await settle();
+      assert.equal(copied.pop(), root + expected + deck);
+      assert.equal(app.location.search, outgoing, "the address retains its query");
+    }
+
+    const forged = boot({ languages: ["en"], href: root + "?" + hint + deck });
+    assert.equal(forged.get("uiLang()"), "en");
+    assert.equal(forged.get("shareHref(location.href)"), root + "?" + hint + deck);
+    const bare = await durableBoot({ languages: ["en"], href: root + "?lang=fr#add" });
+    assert.equal(bare.get("uiLang()"), "en");
   });
 
   test("CUSTOM-GUIDE: importing an example leaves chart-only first-time entry intact", async () => {
