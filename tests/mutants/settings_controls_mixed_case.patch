@@ -1,0 +1,14 @@
+# kills: Settings puts the Practice shortcuts first and uses one control style
+# suite: node --test --test-name-pattern Settings.puts.the.Practice.shortcuts tests/e2e.test.js
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -1846,7 +1846,7 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
+   <div class="settings-flow">
+   <button class="mode" type="button" id="sync-open" aria-haspopup="dialog" hidden><span id="sync-entry-main">Sign in</span><span id="sync-entry-sub" aria-hidden="true">Save your scales</span><span id="sync-entry-err" aria-hidden="true" hidden>Not saved to account</span></button>
+   <div class="panel-group" id="panel-add-row">
+-    <button class="mode" type="button" id="deck-add" aria-haspopup="dialog">+ Add a scale</button>
++    <button class="mode" type="button" id="deck-add" aria-haspopup="dialog">+ ADD A SCALE</button>
+   </div>
+   <div class="panel-group" id="panel-practice-group">
+     <h3 class="panel-heading">Flash cards</h3>

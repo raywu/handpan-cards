@@ -4,11 +4,11 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -1691,7 +1691,6 @@ html.about-open{overflow:hidden}
-       <button class="mode on" id="modeA" aria-pressed="true">NAME &rarr; NOTES</button>
-       <button class="mode" id="modeB" aria-pressed="false">NOTES &rarr; NAME</button>
+@@ -1830,7 +1830,6 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
+       <button class="mode on" id="modeA" aria-pressed="true">Name &rarr; notes</button>
+       <button class="mode" id="modeB" aria-pressed="false">Notes &rarr; name</button>
      </div>
 -    <h3 class="panel-heading" id="panel-prog-heading">Chord progression</h3>
      <div class="tierbar" role="group" aria-labelledby="panel-prog-heading">
-       <button class="mode" id="tier-basic" type="button" aria-pressed="false">EASY</button>
-       <button class="mode" id="tier-intermediate" type="button" aria-pressed="false">MEDIUM</button>
+       <button class="mode" id="tier-basic" type="button" aria-pressed="false">Easy</button>
+       <button class="mode" id="tier-intermediate" type="button" aria-pressed="false">Medium</button>

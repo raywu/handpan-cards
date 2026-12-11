@@ -4,7 +4,7 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -21027,7 +21027,7 @@
+@@ -21171,7 +21171,7 @@ let panelOpen = false;
  const desktopMQ = window.matchMedia("(min-width:1024px) and (min-height:700px)");
  function panelStops() {
    const prints = [...settingsPanel.querySelectorAll(".prints button")];
@@ -12,4 +12,4 @@ diff --git a/index.html b/index.html
 +  const scales = [document.getElementById("share-copy"), restoreBtn, document.getElementById("scale-embed"), backupOpen, document.getElementById("listing-image-download")];
    const res = [...settingsPanel.querySelectorAll('#settings-panel a.mode[id^="res-"], #about-open')];
    const lang = document.getElementById("lang-select");
-   const col = document.querySelector("#settings-panel .panel-col");
+   return [settingsTrigger, syncEl("sync-open"), document.getElementById("deck-add"),
