@@ -109,6 +109,24 @@ class RomanianHijaz21Test(unittest.TestCase):
                 page = (Path(ROOT) / file_for(ROUTES[lang])).read_text(encoding="utf-8")
                 self.assertIn("<li>" + note + "</li>", page)
 
+    def test_translations_preserve_b_major_and_top_shell_starter_guidance(self):
+        cues = {
+            "de": ("Das Dis macht den H-Akkord (B) zu einem Durakkord.", "nur Töne auf der Oberseite"),
+            "es": ("El re sostenido hace que el acorde de si sea mayor.", "solo las notas de la cara superior"),
+            "fr": ("Le ré dièse donne à l’accord de si sa couleur majeure.", "seulement les notes de la face supérieure"),
+            "it": ("Il re diesis rende maggiore l’accordo di si.", "solo le note del lato superiore"),
+            "ja": ("BのコードがメジャーになるのはD#が入るからです。", "上面の音だけ"),
+            "zh-Hans": ("D# 让 B 和弦成为大三和弦。", "只用上壳的音"),
+            "zh-Hant": ("D# 讓 B 和弦成為大三和弦。", "只用上殼的音"),
+        }
+        for lang, (major, shell) in cues.items():
+            with self.subTest(lang=lang):
+                html = (Path(ROOT) / file_for(ROUTES[lang])).read_text(encoding="utf-8")
+                header = html.split("</header>", 1)[0]
+                progression, = re.findall(r"<p>[^<]*<b>Em, Am, B</b>[^<]*</p>", html)
+                self.assertIn(major, header, "the lead explains why B is major")
+                self.assertIn(shell, progression, "the starter cue limits playing to the top shell")
+
     def test_layout_witness_rejects_one_changed_rim_seat(self):
         result = replay(WIRE, mutate=True)
         self.assertNotEqual(result.returncode, 0)
