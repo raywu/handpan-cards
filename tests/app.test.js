@@ -9895,6 +9895,19 @@ describe("I18N", () => {
     assert.strictEqual(app.els["lang-select"].value, "auto");
     const stored = bootLang(["de"], ["en"], { storage: { hpfc: JSON.stringify({ lang: "de" }) } });
     assert.strictEqual(stored.els["lang-select"].value, "de");
+    const settingsLabels = {
+      de: ["Name → Töne", "Töne → Name", "Leicht", "Mittel", "Schwer", "Automatisch (Deutsch)"],
+      fr: ["Nom → notes", "Notes → nom", "Facile", "Moyen", "Difficile", "Automatique (Français)"],
+      it: ["Nome → note", "Note → nome", "Facile", "Medio", "Difficile", "Automatica (Italiano)"],
+      es: ["Nomb. → notas", "Notas → nomb.", "Fácil", "Medio", "Difícil", "Automático (Español)"],
+    };
+    const controls = ["modeA", "modeB", "tier-basic", "tier-intermediate", "tier-advanced"];
+    for (const [lang, expected] of Object.entries(settingsLabels)) {
+      const localized = boot({ languages: [lang] });
+      const labels = controls.map(id => localized.els[id].textContent);
+      labels.push(localized.els["lang-select"].children[0].textContent);
+      assert.deepStrictEqual(labels, expected, lang);
+    }
   });
 
   test("I18N: a pick repaints in place: focus stays on #lang-select, the panel's scrollTop is unchanged, no element is replaced", async () => {

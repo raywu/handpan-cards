@@ -16552,7 +16552,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           }),
         };
       `);
-      assert.strictEqual(result.label, "AUTOMATISCH (Deutsch)");
+      assert.strictEqual(result.label, "Automatisch (Deutsch)");
       assert.ok(result.separateRows, JSON.stringify(result));
       assert.ok(result.needed <= result.available + 1, JSON.stringify(result));
       assert.ok(result.targets.every(size => size >= 44), JSON.stringify(result));
