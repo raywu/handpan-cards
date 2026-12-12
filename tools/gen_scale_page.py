@@ -1375,7 +1375,7 @@ def render_zh(row, data, rows_by_slug, copy, alt, script, avail):
     neo = "profile" in row
     single = row.get("single", False)
     z = locale_labels(script)
-    if neo:
+    if neo or (script == "zh-Hant" and row["slug"] == EXACT_SCALE_SLUG):
         z = dict(z, card_copy_lang="en")
     avail = avail if avail is not None else discover(list(rows_by_slug.values()))
     scripts = [sc for sc in SCALE_PAGE_SCRIPTS if row["slug"] in avail.get(sc, ())]
