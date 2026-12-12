@@ -4,12 +4,12 @@
 diff --git a/tools/gen_scale_page.py b/tools/gen_scale_page.py
 --- a/tools/gen_scale_page.py
 +++ b/tools/gen_scale_page.py
-@@ -997,7 +997,7 @@ def render_zh(row, data, rows_by_slug, copy, alt, script, avail):
-     if neo:
+@@ -1378,7 +1378,7 @@ def render_zh(row, data, rows_by_slug, copy, alt, script, avail):
+     if neo or (script == "zh-Hant" and row["slug"] == EXACT_SCALE_SLUG):
          z = dict(z, card_copy_lang="en")
      avail = avail if avail is not None else discover(list(rows_by_slug.values()))
--    scripts = [sc for sc in SCRIPTS if row["slug"] in avail.get(sc, ())]
-+    scripts = [sc for sc in SCRIPTS if sc in CHINESE_SCRIPTS or row["slug"] in avail.get(sc, ())]
+-    scripts = [sc for sc in SCALE_PAGE_SCRIPTS if row["slug"] in avail.get(sc, ())]
++    scripts = [sc for sc in SCALE_PAGE_SCRIPTS if sc in CHINESE_SCRIPTS or row["slug"] in avail.get(sc, ())]
      avail = localized_links(script, avail)
      updated = copy["updated"]
      name = row["name"]

@@ -10,6 +10,28 @@ if [ -d "$out" ] && [ -n "$(ls -A "$out")" ]; then
   echo "publish.sh: $out is not empty" >&2
   exit 1
 fi
+scale_article=e-romanian-hijaz-21
+scale_article_routes="scales/$scale_article de/scales/$scale_article ja/scales/$scale_article
+  zh-hant/scales/$scale_article zh-hans/scales/$scale_article
+  es/scales/$scale_article fr/scales/$scale_article it/scales/$scale_article"
+publish_scale_article=false
+for article_dir in $scale_article_routes; do
+  if [ -e "$article_dir" ] || [ -L "$article_dir" ]; then
+    publish_scale_article=true
+    break
+  fi
+done
+if grep -Fq "/$scale_article/" sitemap.xml llms.txt; then
+  publish_scale_article=true
+fi
+if [ "$publish_scale_article" = true ]; then
+  for article_dir in $scale_article_routes; do
+    if [ ! -f "$article_dir/index.html" ]; then
+      echo "publish.sh: incomplete $scale_article family, missing $article_dir/index.html" >&2
+      exit 1
+    fi
+  done
+fi
 for cohort in ja de; do
     if [ -d "$cohort" ]; then
         for page in handpan-101/index.html scales/index.html scales/*/index.html; do
@@ -99,6 +121,13 @@ if [ "$publish_custom_guides" = true ]; then
   for guide_dir do
     mkdir -p "$out/$guide_dir"
     cp "$guide_dir/index.html" "$out/$guide_dir/index.html"
+  done
+fi
+if [ "$publish_scale_article" = true ]; then
+  for lang in es fr it; do
+    article_dir="$lang/scales/$scale_article"
+    mkdir -p "$out/$article_dir"
+    cp "$article_dir/index.html" "$out/$article_dir/index.html"
   done
 fi
 if [ -d embed/v1 ]; then

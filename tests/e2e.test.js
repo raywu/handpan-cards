@@ -18209,6 +18209,96 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     });
   });
 
+  const e21Add = ".ctas a.open.ghost";
+  const e21Origin = () => new globalThis.URL(URL).origin;
+  const englishBrowserSource = 'Object.defineProperty(navigator, "languages", { get: () => ["en-US", "en"] });';
+
+  async function openE21Add(locale, width, height, preferences) {
+    await resetPracticeProfile(preferences);
+    await b.setViewport(width, height, width === 380);
+    const route = `/${locale}/scales/e-romanian-hijaz-21/`;
+    await b.send("Page.navigate", { url: e21Origin() + route });
+    await b.waitFor(`location.pathname === ${JSON.stringify(route)} && !!document.querySelector("${e21Add}")`);
+    await b.eval(`document.querySelector("${e21Add}").scrollIntoView({ block: "center" });`);
+    await b.click(e21Add);
+    await editorOpen();
+  }
+
+  for (const [width, height] of [[380, 820], [1440, 900]]) {
+    for (const locale of ["fr", "es", "it"]) {
+      test(`E21 Add: ${locale} opens localized and Copy Link stays clean at ${width} × ${height}`, async () => {
+        const englishBrowser = await b.send("Page.addScriptToEvaluateOnNewDocument", { source: englishBrowserSource });
+        try {
+          await openE21Add(locale, width, height, null);
+          assert.deepEqual(await b.eval('return [document.documentElement.lang, location.hash]'), [locale, "#add"]);
+          assert.equal((await stored())?.lang, undefined, "the locale is scoped to this visit");
+          await b.click("#editor-back");
+          await editorClosed();
+          await b.waitFor('location.hash === "#deck=d-kurd-10"', { label: "Back to restore the built-in route" });
+
+          await b.send("Page.bringToFront");
+          await b.eval(`window.e21Copy = null;
+            Object.defineProperty(navigator, "share", { value: undefined });
+            Object.defineProperty(navigator, "clipboard", {
+              value: { writeText: async text => { window.e21Copy = text; } }
+            });`);
+          await b.waitFor(`(() => {
+            const button = document.getElementById("share-copy");
+            const box = button.getBoundingClientRect();
+            return !document.hidden && !button.disabled && !button.closest("[inert]") &&
+              button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+          })()`, { label: "the visible Copy Link control to receive input" });
+          await b.click("#share-copy");
+          await b.waitFor("window.e21Copy !== null", { label: "Copy Link to write this visit's URL" });
+          assert.equal(await b.eval("return window.e21Copy"), e21Origin() + "/#deck=d-kurd-10");
+        } finally {
+          await b.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: englishBrowser.identifier });
+          await freshLoad();
+        }
+      });
+    }
+  }
+
+  test("E21 Add: a saved language still wins over the article locale", async () => {
+    const englishBrowser = await b.send("Page.addScriptToEvaluateOnNewDocument", { source: englishBrowserSource });
+    try {
+      await openE21Add("fr", 380, 820, { lang: "ja", walkthroughShown: true });
+      assert.equal(await b.eval("return document.documentElement.lang"), "ja");
+      assert.equal((await stored()).lang, "ja");
+    } finally {
+      await b.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: englishBrowser.identifier });
+      await freshLoad();
+    }
+  });
+
+  test("E21 Add: a new tab ignores a forged built-in hint and a bare Add locale", async () => {
+    await resetPracticeProfile(null);
+    const originalSession = b.sessionId;
+    const { targetId } = await b.send("Target.createTarget", { url: "about:blank" }, false);
+    try {
+      const { sessionId } = await b.send("Target.attachToTarget", { targetId, flatten: true }, false);
+      assert.notEqual(sessionId, originalSession);
+      b.sessionId = sessionId;
+      await b.send("Page.enable");
+      await b.send("Runtime.enable");
+      await b.send("Network.enable");
+      await b.send("Network.setBlockedURLs", { urls: b.blockedUrls });
+      await b.setViewport(380, 820, true);
+      await b.send("Page.addScriptToEvaluateOnNewDocument", { source: englishBrowserSource });
+      const forged = e21Origin() + "/?lang=fr&entry=custom-scale-guide#deck=d-kurd-10";
+      await b.goto(forged);
+      assert.equal(await b.eval("return document.documentElement.lang"), "en");
+      assert.equal(await b.eval("return shareHref(location.href)"), forged);
+      await b.goto(e21Origin() + "/?lang=fr#add");
+      await editorOpen();
+      assert.equal(await b.eval("return document.documentElement.lang"), "en");
+    } finally {
+      b.sessionId = originalSession;
+      await b.send("Target.closeTarget", { targetId }, false);
+      await freshLoad();
+    }
+  });
+
   test("FTUE: direct Add and previously used practice preferences never claim a new visitor", async () => {
     // A different search forces a fresh document even if another journey left
     // the same base URL with a hash. This exercises cold #add route handling.

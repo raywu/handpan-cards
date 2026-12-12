@@ -23,6 +23,11 @@ CUSTOM_SCALE_LOCALES = {
 }
 CUSTOM_SCALE_DIRS = tuple(CUSTOM_SCALE_LOCALES.values())
 CUSTOM_SCALE_PAGES = {path + "/index.html" for path in CUSTOM_SCALE_DIRS}
+HIJAZ_21_DIR = "scales/e-romanian-hijaz-21"
+HIJAZ_21_PAGES = {prefix + HIJAZ_21_DIR + "/index.html"
+                  for prefix in ("", "de/", "ja/", "zh-hant/", "zh-hans/", "es/", "fr/", "it/")}
+HIJAZ_21_COPY = {HIJAZ_21_DIR + "/copy" + suffix + ".json"
+                 for suffix in ("", ".de", ".ja", ".zh-Hant", ".zh-Hans", ".es", ".fr", ".it")}
 EXAMPLE_SCALE_FRAGMENT = "s=6/(D3)_A3_Bb3_C4_D4_E4_F4_G4_A4_C5/D+Kurd+10/palette-7/6d15e5"
 
 
@@ -146,7 +151,7 @@ class SiteFilesTest(unittest.TestCase):
     def test_sitemap_lists_the_root_every_scale_page_and_handpan_101(self):
         locs = {e.text.strip() for e in sitemap_tree().iter(NS + "loc")}
         pages = set()
-        for prefix in ("", "zh-hant/", "zh-hans/", "ja/", "de/"):
+        for prefix in ("", "zh-hant/", "zh-hans/", "ja/", "de/", "es/", "fr/", "it/"):
             pages |= {SITE + os.path.relpath(os.path.dirname(f), ROOT).replace(os.sep, "/") + "/"
                       for f in glob.glob(os.path.join(ROOT, prefix + "scales", "*", "index.html"))}
         self.assertTrue(pages)
@@ -235,7 +240,7 @@ class SiteFilesTest(unittest.TestCase):
                 for f in tracked_files():
                     if f.startswith(d + "/"):
                         expected.add(f)
-            expected |= CUSTOM_SCALE_PAGES
+            expected |= CUSTOM_SCALE_PAGES | HIJAZ_21_PAGES | HIJAZ_21_COPY
             self.assertEqual(built, expected)
             for rel in expected:
                 with open(os.path.join(out, rel), "rb") as a, open(os.path.join(ROOT, rel), "rb") as b:

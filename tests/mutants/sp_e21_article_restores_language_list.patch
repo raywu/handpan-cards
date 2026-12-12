@@ -1,0 +1,15 @@
+# kills: test_built_pages_sitemap_and_llms_share_the_exact_locale_set
+# suite: python3 -m unittest tests.test_romanian_hijaz_21.RomanianHijaz21Test.test_built_pages_sitemap_and_llms_share_the_exact_locale_set
+# Restore visible language navigation only in the English generator output.
+diff --git a/tools/gen_scale_page.py b/tools/gen_scale_page.py
+--- a/tools/gen_scale_page.py
++++ b/tools/gen_scale_page.py
+@@ -1196,4 +1196,8 @@ def render(row, data, rows_by_slug, copy, alt=None, script="en", avail=None):
+                '<p><a href="/scales/">All %d handpan scale chord charts</a></p>\n</section>\n'
+                % ("\n".join(link_item(rows_by_slug[s]) for s in siblings(row, all_rows)), len(all_rows)))
++    if row.get("exact_share"):
++        out.append('<nav aria-label="Read this guide in another language"><ul class="rel">\n'
++                   '<li><a href="/de/scales/e-romanian-hijaz-21/" hreflang="de" lang="de">'
++                   'Deutsch</a></li>\n</ul></nav>\n')
+     if not frozen:
+         out.append('<p class="muted">Last updated <time datetime="%s">%s</time></p>\n' % (updated, updated))

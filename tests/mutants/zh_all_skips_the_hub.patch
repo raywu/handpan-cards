@@ -4,11 +4,11 @@
 diff --git a/tools/gen_scale_page.py b/tools/gen_scale_page.py
 --- a/tools/gen_scale_page.py
 +++ b/tools/gen_scale_page.py
-@@ -1236,7 +1236,7 @@ def main(argv):
+@@ -1554,7 +1554,7 @@ def main(argv):
          if slugs:
              pages = pages_for(slugs, rows, script=script, avail=avail)
              results += [emit(os.path.join(out, s, "index.html"), pages[s], check, stdout) for s in slugs]
--        if "--hub" in argv or ("--all" in argv and every):
+-        if "--hub" in argv or ("--all" in argv and every and script not in STANDALONE_SCRIPTS):
 +        if "--hub" in argv:
              results.append(emit(os.path.join(out, "index.html"), hub_page(rows, script, avail), check, stdout))
          return max(results)
