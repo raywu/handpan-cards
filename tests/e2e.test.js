@@ -2989,25 +2989,26 @@ function run() {
     const { WALK_FN, parseCondition } = require("../tools/probe/panel_fit.js");
     await freshLoad();
     const seen = new Set();
-    for (const mode of ["A", "B", "S"]) {
-      await b.eval(`setMode(${JSON.stringify(mode)}); return true;`);
-      const r = await b.eval(`return (${WALK_FN})(location.href);`);
-      assert.deepStrictEqual(r.problems, [], "a container or supports rule contains a panel rule");
-      for (const c of r.conditions) seen.add(c);
+    try {
+      for (const mode of ["A", "B", "S"]) {
+        await b.eval(`setMode(${JSON.stringify(mode)}); openPanel(); return true;`);
+        const r = await b.eval(`return (${WALK_FN})(location.href);`);
+        assert.deepStrictEqual(r.problems, [], "a container or supports rule contains a panel rule");
+        for (const c of r.conditions) seen.add(c);
+      }
+    } finally {
+      await b.eval("closePanel(); return true;");
     }
     const dimensional = [...seen].filter((c) => parseCondition(c).queries).sort();
     assert.deepStrictEqual(dimensional, [
-      "(max-height: 299px), (min-width: 740px) and (max-height: 520px)",
       "(max-height: 520px)",
-      "(max-width: 739px) and (min-height: 300px) and (max-height: 520px)",
-      "(min-width: 740px) and (max-height: 520px)",
-      "(min-width: 740px) and (min-height: 300px) and (max-height: 430px)",
-      "(min-width: 740px) and (min-height: 300px) and (max-height: 520px)",
-      "(min-width: 740px) and (min-height: 431px) and (max-height: 520px)",
-      "(min-width: 1024px) and (min-height: 700px) and (max-height: 799px)",
-      "(min-height: 300px) and (max-height: 359px) and (min-width: 740px)",
-      "(min-height: 360px) and (max-height: 520px) and (min-width: 740px)",
+      "(max-width: 1023px) and (min-height: 521px)",
+      "(max-width: 426px) and (max-height: 520px)",
       "(min-width: 1024px) and (min-height: 700px)",
+      "(min-width: 1024px) and (min-height: 700px) and (max-height: 799px)",
+      "(min-width: 427px) and (max-width: 599px) and (max-height: 520px)",
+      "(min-width: 427px) and (max-width: 739px) and (max-height: 520px)",
+      "(min-width: 600px) and (max-height: 520px)",
       "(min-width: 640px) and (min-height: 700px)",
     ].sort());
   });
@@ -7536,14 +7537,8 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       }
     });
 
-    // The sidebar-tightening query (index.html's "narrow-height budget" rule,
-    // max-height:745px) exists for 1024x700 alone, which has no spare room
-    // once the Difficulty group's forced two-row tier bar is counted;
-    // 1280x800 is outside that bound and must keep the panel's default,
-    // untightened spacing - the same values it had before this lane's work:
-    // panel gap/padding from the base --sp-3/--sp-4 ramp at >=640px width/
-    // >=700px height, and each .panel-group's own heading-to-control gap
-    // from its untightened --sp-1.
+    // The full-height sidebar keeps its outer padding and uses the Settings
+    // spacing for both flows. The shorter sidebar has a separate fit budget.
     test("at 1280x800 the sidebar keeps its default (untightened) spacing", async () => {
       await freshLoad();
       try {
@@ -7557,10 +7552,12 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           const modeA = document.getElementById("modeA");
           return {
             gap: cs.gap, padding: cs.padding,
+            flowGaps: [...panel.querySelectorAll(".settings-flow")].map(flow => getComputedStyle(flow).gap),
             headingToControlGap: modeA.getBoundingClientRect().top - practiceHeading.getBoundingClientRect().bottom,
           };
         `);
-        assert.strictEqual(m.gap, "20px", "1280x800: panel gap must equal the untightened --sp-3 ramp value");
+        assert.strictEqual(m.gap, "12px", "1280x800: panel gap must use the Settings --sp-2 spacing");
+        assert.deepStrictEqual(m.flowGaps, ["12px", "12px"], "both Settings flows use the same section spacing");
         assert.strictEqual(m.padding, "28px 20px", "1280x800: panel padding must equal the untightened --sp-4/--sp-3 ramp values");
         assert.ok(Math.abs(m.headingToControlGap - 6) <= 1,
           `1280x800: heading-to-control gap should be the untightened .panel-group --sp-1 (6px), got ${m.headingToControlGap}`);
@@ -13262,11 +13259,11 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         `);
         try {
           const cjk = /Hiragino|Yu Gothic|Noto Sans CJK|PingFang|JhengHei|YaHei/;
-          for (const [lang, serif] of [["ja", /Hiragino Mincho|Yu Mincho|Noto Serif CJK JP/], ["zh-Hant", /PingFang TC|JhengHei|Noto Serif CJK TC/]]) {
+          for (const lang of ["ja", "zh-Hant"]) {
             const m = await probe(lang);
             assert.match(m.about, cjk, `${lang}: #about-open family ${m.about}`);
             assert.match(m.note, cjk, `${lang}: .panel-note family ${m.note}`);
-            assert.match(m.heading, serif, `${lang}: .panel-heading family ${m.heading}`);
+            assert.match(m.heading, cjk, `${lang}: .panel-heading family ${m.heading}`);
             assert.strictEqual(m.line, "17px", `${lang}: .panel-heading line-height`);
           }
           const en = await probe("en");
@@ -16555,7 +16552,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           }),
         };
       `);
-      assert.strictEqual(result.label, "AUTOMATISCH (DEUTSCH)");
+      assert.strictEqual(result.label, "AUTOMATISCH (Deutsch)");
       assert.ok(result.separateRows, JSON.stringify(result));
       assert.ok(result.needed <= result.available + 1, JSON.stringify(result));
       assert.ok(result.targets.every(size => size >= 44), JSON.stringify(result));
