@@ -4,12 +4,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -1697,7 +1697,7 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
-     <button class="mode" type="button" id="deck-add" aria-haspopup="dialog">+ ADD A SCALE</button>
+@@ -1825,7 +1825,7 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
+     <button class="mode" type="button" id="deck-add" aria-haspopup="dialog">+ Add a scale</button>
    </div>
    <div class="panel-group" id="panel-practice-group">
 -    <h3 class="panel-heading">Flash cards</h3>
 +    <h3 class="panel-heading">Practice</h3>
      <div class="modebar">
-       <button class="mode on" id="modeA" aria-pressed="true">NAME &rarr; NOTES</button>
-       <button class="mode" id="modeB" aria-pressed="false">NOTES &rarr; NAME</button>
+       <button class="mode on" id="modeA" aria-pressed="true">Name &rarr; notes</button>
+       <button class="mode" id="modeB" aria-pressed="false">Notes &rarr; name</button>

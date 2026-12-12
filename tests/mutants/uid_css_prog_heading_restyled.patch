@@ -4,12 +4,11 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -284,7 +284,7 @@ h1{font-family:Marcellus, serif; font-weight:400; font-size:clamp(20px,5.5vw,27p
-    main had between the group's two button rows. Internal tier values and ids
-    stay basic / intermediate / advanced. */
- .tierbar{display:flex; flex-wrap:nowrap; gap:var(--sp-2)}
--#panel-prog-heading{margin-top:var(--sp-1)}
-+#panel-prog-heading{margin-top:var(--sp-1); font-size:12px}
- .tierbar .mode{flex:1 1 auto; min-width:0; padding-inline:6px; white-space:nowrap}
- /* Same 44px-target reasoning as .mode/.shuffle above (min-height, not an
-    oversized overlay): the link is the one Tab stop in .panel-note. */
+@@ -392,6 +392,7 @@ a.mode{text-decoration:none}
+ #settings-panel .panel-group{width:100%; min-inline-size:0; break-inside:avoid}
+ .panel-heading{font-family:Marcellus, serif; font-weight:400; font-size:14px; color:#a9a39a; margin:0}
+ #settings-panel .panel-heading{font:700 14px/17px "Nunito Sans", system-ui, sans-serif}
++#settings-panel #panel-prog-heading{font-size:12px}
+ #settings-panel #pitch-color-setting{margin:0}
+ /* One reading order in portrait, landscape and desktop. Wide, short
+    viewports read down the leading column, then down the tools column. */

@@ -4,10 +4,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -19933,5 +19933,5 @@ syncPaperControl();
- const langSelect = document.getElementById("lang-select");
- function paintLangSelect() {
--  const labels = [["auto", t("sel.auto", { lang: ENDONYMS[autoLang()] })], ...LANGS.map(code => [code, ENDONYMS[code]])];
-+  const labels = [["auto", t("sel.auto", { lang: ENDONYMS[autoLang()] })], ...LANGS.map(code => [code, ""])];
+@@ -21426,7 +21426,7 @@ function paintLangSelect() {
+     const name = ENDONYMS[code];
+     return name[0] + name.slice(1).toLocaleLowerCase(code);
+   };
+-  const labels = [["auto", t("sel.auto", { lang: endonym(autoLang()) })], ...LANGS.map(code => [code, endonym(code)])];
++  const labels = [["auto", t("sel.auto", { lang: endonym(autoLang()) })], ...LANGS.map(code => [code, ""])];
    if (langSelect.children.length !== labels.length) {
      while (langSelect.children.length) langSelect.removeChild(langSelect.children[0]);
+     for (const [value] of labels) {

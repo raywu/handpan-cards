@@ -4,12 +4,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -1839,7 +1839,7 @@ html.about-open{overflow:hidden}
+@@ -1925,7 +1925,7 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
      <div class="modebar">
        <a class="mode" id="res-handpan-101"
           href="/handpan-101/"
--         aria-label="Handpan 101">HANDPAN 101</a>
-+         aria-label="Handpan 101" target="_blank">HANDPAN 101</a>
+-         aria-label="Handpan 101">Handpan 101</a>
++         aria-label="Handpan 101" target="_blank">Handpan 101</a>
      </div>
      <div class="modebar">
-       <button class="mode" type="button" id="about-open" aria-haspopup="dialog">ABOUT</button>
+       <button class="mode" type="button" id="about-open" aria-haspopup="dialog">About</button>
