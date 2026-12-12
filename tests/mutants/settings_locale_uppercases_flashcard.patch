@@ -1,0 +1,15 @@
+# kills: I18N: the options are AUTOMATIC (<detected endonym>) then one endonym per present table, in the fixed order
+# suite: node --test --test-name-pattern ^I18N:.the.options.are.AUTOMATIC tests/app.test.js
+# One translated flashcard button regains the old uppercase label.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -13275,7 +13275,7 @@ function applyStatic() {
+   for (const [selector, attr, key] of STATIC_STRINGS) {
+     const el = staticElement(selector, key);
+     if (!el) continue;
+-    const value = t(key);
++    const value = key === "panel.modeA" && uiLang() === "de" ? "NAME → TÖNE" : t(key);
+     if (attr === "#text0") {
+       const node = el.firstChild;
+       if (node && node.nodeType === 3 && String(node.nodeValue).trim() !== value) node.nodeValue = "\n      " + value + "\n      ";
