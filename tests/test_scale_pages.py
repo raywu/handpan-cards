@@ -1698,7 +1698,7 @@ class NeotonePageTest(unittest.TestCase):
         self.assertEqual(row["notes"], "C#3 D#3 F3 F#3 G#3 A#3 C4 C#4 D#4 F4 F#4 A#4 C5 D#5 F5")
 
     def test_the_add_a_scale_step_links_to_the_add_sheet_route(self):
-        self.assertIn('<li>Open the app and tap <a href="/#add"><b>+ ADD A SCALE</b></a>.</li>', neo()["html"])
+        self.assertIn('<li>Open the app and tap <a href="/#add"><b>+ Add a scale</b></a>.</li>', neo()["html"])
 
     def test_the_practice_cell_is_centred_on_desktop_and_fills_its_grid_area_on_the_phone(self):
         css = re.search(r"<style>(.*?)</style>", neo()["html"], re.S).group(1)

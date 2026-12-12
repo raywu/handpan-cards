@@ -2998,7 +2998,7 @@ test("print CTA: the header carries no print controls; the settings panel carrie
   customDeck(app);
   const custom = String(app.get("headerHTML(deck(), deck().chords[0], 1)"));
   for (const html of [builtin, custom]) {
-    for (const label of ["DOWNLOAD PDF"]) {
+    for (const label of ["Download PDF"]) {
       assert.ok(!html.includes(label), `the card header must not carry "${label}" any more`);
     }
     assert.ok(!html.includes("<button"), "the card header must carry no buttons");
@@ -3006,7 +3006,7 @@ test("print CTA: the header carries no print controls; the settings panel carrie
   }
   const src = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   const panel = src.slice(src.indexOf('id="settings-panel"'), src.indexOf('id="settings-panel"') + 7000);
-  for (const label of ["DOWNLOAD PDF"]) {
+  for (const label of ["Download PDF"]) {
     assert.ok(panel.includes(label), `the settings panel is missing "${label}"`);
   }
   // One-pdf-path plan: every deck builds its PDF client-side - one panel, one
@@ -3043,7 +3043,7 @@ test("PM rule 1: the print row is the DOWNLOAD PDF menu trigger then the paper m
   assert.match(controls[0], /^<button type="button" id="print-download" aria-haspopup="menu" aria-expanded="false" aria-controls="print-menu" onclick="togglePrintMenu\(\);">$/);
   assert.match(controls[1], /^<button type="button" id="print-paper" aria-haspopup="menu" aria-expanded="false" aria-controls="print-paper-menu" onclick="togglePaperMenu\(\);">$/);
   assert.ok(!/<select\b/.test(rowHtml), "the print row holds no native select");
-  assert.match(rowHtml, /<button[^>]*>DOWNLOAD PDF<\/button>/);
+  assert.match(rowHtml, /<button[^>]*>Download PDF<\/button>/);
   assert.ok(rowHtml.indexOf('id="print-download"') < rowHtml.indexOf('id="print-paper"'), "DOWNLOAD PDF leads the row");
   assert.ok(!src.includes("FULL DECK PDF"), "no element offers a full deck PDF");
   assert.ok(!src.includes("CHORD-ONLY PDF"), "no element is labelled CHORD-ONLY PDF");
@@ -3052,7 +3052,7 @@ test("PM rule 1: the print row is the DOWNLOAD PDF menu trigger then the paper m
 
 test("PM rule 3: DOWNLOAD PDF names and builds the chord-only file, byte for byte what main built", async () => {
   const crypto = require("node:crypto");
-  const shopButton = pmPanel().match(/<button[^>]*onclick="downloadDeckPDF\('(\w+)', this, 'all'\)[^>]*>ALL<\/button>/);
+  const shopButton = pmPanel().match(/<button[^>]*onclick="downloadDeckPDF\('(\w+)', this, 'all'\)[^>]*>All<\/button>/);
   assert.ok(shopButton, "the ALL menu item is in the panel");
   assert.strictEqual(shopButton[1], "shop", "the button builds the chord-only variant");
   for (const id of ["hijaz", "pygmy", "amara"]) {
@@ -3081,7 +3081,7 @@ test("PM rule 7: HANDPAN 101 is the second Resources link, the /handpan-101/ pag
   assert.match(link, /aria-label="Handpan 101"/);
   assert.match(link, /class="mode"/);
   assert.ok(!/onclick/.test(link), "a link click must not close the panel");
-  assert.strictEqual(strip(link).replace(/\s+/g, " ").trim(), "HANDPAN 101", "the complete name survives");
+  assert.strictEqual(strip(link).replace(/\s+/g, " ").trim(), "Handpan 101", "the complete name survives");
   const rows = [...group.matchAll(/<div class="modebar([^"]*)">([\s\S]*?)<\/div>/g)];
   assert.strictEqual(rows.length, 3, "three modebar rows");
   assert.deepStrictEqual([...rows[1][2].matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]), ["res-handpan-101"], "HANDPAN 101 is alone in the second row");
@@ -3107,7 +3107,7 @@ test("RR: Resources rows are EXPLORE SCALES, HANDPAN 101, ABOUT, each alone and 
   for (const r of rows) assert.strictEqual(r[1], "", "each row is a plain full-width modebar");
   assert.match(rows[0][2], /href="\/scales\/"/);
   assert.ok(!/\btarget=|\brel=/.test(rows[0][2]), "EXPLORE SCALES opens in the same tab");
-  assert.strictEqual(strip(rows[0][2]).replace(/\s+/g, " ").trim(), "EXPLORE SCALES");
+  assert.strictEqual(strip(rows[0][2]).replace(/\s+/g, " ").trim(), "Explore scales");
   assert.match(rows[2][2], /<button class="mode" type="button" id="about-open"/);
   assert.ok(!/href="https?:/.test(group), "no external link in the group");
   assert.ok(!/target="_blank"/.test(group), "no new-tab link in the group");
@@ -3200,12 +3200,12 @@ test("print CTA: the paper picker reports the paper that will actually print", a
   customDeck(app);
   const picked = () => String(app.get('document.getElementById("print-paper").textContent'));
 
-  assert.strictEqual(picked(), "LETTER", "the picker must open on the default paper");
+  assert.strictEqual(picked(), "Letter", "the picker must open on the default paper");
   app.run('setPrintPaper("a4")');
   assert.strictEqual(picked(), "A4",
     "setPrintPaper must push the new paper into the picker's own label");
   app.run('setPrintPaper("letter")');
-  assert.strictEqual(picked(), "LETTER");
+  assert.strictEqual(picked(), "Letter");
 });
 
 /* ---------------------------------------------------------------------------
@@ -6133,14 +6133,14 @@ test("editable defaults: RESET arms, then clears hidden and replacements and kee
   assert.deepStrictEqual(hiddenKey(app), ["amara", "hijaz"]);
   const reset = app.els["deck-restore"];
   await resetClick(app);
-  assert.strictEqual(reset.textContent, "TAP AGAIN TO RESET");
+  assert.strictEqual(reset.textContent, "Tap again to reset");
   assert.deepStrictEqual(hiddenKey(app), ["amara", "hijaz"], "the first tap reset");
   assert.match(String(app.get("editorSession ? editorSession.error : ''")) + app.announcer().textContent, /edits to them will be gone/i);
   await resetClick(app);
   assert.deepStrictEqual(labels(app), [mine.name, ...BUILTIN_NAMES]);
   assert.deepStrictEqual(plain(app.get("savedState.hidden")),[],"RESET clears new-authority hidden state");
   assert.strictEqual(reset.hasAttribute("hidden"), true);
-  assert.strictEqual(reset.textContent, "RESET SEEDED SCALES");
+  assert.strictEqual(reset.textContent, "Reset seeded scales");
   assert.deepStrictEqual(Object.keys(savedViews(app)), [mine.instanceId], "RESET dropped a custom deck or kept a replacement");
   assert.strictEqual(app.activeId(), "deck-add");
   assert.strictEqual(app.announcer().textContent, "Seeded scales restored. Showing D KURD 10.");
@@ -6209,7 +6209,7 @@ test("editable defaults: new hidden metadata recognizes built-ins while malforme
 
 test("editable defaults: #deck-restore stays in Scales and joins the panel stops only while rendered", async () => {
   const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
-  assert.match(html, /id="panel-scales-group"[^>]*>\s*<h3[^>]*>Scales<\/h3>\s*<button[^>]*id="deck-restore"[^>]*\bhidden\b[^>]*>RESET SEEDED SCALES<\/button>/,
+  assert.match(html, /id="panel-scales-group"[^>]*>\s*<h3[^>]*>Scales<\/h3>\s*<button[^>]*id="deck-restore"[^>]*\bhidden\b[^>]*>Reset seeded scales<\/button>/,
     "the restore button belongs in Scales and starts hidden with its label");
   const app = boot();
   app.run("settingsPanel.querySelectorAll = () => []");
@@ -6360,19 +6360,19 @@ test("SD: an armed RESET disarms on a tap elsewhere, blur and panel close, and r
     type: "pointerdown", target, clientX: 10, clientY: 10, button: 0, buttons: 1,
     preventDefault() {}, stopPropagation() {},
   });
-  const arm = async () => { await resetClick(app); assert.strictEqual(reset.textContent, "TAP AGAIN TO RESET"); };
+  const arm = async () => { await resetClick(app); assert.strictEqual(reset.textContent, "Tap again to reset"); };
   await arm();
   down(reset);
-  assert.strictEqual(reset.textContent, "TAP AGAIN TO RESET", "the arming tap's own pointerdown disarmed it");
+  assert.strictEqual(reset.textContent, "Tap again to reset", "the arming tap's own pointerdown disarmed it");
   down(mainEl);
-  assert.strictEqual(reset.textContent, "RESET SEEDED SCALES", "a tap elsewhere left RESET armed");
+  assert.strictEqual(reset.textContent, "Reset seeded scales", "a tap elsewhere left RESET armed");
   await arm();
   reset.onblur();
-  assert.strictEqual(reset.textContent, "RESET SEEDED SCALES", "blur left RESET armed");
+  assert.strictEqual(reset.textContent, "Reset seeded scales", "blur left RESET armed");
   await arm();
   app.run("openPanel && openPanel()");
   app.run("closePanel()");
-  assert.strictEqual(reset.textContent, "RESET SEEDED SCALES", "closing the panel left RESET armed");
+  assert.strictEqual(reset.textContent, "Reset seeded scales", "closing the panel left RESET armed");
   await arm();
   assert.deepStrictEqual(hiddenKey(app), ["amara"], "re-arming reset");
   await resetClick(app);
@@ -8109,7 +8109,7 @@ describe("share icon", () => {
 
   test("SI: the leading Add action has its own row and Scales has no share control", async () => {
     const h = html();
-    assert.match(h, /id="panel-add-row">\s*<button[^>]*id="deck-add"[^>]*>\+ ADD A SCALE<\/button>\s*<\/div>/);
+    assert.match(h, /id="panel-add-row">\s*<button[^>]*id="deck-add"[^>]*>\+ Add a scale<\/button>\s*<\/div>/);
     const group = h.slice(h.indexOf('id="panel-scales-group"'), h.indexOf('id="panel-print-group"'));
     assert.ok(!/share-copy|share-url|COPY LINK/.test(group));
   });
@@ -8541,7 +8541,7 @@ describe("about overlay", () => {
     const rows = [...group.matchAll(/<div class="modebar([^"]*)">([\s\S]*?)<\/div>/g)];
     const last = rows[rows.length - 1];
     assert.strictEqual(last[1], "", "the ABOUT row is a plain modebar, full width");
-    assert.match(last[2], /^\s*<button class="mode" type="button" id="about-open" aria-haspopup="dialog">ABOUT<\/button>\s*$/);
+    assert.match(last[2], /^\s*<button class="mode" type="button" id="about-open" aria-haspopup="dialog">About<\/button>\s*$/);
     assert.ok(group.lastIndexOf('id="about-open"') > group.lastIndexOf("res-handpan-101"), "ABOUT is not after HANDPAN 101");
     const app = boot();
     const stubIds = [...pmPanel().matchAll(/<(?:a|button)\b[^>]*id="(res-[\w-]+|about-open)"/g)].map((m) => m[1]);
@@ -9947,14 +9947,14 @@ describe("I18N", () => {
 
   test("I18N: the options are AUTOMATIC (<detected endonym>) then one endonym per present table, in the fixed order", async () => {
     const texts = (app) => app.els["lang-select"].children.map((o) => [o.value, o.textContent]);
-    const endonyms = { en: "ENGLISH", de: "DEUTSCH", fr: "FRANÇAIS", it: "ITALIANO", es: "ESPAÑOL", ja: "日本語", "zh-Hant": "繁體中文", "zh-Hans": "简体中文" };
+    const endonyms = { en: "English", de: "Deutsch", fr: "Français", it: "Italiano", es: "Español", ja: "日本語", "zh-Hant": "繁體中文", "zh-Hans": "简体中文" };
     const present = Object.keys(endonyms).filter((code) => fs.existsSync(path.join(__dirname, "..", "data", "i18n", code + ".json")));
     const listed = (codes) => codes.map((code) => [code, endonyms[code]]);
-    assert.deepStrictEqual(texts(boot({ languages: ["en-US"] })), [["auto", "AUTOMATIC (ENGLISH)"], ...listed(present)]);
+    assert.deepStrictEqual(texts(boot({ languages: ["en-US"] })), [["auto", "Automatic (English)"], ...listed(present)]);
     const app = bootLang(["zh-Hans", "fr", "de"], ["fr-CA", "en"]);
     const en = readEn();
     assert.deepStrictEqual(texts(app), [
-      ["auto", wrapOne(en["sel.auto"]).replace("{lang}", "FRANÇAIS")], ...listed(["en", "de", "fr", "zh-Hans"])]);
+      ["auto", wrapOne(en["sel.auto"]).replace("{lang}", "Français")], ...listed(["en", "de", "fr", "zh-Hans"])]);
     assert.strictEqual(app.els["lang-select"].value, "auto");
     const stored = bootLang(["de"], ["en"], { storage: { hpfc: JSON.stringify({ lang: "de" }) } });
     assert.strictEqual(stored.els["lang-select"].value, "de");
@@ -9972,7 +9972,7 @@ describe("I18N", () => {
     assert.strictEqual(app.get("document.documentElement.lang"), "de");
     assert.strictEqual(app.els["lang-select"], select, "the select was replaced");
     assert.deepStrictEqual(select.children, options, "an option was replaced");
-    assert.strictEqual(select.children[0].textContent, wrapOne("AUTOMATIC ({lang})").replace("{lang}", "ENGLISH"));
+    assert.strictEqual(select.children[0].textContent, wrapOne("Automatic ({lang})").replace("{lang}", "English"));
     assert.strictEqual(app.els["settings-panel"].scrollTop, 123, "the panel scrolled");
     assert.strictEqual(app.get("panelOpen"), true, "a pick closed the panel");
     assert.strictEqual(JSON.parse(app.store.hpfc).lang, "de");
@@ -11030,7 +11030,7 @@ describe("SHC asynchronous LINK ownership", () => {
       const {app}=await load({storage,languages:["de-DE","en"]});
       assert.strictEqual(app.get("document.documentElement.lang"),"de","ready UI declares its resolved language");
       assert.strictEqual(app.els["settings-trigger"].getAttribute("aria-label"),de["header.settings"],"static settings control copy is localized at first ready");
-      assert.ok(app.els["lang-select"].children.some(option=>option.textContent==="DEUTSCH"),"language selector is populated before ready");
+      assert.ok(app.els["lang-select"].children.some(option=>option.textContent==="Deutsch"),"language selector is populated before ready");
     }
   });
 
@@ -13188,7 +13188,7 @@ describe("Neotone solid tint (owner 2026-11-03)", () => {
 
 
 describe("PDF tier menu (lane U)", () => {
-  const OPTIONS = [["easy", "EASY"], ["easy_medium", "EASY + MEDIUM"], ["all", "ALL"]];
+  const OPTIONS = [["easy", "Easy"], ["easy_medium", "Easy + medium"], ["all", "All"]];
   const SRC = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   const menuHtml = () => {
     const at = SRC.indexOf('<div id="print-menu"');
@@ -13255,7 +13255,7 @@ describe("PDF tier menu (lane U)", () => {
     const html = SRC.slice(at, SRC.indexOf("</div>", at) + 6);
     assert.match(html, /^<div id="print-paper-menu" role="menu" aria-label="Paper size" hidden>/);
     const items = [...html.matchAll(/<button\b([^>]*)>([^<]*)<\/button>/g)];
-    assert.deepStrictEqual(items.map((m) => m[2]), ["LETTER", "A4"]);
+    assert.deepStrictEqual(items.map((m) => m[2]), ["Letter", "A4"]);
     items.forEach((m, i) => {
       assert.match(m[1], /role="menuitemradio"/);
       assert.ok(m[1].includes(`onclick="choosePaper('${["letter", "a4"][i]}');"`), m[1]);
@@ -13741,7 +13741,7 @@ describe("backup: back up saved scales", () => {
 
   test("markup: the opener follows the reset button, the panel starts hidden, the list is read-only", () => {
     const html = fsx.readFileSync(path.join(ROOT, "index.html"), "utf8");
-    assert.match(html, /id="deck-restore"[^>]*>RESET SEEDED SCALES<\/button>\s*<div class="modebar">\s*<button[^>]*id="scale-embed"[^>]*>Add to website<\/button>\s*<button[^>]*id="backup-open"[^>]*aria-haspopup="dialog"[^>]*>Export scale links<\/button>/,
+    assert.match(html, /id="deck-restore"[^>]*>Reset seeded scales<\/button>\s*<div class="modebar">\s*<button[^>]*id="scale-embed"[^>]*>Add to website<\/button>\s*<button[^>]*id="backup-open"[^>]*aria-haspopup="dialog"[^>]*>Export scale links<\/button>/,
       "the opener is not right after the reset button, with its label");
     assert.match(html, /<section id="export"[^>]*\bhidden\b[\s\S]*?<div[^>]*id="backup-panel"(?![^>]*\bhidden\b)[^>]*>/, "the panel sits inside the hidden export page and is not hidden itself");
     assert.match(html, /<textarea[^>]*id="backup-text"[^>]*\breadonly\b/, "the list box is not read-only");

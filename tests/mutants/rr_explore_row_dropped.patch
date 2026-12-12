@@ -4,12 +4,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -2022,9 +2022,6 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
-   <div class="panel-col">
+@@ -1919,9 +1919,6 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
+   </div>
    <div class="panel-group">
      <h3 class="panel-heading">Resources</h3>
 -    <div class="modebar">
--      <a class="mode" id="res-explore" href="/scales/">EXPLORE SCALES</a>
+-      <a class="mode" id="res-explore" href="/scales/">Explore scales</a>
 -    </div>
      <div class="modebar">
        <a class="mode" id="res-handpan-101"

@@ -1499,7 +1499,7 @@ function run() {
       assert.strictEqual(m.anchors, 0, `deck ${id}: .prints still renders an <a>`);
       assert.strictEqual(m.buttons, 7, `deck ${id}: expected two triggers and 5 menu items, found ${m.buttons}`);
       assert.strictEqual(m.selects, 0, `deck ${id}: expected no native select, found ${m.selects}`);
-      assert.deepStrictEqual(m.labels, ["DOWNLOAD PDF", "EASY", "EASY + MEDIUM", "ALL", "LETTER", "LETTER", "A4"], `deck ${id}`);
+      assert.deepStrictEqual(m.labels, ["Download PDF", "Easy", "Easy + medium", "All", "Letter", "Letter", "A4"], `deck ${id}`);
     }
 
     // And a generated deck gets the identical row - it is the same element.
@@ -2664,8 +2664,8 @@ function run() {
   // in a full-width row, then the ABOUT button (not a link). Every list of
   // Resources ids in this file derives from this literal acceptance inventory.
   const RESOURCES = [
-    { id: "res-explore", href: "/scales/", label: "EXPLORE SCALES", row: 0, sameTab: true },
-    { id: "res-handpan-101", href: "/handpan-101/", label: "HANDPAN 101", row: 1,
+    { id: "res-explore", href: "/scales/", label: "Explore scales", row: 0, sameTab: true },
+    { id: "res-handpan-101", href: "/handpan-101/", label: "Handpan 101", row: 1,
       aria: "Handpan 101", sameTab: true },
   ];
   const RES_IDS = RESOURCES.map((r) => r.id);
@@ -2739,8 +2739,55 @@ function run() {
     assert.ok(m.resources, `${label}: the Resources links are not all rendered in the sidebar`);
   }
 
+  async function assertSettingsControlDesign() {
+    try {
+      for (const [width, height] of [[320, 568], [740, 360], [1366, 900]]) {
+        await b.setViewport(width, height, width < 1024);
+        await freshLoad();
+        await openSettingsPanel();
+        const view = await b.eval(`
+          const panel = document.querySelector("#settings-panel");
+          const get = id => document.getElementById(id);
+          const ids = ["deck-add", "modeA", "modeB"];
+          const commands = ["listing-image-download", "res-explore", "res-handpan-101", "about-open"];
+          const look = node => {
+            const style = getComputedStyle(node);
+            return [style.borderTopColor, style.fontSize, style.fontWeight, style.borderRadius, style.textDecorationLine];
+          };
+          const aboveFold = ids.every(id => {
+            const el = get(id), r = el.getBoundingClientRect();
+            return r.width >= 44 && r.height >= 44 &&
+              el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+          });
+          const direct = commands.every(id => get(id).getClientRects().length);
+          return {
+            aboveFold, direct,
+            order: ["pitch-color-toggle", "listing-image-download", "print-download", "res-explore", "lang-select"].map(id =>
+              [...panel.querySelectorAll("button, a, select")].indexOf(get(id))),
+            titles: [...ids, ...commands].map(id => get(id).textContent.trim()),
+            roles: commands.map(id => get(id).tagName),
+            styles: commands.slice(1).map(id => look(get(id))),
+            imageTransform: getComputedStyle(get("listing-image-download")).textTransform,
+          };
+        `);
+        const size = `${width}x${height}`;
+        assert.ok(view.aboveFold, `${size}: Add and Practice modes are reachable without scrolling`);
+        assert.ok(view.direct, `${size}: secondary tools remain directly visible`);
+        assert.deepStrictEqual(view.titles, ["+ Add a scale", "Name → notes", "Notes → name",
+          "Download image", "Explore scales", "Handpan 101", "About"], size);
+        assert.deepStrictEqual(view.roles, ["BUTTON", "A", "A", "BUTTON"], size);
+        assert.deepStrictEqual(view.styles, [view.styles[0], view.styles[0], view.styles[0]], size);
+        assert.strictEqual(view.imageTransform, "none", size);
+        assert.deepStrictEqual(view.order, [...view.order].sort((a, b) => a - b), size);
+      }
+    } finally {
+      await b.setViewport(900, 900, false);
+    }
+  }
+
   test("Tab is trapped inside the settings panel and cycles every stop, wrapping both ways",
     async () => {
+      await assertSettingsControlDesign();
       await freshLoad();
       await openSettingsPanel();
       // Some panel stops (the print buttons) carry no id, so tag each stop
@@ -2942,25 +2989,26 @@ function run() {
     const { WALK_FN, parseCondition } = require("../tools/probe/panel_fit.js");
     await freshLoad();
     const seen = new Set();
-    for (const mode of ["A", "B", "S"]) {
-      await b.eval(`setMode(${JSON.stringify(mode)}); return true;`);
-      const r = await b.eval(`return (${WALK_FN})(location.href);`);
-      assert.deepStrictEqual(r.problems, [], "a container or supports rule contains a panel rule");
-      for (const c of r.conditions) seen.add(c);
+    try {
+      for (const mode of ["A", "B", "S"]) {
+        await b.eval(`setMode(${JSON.stringify(mode)}); openPanel(); return true;`);
+        const r = await b.eval(`return (${WALK_FN})(location.href);`);
+        assert.deepStrictEqual(r.problems, [], "a container or supports rule contains a panel rule");
+        for (const c of r.conditions) seen.add(c);
+      }
+    } finally {
+      await b.eval("closePanel(); return true;");
     }
     const dimensional = [...seen].filter((c) => parseCondition(c).queries).sort();
     assert.deepStrictEqual(dimensional, [
-      "(max-height: 299px), (min-width: 740px) and (max-height: 520px)",
       "(max-height: 520px)",
-      "(max-width: 739px) and (min-height: 300px) and (max-height: 520px)",
-      "(min-width: 740px) and (max-height: 520px)",
-      "(min-width: 740px) and (min-height: 300px) and (max-height: 430px)",
-      "(min-width: 740px) and (min-height: 300px) and (max-height: 520px)",
-      "(min-width: 740px) and (min-height: 431px) and (max-height: 520px)",
-      "(min-width: 1024px) and (min-height: 700px) and (max-height: 799px)",
-      "(min-height: 300px) and (max-height: 359px) and (min-width: 740px)",
-      "(min-height: 360px) and (max-height: 520px) and (min-width: 740px)",
+      "(max-width: 1023px) and (min-height: 521px)",
+      "(max-width: 426px) and (max-height: 520px)",
       "(min-width: 1024px) and (min-height: 700px)",
+      "(min-width: 1024px) and (min-height: 700px) and (max-height: 799px)",
+      "(min-width: 427px) and (max-width: 599px) and (max-height: 520px)",
+      "(min-width: 427px) and (max-width: 739px) and (max-height: 520px)",
+      "(min-width: 600px) and (max-height: 520px)",
       "(min-width: 640px) and (min-height: 700px)",
     ].sort());
   });
@@ -3386,7 +3434,7 @@ function run() {
       assert.ok(m.h >= 44, `EXPLORE SCALES is ${m.h}px tall`);
       assert.ok(Math.abs(m.w - m.rowW) <= 1, `EXPLORE SCALES is ${m.w}px in a ${m.rowW}px row`);
       assert.ok(m.alone, "EXPLORE SCALES is alone in its row");
-      assert.strictEqual(m.text, "EXPLORE SCALES");
+      assert.strictEqual(m.text, "Explore scales");
       const start = await b.eval(`return location.href;`);
       await b.click("#res-explore");
       await b.waitFor(`location.pathname === "/scales/"`, { label: "the scales page to load" });
@@ -3667,7 +3715,7 @@ function run() {
           await b.click("#print-paper");
           assert.deepStrictEqual(look.paper, look.dl, `${vw}x${vh}: the paper button differs from DOWNLOAD PDF`);
           assert.deepStrictEqual(look.item, look.dlItem, `${vw}x${vh}: a paper menu item differs from a PDF menu item`);
-          assert.strictEqual(await b.eval(`return document.getElementById("print-paper").textContent;`), "LETTER");
+          assert.strictEqual(await b.eval(`return document.getElementById("print-paper").textContent;`), "Letter");
           await b.click("#print-paper");
           await b.click("#print-paper-a4");
           const m = await b.eval(`return { label: document.getElementById("print-paper").textContent,
@@ -7489,14 +7537,8 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       }
     });
 
-    // The sidebar-tightening query (index.html's "narrow-height budget" rule,
-    // max-height:745px) exists for 1024x700 alone, which has no spare room
-    // once the Difficulty group's forced two-row tier bar is counted;
-    // 1280x800 is outside that bound and must keep the panel's default,
-    // untightened spacing - the same values it had before this lane's work:
-    // panel gap/padding from the base --sp-3/--sp-4 ramp at >=640px width/
-    // >=700px height, and each .panel-group's own heading-to-control gap
-    // from its untightened --sp-1.
+    // The full-height sidebar keeps its outer padding and uses the Settings
+    // spacing for both flows. The shorter sidebar has a separate fit budget.
     test("at 1280x800 the sidebar keeps its default (untightened) spacing", async () => {
       await freshLoad();
       try {
@@ -7510,10 +7552,12 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           const modeA = document.getElementById("modeA");
           return {
             gap: cs.gap, padding: cs.padding,
+            flowGaps: [...panel.querySelectorAll(".settings-flow")].map(flow => getComputedStyle(flow).gap),
             headingToControlGap: modeA.getBoundingClientRect().top - practiceHeading.getBoundingClientRect().bottom,
           };
         `);
-        assert.strictEqual(m.gap, "20px", "1280x800: panel gap must equal the untightened --sp-3 ramp value");
+        assert.strictEqual(m.gap, "12px", "1280x800: panel gap must use the Settings --sp-2 spacing");
+        assert.deepStrictEqual(m.flowGaps, ["12px", "12px"], "both Settings flows use the same section spacing");
         assert.strictEqual(m.padding, "28px 20px", "1280x800: panel padding must equal the untightened --sp-4/--sp-3 ramp values");
         assert.ok(Math.abs(m.headingToControlGap - 6) <= 1,
           `1280x800: heading-to-control gap should be the untightened .panel-group --sp-1 (6px), got ${m.headingToControlGap}`);
@@ -7550,7 +7594,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       try {
         await b.setViewport(1280, 800, false);
         await b.settle();
-        for (const label of ["DOWNLOAD PDF"]) {
+        for (const label of ["Download PDF"]) {
           const cap = await b.eval(`
             return (async () => {
               const real = URL.createObjectURL;
@@ -8193,8 +8237,8 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           const oneWord = (e) => {
             const text = e.textContent.trim();
             if (/\\s/.test(text)) return false;
-            if (e.id !== "ftue-replay") return true;
-            // Replay is a phrase in scripts that do not use inter-word spaces.
+            if (!/^(ja|zh)(-|$)/.test(document.documentElement.lang)) return true;
+            // In CJK text, a phrase can have several words without spaces.
             const words = new Intl.Segmenter(document.documentElement.lang, { granularity: "word" }).segment(text);
             return [...words].filter(segment => segment.isWordLike).length <= 1;
           };
@@ -8404,7 +8448,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         }
       });
 
-    test("LS2: with the progression note and RESET SEEDED SCALES showing, the columns balance: Flash cards, Print, Scales left and Resources, Language right, each stacked flush, at 844x390 and 800x340 (REAL fonts)",
+    test("LS2: with the progression note and RESET SEEDED SCALES showing, the Practice and tools columns maintain even gaps, at 844x390 and 800x340 (REAL fonts)",
       { timeout: 120000 }, async () => {
         try {
           await rb.setViewport(844, 390, true);
@@ -8425,17 +8469,17 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
             }
             const m = await rb.eval(`
               const byHeading = t => [...document.querySelectorAll("#settings-panel .panel-group")].find(c => c.querySelector(".panel-heading")?.textContent === t);
-              const names = [["Flash cards", "L"], ["Print this scale", "L"], ["Scales", "L"], ["Resources", "R"], ["Language", "R"]];
+              const names = [["Flash cards", "L"], ["Screen and PDF cards", "L"], ["Scales", "L"], ["Print this scale", "R"], ["Resources", "R"], ["Language", "R"]];
               const rects = names.map(([t, side]) => { const el = byHeading(t); const r = el.getBoundingClientRect(); return { t, side, left: r.left, top: r.top, bottom: r.bottom, mb: parseFloat(getComputedStyle(el).marginBottom) }; });
               const p = document.getElementById("settings-panel");
-              const col = document.querySelector("#settings-panel .panel-col");
+              const [primary, tools] = p.querySelectorAll(".settings-flow");
               return { note: !document.getElementById("panel-seq-note").hidden, restore: !document.getElementById("deck-restore").hidden, rects,
-                rowGapL: parseFloat(getComputedStyle(p).rowGap) || 0, rowGapR: parseFloat(getComputedStyle(col).rowGap) || 0,
+                rowGapL: parseFloat(getComputedStyle(primary).rowGap), rowGapR: parseFloat(getComputedStyle(tools).rowGap),
                 replay: document.getElementById("ftue-replay").getBoundingClientRect().bottom, resBottom: byHeading("Resources").getBoundingClientRect().bottom,
                 scrolls: p.scrollHeight > p.clientHeight + 1, sh: p.scrollHeight, ch: p.clientHeight };
             `);
             assert.ok(m.note && m.restore, `${label}: note and RESET both showing`);
-            const want = h >= 360 ? 20 : 9;
+            const want = 6;
             assert.ok(Math.abs(m.rowGapR - m.rowGapL) <= 0.5 && m.rowGapL > 0, `${label}: the right column's row-gap ${m.rowGapR} equals the left column's ${m.rowGapL}`);
             const left = m.rects.filter(r => r.side === "L"), right = m.rects.filter(r => r.side === "R");
             assert.ok(left.every(r => Math.abs(r.left - left[0].left) <= 1) && right.every(r => Math.abs(r.left - right[0].left) <= 1) && right[0].left > left[0].left + 50, `${label}: two columns ${JSON.stringify(m.rects)}`);
@@ -8455,7 +8499,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         }
       });
 
-    test("LS2: with the progression note alone (no RESET) at 800x340, the columns are flush with the 9px group gap (REAL fonts)",
+    test("LS2: with the progression note alone (no RESET) at 800x340, groups retain their reading order and their 6px gap (REAL fonts)",
       { timeout: 120000 }, async () => {
         try {
           await rb.setViewport(844, 390, true);
@@ -8476,18 +8520,18 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
             const g = t => { const r = [...document.querySelectorAll("#settings-panel .panel-group")].find(c => c.querySelector(".panel-heading")?.textContent === t).getBoundingClientRect(); return { left: r.left, top: r.top, bottom: r.bottom }; };
             const p = document.getElementById("settings-panel");
             return { note: !document.getElementById("panel-seq-note").hidden, restore: !document.getElementById("deck-restore").hidden,
-              f: g("Flash cards"), pr: g("Print this scale"), sc: g("Scales"), re: g("Resources"), la: g("Language"),
+              f: g("Flash cards"), display: g("Screen and PDF cards"), pr: g("Print this scale"), sc: g("Scales"), re: g("Resources"), la: g("Language"),
               scrolls: p.scrollHeight > p.clientHeight + 1, sh: p.scrollHeight, ch: p.clientHeight };`);
           assert.ok(m.note && !m.restore, "note alone");
-          assert.ok(m.re.left > m.f.left + 50 && Math.abs(m.la.left - m.re.left) <= 1 && Math.abs(m.pr.left - m.f.left) <= 1, "two columns " + JSON.stringify(m));
-          for (const [a, b] of [[m.f, m.pr], [m.pr, m.sc], [m.re, m.la]]) assert.ok(Math.abs(b.top - a.bottom - 9) <= 1, `gap ${b.top - a.bottom}, want 9`);
+          assert.ok(m.re.left > m.f.left + 50 && Math.abs(m.la.left - m.re.left) <= 1 && Math.abs(m.pr.left - m.re.left) <= 1, "two columns " + JSON.stringify(m));
+          for (const [a, b] of [[m.f, m.display], [m.display, m.sc], [m.pr, m.re], [m.re, m.la]]) assert.ok(Math.abs(b.top - a.bottom - 6) <= 1, `gap ${b.top - a.bottom}, want 6`);
         } finally {
           await rb.setViewport(900, 900, false);
           await rb.goto(URL);
         }
       });
 
-    test("LS2: in the grid modes Tab and panelStops() follow the visual order (Flash cards, Print, Scales, Resources through Replay Tutorial, Language, support link), and elsewhere keep the DOM order (REAL fonts)",
+    test("LS2: Tab and panelStops() follow the same visual order in landscape and portrait (REAL fonts)",
       { timeout: 120000 }, async () => {
         try {
           await rb.setViewport(844, 390, true);
@@ -8514,7 +8558,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           const head = ["settings-trigger", "deck-add", "modeA", "modeB", "tier-basic", "tier-intermediate", "tier-advanced", "seq-source-link", "pitch-color-toggle"];
           for (const [w, h] of [[844, 390], [800, 340]]) {
             const ids = await stopsAt(w, h);
-            assert.deepStrictEqual(shape(ids), [...head, "print-download", "print-paper", "deck-restore", "scale-embed", "backup-open", "listing-image-download", "res", "about-open", "ftue-replay", "lang-select", "menu-support"], `${w}x${h}: ${JSON.stringify(ids)}`);
+            assert.deepStrictEqual(shape(ids), [...head, "deck-restore", "scale-embed", "backup-open", "listing-image-download", "print-download", "print-paper", "res", "about-open", "ftue-replay", "lang-select", "menu-support"], `${w}x${h}: ${JSON.stringify(ids)}`);
           }
           const dom = await stopsAt(380, 780);
           assert.deepStrictEqual(shape(dom), [...head, "deck-restore", "scale-embed", "backup-open", "listing-image-download", "print-download", "print-paper", "res", "about-open", "ftue-replay", "lang-select", "menu-support"], `380x780: ${JSON.stringify(dom)}`);
@@ -8836,11 +8880,6 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       "tier-advanced", "pitch-color-toggle", "scale-embed", "backup-open", "listing-image-download", "print-download", "print-paper", ...RES_IDS,
       "about-open", "ftue-replay", "lang-select", "menu-support"];
     const PROG_STOPS = [...FLASH_STOPS.slice(0, 7), "seq-source-link", ...FLASH_STOPS.slice(7)];
-    const landscapeGridOrder = (stops) => {
-      const withoutPrint = stops.filter(id => id !== "print-download" && id !== "print-paper");
-      withoutPrint.splice(withoutPrint.indexOf("scale-embed"), 0, "print-download", "print-paper");
-      return withoutPrint;
-    };
     const MODAL_VIEWPORTS = [[320, 568, true], [768, 1024, true], [568, 320, true], [683, 330, true], [844, 390, true]];
     const pressedFive = () => b.eval(`return ["modeA", "modeB", "tier-basic", "tier-intermediate", "tier-advanced"]
       .map(id => { const el = document.getElementById(id);
@@ -8874,7 +8913,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
             { label: `mode ${mode}` });
           await openSettingsPanel();
           const { fwd, back } = await cycleIds();
-          const expected = w >= 740 && h <= 430 ? landscapeGridOrder(FLASH_STOPS) : FLASH_STOPS;
+          const expected = FLASH_STOPS;
           assert.deepStrictEqual(fwd.slice(0, -1), expected, `${w}x${h} ${mode}: forward Tab order`);
           assert.strictEqual(fwd[fwd.length - 1], "settings-trigger");
           assert.deepStrictEqual(back.slice(0, -1), [expected[0], ...expected.slice(1).reverse()],
@@ -8897,7 +8936,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           { label: "progression" });
         await openSettingsPanel();
         const { fwd, back } = await cycleIds();
-        const expected = w >= 740 && h <= 430 ? landscapeGridOrder(PROG_STOPS) : PROG_STOPS;
+        const expected = PROG_STOPS;
         assert.deepStrictEqual(fwd.slice(0, -1), expected, `${w}x${h}: forward Tab order`);
         assert.deepStrictEqual(back.slice(0, -1), [expected[0], ...expected.slice(1).reverse()],
           `${w}x${h}: Shift+Tab is the exact reverse`);
@@ -9026,7 +9065,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           const group = document.getElementById("panel-practice-group");
           const all = [...panel.querySelectorAll("h3")];
           const inGroup = [...group.querySelectorAll(":scope > .panel-heading")];
-          const pos = (el) => [...group.querySelectorAll("*")].indexOf(el);
+          const pos = (el) => [...panel.querySelectorAll("*")].indexOf(el);
           const second = document.getElementById("panel-prog-heading");
           const display = document.getElementById("pitch-color-heading");
           return {
@@ -9121,8 +9160,8 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           const { nodes } = await b.send("Accessibility.getFullAXTree", {});
           const byId = new Map(nodes.map((n) => [n.nodeId, n]));
           const btns = nodes.filter((n) => n.role && n.role.value === "button" && !n.ignored
-            && ["EASY", "MEDIUM", "HARD"].includes((n.name && n.name.value || "").trim()));
-          assert.deepStrictEqual(btns.map((n) => n.name.value.trim()).sort(), ["EASY", "HARD", "MEDIUM"], `${w}x${h}: tier names`);
+            && ["Easy", "Medium", "Hard"].includes((n.name && n.name.value || "").trim()));
+          assert.deepStrictEqual(btns.map((n) => n.name.value.trim()).sort(), ["Easy", "Hard", "Medium"], `${w}x${h}: tier names`);
           const src = await b.eval(`const g = document.querySelector(".tierbar");
             return { labelledby: g.getAttribute("aria-labelledby"), label: g.getAttribute("aria-label"),
               heading: document.getElementById("panel-prog-heading") && document.getElementById("panel-prog-heading").textContent.trim() };`);
@@ -9979,7 +10018,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           };
         `);
         assert.strictEqual(m.front, m.back);
-        assert.match(m.button, /^(EASY|MEDIUM|HARD)$/);
+        assert.match(m.button, /^(Easy|Medium|Hard)$/);
         assert.ok(m.front.includes(`no ${m.button} progressions`),
           `the empty message for ${t} must use the button's own spelling "${m.button}"`);
         assert.doesNotMatch(m.front, /BASIC|INTERMEDIATE|ADVANCED/);
@@ -12191,7 +12230,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       const cells = [[320, 568], [380, 740], [768, 1024], [427, 320], [568, 320], [640, 320], [667, 375],
                      [860, 400], [1024, 700], [1280, 800]];
       const barWidth = { "320x568": 292, "427x320": 200, "1024x700": 199 };
-      const full = { "tier-basic": "EASY", "tier-intermediate": "MEDIUM", "tier-advanced": "HARD" };
+      const full = { "tier-basic": "Easy", "tier-intermediate": "Medium", "tier-advanced": "Hard" };
       const states = [["A", null], ["B", null], ["S", "basic"], ["S", "intermediate"], ["S", "advanced"]];
       for (const [fm, br] of Object.entries(fonts)) {
         for (const [w, h] of cells) {
@@ -12309,7 +12348,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         return { text: el.textContent.trim(), hidden: el.hasAttribute("hidden"),
                  stop: window.panelStops().includes(el) };`);
       let r = await probe();
-      assert.strictEqual(r.text, "RESET SEEDED SCALES");
+      assert.strictEqual(r.text, "Reset seeded scales");
       assert.deepStrictEqual([r.hidden, r.stop], [true, false],
         "a fresh store shows a reset control");
 
@@ -12795,11 +12834,10 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
 
           const scales = [...(reset ? ["deck-restore"] : []), "scale-embed", "backup-open", "listing-image-download"];
           const print = ["print-download", "print-paper"];
-          const printOnLeft = w >= 740 && (h <= 430 || (mode === "S" && reset));
           const order = ["settings-trigger", ...(account ? ["sync-open"] : []), "deck-add",
             "modeA", "modeB", "tier-basic", "tier-intermediate", "tier-advanced",
             ...(mode === "S" ? ["seq-source-link"] : []), "pitch-color-toggle",
-            ...(printOnLeft ? [...print, ...scales] : [...scales, ...print]),
+            ...scales, ...print,
             "res-explore", "res-handpan-101", "about-open", "ftue-replay", "lang-select", "menu-support"];
           const directions = [[false, [...order.slice(1), order[0]]], [true, [...order.slice(1).reverse(), order[0]]]];
           let scrolled = false;
@@ -13221,11 +13259,11 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         `);
         try {
           const cjk = /Hiragino|Yu Gothic|Noto Sans CJK|PingFang|JhengHei|YaHei/;
-          for (const [lang, serif] of [["ja", /Hiragino Mincho|Yu Mincho|Noto Serif CJK JP/], ["zh-Hant", /PingFang TC|JhengHei|Noto Serif CJK TC/]]) {
+          for (const lang of ["ja", "zh-Hant"]) {
             const m = await probe(lang);
             assert.match(m.about, cjk, `${lang}: #about-open family ${m.about}`);
             assert.match(m.note, cjk, `${lang}: .panel-note family ${m.note}`);
-            assert.match(m.heading, serif, `${lang}: .panel-heading family ${m.heading}`);
+            assert.match(m.heading, cjk, `${lang}: .panel-heading family ${m.heading}`);
             assert.strictEqual(m.line, "17px", `${lang}: .panel-heading line-height`);
           }
           const en = await probe("en");
@@ -15258,7 +15296,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
 
         await openSettingsPanel();
         await choose("en", "en");
-        assert.deepStrictEqual(await menuGuide(), { label: "HANDPAN 101", aria: "Handpan 101", href: "/handpan-101/" });
+        assert.deepStrictEqual(await menuGuide(), { label: "Handpan 101", aria: "Handpan 101", href: "/handpan-101/" });
         await openAbout();
         const fallback = await about();
         assert.strictEqual(fallback.lang, "en");
@@ -15363,7 +15401,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         // positive navigation check against the published route inventory.
         await b.eval('delete LOCALIZED_CHART_ROUTES["zh-Hans"]["/handpan-101/"]; return true;');
         await choose("zh-Hans");
-        assert.deepStrictEqual(await guide(), ["HANDPAN 101 (English)", "Handpan 101 (English)", "/handpan-101/", "en", "en"]);
+        assert.deepStrictEqual(await guide(), ["Handpan 101 (English)", "Handpan 101 (English)", "/handpan-101/", "en", "en"]);
         await b.eval(`LOCALIZED_CHART_ROUTES["zh-Hans"]["/handpan-101/"] = ${JSON.stringify(articlePath)}; return true;`);
         await choose("zh-Hans");
         assert.deepStrictEqual(await guide(), ["手碟入门", "手碟入门", articlePath, null, null]);
@@ -16437,7 +16475,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
 
   async function replayTutorial() {
     await openSettingsPanel();
-    await revealMenuControl(b, "ftue-replay", "Replay Tutorial");
+    await revealMenuControl(b, "ftue-replay", "Replay tutorial");
     await b.click("#ftue-replay");
     await coachStep("read");
   }
@@ -16514,7 +16552,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           }),
         };
       `);
-      assert.strictEqual(result.label, "AUTOMATISCH (DEUTSCH)");
+      assert.strictEqual(result.label, "AUTOMATISCH (Deutsch)");
       assert.ok(result.separateRows, JSON.stringify(result));
       assert.ok(result.needed <= result.available + 1, JSON.stringify(result));
       assert.ok(result.targets.every(size => size >= 44), JSON.stringify(result));

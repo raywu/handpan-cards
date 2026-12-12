@@ -4,11 +4,11 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -12443,7 +12443,6 @@ function setPrintPaper(p) {
+@@ -14636,7 +14636,6 @@ function setPrintPaper(p) {
  function syncPaperControl() {
    const btn = document.getElementById("print-paper");
    if (!btn) return;
--  btn.textContent = printPaper.toUpperCase();
+-  btn.textContent = printPaper === "letter" ? "Letter" : "A4";
    for (const p of Object.keys(PRINT_PAPER)) {
      PAPER_ITEMS[p]().setAttribute("aria-checked", p === printPaper ? "true" : "false");
    }
