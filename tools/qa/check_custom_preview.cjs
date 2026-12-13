@@ -43,7 +43,7 @@ async function serve(root) {
       if (kind.startsWith("text/html")) {
         let html = data.toString().replaceAll(dev, origin);
         if (fault === "omit-save" && url.pathname === routes + "play/") {
-          html = html.replace("if (!base) customPreviewQA?.saved(result.instanceId, d);", "");
+          html = html.replace("if (!base && result.created) customPreviewQA?.saved(result.instanceId, d);", "");
         }
         if (fault === "stale-title" && url.pathname === routes + "standard/") {
           html = html.replace('property="og:title" content="Synthetic Standard',
@@ -128,6 +128,15 @@ async function check() {
       assert.doesNotMatch(controls, /link preview|withdraw|retry preview/i);
       assert(await browser.eval("return document.documentElement.scrollWidth <= innerWidth"));
     };
+    const observeSaveIntents = () => browser.eval(`
+      const saved = customPreviewQA.saved;
+      window.qaSaveIntents = [];
+      customPreviewQA.saved = (id, deck) => { qaSaveIntents.push({id, route: routeFor(deck)}); saved(id, deck); };
+    `);
+    const clearSyntheticCollection = async () => {
+      // This runs in the harness's isolated profile, never on the owner's browser.
+      await browser.send("Storage.clearDataForOrigin", {origin, storageTypes: "indexeddb,local_storage"});
+    };
     const save = async fixture => {
       await browser.click("#editor-save");
       await browser.waitFor("location.hash.startsWith('#s=') && document.querySelector('#scale-sheet').hidden", {label: "local Save and editor exit"});
@@ -196,15 +205,25 @@ async function check() {
       await browser.waitFor(`location.href === ${JSON.stringify(regular)} && typeof booted !== "undefined" && booted && routeFor(deck()) === location.hash`, {label: "recipient opens exact layout"});
       assert.deepEqual(await browser.eval("return qaExternal"), []);
       console.log(name + ": Save, native Share, clipboard, raw image and recipient verified");
+      if (name === "standard") {
+        await visit("standard", 380);
+        await observeSaveIntents();
+        await save(fixture);
+        assert.deepEqual(await browser.eval("return qaSaveIntents"), [],
+          "an identical Save reuses the existing scale without registering another preview");
+      }
     }
+    await clearSyntheticCollection();
     await visit("fail", 380);
     const regular = await save(fixtures.standard);
     await browser.waitFor("document.querySelector('.announce')?.textContent.includes('Preview unavailable')", {timeout: 12000, label: "terminal preview fallback"});
     assert.equal(await current(), regular);
+    await clearSyntheticCollection();
     await visit("recover", 380);
     await save(fixtures.standard);
     await browser.waitFor("location.pathname === '/qa/custom-preview/standard/'", {timeout: 12000, label: "automatic retry succeeds"});
     assert.deepEqual(await browser.eval("return qaExternal"), []);
+    await clearSyntheticCollection();
     await visit("standard", 380);
     await save(fixtures.standard);
     const kurd = '#decks [data-selection-kind="builtin"][data-selection-id="kurd"]';
@@ -213,17 +232,17 @@ async function check() {
     await browser.waitFor("location.hash === '#deck=d-kurd-10' && selection.kind === 'builtin' && selection.id === 'kurd'", {label: "selection switched while pending"});
     await new Promise(resolve => setTimeout(resolve, 2200));
     assert.equal(await current(), origin + "/#deck=d-kurd-10");
+    await clearSyntheticCollection();
     await visit("standard", 380);
     await save(fixtures.standard);
     await browser.eval("window.qaRaceHash = '#deck=d-kurd-10'");
     await browser.waitFor("location.hash === '#deck=d-kurd-10' && selection.kind === 'builtin' && selection.id === 'kurd'",
       {label: "incoming hash navigation survives image verification"});
     assert.equal(await current(), origin + "/#deck=d-kurd-10");
+    await clearSyntheticCollection();
     await visit("standard", 380);
+    await observeSaveIntents();
     await browser.eval(`
-      const saved = customPreviewQA.saved;
-      window.qaSaveIntents = [];
-      customPreviewQA.saved = (id, deck) => { qaSaveIntents.push({id, route: routeFor(deck)}); saved(id, deck); };
       void navigator.locks.request("qa-preview:handpan-cards:saved-scales:v1", () =>
         new Promise(resolve => { window.qaReleaseSave = resolve; }));
     `);

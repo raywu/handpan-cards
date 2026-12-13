@@ -37,7 +37,7 @@ def stage_app(target, fixtures):
     )
     committed_deck = "    const d = savedEntries.get(result.instanceId).deck;"
     app = replace_once(app, committed_deck,
-                       committed_deck + "\n    if (!base) customPreviewQA?.saved(result.instanceId, d);")
+                       committed_deck + "\n    if (!base && result.created) customPreviewQA?.saved(result.instanceId, d);")
     app = replace_once(
         app, "function syncRoute() {\n  if (pageOpen || aboutOpen || subpage) return;",
         "function syncRoute() {\n  if (pageOpen || aboutOpen || subpage || (customPreviewQA && pendingPop)) return;",
