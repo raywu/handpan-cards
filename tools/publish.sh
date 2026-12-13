@@ -163,3 +163,6 @@ fi
 if [ "${CF_PAGES_BRANCH:-}" = "claude/rc-upgrade" ] && [ -f buy-me-a-coffee-options.html ]; then
   cp buy-me-a-coffee-options.html "$out/buy-me-a-coffee-options.html"
 fi
+if [ "${CF_PAGES_BRANCH:-}" = "dev" ]; then
+  python3 tools/qa/build_custom_preview.py "$out"
+fi
