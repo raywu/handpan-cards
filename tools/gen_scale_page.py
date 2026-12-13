@@ -344,7 +344,17 @@ def sync_widget_campaign(check):
   for (const type of activationEvents) {
     document.addEventListener(type, onActivation, true);
   }
+  // Decorate the link as soon as the parser inserts it. Browser-native link
+  // actions can read href without dispatching an activation event.
+  const insertion = new MutationObserver(() => {
+    const practice = document.querySelector(selector);
+    if (!practice) return;
+    forward(practice);
+    insertion.disconnect();
+  });
+  insertion.observe(document.documentElement, { childList: true, subtree: true });
   document.addEventListener("DOMContentLoaded", () => {
+    insertion.disconnect();
     forward(document.querySelector(selector));
     for (const type of activationEvents) {
       document.removeEventListener(type, onActivation, true);

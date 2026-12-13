@@ -17345,6 +17345,9 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       const errors = [];
       let heldRelay = null;
       let holdRelay = true;
+      let heldGuideTail = null;
+      let holdGuideTail = true;
+      const guideTail = "/widget-test-guide-tail.js";
       const prelude = '<script>Object.defineProperty(navigator, "webdriver", {value:false});</script>';
       // Capture the shipped config in the real document and serialize only its
       // landing/referrer and campaign fields over a synthetic collection request.
@@ -17368,6 +17371,12 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         } else if (request.url.startsWith(collect + "?")) {
           requests.push(Object.fromEntries(target.searchParams));
           response = [204, "text/plain", ""];
+        } else if (target.origin === appOrigin && target.pathname === guideTail) {
+          response = fixedBody("", false);
+          if (holdGuideTail) {
+            heldGuideTail = [requestId, response];
+            return;
+          }
         } else if (target.origin === appOrigin && target.pathname === "/scales/widget-campaign.js") {
           response = fixedBody(fs.readFileSync(path.join(REPO, target.pathname), "utf8"), false);
           if (holdRelay) {
@@ -17377,7 +17386,11 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         } else if (target.origin === appOrigin && target.pathname === "/") {
           response = fixedBody(fs.readFileSync(path.join(REPO, "index.html"), "utf8").replace("<head>", "<head>" + prelude));
         } else if (target.origin === appOrigin && (target.pathname === guide || target.pathname === "/scales/d-amara-10/")) {
-          response = fixedBody(fs.readFileSync(path.join(REPO, target.pathname, "index.html"), "utf8"));
+          let html = fs.readFileSync(path.join(REPO, target.pathname, "index.html"), "utf8");
+          if (holdGuideTail && target.pathname === guide) {
+            html = html.replace("</body>", '<script src="' + guideTail + '"></script></body>');
+          }
+          response = fixedBody(html);
         } else {
           response = [404, "text/plain", ""];
         }
@@ -17415,6 +17428,17 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         } finally {
           holdRelay = false;
           if (heldRelay) await fulfill(...heldRelay);
+        }
+        try {
+          for (let attempt = 0; attempt < 80 && !heldGuideTail; attempt++) await sleep(50);
+          assert.ok(heldGuideTail, "the rendered guide has a pending parser dependency after Practice");
+          assert.equal(await b.eval("return document.readyState"), "loading");
+          const readyHref = await b.eval(`return document.querySelector(${JSON.stringify(first)}).href;`);
+          assert.equal(new globalThis.URL(readyHref).searchParams.get("utm_source"), "maker.example",
+            "the rendered href can be opened by the browser before page load or activation");
+        } finally {
+          holdGuideTail = false;
+          if (heldGuideTail) await fulfill(...heldGuideTail);
         }
         await b.waitFor(`location.pathname === ${JSON.stringify(guide)} && document.readyState === "complete"`);
         assert.equal(await b.eval('return window.dataLayer === undefined;'), true);

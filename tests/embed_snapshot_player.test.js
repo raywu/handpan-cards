@@ -156,6 +156,8 @@ test("WIDGET-ATTRIBUTION: generated guides forward a matching tuple to Practice 
     const source = readFileSync(join(__dirname, "..", scriptPath), "utf8");
     function inspect(query) {
       const listeners = new Map();
+      let inserted = false;
+      let observeInsertion;
       const link = { href: origin + practice, closest(selector) {
         if (selector === "section.scale") return { id: scale };
         assert.equal(selector, ".ctas a.open:not(.ghost)");
@@ -164,18 +166,29 @@ test("WIDGET-ATTRIBUTION: generated guides forward a matching tuple to Practice 
       const url = new URL(origin + guide + query);
       runInNewContext(source, {
         URL, location: url,
+        MutationObserver: class {
+          constructor(callback) { this.callback = callback; }
+          observe() { observeInsertion = this.callback; }
+          disconnect() { observeInsertion = undefined; }
+        },
         document: {
+          documentElement: {},
           addEventListener(name, listener) { listeners.set(name, listener); },
-          querySelector() { assert.fail("Practice has not been parsed during relay setup"); },
+          querySelector() { return inserted ? link : null; },
         },
       });
+      // The browser may read the href before any page activation event fires.
+      inserted = true;
+      observeInsertion?.();
+      const early = new URL(link.href);
       // Model activating the first available CTA before DOMContentLoaded.
       const unrelated = { closest: () => null };
       listeners.get("click")?.({ target: unrelated });
       listeners.get("click")?.({ target: link });
-      return new URL(link.href);
+      return [early, new URL(link.href)];
     }
-    const forwarded = inspect("?" + tags + "&other=private");
+    const [early, forwarded] = inspect("?" + tags + "&other=private");
+    assert.equal(early.href, forwarded.href, "the inserted href is ready before any activation");
     assert.equal(forwarded.pathname, "/");
     assert.equal(forwarded.hash, "#deck=d-amara-10");
     assert.deepEqual(Object.fromEntries(forwarded.searchParams), {
@@ -185,7 +198,7 @@ test("WIDGET-ATTRIBUTION: generated guides forward a matching tuple to Practice 
     for (const bad of ["", "?" + tags + "&utm_source=dupe.example",
       "?" + tags.replace("d-amara-10", "d-kurd-10"),
       "?" + tags.replace("maker.example", "maker.example%2Fprivate")]) {
-      assert.equal(inspect(bad).href, origin + practice);
+      for (const href of inspect(bad)) assert.equal(href.href, origin + practice);
     }
   }
 });
