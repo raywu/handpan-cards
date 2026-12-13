@@ -23,7 +23,14 @@ def stage_app(target, fixtures):
     app = target.read_text()
     for asset in ("favicon.ico", "apple-touch-icon.png", "brand/mark.svg"):
         app = app.replace(f'href="{asset}"', f'href="/{asset}"').replace(f'src="{asset}"', f'src="/{asset}"')
-    app = replace_once(app, "const ftueEntryHash = location.hash;", client + "\nconst ftueEntryHash = location.hash;")
+    # Keep the saved-envelope schema intact while isolating all QA state.
+    app = app.replace("localStorage.", "customPreviewStorage.")
+    settings = 'const STORE_KEY = "hpfc";'
+    app = replace_once(app, settings, client + "\n" + settings)
+    app = replace_once(app, "indexedDB.open(SAVED_KEY)", 'indexedDB.open("qa-preview:" + SAVED_KEY)')
+    app = replace_once(app, '"handpan-cards:saved-scales:v1"', '"qa-preview:handpan-cards:saved-scales:v1"')
+    app = replace_once(app, "location.origin + location.pathname + SHARE_PREFIX + res.value",
+                       'location.origin + (customPreviewQA ? "/" : location.pathname) + SHARE_PREFIX + res.value')
     app = replace_once(
         app, "  const model = editorModelFor(edit, kind);",
         "  const model = (!edit && customPreviewQA?.draft()?.value) || editorModelFor(edit, kind);",

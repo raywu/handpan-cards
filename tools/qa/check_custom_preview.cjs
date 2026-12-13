@@ -43,7 +43,15 @@ async function serve(root) {
       if (kind.startsWith("text/html")) {
         let html = data.toString().replaceAll(dev, origin);
         if (fault === "omit-save" && url.pathname === routes + "play/") {
-          html = html.replace("customPreviewQA?.saved(result.instanceId, d);", "");
+          html = html.replace("if (!base) customPreviewQA?.saved(result.instanceId, d);", "");
+        }
+        if (fault === "stale-title" && url.pathname === routes + "standard/") {
+          html = html.replace('property="og:title" content="Synthetic Standard',
+            'property="og:title" content="Wrong fixture');
+        }
+        if (fault === "stale-clipboard" && url.pathname === routes + "play/") {
+          html = html.replace("href === location.href || customPreviewQA?.promoted(href, location.href)",
+            "href === location.href");
         }
         data = Buffer.from(html);
       }
@@ -71,7 +79,9 @@ async function check() {
       window.qaShared = [];
       window.qaCopied = [];
       window.qaExternal = [];
-      if (new URL(location.href).searchParams.get("preview-qa") === "neotone") {
+      const scenario = new URL(location.href).searchParams.get("preview-qa");
+      if (scenario === "standard" || scenario === "neotone") localStorage.setItem("hpfc", '{"lang":"en"}');
+      if (scenario === "neotone") {
         localStorage.setItem("hpfc.sync.v1", JSON.stringify({
           v: 1, userId: "synthetic-preview-qa", refresh: "fixture-only",
           project: "https://cknlvnxyjwcjzzrmlhum.supabase.co", accessExp: 0,
@@ -119,6 +129,8 @@ async function check() {
       await visit(name, fixture.width);
       const historyLength = await browser.eval("return history.length");
       assert.equal(await browser.eval("return SYNC_CFG"), null);
+      assert.equal(await browser.eval("return localStorage.getItem('hpfc')"), '{"lang":"en"}');
+      assert(await browser.eval(`return indexedDB.databases().then(dbs => dbs.some(db => db.name === "qa-preview:hpfc.saved-scales.v1") && dbs.every(db => !db.name.startsWith("hpfc.saved-scales")))`));
       if (name === "neotone") {
         assert.equal(await browser.eval("return JSON.parse(localStorage.getItem('hpfc.sync.v1')).userId"),
           "synthetic-preview-qa");
@@ -144,6 +156,9 @@ async function check() {
       await browser.waitFor("qaCopied.length === 2");
       assert.equal(await browser.eval("return qaCopied[1]"), ready);
       assert.deepEqual(await browser.eval("return qaExternal"), []);
+      const exported = await browser.eval("return backupRows()");
+      assert(exported.some(row => row.link === regular));
+      assert(exported.every(row => row.link.startsWith(origin + "/#s=")), "backup links keep their own layouts");
       const html = await fetch(canonical, {redirect: "error"}).then(async response => {
         assert.equal(response.status, 200);
         assert.match(response.headers.get("x-robots-tag"), /noindex/);
@@ -151,6 +166,7 @@ async function check() {
       });
       const image = html.match(/property="og:image" content="([^"]+)"/)?.[1];
       assert.equal(image, canonical + "preview.png");
+      assert(html.includes(`property="og:title" content="Synthetic ${name === "standard" ? "Standard" : "Neotone"} · Handpan Theory"`));
       const png = Buffer.from(await fetch(image, {redirect: "error"}).then(async response => {
         assert.equal(response.status, 200);
         assert.match(response.headers.get("content-type"), /^image\/png/);

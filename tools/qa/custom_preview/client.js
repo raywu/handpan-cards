@@ -26,7 +26,11 @@ const customPreviewQA = (() => {
     const html = new DOMParser().parseFromString(await landing.text(), "text/html");
     const meta = property => html.querySelector(`meta[property="${property}"]`)?.content;
     const imagePath = path + "preview.png";
-    if (meta("og:url") !== dev + path || meta("og:image") !== dev + imagePath ||
+    if (html.title !== fixture.title + " · Handpan Theory" ||
+        html.querySelector('link[rel="canonical"]')?.getAttribute("href") !== dev + path ||
+        meta("og:type") !== "website" || meta("og:title") !== html.title ||
+        meta("og:url") !== dev + path || meta("og:image") !== dev + imagePath ||
+        meta("og:image:type") !== "image/png" || meta("og:image:alt") !== "Handpan diagram for " + fixture.title ||
         meta("og:image:width") !== "1200" || meta("og:image:height") !== "630" ||
         html.querySelector("main a")?.getAttribute("href") !== "/qa/custom-preview/play/?preview-qa=recipient#s=" + fixture.code) return false;
     const image = await fetch(imagePath, opts);
@@ -73,3 +77,13 @@ const customPreviewQA = (() => {
     },
   };
 })();
+
+if (!customPreviewQA) {
+  location.replace("/");
+  throw new Error("No custom preview QA fixture selected");
+}
+const customPreviewStorage = {
+  getItem: key => localStorage.getItem("qa-preview:" + key),
+  setItem: (key, value) => localStorage.setItem("qa-preview:" + key, value),
+  removeItem: key => localStorage.removeItem("qa-preview:" + key),
+};
