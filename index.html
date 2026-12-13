@@ -22757,7 +22757,12 @@ async function syncReleaseNow() {
   clearTimeout(syncTimer); syncTimer = null;
   try {
     const scope = syncScope();
-    if (scope && !scope.sidecar.first && !scope.sidecar.pending && HPE.sync.planPush({ local: syncLocal(), sidecar: scope.sidecar, ctx: syncCtx() }).rows.length) await syncWrite(scope, cur => ({ ...cur, pending: true }));
+    if (scope && !scope.sidecar.first && !scope.sidecar.pending && HPE.sync.planPush({ local: syncLocal(), sidecar: scope.sidecar, ctx: syncCtx() }).rows.length) {
+      const committed = await syncWrite(scope, cur => ({ ...cur, pending: true }));
+      // Give contention one more bounded window before yielding the election.
+      // The next holder always replans from local saves if both writes fail.
+      if (!committed && syncReleaseAfter && syncStill(scope, true)) await syncWrite(scope, cur => ({ ...cur, pending: true }));
+    }
   } catch (e) {}
   if (!syncReleaseAfter) return;
   syncReleaseAfter = false;
@@ -22775,6 +22780,7 @@ function syncHide() {
     try { if (ctl) ctl.abort(); } catch (e) {}
     return;
   }
+  if (syncReleaseAfter) return;
   syncEpoch++;
   syncQueued = null;
   syncReleaseAfter = true;
@@ -22992,10 +22998,41 @@ async function syncSignOut() {
   if (sc.access) syncFetch("/auth/v1/logout", { method: "POST", token: sc.access });
   syncFocusFor(null);
 }
+let syncDeleteOutcome = null;
+async function syncSettleDelete(scope, deleted) {
+  if (deleted) return await syncRemove(scope, null) ? "deleted" : "stale";
+  const restored = await syncWrite(scope, latest => {
+    const { deleting, ...rest } = latest;
+    return rest;
+  });
+  return restored ? "failed" : "stale";
+}
+async function syncRecoverDelete(scope) {
+  const outcome = syncDeleteOutcome;
+  return syncShortLock(SYNC_CREDENTIAL_LOCK, async () => {
+    if (!syncStill(scope, true)) return "stale";
+    // A different tab or a reload cannot know what the provider already did.
+    // End that local session without restoring its credentials or replaying it.
+    if (!outcome || !syncMatch(outcome.scope, syncSidecar())) {
+      return await syncRemove(scope, "sync.err.signedOut") ? "deleted" : "stale";
+    }
+    const result = await syncSettleDelete(scope, outcome.deleted);
+    if (result !== "stale" && syncDeleteOutcome === outcome) syncDeleteOutcome = null;
+    return result;
+  });
+}
 async function syncDeleteAccount() {
-  const scope = syncScope();
+  const scope = syncScope(true);
   if (!syncStill(scope)) return;
   const sc = scope.sidecar;
+  if (sc.deleting) {
+    if (syncSameLogin(sc, syncRetiring)) return;
+    const recovered = await syncRecoverDelete(scope);
+    if (recovered === "deleted") syncFocusFor(null);
+    else if (recovered === "failed" || recovered === null) syncSay("sync.err.deleteFailed");
+    return;
+  }
+  syncDeleteOutcome = null;
   if (!syncDeleteArmed) {
     syncDeleteArmed = setTimeout(() => { syncDeleteArmed = null; syncPaint(); }, 6000);
     syncPaint();
@@ -23013,12 +23050,12 @@ async function syncDeleteAccount() {
       if (!deleting || !await syncWrite(scope, latest => ({ ...latest, deleting }), current)) return "stale";
       const r = await syncFetch("/rest/v1/rpc/delete_my_account", { method: "POST", token: current.access, body: {} });
       if (!syncStill(scope)) return "stale";
-      if (r.ok) return await syncRemove(scope, null) ? "deleted" : "stale";
-      const restored = await syncWrite(scope, latest => {
-        const { deleting, ...rest } = latest;
-        return rest;
-      });
-      return restored ? "failed" : "stale";
+      if (r.status === 0) return "failed";
+      const outcome = { scope, deleted: r.ok };
+      syncDeleteOutcome = outcome;
+      const settled = await syncSettleDelete(scope, outcome.deleted);
+      if (settled !== "stale" && syncDeleteOutcome === outcome) syncDeleteOutcome = null;
+      return settled === "stale" && !outcome.deleted ? "failed" : settled;
     });
     if (result === "deleted") syncFocusFor(null);
     else if (result === "failed" || result === null) syncSay("sync.err.deleteFailed");

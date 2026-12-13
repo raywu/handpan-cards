@@ -1,0 +1,15 @@
+# kills: an intent expiring during operation issuance cannot apply enrollment
+# suite: node --test --test-name-pattern=^an.intent.expiring.during.operation.issuance.cannot.apply.enrollment$ tests/note-dots-waitlist.test.js
+# Let a ticket apply when the automatic sign-up intent expired during issuance.
+diff --git a/dots/waitlist.js b/dots/waitlist.js
+--- a/dots/waitlist.js
++++ b/dots/waitlist.js
+@@ -193,7 +193,7 @@ function mountWaitlist({window, document, account}) {
+         join.focus();
+         return;
+       }
+-      const canSave = () => current() && !expired();
++      const canSave = current;
+       await save({action: "join", sizes: intent.sizes, consentRevision: intent.revision, expectedVersion: null}, canSave);
+       if (current() && busy === "save" && expired()) recoverAfterScopeLoss();
+     }

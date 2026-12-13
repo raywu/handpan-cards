@@ -187,12 +187,15 @@ function mountWaitlist({window, document, account}) {
         disclosure.focus();
         return;
       }
-      if (Date.now() >= intent.expiresAt) {
+      const expired = () => Date.now() >= intent.expiresAt;
+      if (expired()) {
         choiceStatus.textContent = text("code_expired");
         join.focus();
         return;
       }
-      await save({action: "join", sizes: intent.sizes, consentRevision: intent.revision, expectedVersion: null}, current);
+      const canSave = () => current() && !expired();
+      await save({action: "join", sizes: intent.sizes, consentRevision: intent.revision, expectedVersion: null}, canSave);
+      if (current() && busy === "save" && expired()) recoverAfterScopeLoss();
     }
   }
 

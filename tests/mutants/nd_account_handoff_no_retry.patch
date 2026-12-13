@@ -1,0 +1,14 @@
+# kills: ND-ACCOUNT-HANDOFF waits past ordinary commit contention
+# suite: node --test --test-name-pattern=^ND-ACCOUNT-HANDOFF tests/sync.test.js
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22761,7 +22761,7 @@ async function syncReleaseNow() {
+       const committed = await syncWrite(scope, cur => ({ ...cur, pending: true }));
+       // Give contention one more bounded window before yielding the election.
+       // The next holder always replans from local saves if both writes fail.
+-      if (!committed && syncReleaseAfter && syncStill(scope, true)) await syncWrite(scope, cur => ({ ...cur, pending: true }));
++
+     }
+   } catch (e) {}
+   if (!syncReleaseAfter) return;

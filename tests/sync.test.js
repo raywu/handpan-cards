@@ -1234,6 +1234,8 @@ const accountProvider = "https://cknlvnxyjwcjzzrmlhum.supabase.co";
 const accountSidecarKey = "hpfc.sync.v1";
 const accountDatabase = "hpfc.saved-scales.v1";
 const accountCommitLock = "hpfc.sync.commit";
+const accountElection = "hpfc.sync";
+const accountDelete = "/rest/v1/rpc/delete_my_account";
 const accountUser = { id: "test-user", email: "account@example.test" };
 const accountChoices = { action: "join", sizes: ["compact-24"], consentRevision: "note-dots-v5", expectedVersion: null };
 const accountRow = { sizes: accountChoices.sizes, version: 1, consentRevision: accountChoices.consentRevision };
@@ -1293,11 +1295,13 @@ function accountFixture(origin, { dedicated = false, provider = {} } = {}) {
       "/rest/v1/rpc/note_dots_issue": { kind: "issued", operationId: "e045d187-d5c9-443d-8fb6-fb91c5e91014" },
       "/rest/v1/rpc/note_dots_apply": { kind: "saved", row: accountRow },
       "/rest/v1/rpc/note_dots_enrollment": { kind: "ready", row: null, consentRevision: "note-dots-v5", open: true },
+      [accountDelete]: {},
       "/rest/v1/saved_scales": []
     };
     assert.ok(Object.hasOwn(defaults, route), "unexpected provider request " + route);
     const result = provider[route] ? await provider[route]({ body, token }) : defaults[route];
-    return { status: 200, ok: true, json: async () => result };
+    const status = route === accountDelete && typeof result === "number" ? result : 200;
+    return { status, ok: status === 200, json: async () => result };
   };
   const replace = sidecar => app.sandbox.localStorage.setItem(accountSidecarKey, JSON.stringify(sidecar));
   const snapshot = () => JSON.parse(app.sandbox.localStorage.getItem(accountSidecarKey));
@@ -1308,9 +1312,9 @@ function accountFixture(origin, { dedicated = false, provider = {} } = {}) {
   return { app, calls, replace, snapshot, session };
 }
 
-async function accountWithSidecar(sidecar = accountSidecar(), options = {}) {
+async function accountWithSidecar(sidecar = accountSidecar(), options = {}, mainOptions = {}) {
   const origin = createAccountOrigin({ storage: { [accountSidecarKey]: JSON.stringify(sidecar) } });
-  const main = accountFixture(origin);
+  const main = accountFixture(origin, mainOptions);
   await main.app.getAsync("savedReady");
   await main.app.getAsync("syncRunning");
   assert.ok(main.app.get("syncHolder"), "ordinary Main holds the saved-scale election");
@@ -1359,6 +1363,78 @@ for (const ordering of ["bookkeeping-first", "rotation-first"]) {
     assert.ok(main.app.get("syncHolder"), "credential work did not disturb the Main sync election");
   });
 }
+
+test("ND-ACCOUNT-HANDOFF waits past ordinary commit contention", { timeout: 6000 }, async () => {
+  const { main } = await accountWithSidecar();
+  const locks = main.app.sandbox.navigator.locks;
+  const commit = accountBarrier();
+  const held = locks.request(accountCommitLock, commit.pause);
+  await commit.entered;
+  let successorPending;
+  const successor = locks.request(accountElection, () => {
+    successorPending = main.snapshot().pending === true;
+  });
+  try {
+    main.app.get(`savedState.entries.push({ instanceId: "62c48020-6473-4412-8ac6-305b5a5fbfb3",
+      revision: 1, record: { v: 4, s: "(E3) B3 D4 E4 F#4 G4 A4 B4 D5", o: { palette: 0, mirror: false, mirrorBottom: false, anchor: "one", parent: null } } })`);
+    assert.equal(main.app.get("HPE.sync.planPush({ local: syncLocal(), sidecar: syncLoad(), ctx: syncCtx() }).rows.length"), 1, "one readable local save is pending");
+    main.app.get("syncHide()");
+    assert.ok((await locks.query()).pending.some(lock => lock.name === accountCommitLock), "the handoff requested the busy commit lock");
+    main.app.advance(1600);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(successorPending, undefined, "the successor cannot acquire the election with the save unmarked");
+  } finally {
+    commit.release();
+    await Promise.all([held, successor]);
+  }
+  assert.equal(successorPending, true, "the successor observes a durable pending save");
+});
+
+for (const response of [500, 200]) {
+  test(`ND-ACCOUNT-DELETE-${response} recovers the same deletion without a provider replay`, { timeout: 6000 }, async () => {
+    const reply = accountBarrier();
+    const { main } = await accountWithSidecar(accountSidecar(), {}, { provider: { [accountDelete]: async () => {
+      await reply.pause();
+      return response;
+    } } });
+    const locks = main.app.sandbox.navigator.locks;
+    await main.app.getAsync("syncDeleteAccount()");
+    const deletion = main.app.getAsync("syncDeleteAccount()");
+    await reply.entered;
+    const hold = accountBarrier();
+    const held = locks.request(accountCommitLock, hold.pause);
+    await hold.entered;
+    const mark = main.snapshot().deleting;
+    try {
+      assert.ok(mark, "the deletion marker was committed before provider dispatch");
+      reply.release();
+      await new Promise(resolve => setImmediate(resolve));
+      assert.ok((await locks.query()).pending.some(lock => lock.name === accountCommitLock), "cleanup requested the busy commit lock");
+      main.app.advance(1600);
+      await deletion;
+      assert.equal(main.snapshot().deleting, mark, "local cleanup could not commit");
+    } finally {
+      hold.release();
+      reply.release();
+      await held;
+    }
+    await main.app.getAsync("syncDeleteAccount()");
+    assert.equal(main.calls.filter(call => call.route === accountDelete).length, 1, "recovery never resends the operation");
+    if (response === 500) {
+      assert.equal(main.snapshot().deleting, undefined, "a failed delete restores the same login");
+      assert.equal(main.snapshot().credentialId, "initial-login");
+      assert.equal(main.app.get("syncMsg?.key"), "sync.err.deleteFailed");
+    } else assert.equal(main.snapshot(), null, "a successful delete removes the old local session");
+  });
+}
+
+test("ND-ACCOUNT-DELETE-unknown retires only the stranded local session", { timeout: 6000 }, async () => {
+  const { main } = await accountWithSidecar({ ...accountSidecar(), deleting: "stranded-attempt" });
+  await main.app.getAsync("syncDeleteAccount()");
+  assert.equal(main.snapshot(), null, "recovering an unknown attempt cannot restore possibly deleted credentials");
+  assert.equal(main.calls.filter(call => call.route === accountDelete).length, 0, "an unknown attempt cannot replay provider deletion");
+  assert.equal(main.app.get("syncMsg?.key"), "sync.err.signedOut");
+});
 
 test("ND-ACCOUNT-EXPIRED-ONE-TAP refreshes before issue and apply", { timeout: 6000 }, async () => {
   const { main, dedicated } = await accountWithSidecar();

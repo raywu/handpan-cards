@@ -349,6 +349,40 @@ test("an expired intent cannot dispatch enrollment after the verified account re
   }
 });
 
+test("an intent expiring during operation issuance cannot apply enrollment", async () => {
+  const ticket = barrier();
+  const originalNow = Date.now;
+  let now = 900;
+  let applyCalls = 0;
+  Date.now = () => now;
+  try {
+    const page = harness({
+      query: "?size=compact-24",
+      send: () => ({kind: "sent", expiresAt: 1_000}),
+      save: async (request, current) => {
+        assert.equal(current(), true);
+        await ticket.pending;
+        if (!current()) return {kind: "stale"};
+        applyCalls++;
+        return saved(request.sizes);
+      },
+    });
+    await settle();
+    await page.send();
+    const verify = page.verify();
+    await settle();
+    assert.equal(page.saveCalls().length, 1, "operation issuance started");
+    now = 1_100;
+    ticket.release();
+    await verify;
+    assert.equal(applyCalls, 0, "the late ticket did not authorize apply");
+    assert.doesNotMatch(page.at("choice-status").textContent, /You've joined/);
+    assert.equal(page.at("waitlist-retry").hidden, false);
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
 test("a stale enrollment read clears displayed account identity and stops until explicit retry", async () => {
   const page = harness({session: eligible(), enrollment: {kind: "stale"}});
   await settle();

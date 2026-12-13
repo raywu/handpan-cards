@@ -63,7 +63,7 @@ FLOORS = {
     "tests/e2e.test.js": 470,
     "tests/e2e_note_dots_waitlist.test.js": 14,
     "tests/e2e_note_dots_composed.test.js": 1,
-    "tests/note-dots-waitlist.test.js": 18,
+    "tests/note-dots-waitlist.test.js": 19,
     "tests/e2e_sync.test.js": 50,
     "tests/harness.test.js": 67,
     # pre-seeded for the scale-engine lanes; each lane raises its own row only.
@@ -94,7 +94,7 @@ FLOORS = {
     "tests/pdf_builtin.test.js": 13,
     "tests/sequence.test.js": 59,
     "tests/swipe.test.js": 21,
-    "tests/sync.test.js": 188,
+    "tests/sync.test.js": 192,
     "tests/sync_opaque_probe.test.js": 7,
     "tests/sync_v6_v7.test.js": 9,
     "tests/scale.test.js": 15,

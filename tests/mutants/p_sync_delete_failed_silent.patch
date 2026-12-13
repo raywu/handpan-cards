@@ -5,8 +5,8 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -23021,7 +23021,7 @@ async function syncDeleteAccount() {
-       return restored ? "failed" : "stale";
+@@ -23058,7 +23058,7 @@ async function syncDeleteAccount() {
+       return settled === "stale" && !outcome.deleted ? "failed" : settled;
      });
      if (result === "deleted") syncFocusFor(null);
 -    else if (result === "failed" || result === null) syncSay("sync.err.deleteFailed");

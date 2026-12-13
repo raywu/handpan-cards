@@ -1,0 +1,14 @@
+# kills: ND-ACCOUNT-DELETE-unknown retires only the stranded local session
+# suite: node --test --test-name-pattern=^ND-ACCOUNT-DELETE-unknown tests/sync.test.js
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -23014,7 +23014,7 @@ async function syncRecoverDelete(scope) {
+     // A different tab or a reload cannot know what the provider already did.
+     // End that local session without restoring its credentials or replaying it.
+     if (!outcome || !syncMatch(outcome.scope, syncSidecar())) {
+-      return await syncRemove(scope, "sync.err.signedOut") ? "deleted" : "stale";
++      return "stale";
+     }
+     const result = await syncSettleDelete(scope, outcome.deleted);
+     if (result !== "stale" && syncDeleteOutcome === outcome) syncDeleteOutcome = null;
