@@ -41,6 +41,9 @@ const customPreviewQA = (() => {
 
   const selected = () => record && selection.kind === "saved" && selection.id === record.id &&
     routeFor(deck()) === "#s=" + fixture.code;
+  // A user navigation can change the URL before its hashchange handler
+  // selects the next deck. Only promote the original, still-active URL.
+  const stillOnRegularLink = () => selected() && location.href === dev + regular;
 
   async function prepare(candidateRecord) {
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -52,11 +55,11 @@ const customPreviewQA = (() => {
       if (record !== candidateRecord) return;
       if (ready) {
         record.ready = true;
-        if (selected()) syncRoute();
+        if (stillOnRegularLink()) syncRoute();
         return;
       }
     }
-    if (selected() && !pageOpen && !subpage && !aboutOpen) {
+    if (stillOnRegularLink() && !pageOpen && !subpage && !aboutOpen) {
       say("Preview unavailable. Your regular link still works.", "warn");
     }
   }

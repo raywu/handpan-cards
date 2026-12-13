@@ -100,6 +100,17 @@ async function check() {
         }
         return originalFetch(resource, opts);
       };
+      const previewDigest = crypto.subtle?.digest.bind(crypto.subtle);
+      if (previewDigest) {
+        crypto.subtle.digest = async (...args) => {
+          const hash = await previewDigest(...args);
+          if (window.qaRaceHash) {
+            location.hash = window.qaRaceHash;
+            window.qaRaceHash = "";
+          }
+          return hash;
+        };
+      }
       Object.defineProperty(navigator, "clipboard", {value: {writeText: async url => qaCopied.push(url)}});
       Object.defineProperty(navigator, "share", {value: ({url}) => {
         qaShared.push(url);
@@ -202,7 +213,13 @@ async function check() {
     await browser.waitFor("location.hash === '#deck=d-kurd-10' && selection.kind === 'builtin' && selection.id === 'kurd'", {label: "selection switched while pending"});
     await new Promise(resolve => setTimeout(resolve, 2200));
     assert.equal(await current(), origin + "/#deck=d-kurd-10");
-    console.log("failure, automatic recovery and stale completion verified");
+    await visit("standard", 380);
+    await save(fixtures.standard);
+    await browser.eval("window.qaRaceHash = '#deck=d-kurd-10'");
+    await browser.waitFor("location.hash === '#deck=d-kurd-10' && selection.kind === 'builtin' && selection.id === 'kurd'",
+      {label: "incoming hash navigation survives image verification"});
+    assert.equal(await current(), origin + "/#deck=d-kurd-10");
+    console.log("failure, automatic recovery, stale completion and in-flight hash navigation verified");
   } catch (error) {
     if (local) console.error("local fixture requests:", requested);
     console.error("browser state:", await browser.eval("return {url:location.href,title:document.title,ready:typeof booted === 'undefined' ? null : booted}").catch(() => null));
