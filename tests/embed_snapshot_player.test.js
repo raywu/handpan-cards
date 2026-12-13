@@ -44,7 +44,7 @@ test("copied co-branded linkout capability parses for both sources and rejects o
   }
 });
 
-test("footer gates copied branding links and clears links when the exact destination is lost", () => {
+test("WIDGET-ATTRIBUTION: footer gates branding and tags the exact Practice destination", () => {
   function node() {
     return {
       children: [],
@@ -65,14 +65,17 @@ test("footer gates copied branding links and clears links when the exact destina
     "attribution-logo": { content: { cloneNode: () => logo } },
     "snapshot-external-icon": { content: { cloneNode: () => glyph } },
   };
-  const source = readFileSync(join(__dirname, "../tools/embed_snapshot_player.js"), "utf8");
-  const window = { top: {}, self: {} };
+  const source = ["widget_campaign.js", "embed_snapshot_player.js"]
+    .map(file => readFileSync(join(__dirname, "../tools", file), "utf8")).join("\n");
+  const window = { top: {}, self: {}, parent: {} };
+  const document = { createTextNode: text => text, referrer: "https://MAKER.example:9443/private?secret=1" };
   const render = runInNewContext(source + "\nshowFooter;", {
     HPE: { cardRender: {} },
-    document: { createTextNode: text => text },
+    document,
     EMBED_PRACTICE_COPY,
+    publicPracticeContent: () => undefined,
     element: id => elements[id] || { addEventListener() {} },
-    location: { origin: "https://example.test", protocol: "https:" },
+    location: { origin: "https://example.test", protocol: "https:", hostname: "example.test" },
     URL, window,
   });
   const co = { brand: "co", lang: "de", practicePath: "/scales/d-kurd-10/" };
@@ -83,7 +86,7 @@ test("footer gates copied branding links and clears links when the exact destina
   render({ ...co, linkout: true });
   assert.equal(credit.hidden, true);
   assert.deepEqual(link.children, [logo, "Powered by Handpan Theory", glyph]);
-  assert.equal(link.href, "https://example.test/scales/d-kurd-10/");
+  assert.equal(link.href, "https://example.test/scales/d-kurd-10/?utm_source=maker.example&utm_content=d-kurd-10&utm_campaign=embed_widget");
   assert.equal(link.lang, "en");
   assert.equal(hint.lang, "de");
   assert.equal(hint.textContent, "Öffnet in einem neuen Tab");
@@ -91,6 +94,12 @@ test("footer gates copied branding links and clears links when the exact destina
   render({ ...co, brand: "none", practice: true });
   assert.equal(link.lang, "de");
   assert.deepEqual(link.children, ["Diese Skala üben", glyph]);
+  const fragment = "#s=6/(D3)_A3_Bb3_C4_D4_E4_F4_G4_A4_C5/D+Kurd+10/palette-7/6d15e5";
+  for (const referrer of ["", "https://maker.localhost/private", "https://x.handpan-cards-dev.pages.dev/", "https://example.test/"]) {
+    document.referrer = referrer;
+    render({ ...co, brand: "none", practice: true, practicePath: "/" + fragment });
+    assert.equal(link.href, "https://example.test/?lang=de&utm_source=unknown&utm_content=custom-layout&utm_campaign=embed_widget" + fragment);
+  }
   render({ ...co, linkout: true, practicePath: undefined });
   assert.equal(link.hidden, true);
   assert.equal(link.href, undefined);
@@ -128,4 +137,48 @@ test("widget color rendering preserves the saved deck and follows the independen
   assert.match(widget.chordLines(colored, chord, "en", 1, false), /style="color:#6D40A3"/);
   assert.doesNotMatch(widget.chordLines(colored, chord, "en", 1, true), /--palette-band/);
   assert.doesNotMatch(widget.chordLines(saved, chord, "en", null, false), /--palette-band/);
+});
+
+test("WIDGET-ATTRIBUTION: generated guides forward a matching tuple to Practice only", () => {
+  const expected = {
+    en: ["/scales/d-amara-10/", "/#deck=d-amara-10"],
+    de: ["/de/scales/d-amara-10/", "/?lang=de#deck=d-amara-10"],
+  };
+  const tags = "utm_source=maker.example&utm_content=d-amara-10&utm_campaign=embed_widget";
+  for (const [guide, practice] of Object.values(expected)) {
+    const origin = "https://example.test";
+    const html = readFileSync(join(__dirname, "..", guide, "index.html"), "utf8");
+    const asset = /<script defer src="(\/scales\/widget-campaign\.js)"><\/script>/.exec(html);
+    assert.ok(asset, guide + " must provide the forwarding behavior");
+    const [, scriptPath] = asset;
+    const [, scale] = /<section class="scale" id="([^"]+)">/.exec(html);
+    const source = readFileSync(join(__dirname, "..", scriptPath), "utf8");
+    function inspect(query) {
+      const link = { href: origin + practice, closest(selector) {
+        assert.equal(selector, "section.scale");
+        return { id: scale };
+      } };
+      const url = new URL(origin + guide + query);
+      runInNewContext(source, {
+        URL, location: url,
+        document: { querySelector(selector) {
+          assert.equal(selector, ".ctas a.open:not(.ghost)");
+          return link;
+        } },
+      });
+      return new URL(link.href);
+    }
+    const forwarded = inspect("?" + tags + "&other=private");
+    assert.equal(forwarded.pathname, "/");
+    assert.equal(forwarded.hash, "#deck=d-amara-10");
+    assert.deepEqual(Object.fromEntries(forwarded.searchParams), {
+      ...(guide.includes("/de/") && { lang: "de" }),
+      utm_source: "maker.example", utm_content: "d-amara-10", utm_campaign: "embed_widget",
+    });
+    for (const bad of ["", "?" + tags + "&utm_source=dupe.example",
+      "?" + tags.replace("d-amara-10", "d-kurd-10"),
+      "?" + tags.replace("maker.example", "maker.example%2Fprivate")]) {
+      assert.equal(inspect(bad).href, origin + practice);
+    }
+  }
 });

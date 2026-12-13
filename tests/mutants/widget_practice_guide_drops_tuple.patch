@@ -1,0 +1,11 @@
+# kills: WIDGET-ATTRIBUTION: generated guides forward a matching tuple to Practice only
+# suite: node --test --test-name-pattern ^WIDGET-ATTRIBUTION:.generated.guides.forward.a.matching.tuple.to.Practice.only$ tests/embed_snapshot_player.test.js
+diff --git a/scales/widget-campaign.js b/scales/widget-campaign.js
+--- a/scales/widget-campaign.js
++++ b/scales/widget-campaign.js
+@@ -29,5 +29,4 @@ function readWidgetCampaign(url) {
+   destination.searchParams.set("utm_source", campaign.campaign_source);
+   destination.searchParams.set("utm_content", campaign.campaign_content);
+   destination.searchParams.set("utm_campaign", campaign.campaign_name);
+-  practice.href = destination.href;
+ })();

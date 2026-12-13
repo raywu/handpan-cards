@@ -1,0 +1,14 @@
+# kills: WIDGET-ATTRIBUTION: only an exact public route or valid standalone share can claim its content
+# suite: node --test --test-name-pattern ^WIDGET-ATTRIBUTION:.only.an.exact.public.route.or.valid.standalone.share.can.claim.its.content$ tests/app.test.js
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22055,7 +22055,7 @@ function widgetGuideReferrer() {
+     const canonical = "/scales/" + slug + "/";
+     if (referrer.pathname === canonical ||
+         Object.values(LOCALIZED_CHART_ROUTES).some(routes => routes[canonical] === referrer.pathname)) {
+-      return { page_referrer: referrer.origin + referrer.pathname };
++      return { page_referrer: referrer.href };
+     }
+   } catch {}
+   return {};

@@ -1,0 +1,13 @@
+# kills: WIDGET-ATTRIBUTION: a published Practice arrival is credited once and preserves the route
+# suite: node --test --test-name-pattern ^WIDGET-ATTRIBUTION:.a.published.Practice.arrival.is.credited.once.and.preserves.the.route$ tests/app.test.js
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22041,7 +22041,6 @@ function consumeWidgetCampaign() {
+   const campaign = widgetCampaign(entryUrl);
+   if (!campaign) return null;
+   for (const key of WIDGET_CAMPAIGN_FIELDS) entryUrl.searchParams.delete(key);
+-  history.replaceState(history.state, "", entryUrl.pathname + entryUrl.search + entryUrl.hash);
+   return campaign;
+ }
+ 
