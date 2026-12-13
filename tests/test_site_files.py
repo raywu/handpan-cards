@@ -28,6 +28,15 @@ HIJAZ_21_PAGES = {prefix + HIJAZ_21_DIR + "/index.html"
                   for prefix in ("", "de/", "ja/", "zh-hant/", "zh-hans/", "es/", "fr/", "it/")}
 HIJAZ_21_COPY = {HIJAZ_21_DIR + "/copy" + suffix + ".json"
                  for suffix in ("", ".de", ".ja", ".zh-Hant", ".zh-Hans", ".es", ".fr", ".it")}
+NOTE_DOTS_ASSETS = {
+    "dots/style.css", "dots/assets/compact-24.svg", "dots/assets/large-72.svg",
+    "dots/assets/compact-24.webp", "dots/assets/large-72.webp",
+    "dots/assets/note-dot.svg", "dots/assets/octave-card.png",
+}
+NOTE_DOTS_HEADER = (
+    b"\n/dots/assets/compact-24.svg\n  X-Robots-Tag: noindex\n"
+    b"\n/dots/assets/large-72.svg\n  X-Robots-Tag: noindex\n"
+)
 EXAMPLE_SCALE_FRAGMENT = "s=6/(D3)_A3_Bb3_C4_D4_E4_F4_G4_A4_C5/D+Kurd+10/palette-7/6d15e5"
 
 
@@ -238,13 +247,24 @@ class SiteFilesTest(unittest.TestCase):
                     expected.add(f)
             for d in allow_dirs + ["zh-hant", "zh-hans", "ja", "de", "fonts"]:
                 for f in tracked_files():
-                    if f.startswith(d + "/"):
+                    if f.startswith(d + "/") and "dots" not in Path(f).parts:
                         expected.add(f)
             expected |= CUSTOM_SCALE_PAGES | HIJAZ_21_PAGES | HIJAZ_21_COPY
+            has_dots = (Path(ROOT) / "dots").is_dir()
+            if has_dots:
+                route_fixture = Path(ROOT) / "tests/fixtures/note_dots_routes.txt"
+                dots_routes = set(route_fixture.read_text(encoding="utf-8").splitlines())
+                expected |= NOTE_DOTS_ASSETS
+                if (Path(ROOT) / "dots/waitlist/index.html").is_file():
+                    expected |= dots_routes | {"dots/waitlist.js", "dots/waitlist.css"}
+                else:
+                    expected |= {route for route in dots_routes if "/waitlist/" not in route}
             self.assertEqual(built, expected)
             for rel in expected:
-                with open(os.path.join(out, rel), "rb") as a, open(os.path.join(ROOT, rel), "rb") as b:
-                    self.assertEqual(a.read(), b.read(), rel)
+                source = (Path(ROOT) / rel).read_bytes()
+                if has_dots and rel == "_headers":
+                    source += NOTE_DOTS_HEADER
+                self.assertEqual((Path(out) / rel).read_bytes(), source, rel)
             for banned in ("tests", "docs", "tools", "src", "data", "CLAUDE.md", "AGENTS.md", "CNAME", ".git"):
                 self.assertFalse(any(b == banned or b.startswith(banned + os.sep) for b in built), banned)
 
@@ -397,17 +417,17 @@ def fake_site(root, optional):
     shutil.copy(os.path.join(ROOT, "tools", "publish.sh"), os.path.join(root, "tools", "publish.sh"))
     for f in ["index.html", "404.html", "sitemap.xml", "robots.txt", "llms.txt", "_headers", "_redirects",
               "og.png", "apple-touch-icon.png", "favicon.ico"]:
-        open(os.path.join(root, f), "w").write(f)
+        Path(root, f).write_text(f, encoding="utf-8")
     for d in ("scales", "handpan-101", "brand"):
         os.makedirs(os.path.join(root, d))
-        open(os.path.join(root, d, "x.txt"), "w").write(d)
+        Path(root, d, "x.txt").write_text(d, encoding="utf-8")
     for rel in optional:
         path = os.path.join(root, rel)
         if rel.endswith("/"):
             os.makedirs(path)
-            open(os.path.join(path, "x.txt"), "w").write(rel)
+            Path(path, "x.txt").write_text(rel, encoding="utf-8")
         else:
-            open(path, "w").write(rel)
+            Path(path).write_text(rel, encoding="utf-8")
 
 
 def publish_fake(optional, *, sitemap=None):

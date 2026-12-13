@@ -1,0 +1,15 @@
+# kills: ND-ACCOUNT-PROTECTED refuses OTP and enrollment when a saved collection cannot be read
+# suite: node --test --test-name-pattern ND-ACCOUNT-PROTECTED tests/sync.test.js
+# Refs TRI-122.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -23199,7 +23199,7 @@ async function noteDotsSession() {
+   const eligible = await noteDotsSavedEligibility();
+   if (!current()) return { kind: "stale" };
+   const sidecar = syncSidecar();
+-  if (eligible === "unavailable" || !sidecar) return { kind: "unavailable" };
++  if (eligible === "unavailable" || !sidecar) return { kind: "signed-out" };
+   if (sidecar.raw === null) return { kind: "signed-out" };
+   const scope = syncScope();
+   if (!scope) return { kind: "unavailable" };

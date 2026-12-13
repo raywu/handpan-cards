@@ -1,0 +1,14 @@
+# kills: existing active and empty rows win over the verified signed-out draft
+# suite: node --test --test-name-pattern=existing.active.and.empty.rows.win.over.the.verified.signed-out.draft tests/note-dots-waitlist.test.js
+diff --git a/dots/waitlist.js b/dots/waitlist.js
+--- a/dots/waitlist.js
++++ b/dots/waitlist.js
+@@ -176,7 +176,7 @@ function mountWaitlist({window, document, account}) {
+     if (!showConsent(result.consentRevision, !!intent)) return;
+     render();
+     if (intent && result.row) choiceStatus.focus();
+-    if (intent && !result.row) {
++    if (intent) {
+       if (!mayJoin) {
+         join.focus();
+         return;

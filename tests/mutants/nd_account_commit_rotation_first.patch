@@ -1,0 +1,24 @@
+# kills: ND-ACCOUNT-COMMIT-rotation-first queues both writers and preserves both changes
+# suite: node --test --test-name-pattern ND-ACCOUNT-COMMIT-rotation-first tests/sync.test.js
+# Refs TRI-122.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22507,7 +22507,7 @@ async function syncShortLock(name, work) {
+ // A commit callback is synchronous. Provider calls and all other locks stay
+ // outside this callback. The credential lock may enclose a sidecar commit.
+ function syncCommit(change) {
+-  return syncShortLock(SYNC_COMMIT_LOCK, () => {
++  return (() => {
+     const current = syncSidecar();
+     if (!current) return null;
+     const next = change(current);
+@@ -22519,7 +22519,7 @@ function syncCommit(change) {
+     const raw = JSON.stringify(next);
+     localStorage.setItem(SYNC_KEY, raw);
+     return { raw, sidecar: next };
+-  });
++  })();
+ }
+ async function syncWrite(scope, change, requireCredentials = null) {
+   const committed = await syncCommit(current => {

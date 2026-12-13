@@ -5,11 +5,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -20819,7 +20819,6 @@ function syncOtherEmail() {
+@@ -22987,7 +22987,7 @@ function syncOtherEmail() {
+ }
  async function syncSignOut() {
-   const sc = syncLoad();
-   if (!sc) return;
--  syncDrop("sync.signedOutDone");
+   const scope = syncScope(true);
+-  if (!scope || !await syncDrop("sync.signedOutDone", scope)) return;
++  if (!scope) return;
+   const sc = scope.sidecar;
    if (sc.access) syncFetch("/auth/v1/logout", { method: "POST", token: sc.access });
    syncFocusFor(null);
- }

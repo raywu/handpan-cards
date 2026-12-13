@@ -74,6 +74,48 @@ function run() {
       .replace(/const I18N = \{.*\};/, () => "const I18N = " + JSON.stringify({ en, de }) + ";");
   }
 
+  // Both documents receive the candidate runtime with a local-only provider.
+  // Main's fixture seeds the sidecar before the normal application startup.
+  function noteDotsAccountBrowserPage(dedicated) {
+    const candidate = fs.readFileSync(path.join(REPO, "index.html"), "utf8");
+    const origin = new globalThis.URL(URL).origin;
+    const provider = origin + "/__nd_account_provider";
+    const source = candidate.replace(/^const SYNC_ORIGINS = .*;$/m,
+      "const SYNC_ORIGINS = " + JSON.stringify({ "127.0.0.1": { url: provider, key: "fixture-only" } }) + ";");
+    const providerFixture = `<script>
+      const accountFixtureUser = { id: "fixture-account", email: "account@example.test" };
+      if (window === top) {
+        window.accountRefreshes = 0;
+        window.accountReleaseRefresh = null;
+        localStorage.setItem("hpfc.sync.v1", JSON.stringify({ v: 1, project: ${JSON.stringify(provider)},
+          userId: accountFixtureUser.id, email: accountFixtureUser.email, credentialId: "fixture-login",
+          access: "initial", refresh: "initial-refresh", accessExp: 0, first: false }));
+      }
+      window.fetch = async value => {
+        const request = new globalThis.URL(value, location.href);
+        const prefix = ${JSON.stringify(provider)};
+        if (!request.href.startsWith(prefix + "/")) throw new Error("Fixture request outside provider");
+        const route = request.href.slice(prefix.length).split("?")[0];
+        if (route === "/auth/v1/token") {
+          top.accountRefreshes++;
+          await new Promise(resolve => { top.accountReleaseRefresh = resolve; });
+          return new Response(JSON.stringify({ access_token: "rotated", refresh_token: "rotated-refresh" }));
+        }
+        if (route === "/auth/v1/user") return new Response(JSON.stringify(accountFixtureUser));
+        if (route === "/rest/v1/saved_scales") return new Response("[]");
+        throw new Error("Unexpected provider fixture path");
+      };
+    </script>`;
+    if (!dedicated) return source.replace("<head>", "<head>" + providerFixture);
+    const template = '<!doctype html><html data-note-dots-account><head>' + providerFixture +
+      '</head><body><!-- NOTE_DOTS_ACCOUNT_RUNTIME --></body></html>';
+    const compose = require("node:child_process").spawnSync("python3", ["-c",
+      "import sys; from tools.note_dots_account import compose; template, source = sys.stdin.read().split(chr(0), 1); print(compose(template, source))"
+    ], { input: template + "\0" + source, encoding: "utf8", cwd: REPO, maxBuffer: 2 * 1024 * 1024 });
+    if (compose.status !== 0) throw new Error(compose.stderr || "Could not compose Account browser fixture");
+    return compose.stdout;
+  }
+
   /* ---------------------------------------------------------------- *
    * server + browser lifecycle
    * ---------------------------------------------------------------- */
@@ -92,6 +134,16 @@ function run() {
       if (moveMode && (rel === "" || rel === "index.html")) {
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
         res.end(moveHtml());
+        return;
+      }
+      if (rel === "__nd_account_main.html" || rel === "__nd_account_dedicated.html") {
+        try {
+          const html = noteDotsAccountBrowserPage(rel === "__nd_account_dedicated.html");
+          res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+          res.end(html);
+        } catch (error) {
+          res.writeHead(500).end(String(error));
+        }
         return;
       }
       if (rel === "__pseudo_de.html") {
@@ -375,6 +427,38 @@ function run() {
       label: "deck chips to be built",
     });
   }
+
+  test("ND-ACCOUNT-NATIVE-CONTENTION refreshes once while normally booted Main holds sync election", async () => {
+    const main = new globalThis.URL("/__nd_account_main.html", URL).href;
+    await resetPracticeProfile({ walkthroughShown: true });
+    try {
+      await b.goto(main);
+      await b.waitFor('booted && syncHolder && typeof accountReleaseRefresh === "function"');
+      assert.equal(await b.eval("return accountRefreshes"), 1, "ordinary Main initiated the provider refresh");
+      await b.eval(`
+        const frame = document.createElement("iframe");
+        frame.id = "note-dots-account-frame";
+        frame.src = "/__nd_account_dedicated.html";
+        frame.onload = () => frame.contentWindow.HandpanNoteDotsAccount.session().then(session => {
+          window.accountWaitlistState = [session.kind, session.email, Object.keys(session.scope || {})];
+        });
+        document.body.append(frame);
+        return true;`);
+      await b.waitFor('navigator.locks.query().then(locks => locks.pending.some(lock => lock.name === "hpfc.sync.credentials"))',
+        { label: "dedicated context queued behind Main's provider refresh" });
+      await b.eval("accountReleaseRefresh(); return true;");
+      await b.waitFor('Array.isArray(window.accountWaitlistState)');
+      assert.deepStrictEqual(await b.eval("return accountWaitlistState"),
+        ["ready", "account@example.test", []]);
+      assert.equal(await b.eval("return accountRefreshes"), 1, "no second request used the rotated refresh token");
+      const election = await b.eval('return navigator.locks.query().then(locks => locks.held.some(lock => lock.name === "hpfc.sync"));');
+      assert.equal(election, true, "Main keeps its saved-scale election throughout verification");
+      assert.equal(await b.eval("return typeof globalThis.HandpanNoteDotsAccount"), "undefined");
+    } finally {
+      await b.eval("if (window.accountReleaseRefresh) accountReleaseRefresh(); return true;").catch(() => {});
+      await freshLoad();
+    }
+  });
 
   // ENGINE-SPEC sections12/14 and the transactional-storage amendment:
   // legacy selection/hidden state migrates only when current IDB authority is

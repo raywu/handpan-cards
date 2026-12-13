@@ -1,0 +1,13 @@
+# kills: changing sizes retires a delayed Verify and focuses the next valid action
+# suite: node --test --test-name-pattern=changing.sizes.retires.a.delayed.Verify.and.focuses.the.next.valid.action tests/note-dots-waitlist.test.js
+diff --git a/dots/waitlist.js b/dots/waitlist.js
+--- a/dots/waitlist.js
++++ b/dots/waitlist.js
+@@ -270,7 +270,6 @@ function mountWaitlist({window, document, account}) {
+   }
+ 
+   function retireCode(message, focus) {
+-    ++generation;
+     busy = "";
+     clearCode();
+     signInStatus.textContent = message ? text(message) : "";

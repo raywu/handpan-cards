@@ -4,7 +4,7 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -10495,7 +10495,7 @@ async function initializeSavedDurable(locks) {
+@@ -14133,7 +14133,7 @@ async function initializeSavedDurable(locks, signal) {
      return {ok:true,persistence:"durable",published};
    }
    }finally{
@@ -12,4 +12,4 @@ diff --git a/index.html b/index.html
 +    if(!adopted && opened.db){if(savedDatabase===opened.db)savedDatabase=null;}
    }
  }
- function initializeSavedCollection() {
+ function initializeSavedCollection(signal) {
