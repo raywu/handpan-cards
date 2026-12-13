@@ -3,9 +3,11 @@
 diff --git a/scales/widget-campaign.js b/scales/widget-campaign.js
 --- a/scales/widget-campaign.js
 +++ b/scales/widget-campaign.js
-@@ -29,5 +29,4 @@ function readWidgetCampaign(url) {
-   destination.searchParams.set("utm_source", campaign.campaign_source);
-   destination.searchParams.set("utm_content", campaign.campaign_content);
-   destination.searchParams.set("utm_campaign", campaign.campaign_name);
--  practice.href = destination.href;
- })();
+@@ -30,7 +30,6 @@
+     destination.searchParams.set("utm_source", campaign.campaign_source);
+     destination.searchParams.set("utm_content", campaign.campaign_content);
+     destination.searchParams.set("utm_campaign", campaign.campaign_name);
+-    practice.href = destination.href;
+   }
+   // This script is parsed before the CTA. Keep early activations eligible while
+   // the remainder of the guide loads, then make the resolved link available.

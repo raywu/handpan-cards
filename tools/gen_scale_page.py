@@ -311,7 +311,7 @@ def widget_campaign_source():
     return (Path(ROOT) / "tools" / "widget_campaign.js").read_text(encoding="utf-8")
 
 
-WIDGET_PRACTICE_SCRIPT = '<script defer src="/scales/widget-campaign.js"></script>\n'
+WIDGET_PRACTICE_SCRIPT = '<script src="/scales/widget-campaign.js"></script>\n'
 
 
 def sync_widget_campaign(check):
@@ -327,14 +327,29 @@ def sync_widget_campaign(check):
 %s
   const campaign = readWidgetCampaign(new URL(location.href));
   if (!campaign) return;
-  const practice = document.querySelector(".ctas a.open:not(.ghost)");
-  if (campaign.campaign_content !== practice?.closest("section.scale")?.id) return;
-  const destination = new URL(practice.href);
-  if (destination.origin !== location.origin || destination.pathname !== "/") return;
-  destination.searchParams.set("utm_source", campaign.campaign_source);
-  destination.searchParams.set("utm_content", campaign.campaign_content);
-  destination.searchParams.set("utm_campaign", campaign.campaign_name);
-  practice.href = destination.href;
+  const selector = ".ctas a.open:not(.ghost)";
+  function forward(practice) {
+    if (campaign.campaign_content !== practice?.closest("section.scale")?.id) return;
+    const destination = new URL(practice.href);
+    if (destination.origin !== location.origin || destination.pathname !== "/") return;
+    destination.searchParams.set("utm_source", campaign.campaign_source);
+    destination.searchParams.set("utm_content", campaign.campaign_content);
+    destination.searchParams.set("utm_campaign", campaign.campaign_name);
+    practice.href = destination.href;
+  }
+  // This script is parsed before the CTA. Keep early activations eligible while
+  // the remainder of the guide loads, then make the resolved link available.
+  const onActivation = event => forward(event.target?.closest?.(selector));
+  const activationEvents = ["click", "auxclick", "contextmenu"];
+  for (const type of activationEvents) {
+    document.addEventListener(type, onActivation, true);
+  }
+  document.addEventListener("DOMContentLoaded", () => {
+    forward(document.querySelector(selector));
+    for (const type of activationEvents) {
+      document.removeEventListener(type, onActivation, true);
+    }
+  }, { once: true });
 })();
 """ % campaign
     return max(emit(app, rendered, check, False),
@@ -1385,11 +1400,11 @@ def render(row, data, rows_by_slug, copy, alt=None, script="en", avail=None):
     out.append("<p>Starter progression: <b>%s</b>%s%s</p>\n" % (esc(", ".join(names)), prog_degs,
                                                               copy["progression_tail_html"]))
     out.append(progression_html(row, data))
+    out.append(WIDGET_PRACTICE_SCRIPT)
     out.append('<div class="ctas"><a class="open" href="%s">PRACTICE %s</a>'
                '<a class="open ghost" href="/#add">ADD YOUR OWN SCALE</a></div>\n'
                % (cta, esc((data["name"] if neo else name).upper())))
     out.append(embed_scale_link(row["slug"]))
-    out.append(WIDGET_PRACTICE_SCRIPT)
     if single:
         out.append("</section>\n")
         out.append(neotone_table(
@@ -1529,11 +1544,11 @@ def render_zh(row, data, rows_by_slug, copy, alt, script, avail):
     add_href = localized_app_href("/#add", script)
     if row["slug"] == EXACT_SCALE_SLUG and script in STANDALONE_SCRIPTS:
         add_href = custom_scale_guide_entry_href(script) + "#add"
+    out.append(WIDGET_PRACTICE_SCRIPT)
     out.append('<div class="ctas"><a class="open" href="%s">%s</a><a class="open ghost" href="%s">%s</a></div>\n'
                % (html.escape(practice_href(row, script)), esc(z["cta"].format(name=practice_name)),
                   html.escape(add_href), esc(z["cta_add"])))
     out.append(embed_scale_link(row["slug"], script))
-    out.append(WIDGET_PRACTICE_SCRIPT)
     if neo:
         out.append("</section>\n")
         if single:

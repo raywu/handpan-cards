@@ -17343,6 +17343,8 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       const tags = "utm_source=maker.example&utm_content=d-amara-10&utm_campaign=embed_widget";
       const requests = [];
       const errors = [];
+      let heldRelay = null;
+      let holdRelay = true;
       const prelude = '<script>Object.defineProperty(navigator, "webdriver", {value:false});</script>';
       // Capture the shipped config in the real document and serialize only its
       // landing/referrer and campaign fields over a synthetic collection request.
@@ -17354,6 +17356,10 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         fetch(${JSON.stringify(collect)} + "?" + payload, {mode:"no-cors"});`;
       const fixedBody = (body, html = true) =>
         [200, html ? "text/html; charset=utf-8" : "application/javascript", body];
+      const fulfill = (requestId, [responseCode, contentType, body]) => b.send("Fetch.fulfillRequest", {
+        requestId, responseCode, responseHeaders: [{name:"Content-Type", value:contentType}],
+        body: Buffer.from(body).toString("base64"),
+      }).catch(error => errors.push(error));
       const paused = ({ requestId, request }) => {
         const target = new globalThis.URL(request.url);
         let response;
@@ -17364,6 +17370,10 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           response = [204, "text/plain", ""];
         } else if (target.origin === appOrigin && target.pathname === "/scales/widget-campaign.js") {
           response = fixedBody(fs.readFileSync(path.join(REPO, target.pathname), "utf8"), false);
+          if (holdRelay) {
+            heldRelay = [requestId, response];
+            return;
+          }
         } else if (target.origin === appOrigin && target.pathname === "/") {
           response = fixedBody(fs.readFileSync(path.join(REPO, "index.html"), "utf8").replace("<head>", "<head>" + prelude));
         } else if (target.origin === appOrigin && (target.pathname === guide || target.pathname === "/scales/d-amara-10/")) {
@@ -17371,11 +17381,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         } else {
           response = [404, "text/plain", ""];
         }
-        const [responseCode, contentType, body] = response;
-        return b.send("Fetch.fulfillRequest", {
-          requestId, responseCode, responseHeaders: [{name:"Content-Type", value:contentType}],
-          body: Buffer.from(body).toString("base64"),
-        }).catch(error => errors.push(error));
+        return fulfill(requestId, response);
       };
       const waitReceipt = async count => {
         for (let attempt = 0; attempt < 80 && requests.length < count; attempt++) await sleep(50);
@@ -17399,6 +17405,17 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           !/googletagmanager\.com|google-analytics\.com/.test(url))});
         const guideURL = appOrigin + guide + "?" + tags + "&other=PRIVATE_GUIDE";
         await b.send("Page.navigate", { url: guideURL });
+        try {
+          for (let attempt = 0; attempt < 80 && !heldRelay; attempt++) await sleep(50);
+          assert.ok(heldRelay, "the guide requested its relay");
+          await b.waitFor('document.querySelector("section.scale h2") !== null');
+          await sleep(150);
+          assert.equal(await b.eval(`return !!document.querySelector(${JSON.stringify(first)});`), false,
+            "Practice cannot be activated before the delayed relay installs its handler");
+        } finally {
+          holdRelay = false;
+          if (heldRelay) await fulfill(...heldRelay);
+        }
         await b.waitFor(`location.pathname === ${JSON.stringify(guide)} && document.readyState === "complete"`);
         assert.equal(await b.eval('return window.dataLayer === undefined;'), true);
         assert.deepEqual(await b.eval(`return [...document.querySelectorAll("a")]

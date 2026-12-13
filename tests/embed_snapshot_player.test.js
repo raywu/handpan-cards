@@ -148,24 +148,31 @@ test("WIDGET-ATTRIBUTION: generated guides forward a matching tuple to Practice 
   for (const [guide, practice] of Object.values(expected)) {
     const origin = "https://example.test";
     const html = readFileSync(join(__dirname, "..", guide, "index.html"), "utf8");
-    const asset = /<script defer src="(\/scales\/widget-campaign\.js)"><\/script>/.exec(html);
-    assert.ok(asset, guide + " must provide the forwarding behavior");
+    const asset = /<script src="(\/scales\/widget-campaign\.js)"><\/script>/.exec(html);
+    assert.ok(asset, guide + " must install its forwarding handler before Practice is interactive");
+    assert.ok(asset.index < html.indexOf('<div class="ctas">'), guide + " renders Practice after installing the handler");
     const [, scriptPath] = asset;
     const [, scale] = /<section class="scale" id="([^"]+)">/.exec(html);
     const source = readFileSync(join(__dirname, "..", scriptPath), "utf8");
     function inspect(query) {
+      const listeners = new Map();
       const link = { href: origin + practice, closest(selector) {
-        assert.equal(selector, "section.scale");
-        return { id: scale };
+        if (selector === "section.scale") return { id: scale };
+        assert.equal(selector, ".ctas a.open:not(.ghost)");
+        return this;
       } };
       const url = new URL(origin + guide + query);
       runInNewContext(source, {
         URL, location: url,
-        document: { querySelector(selector) {
-          assert.equal(selector, ".ctas a.open:not(.ghost)");
-          return link;
-        } },
+        document: {
+          addEventListener(name, listener) { listeners.set(name, listener); },
+          querySelector() { assert.fail("Practice has not been parsed during relay setup"); },
+        },
       });
+      // Model activating the first available CTA before DOMContentLoaded.
+      const unrelated = { closest: () => null };
+      listeners.get("click")?.({ target: unrelated });
+      listeners.get("click")?.({ target: link });
       return new URL(link.href);
     }
     const forwarded = inspect("?" + tags + "&other=private");

@@ -635,7 +635,7 @@ class ScalePagesTest(unittest.TestCase):
                 script = gen.NEOTONE_SWIPE_JS if slug == "e-amara-20" else gen.SWIPE_JS
                 self.assertEqual(p.scripts[1][1], script)
                 self.assertEqual(p.external_scripts, [
-                    {"defer": None, "src": "/scales/widget-campaign.js"},
+                    {"src": "/scales/widget-campaign.js"},
                 ])
                 tail = "<script>" + script + "</script>\n</main>\n</body>\n</html>\n"
                 self.assertTrue(html.endswith(tail))
@@ -865,7 +865,7 @@ class SwipeScriptTest(unittest.TestCase):
                     added = '<li><a href="/scales/e-romanian-hijaz-21/">E Romanian Hijaz 21 handpan chords</a></li>'
                     marker = '<h2>Related scales</h2>\n<ul class="rel">\n'
                     before = before.replace(marker, marker + added + "\n").replace("\n" + prior, "")
-                campaign = '<script defer src="/scales/widget-campaign.js"></script>\n'
+                campaign = '<script src="/scales/widget-campaign.js"></script>\n'
                 self.assertEqual(page.count(campaign), 1)
                 page = page.replace(campaign, "", 1).replace(s, "", 1)
                 self.assertEqual(self.without_card_css(page), self.without_card_css(before))

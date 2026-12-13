@@ -22,12 +22,27 @@ function readWidgetCampaign(url) {
 }
   const campaign = readWidgetCampaign(new URL(location.href));
   if (!campaign) return;
-  const practice = document.querySelector(".ctas a.open:not(.ghost)");
-  if (campaign.campaign_content !== practice?.closest("section.scale")?.id) return;
-  const destination = new URL(practice.href);
-  if (destination.origin !== location.origin || destination.pathname !== "/") return;
-  destination.searchParams.set("utm_source", campaign.campaign_source);
-  destination.searchParams.set("utm_content", campaign.campaign_content);
-  destination.searchParams.set("utm_campaign", campaign.campaign_name);
-  practice.href = destination.href;
+  const selector = ".ctas a.open:not(.ghost)";
+  function forward(practice) {
+    if (campaign.campaign_content !== practice?.closest("section.scale")?.id) return;
+    const destination = new URL(practice.href);
+    if (destination.origin !== location.origin || destination.pathname !== "/") return;
+    destination.searchParams.set("utm_source", campaign.campaign_source);
+    destination.searchParams.set("utm_content", campaign.campaign_content);
+    destination.searchParams.set("utm_campaign", campaign.campaign_name);
+    practice.href = destination.href;
+  }
+  // This script is parsed before the CTA. Keep early activations eligible while
+  // the remainder of the guide loads, then make the resolved link available.
+  const onActivation = event => forward(event.target?.closest?.(selector));
+  const activationEvents = ["click", "auxclick", "contextmenu"];
+  for (const type of activationEvents) {
+    document.addEventListener(type, onActivation, true);
+  }
+  document.addEventListener("DOMContentLoaded", () => {
+    forward(document.querySelector(selector));
+    for (const type of activationEvents) {
+      document.removeEventListener(type, onActivation, true);
+    }
+  }, { once: true });
 })();
