@@ -35,9 +35,9 @@ def stage_app(target, fixtures):
         app, "  const model = editorModelFor(edit, kind);",
         "  const model = (!edit && customPreviewQA?.draft()?.value) || editorModelFor(edit, kind);",
     )
-    app = replace_once(app, "    const tutorialEditor = ftueEditorGeneration === generation;",
-                       "    if (!base) customPreviewQA?.saved(result.instanceId, d);\n"
-                       "    const tutorialEditor = ftueEditorGeneration === generation;")
+    committed_deck = "    const d = savedEntries.get(result.instanceId).deck;"
+    app = replace_once(app, committed_deck,
+                       committed_deck + "\n    if (!base) customPreviewQA?.saved(result.instanceId, d);")
     app = replace_once(
         app, "function syncRoute() {\n  if (pageOpen || aboutOpen || subpage) return;",
         "function syncRoute() {\n  if (pageOpen || aboutOpen || subpage || (customPreviewQA && pendingPop)) return;",

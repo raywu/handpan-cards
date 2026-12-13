@@ -219,7 +219,37 @@ async function check() {
     await browser.waitFor("location.hash === '#deck=d-kurd-10' && selection.kind === 'builtin' && selection.id === 'kurd'",
       {label: "incoming hash navigation survives image verification"});
     assert.equal(await current(), origin + "/#deck=d-kurd-10");
-    console.log("failure, automatic recovery, stale completion and in-flight hash navigation verified");
+    await visit("standard", 380);
+    await browser.eval(`
+      const saved = customPreviewQA.saved;
+      window.qaSaveIntents = [];
+      customPreviewQA.saved = (id, deck) => { qaSaveIntents.push({id, route: routeFor(deck)}); saved(id, deck); };
+      void navigator.locks.request("qa-preview:handpan-cards:saved-scales:v1", () =>
+        new Promise(resolve => { window.qaReleaseSave = resolve; }));
+    `);
+    await browser.waitFor("typeof qaReleaseSave === 'function'", {label: "fixture save lock held"});
+    await browser.click("#editor-save");
+    await browser.waitFor("editorSession?.saving", {label: "first save awaiting its commit"});
+    await browser.eval("document.querySelector('#editor-name').focus(); document.querySelector('#editor-name').select()");
+    await browser.send("Input.insertText", {text: "A newer draft"});
+    await browser.eval("qaReleaseSave()");
+    await browser.waitFor("!savePending && editorSession?.kind === 'saved' && editingBase?.selection.id",
+      {label: "save acknowledgement preserves newer draft"});
+    assert.equal(await browser.eval("return document.querySelector('#editor-name').value"), "A newer draft");
+    assert.equal(await browser.eval("return document.activeElement.id"), "editor-name");
+    const savedId = await browser.eval("return editingBase.selection.id");
+    assert.deepEqual(await browser.eval("return qaSaveIntents"),
+      [{id: savedId, route: "#s=" + fixtures.standard.code}], "the exact acknowledged creation starts one preview");
+    await browser.click("#editor-back");
+    await browser.waitFor("!document.querySelector('#editor-dialog').hidden", {label: "existing unsaved draft confirmation"});
+    await browser.click("#editor-dlg-discard");
+    const savedChip = '#decks [data-selection-id="' + savedId + '"]';
+    await browser.waitFor("document.querySelector('#scale-sheet').hidden && !pendingPop");
+    await browser.eval(`document.querySelector(${JSON.stringify(savedChip)}).scrollIntoView({block:"nearest",inline:"nearest"})`);
+    await browser.click(savedChip);
+    await browser.waitFor("location.pathname === '/qa/custom-preview/standard/'",
+      {timeout: 10000, label: "original first save gets a preview after leaving the newer draft"});
+    console.log("failure, automatic recovery, stale completion, navigation and save acknowledgement verified");
   } catch (error) {
     if (local) console.error("local fixture requests:", requested);
     console.error("browser state:", await browser.eval("return {url:location.href,title:document.title,ready:typeof booted === 'undefined' ? null : booted}").catch(() => null));
