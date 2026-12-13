@@ -950,13 +950,41 @@ function run() {
   test("two tabs: a hidden holder with an unpushed save marks it pending and the next holder pushes it", async () => {
     await signedSynced();
     await b.eval(`const t = window.setTimeout; window.setTimeout = function (f, ms) { return t.apply(window, [f, ms === 2000 ? 60000 : ms].concat([].slice.call(arguments, 2))); };`);
-    await queuedFrame();
+    // Observe the sidecar at the first election grant after the hidden holder.
+    // Queue this observer ahead of tab B so its push cannot clear our witness.
+    await b.eval(`
+      window.pendingAtHandoff = null;
+      void navigator.locks.request(${JSON.stringify(SYNC_LOCK_NAME)}, () => {
+        window.pendingAtHandoff = JSON.parse(localStorage.getItem(${JSON.stringify(KEY)})).pending;
+      });
+      return true;
+    `);
+    await until(async () => (await lockCounts(SYNC_LOCK_NAME)).pending === 1, "observer queued");
+    await openFrame();
+    await until(async () => (await lockCounts(SYNC_LOCK_NAME)).pending === 2, "tab B queued after the observer");
     await addScale(SCALE_PENDING);
     await sleep(300);
     await clearLog();
-    assert.strictEqual(await b.eval(`return JSON.parse(localStorage.getItem(${JSON.stringify(KEY)})).pending;`), false);
-    const pending = await b.eval(`${visibilityJs(true)}; return JSON.parse(localStorage.getItem(${JSON.stringify(KEY)})).pending;`);
-    assert.strictEqual(pending, true, "the hide wrote pending synchronously");
+    assert.strictEqual((await sidecar()).pending, false);
+
+    const commitLock = "hpfc.sync.commit";
+    await b.eval(`
+      window.releasePendingCommit = null;
+      void navigator.locks.request(${JSON.stringify(commitLock)}, () =>
+        new Promise(resolve => { window.releasePendingCommit = resolve; }));
+      return true;
+    `);
+    await until(() => b.eval("return !!window.releasePendingCommit;"), "fixture holds the commit lock");
+    try {
+      await setHidden(true);
+      await until(async () => (await lockCounts(commitLock)).pending === 1, "pending write waits for commit lock");
+      assert.strictEqual(await b.eval("return syncHolder;"), true, "hiding retains the election while the write is queued");
+      assert.strictEqual(await frameHolder(), false, "the next holder cannot start before the commit");
+    } finally {
+      await b.eval("window.releasePendingCommit();");
+    }
+    await until(() => b.eval("return typeof window.pendingAtHandoff === 'boolean';"), "observer received the election");
+    assert.strictEqual(await b.eval("return window.pendingAtHandoff;"), true, "pending was committed before handoff");
     await until(async () => (await pushedBy("B")) >= 1, "tab B pushing the save");
     assert.strictEqual(await pushedBy("top"), 0, "the hidden tab pushed nothing");
     await until(async () => (await sidecar()).pending === false, "pending cleared by the push");

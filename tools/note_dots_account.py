@@ -17,7 +17,6 @@ RANGES = (
     ("function buildGenerated(", "const seedOf ="),
     ("function scaleReader(", "function savedScope("),
     ("function ringSizes(", "const ringIds ="),
-    ("const MOVE_FROM =", "const moveThenOk ="),
     ("const SYNC_ORIGINS =", "const syncLocal ="),
     ("let syncRetiring =", "async function syncRemotePages("),
     ("const syncAuthError =", "async function syncSubmit("),
@@ -43,6 +42,9 @@ def runtime(source):
             raise ValueError(f"Missing inline engine block {name}")
         parts.append(block.group(1))
     parts.append("let hadSavedCollectionAtBoot = null;\n")
+    # The legacy-host migration switch belongs to Main. The dedicated route
+    # resolves Account configuration through the same explicit origin allowlist.
+    parts.append("const MOVE_ON_OLD = false;\n")
     for anchor in ("const DECKS =", "const isBuiltIn ="):
         start = position(source, anchor)
         parts.append(source[start:source.index("\n", start) + 1])
