@@ -21979,19 +21979,90 @@ function analyticsAllowed() {
   if (navigator.webdriver) return false;
   return GA_MEASUREMENT_ID !== "G-XXXXXXXXXX";
 }
+// widget-campaign begin
+const WIDGET_PRACTICE_HASHES = {"d-kurd-10":"#deck=d-kurd-10","d-kurd-9":"#s=6/(D3)_A3_Bb3_C4_D4_E4_F4_G4_A4/D+Kurd+9/300038","d-integral-9":"#s=6/(D3)_A3_Bb3_C4_D4_E4_F4_A4_C5/D+INTEGRAL+9/palette-5/81e9f3","c-sharp-mystic-8":"#s=6/(Cs3)_Gs3_A3_Cs4_Ds4_E4_Gs4_B4/C%23+MYSTIC+8/palette-4/5da919","e-equinox-9":"#s=6/(E3)_G3_B3_C4_D4_E4_Fs4_G4_B4/E+EQUINOX+9/palette-10/851c45","d-amara-9":"#deck=d-amara-9","d-amara-10":"#deck=d-amara-10","e-amara-20":"#s=6/uC3_uD3_(E3)_uFs3_uG3_uA3_B3_uC4_D4_E4_Fs4_G4_A4_B4_uC5_D5_E5_Fs5_G5_A5/E+AMARA+20/palette-3/9d65e6","f-low-pygmy-9":"#s=6/(F2)_F3_G3_Ab3_C4_Eb4_F4_G4_Ab4/F+LOW+PYGMY+9/palette-2/965e78","f-low-pygmy-18":"#deck=f-low-pygmy-18","f-magic-voyage-8":"#s=6/(F3)_Ab3_C4_Eb4_F4_G4_Ab4_C5/F+MAGIC+VOYAGE+8/palette-9/1151fc","d-sabye-9":"#s=6/(D3)_G3_A3_B3_Cs4_D4_E4_Fs4_A4/D+SABYE+9/palette-7/b26cc0","d-aegean-18":"#s=6/uA2_(D3)_uE3_Fs3_uGs3_A3_uB3_Cs4_D4_uE4_Fs4_Gs4_A4_uB4_Cs5_D5_uE5_-_Fs5/D+AEGEAN+18/palette-8/1eeb15","c-sharp-hijaz-9":"#deck=c-sharp-hijaz-9","e-romanian-hijaz-9":"#s=6/(E3)_A3_B3_C4_Ds4_E4_Fs4_G4_B4/E+ROMANIAN+HIJAZ+9/101212","f-sharp-akebono-9":"#s=6/(Fs3)_B3_Cs4_D4_Fs4_G4_B4_Cs5_D5/F%23+AKEBONO+9/palette-6/542d71","e-romanian-hijaz-21":"#s=B/uB2_uC3_(E3)_uFs3_uG3_A3_B3_C4_Ds4_E4_Fs4_G4_A4_B4_-_C5_Ds5_E5_uFs5_uG5_uA5_uB5/E+Romanian+Hijaz+21+Yishama+Pantam/between/at-225,315,165,10,140,45,110,70/grid-rim-9.5.4.6.3.7.2.8.1.0/grid-inner-3.2.1.0/703e4f","neotone":"#s=7/(F2)_uAs2_uC3_Cs3_Ds3_F3_G3_Gs3_C4_Ds4_F4_G4_uGs4_uC5_uDs5_uG5/F2+Astronaut+16/palette-2/pair-r49.r51.r53.r55.r56.r60.r63.r65.r67.b46.b48.-.-.b79.b75.b72.b68.-/c759d7","f-sharp-serenity-neotone":"#s=7/uB2_uD3_uE3_(Fs3)_uGs3_A3_B3_Cs4_E4_Fs4_A4_B4_Cs5_E5_uFs5_uA5_uB5_uCs6_uE6/F%23+Serenity/pair-r57.r59.r61.r64.r66.r69.r71.r73.r76.b50.b56.b52.b47.b81.b78.b85.b83.b88/a1ceea"};
+// Compare encoded alternatives within each share segment without changing the route.
+function practiceFragmentIdentity(hash) {
+  if (!hash.startsWith("#s=")) return hash;
+  try {
+    return hash.split("/").map((part, index) => {
+      const encoded = index === 2 ? part.replaceAll("+", " ") : part;
+      return encodeURIComponent(decodeURIComponent(encoded));
+    }).join("/");
+  } catch {
+    return null;
+  }
+}
+
+function publicPracticeContent(hash) {
+  const identity = practiceFragmentIdentity(hash);
+  return Object.keys(WIDGET_PRACTICE_HASHES).find(slug =>
+    practiceFragmentIdentity(WIDGET_PRACTICE_HASHES[slug]) === identity);
+}
+// Inlined into the standalone player, generated chart guides and Main app.
 const WIDGET_CAMPAIGN_FIELDS = ["utm_source", "utm_content", "utm_campaign"];
-function widgetCampaign(url) {
-  const fields = WIDGET_CAMPAIGN_FIELDS.map(key => url.searchParams.getAll(key));
-  if (fields.some(values => values.length !== 1)) return null;
-  const [[source], [content], [campaign]] = fields;
-  if (campaign !== "embed_widget" || (content !== "D Kurd 9" && content !== "D Kurd 10")) return null;
+
+function widgetCampaignHost(host) {
   const domain = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,58}[a-z0-9])$/;
   const reserved = /(^|\.)(localhost|handpantheory\.com|handpan-cards(?:-dev)?\.pages\.dev)$/;
-  if (source !== "unknown" && (source.length > 253 || !domain.test(source) || reserved.test(source))) return null;
+  return host.length <= 253 && domain.test(host) && !reserved.test(host);
+}
+
+function readWidgetCampaign(url) {
+  const { searchParams } = url;
+  const fields = WIDGET_CAMPAIGN_FIELDS.map(key => searchParams.getAll(key));
+  if (fields.some(values => values.length !== 1)) return null;
+  const [[source], [content], [campaign]] = fields;
+  if (campaign !== "embed_widget" || (source !== "unknown" && !widgetCampaignHost(source))) return null;
+  for (const key of searchParams.keys()) {
+    if (/^utm_/i.test(key) && !WIDGET_CAMPAIGN_FIELDS.includes(key)) return null;
+  }
   return { campaign_source: source, campaign_content: content, campaign_name: campaign };
 }
+// widget-campaign end
+function widgetCampaign(url) {
+  const campaign = readWidgetCampaign(url);
+  if (!campaign || url.pathname !== "/") return null;
+  const content = campaign.campaign_content;
+  if (content === "D Kurd 9" || content === "D Kurd 10") return campaign;
+  const published = publicPracticeContent(url.hash);
+  if (published) {
+    if (content !== published) return null;
+    if (url.hash === WIDGET_PRACTICE_HASHES[published] || HPE.share.decode(url.hash.slice(SHARE_PREFIX.length)).ok) {
+      return campaign;
+    }
+    return null;
+  }
+  if (content === "custom-layout" && url.hash.startsWith(SHARE_PREFIX) &&
+      HPE.share.decode(url.hash.slice(SHARE_PREFIX.length)).ok) return campaign;
+  return null;
+}
+
+function consumeWidgetCampaign() {
+  const campaign = widgetCampaign(entryUrl);
+  if (!campaign) return null;
+  for (const key of WIDGET_CAMPAIGN_FIELDS) entryUrl.searchParams.delete(key);
+  history.replaceState(history.state, "", entryUrl.pathname + entryUrl.search + entryUrl.hash);
+  return campaign;
+}
+
+function widgetGuideReferrer() {
+  if (!document.referrer) return {};
+  try {
+    const referrer = new URL(document.referrer);
+    if (referrer.origin !== location.origin) return {};
+    const slug = /^(?:\/[a-z-]+)?\/scales\/([a-z0-9-]+)\/$/.exec(referrer.pathname)?.[1];
+    if (!Object.hasOwn(WIDGET_PRACTICE_HASHES, slug)) return {};
+    const canonical = "/scales/" + slug + "/";
+    if (referrer.pathname === canonical ||
+        Object.values(LOCALIZED_CHART_ROUTES).some(routes => routes[canonical] === referrer.pathname)) {
+      return { page_referrer: referrer.origin + referrer.pathname };
+    }
+  } catch {}
+  return {};
+}
 // page_location omits the query and hash: a #s= payload is a free-text scale string.
-function loadAnalytics() {
+function loadAnalytics(widgetArrival) {
   if (!analyticsAllowed()) return;
   const el = document.createElement("script");
   el.async = true;
@@ -22000,7 +22071,8 @@ function loadAnalytics() {
   gtag("config", GA_MEASUREMENT_ID, {
     page_location: location.origin + location.pathname,
     ui_lang: uiLang(),
-    ...widgetCampaign(new URL(location.href)),
+    ...widgetGuideReferrer(),
+    ...widgetArrival,
   });
   analyticsLoaded = true;
 }
@@ -23100,6 +23172,12 @@ async function syncDeleteAccount() {
     else if (recovered === "failed" || recovered === null) syncSay("sync.err.deleteFailed");
     return;
   }
+  if (sc.refreshing) {
+    clearTimeout(syncDeleteArmed);
+    syncDeleteArmed = null;
+    syncSay("sync.err.deleteFailed");
+    return;
+  }
   syncDeleteOutcome = null;
   if (!syncDeleteArmed) {
     syncDeleteArmed = setTimeout(() => { syncDeleteArmed = null; syncPaint(); }, 6000);
@@ -23631,7 +23709,7 @@ function ftueStartIfEligible(boot) {
 }
 
 /* ---------------- go ---------------- */
-loadAnalytics();
+loadAnalytics(consumeWidgetCampaign());
 sheet.setAttribute("hidden", "");
 // Only a newly migrated legacy selection can be missing. Once the collection
 // exists, its tagged preference is authoritative; immutable recovery bytes must

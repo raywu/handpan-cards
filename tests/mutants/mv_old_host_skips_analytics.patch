@@ -4,12 +4,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -16095,7 +16095,7 @@ function placeMoveBanner() {
+@@ -23226,7 +23226,7 @@ function ftueStartIfEligible(boot) {
  }
  
  /* ---------------- go ---------------- */
--loadAnalytics();
-+if (!MOVE_ON_OLD) loadAnalytics();
+-loadAnalytics(consumeWidgetCampaign());
++if (!MOVE_ON_OLD) loadAnalytics(consumeWidgetCampaign());
  sheet.setAttribute("hidden", "");
  // Only a newly migrated legacy selection can be missing. Once the collection
  // exists, its tagged preference is authoritative; immutable recovery bytes must

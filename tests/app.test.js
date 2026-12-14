@@ -6798,6 +6798,53 @@ describe("discoverability: analytics loader", () => {
     assert.equal(config(noReferrer).campaign_content, "D Kurd 9");
   });
 
+  test("WIDGET-ATTRIBUTION: a published Practice arrival is credited once and preserves the route", () => {
+    const referrer = "https://example.test/de/scales/d-amara-10/?utm_source=PRIVATE#private";
+    const html = '<script>document.referrer=' + JSON.stringify(referrer) + ';</script>' + withGaId(REAL_ID);
+    const tagged = "https://example.test/?lang=de&other=keep&utm_source=maker.example&utm_content=d-amara-10&utm_campaign=embed_widget#deck=d-amara-10";
+    const consumed = "https://example.test/?lang=de&other=keep#deck=d-amara-10";
+    const first = bootGa({ boot: { html, href: tagged } });
+    const config = app => queue(app).find(row => row[0] === "config")[2];
+    assert.equal(config(first).campaign_content, "d-amara-10");
+    assert.equal(config(first).campaign_source, "maker.example");
+    assert.equal(config(first).campaign_name, "embed_widget");
+    assert.equal(config(first).page_location, "https://example.test/");
+    assert.equal(config(first).page_referrer, "https://example.test/de/scales/d-amara-10/");
+    const replay = bootGa({ boot: { html, href: first.get("location.href") } });
+    const credited = [first, replay].map(config).filter(row => row.campaign_name === "embed_widget");
+    assert.equal(credited.length, 1, "one credit across the original landing and reload");
+    assert.equal(first.get("location.href"), consumed);
+    assert.equal(config(replay).campaign_source, undefined);
+    assert.equal(config(replay).page_referrer, "https://example.test/de/scales/d-amara-10/");
+  });
+
+  test("WIDGET-ATTRIBUTION: only an exact public route or valid standalone share can claim its content", () => {
+    const publicShare = "#s=6/(D3)_A3_Bb3_C4_D4_E4_F4_A4_C5/D+INTEGRAL+9/palette-5/81e9f3";
+    const standalone = "#s=6/(D3)_A3_Bb3_C4_D4_E4_F4_G4_A4_C5/D+Kurd+10/palette-7/6d15e5";
+    const referrer = "https://example.test/scales/d-integral-9/?utm_content=PRIVATE";
+    const html = '<script>document.referrer=' + JSON.stringify(referrer) + ';</script>' + withGaId(REAL_ID);
+    const tag = "https://example.test/?utm_source=maker.example&utm_campaign=embed_widget&utm_content=";
+    function config(suffix) {
+      return queue(bootGa({ boot: { html, href: tag + suffix } })).find(row => row[0] === "config")[2];
+    }
+    assert.equal(config("d-integral-9" + publicShare).campaign_content, "d-integral-9");
+    assert.equal(config("custom-layout" + standalone).campaign_content, "custom-layout");
+    const encodedPublicShare = publicShare.replace("INTEGRAL", "%49NTEGRAL");
+    assert.equal(config("d-integral-9" + encodedPublicShare).campaign_content, "d-integral-9");
+    for (const invalid of [
+      "custom-layout" + publicShare, "custom-layout" + encodedPublicShare, "custom-layout#s=broken",
+      "d-integral-9#deck=d-amara-10", "unpublished-chart" + standalone,
+      "d-integral-9&utm_content=d-integral-9" + publicShare,
+      "d-integral-9&utm_medium=wrong" + publicShare,
+    ]) {
+      const result = config(invalid);
+      assert.equal(result.campaign_content, undefined, invalid);
+      assert.equal(result.page_referrer, "https://example.test/scales/d-integral-9/");
+      assert.equal(result.page_location, "https://example.test/");
+      assert.doesNotMatch(JSON.stringify(result), /PRIVATE/);
+    }
+  });
+
   test("the shipped measurement id is G-QTYWB2HSSV", async () => {
     assert.ok(INDEX_HTML().includes(GA_LITERAL));
     assert.strictEqual((INDEX_HTML().match(/G-QTYWB2HSSV/g) || []).length, 1, "the id appears once");

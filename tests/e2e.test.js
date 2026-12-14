@@ -17418,6 +17418,162 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       }, { fullPractice:true });
     });
 
+    test("WIDGET-ATTRIBUTION: real guide Practice visits queue one intercepted analytics receipt", async () => {
+      const appOrigin = "https://widget-app.example";
+      const guide = "/de/scales/d-amara-10/";
+      const first = ".ctas a.open:not(.ghost)";
+      const script = "https://www.googletagmanager.com/gtag/js";
+      const collect = "https://www.google-analytics.com/g/collect";
+      const tags = "utm_source=maker.example&utm_content=d-amara-10&utm_campaign=embed_widget";
+      const requests = [];
+      const errors = [];
+      let heldRelay = null;
+      let holdRelay = true;
+      let heldGuideTail = null;
+      let holdGuideTail = true;
+      const guideTail = "/widget-test-guide-tail.js";
+      const prelude = '<script>Object.defineProperty(navigator, "webdriver", {value:false});</script>';
+      // Capture the shipped config in the real document and serialize only its
+      // landing/referrer and campaign fields over a synthetic collection request.
+      const interceptedTag = `const config = Array.from(window.dataLayer).find(row => row[0] === "config")[2];
+        const payload = new URLSearchParams({dl:config.page_location, dr:config.page_referrer ?? document.referrer});
+        for (const name of ["campaign_source", "campaign_content", "campaign_name"]) {
+          if (config[name]) payload.set(name, config[name]);
+        }
+        fetch(${JSON.stringify(collect)} + "?" + payload, {mode:"no-cors"});`;
+      const fixedBody = (body, html = true) =>
+        [200, html ? "text/html; charset=utf-8" : "application/javascript", body];
+      const fulfill = (requestId, [responseCode, contentType, body]) => b.send("Fetch.fulfillRequest", {
+        requestId, responseCode, responseHeaders: [{name:"Content-Type", value:contentType}],
+        body: Buffer.from(body).toString("base64"),
+      }).catch(error => errors.push(error));
+      const paused = ({ requestId, request }) => {
+        const target = new globalThis.URL(request.url);
+        let response;
+        if (request.url.startsWith(script + "?")) {
+          response = fixedBody(interceptedTag, false);
+        } else if (request.url.startsWith(collect + "?")) {
+          requests.push(Object.fromEntries(target.searchParams));
+          response = [204, "text/plain", ""];
+        } else if (target.origin === appOrigin && target.pathname === guideTail) {
+          response = fixedBody("", false);
+          if (holdGuideTail) {
+            heldGuideTail = [requestId, response];
+            return;
+          }
+        } else if (target.origin === appOrigin && target.pathname === "/scales/widget-campaign.js") {
+          response = fixedBody(fs.readFileSync(path.join(REPO, target.pathname), "utf8"), false);
+          if (holdRelay) {
+            heldRelay = [requestId, response];
+            return;
+          }
+        } else if (target.origin === appOrigin && target.pathname === "/") {
+          response = fixedBody(fs.readFileSync(path.join(REPO, "index.html"), "utf8").replace("<head>", "<head>" + prelude));
+        } else if (target.origin === appOrigin && (target.pathname === guide || target.pathname === "/scales/d-amara-10/")) {
+          let html = fs.readFileSync(path.join(REPO, target.pathname, "index.html"), "utf8");
+          if (holdGuideTail && target.pathname === guide) {
+            html = html.replace("</body>", '<script src="' + guideTail + '"></script></body>');
+          }
+          response = fixedBody(html);
+        } else {
+          response = [404, "text/plain", ""];
+        }
+        return fulfill(requestId, response);
+      };
+      const waitReceipt = async count => {
+        for (let attempt = 0; attempt < 80 && requests.length < count; attempt++) await sleep(50);
+        assert.equal(requests.length, count);
+        assert.deepEqual(errors, []);
+      };
+      const clickPractice = async () => {
+        await b.eval(`document.querySelector(${JSON.stringify(first)}).scrollIntoView({block:"center"});`);
+        await b.click(first);
+      };
+      const safe = { dl: appOrigin + "/", dr: appOrigin + guide };
+      const arrival = { ...safe, campaign_source: "maker.example",
+        campaign_content: "d-amara-10", campaign_name: "embed_widget" };
+      try {
+        b.on("Fetch.requestPaused", paused);
+        await b.send("Fetch.enable", { patterns: [
+          { urlPattern: appOrigin + "/*" }, { urlPattern: "*://*googletagmanager.com/*" },
+          { urlPattern: "*://*google-analytics.com/*" },
+        ] });
+        await b.send("Network.setBlockedURLs", {urls:b.blockedUrls.filter(url =>
+          !/googletagmanager\.com|google-analytics\.com/.test(url))});
+        const guideURL = appOrigin + guide + "?" + tags + "&other=PRIVATE_GUIDE";
+        await b.send("Page.navigate", { url: guideURL });
+        try {
+          for (let attempt = 0; attempt < 80 && !heldRelay; attempt++) await sleep(50);
+          assert.ok(heldRelay, "the guide requested its relay");
+          await b.waitFor('document.querySelector("section.scale h2") !== null');
+          await sleep(150);
+          assert.equal(await b.eval(`return !!document.querySelector(${JSON.stringify(first)});`), false,
+            "Practice cannot be activated before the delayed relay installs its handler");
+        } finally {
+          holdRelay = false;
+          if (heldRelay) await fulfill(...heldRelay);
+        }
+        try {
+          for (let attempt = 0; attempt < 80 && !heldGuideTail; attempt++) await sleep(50);
+          assert.ok(heldGuideTail, "the guide requested the held parser dependency");
+          await b.waitFor(`document.querySelector(${JSON.stringify(first)}) !== null`, { label: "the streamed Practice link" });
+          assert.equal(await b.eval("return document.readyState"), "loading");
+          const readyHref = await b.eval(`return document.querySelector(${JSON.stringify(first)}).href;`);
+          assert.equal(new globalThis.URL(readyHref).searchParams.get("utm_source"), "maker.example",
+            "the rendered href can be opened by the browser before page load or activation");
+        } finally {
+          holdGuideTail = false;
+          if (heldGuideTail) await fulfill(...heldGuideTail);
+        }
+        await b.waitFor(`location.pathname === ${JSON.stringify(guide)} && document.readyState === "complete"`);
+        assert.equal(await b.eval('return window.dataLayer === undefined;'), true);
+        assert.deepEqual(await b.eval(`return [...document.querySelectorAll("a")]
+          .filter(link => !link.matches(${JSON.stringify(first)}) && link.href.includes("utm_"))
+          .map(link => link.href);`), []);
+        assert.deepEqual(requests, []);
+        const locale = await b.eval(`return document.querySelector('link[rel="alternate"][hreflang="en"]').href;`);
+        const localePath = new globalThis.URL(locale);
+        assert.equal(localePath.pathname, "/scales/d-amara-10/");
+        assert.equal(localePath.search, "");
+        await b.send("Page.navigate", { url: appOrigin + localePath.pathname });
+        await b.waitFor('location.pathname === "/scales/d-amara-10/" && document.readyState === "complete"');
+        assert.deepEqual(requests, []);
+        await b.send("Page.navigate", { url: guideURL });
+        await b.waitFor(`location.pathname === ${JSON.stringify(guide)} && document.readyState === "complete"`);
+        await clickPractice();
+        await b.waitFor('location.pathname === "/" && location.hash === "#deck=d-amara-10" && !location.search.includes("utm_")');
+        await waitReceipt(1);
+        assert.deepEqual(requests[0], arrival);
+        assert.equal(await b.eval("return location.search;"), "?lang=de");
+        await b.send("Page.reload");
+        await waitReceipt(2);
+        assert.deepEqual(requests[1], safe);
+        await b.eval("history.back();");
+        await b.waitFor(`location.pathname === ${JSON.stringify(guide)}`);
+        await b.eval("history.forward();");
+        await b.waitFor('location.pathname === "/" && location.hash === "#deck=d-amara-10" && !location.search.includes("utm_")');
+        assert.equal(requests.filter(request => request.campaign_name === "embed_widget").length, 1);
+        const beforeNewClick = requests.length;
+        await b.send("Page.navigate", { url: guideURL + "&utm_source=poison.example" });
+        await b.waitFor('new URL(location.href).searchParams.getAll("utm_source").length === 2 && document.readyState === "complete"');
+        await clickPractice();
+        await waitReceipt(beforeNewClick + 1);
+        assert.deepEqual(requests.at(-1), safe);
+        assert.equal(requests.filter(request => request.campaign_name === "embed_widget").length, 1);
+        await b.send("Page.navigate", { url: guideURL });
+        await b.waitFor(`location.pathname === ${JSON.stringify(guide)} && document.readyState === "complete"`);
+        await clickPractice();
+        await waitReceipt(beforeNewClick + 2);
+        assert.deepEqual(requests.at(-1), arrival);
+        assert.equal(requests.filter(request => request.campaign_name === "embed_widget").length, 2);
+      } finally {
+        await b.send("Network.setBlockedURLs", { urls:b.blockedUrls });
+        await b.send("Fetch.disable");
+        b.off("Fetch.requestPaused", paused);
+        await freshLoad();
+      }
+    });
+
     test("EMBED: copied all-scale placements fit in sandboxed HTTPS frames", async () => {
       await withSandboxedScaleEmbed(async ({ preview, playerOrigin, inPlayer, paste }) => {
         const installedLayout = src => inPlayer(src, async () => {
@@ -17447,7 +17603,11 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
             assert.equal(pasted.width, width);
             assert.equal(pasted.lang, "zh-Hant");
             assert.ok(pasted.footer.bottom <= pasted.height);
-            assert.equal(pasted.href, playerOrigin + "/scales/d-kurd-10/");
+            const destination = new globalThis.URL(pasted.href);
+            assert.equal(destination.origin + destination.pathname, playerOrigin + "/scales/d-kurd-10/");
+            assert.deepEqual([...destination.searchParams], [
+              ["utm_source", "unknown"], ["utm_content", "d-kurd-10"], ["utm_campaign", "embed_widget"],
+            ]);
             assert.equal(pasted.height, placement === "above" ? 580 : 590);
             assert.ok(placement === "above" ? pasted.group.bottom <= pasted.card.top :
               pasted.card.bottom <= pasted.group.top && pasted.group.bottom <= pasted.controls.top);

@@ -1510,6 +1510,22 @@ for (const response of [400, 200]) {
   });
 }
 
+test("ND-ACCOUNT-DELETE waits until credentials finish rotating", { timeout: 6000 }, async () => {
+  const { main } = await accountWithSidecar();
+  const usable = main.snapshot();
+  const pending = { ...usable, refreshing: "pending-rotation" };
+  main.replace(pending);
+  await main.app.getAsync("syncDeleteAccount()");
+  assert.equal(main.app.get("Boolean(syncDeleteArmed)"), false,
+    "a pending credential refresh must not arm account deletion");
+  assert.deepEqual(main.snapshot(), pending);
+  assert.equal(main.calls.filter(call => call.route === accountDelete).length, 0);
+  main.replace({ ...usable, access: "rotated", refresh: "rotated-refresh" });
+  await main.app.getAsync("syncDeleteAccount()");
+  assert.equal(main.app.get("Boolean(syncDeleteArmed)"), true,
+    "a current login can begin a new confirmation");
+});
+
 test("ND-ACCOUNT-DELETE-unknown retires only the stranded local session", { timeout: 6000 }, async () => {
   const { main } = await accountWithSidecar({ ...accountSidecar(), deleting: "stranded-attempt" });
   await main.app.getAsync("syncDeleteAccount()");

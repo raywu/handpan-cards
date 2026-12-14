@@ -155,6 +155,17 @@
   flashcards.addEventListener("click", () => selectPracticeMode("flashcards"));
   progression.addEventListener("click", () => selectPracticeMode("progression"));
 
+  function widgetReferrerHost() {
+    if (window.parent === window || !document.referrer) return "unknown";
+    try {
+      const referrer = new URL(document.referrer);
+      const host = referrer.hostname.replace(/\.$/, "");
+      if ((referrer.protocol === "https:" || referrer.protocol === "http:") &&
+          host !== location.hostname.replace(/\.$/, "") && widgetCampaignHost(host)) return host;
+    } catch {}
+    return "unknown";
+  }
+
   function showFooter(tuning) {
     const link = element("snapshot-practice");
     showAttribution(tuning?.brand);
@@ -170,6 +181,12 @@
     if (!coBranded && !unbranded) return;
     const url = new URL(tuning.practicePath, location.origin);
     if (url.pathname === "/" && tuning.lang !== "en") url.searchParams.set("lang", tuning.lang);
+    const content = url.pathname === "/"
+      ? publicPracticeContent(url.hash) || "custom-layout"
+      : url.pathname.split("/")[2];
+    url.searchParams.set("utm_source", widgetReferrerHost());
+    url.searchParams.set("utm_content", content);
+    url.searchParams.set("utm_campaign", "embed_widget");
     link.href = url.href;
     link.lang = coBranded ? "en" : tuning.lang;
     hint.lang = tuning.lang;

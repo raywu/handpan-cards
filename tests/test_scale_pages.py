@@ -157,6 +157,7 @@ class Page(HTMLParser):
         self.attrs = []
         self.links = {}
         self.scripts = []
+        self.external_scripts = []
         self._section = None
         self._style = 0
         self._script = None
@@ -172,7 +173,10 @@ class Page(HTMLParser):
             self._style += 1
         if tag == "script":
             self._script = [a.get("type"), ""]
-            self.scripts.append(self._script)
+            if "src" in a:
+                self.external_scripts.append(a)
+            else:
+                self.scripts.append(self._script)
         if tag == "section" and a.get("id"):
             self._section = a["id"]
             self.links[self._section] = []
@@ -622,7 +626,7 @@ class ScalePagesTest(unittest.TestCase):
                 for label in labels:
                     self.assertRegex(label, r"^[A-G]\S* chord card: ([A-G][#b]?\d ?)+$")
 
-    def test_scripts_are_the_json_ld_block_and_the_one_swipe_script(self):
+    def test_scripts_are_the_json_ld_swipe_and_widget_campaign(self):
         for slug in ROWS:
             html = html_of(slug)
             p = Page(html)
@@ -630,6 +634,9 @@ class ScalePagesTest(unittest.TestCase):
                 self.assertEqual([s[0] for s in p.scripts], ["application/ld+json", None])
                 script = gen.NEOTONE_SWIPE_JS if slug == "e-amara-20" else gen.SWIPE_JS
                 self.assertEqual(p.scripts[1][1], script)
+                self.assertEqual(p.external_scripts, [
+                    {"src": "/scales/widget-campaign.js"},
+                ])
                 tail = "<script>" + script + "</script>\n</main>\n</body>\n</html>\n"
                 self.assertTrue(html.endswith(tail))
                 self.assertEqual(html.count("<script>"), 1)
@@ -739,11 +746,11 @@ class StepperTest(unittest.TestCase):
                 self.assertIn('for="p2">PREV', navs[2])
                 self.assertIn('for="p1">NEXT', navs[2])
 
-    def test_only_two_scripts_and_the_light_dom_progression_line_stays(self):
+    def test_only_one_executable_inline_script_and_the_light_dom_progression_line_stays(self):
         for slug in ROWS:
             html = html_of(slug)
             with self.subTest(page=slug):
-                self.assertEqual(html.count("<script"), 2)
+                self.assertEqual(html.count("<script>"), 1)
                 self.assertIn("Starter progression:", html)
 
 
@@ -858,7 +865,10 @@ class SwipeScriptTest(unittest.TestCase):
                     added = '<li><a href="/scales/e-romanian-hijaz-21/">E Romanian Hijaz 21 handpan chords</a></li>'
                     marker = '<h2>Related scales</h2>\n<ul class="rel">\n'
                     before = before.replace(marker, marker + added + "\n").replace("\n" + prior, "")
-                self.assertEqual(self.without_card_css(page.replace(s, "", 1)), self.without_card_css(before))
+                campaign = '<script src="/scales/widget-campaign.js"></script>\n'
+                self.assertEqual(page.count(campaign), 1)
+                page = page.replace(campaign, "", 1).replace(s, "", 1)
+                self.assertEqual(self.without_card_css(page), self.without_card_css(before))
 
     def test_the_card_css_copies_the_apps_values(self):
         app = re.sub(r"\s+", " ", read("index.html"))

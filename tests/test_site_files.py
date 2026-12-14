@@ -138,6 +138,11 @@ class GuideHTML(HTMLParser):
 
 
 class SiteFilesTest(unittest.TestCase):
+    def test_widget_campaign_generated_asset_is_current(self):
+        result = subprocess.run([sys.executable, "tools/gen_scale_page.py", "--sync-widget-campaign", "--check"],
+                                cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_robots_allows_everything(self):
         lines = [l.strip() for l in read("robots.txt").splitlines()]
         self.assertIn("User-agent: *", lines)
@@ -249,7 +254,7 @@ class SiteFilesTest(unittest.TestCase):
                 for f in tracked_files():
                     if f.startswith(d + "/") and "dots" not in Path(f).parts:
                         expected.add(f)
-            expected |= CUSTOM_SCALE_PAGES | HIJAZ_21_PAGES | HIJAZ_21_COPY
+            expected |= CUSTOM_SCALE_PAGES | HIJAZ_21_PAGES | HIJAZ_21_COPY | {"scales/widget-campaign.js"}
             has_dots = (Path(ROOT) / "dots").is_dir()
             if has_dots:
                 route_fixture = Path(ROOT) / "tests/fixtures/note_dots_routes.txt"
