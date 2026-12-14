@@ -1,0 +1,11 @@
+# kills: WIDGET-ATTRIBUTION: generated guides forward a matching tuple to Practice only
+# suite: node --test --test-name-pattern ^WIDGET-ATTRIBUTION:.generated.guides.forward.a.matching.tuple.to.Practice.only$ tests/embed_snapshot_player.test.js
+# Deferring installation lets a Practice activation race the campaign relay.
+diff --git a/de/scales/d-amara-10/index.html b/de/scales/d-amara-10/index.html
+--- a/de/scales/d-amara-10/index.html
++++ b/de/scales/d-amara-10/index.html
+@@ -115,3 +115,3 @@
+ </div></div>
+-<script src="/scales/widget-campaign.js"></script>
++<script defer src="/scales/widget-campaign.js"></script>
+ <div class="ctas"><a class="open" href="/?lang=de#deck=d-amara-10">D Amara 10 üben</a><a class="open ghost" href="/?lang=de#add">Eigene Skala hinzufügen</a></div>

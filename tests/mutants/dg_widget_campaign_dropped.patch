@@ -3,11 +3,11 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -20714,7 +20714,6 @@
-   gtag("config", GA_MEASUREMENT_ID, {
+@@ -22071,7 +22071,6 @@ function loadAnalytics(widgetArrival) {
      page_location: location.origin + location.pathname,
      ui_lang: uiLang(),
--    ...widgetCampaign(new URL(location.href)),
+     ...widgetGuideReferrer(),
+-    ...widgetArrival,
    });
    analyticsLoaded = true;
  }
