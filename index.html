@@ -14117,7 +14117,15 @@ async function initializeSavedDurable(locks, signal) {
           return migrated;
         });
       });
-    }catch(e){if(!callbackEntered)return initializeSavedSession(savedFailure("lock","session-only-initialization"),snapshot.present?staged:null);return savedProtect(savedFailure("storage","initialization-refused"),snapshot.raw);}
+    } catch (error) {
+      if (!callbackEntered) {
+        if (signal?.aborted && error?.name === "AbortError") {
+          return savedFailure("lock", "initialization-aborted");
+        }
+        return initializeSavedSession(savedFailure("lock", "session-only-initialization"), snapshot.present ? staged : null);
+      }
+      return savedProtect(savedFailure("storage", "initialization-refused"), snapshot.raw);
+    }
     if(committed===SAVED_RETRY)continue;
     if(!committed.ok)return savedProtect(committed,snapshot.raw);
     savedDatabase=opened.db;adopted=true;savedMode="durable";savedIssue=null;
@@ -23340,9 +23348,17 @@ async function noteDotsSendCode(email, isCurrent, resend = false) {
       if (typeof AbortController !== "function") return { kind: "unavailable" };
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 1500);
+      const initialization = initializeSavedCollection(controller.signal);
       let initialized;
-      try { initialized = await initializeSavedCollection(controller.signal); }
-      finally { clearTimeout(timer); }
+      try { initialized = await initialization; }
+      finally {
+        clearTimeout(timer);
+        // A Send can time out while waiting for the current lock request, including after an aborted recheck.
+        // Clear only its memo so Retry remains read-only and a fresh Send can initialize.
+        if (initialized?.detail === "initialization-aborted" && savedInitialization === initialization) {
+          savedInitialization = null;
+        }
+      }
       if (!current()) return { kind: "stale" };
       if (initialized?.persistence !== "durable" || initialized.published !== true) return { kind: "unavailable" };
     }
