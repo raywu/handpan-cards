@@ -3,12 +3,12 @@
 diff --git a/tools/check_note_dots_publish.py b/tools/check_note_dots_publish.py
 --- a/tools/check_note_dots_publish.py
 +++ b/tools/check_note_dots_publish.py
-@@ -119,7 +119,7 @@
-     if files.keys() - expected:
-         raise ValueError(f"unapproved files: {', '.join(sorted(files.keys() - expected))}")
-     for name, content in html.items():
--        require_noindex(name, content)
-+        pass
+@@ -129,7 +129,7 @@
+             if any({"noindex", "none"} & values for values in robots_directives(content)):
+                 raise ValueError(f"unexpected noindex robots directive in {name}")
+         else:
+-            require_noindex(name, content)
++            pass
      return sorted(expected)
  
  

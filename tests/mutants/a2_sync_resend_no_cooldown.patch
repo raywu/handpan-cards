@@ -16,4 +16,4 @@ diff --git a/index.html b/index.html
 +const syncCeilMinute = ms => ms;
  let syncHolder = false, syncLockAsked = false, syncRunning = null, syncQueued = null, syncTimer = null, syncLastPull = 0;
  let syncLockId = 0, syncLockAbort = null, syncRelease = null, syncReleaseAfter = false, syncEpoch = 0;
- let syncDirtySince = 0, syncStale = false, syncStaleTimer = null;
+ let syncCommitWake = null;

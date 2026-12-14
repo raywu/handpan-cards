@@ -88,6 +88,7 @@ function harness(options = {}) {
       boxes[index].checked = checked;
       await boxes[index].dispatch("change");
     },
+    adopt(nextSession) { session = nextSession; },
     replace(nextSession, nextEnrollment = read()) {
       session = nextSession;
       enrollment = nextEnrollment;
@@ -325,6 +326,29 @@ test("unavailable account cannot send a code or read or save choices", async () 
   assert.deepEqual(page.calls, [["session"]]);
 });
 
+test("expiry after local adoption returns through read-only Account recovery", async () => {
+  const identity = barrier();
+  const originalNow = Date.now;
+  let now = 1_000;
+  Date.now = () => now;
+  try {
+    const page = harness({query: "?size=compact-24", send: () => ({kind: "sent", expiresAt: 2_000}),
+      verify: () => identity.pending});
+    await settle();
+    await page.send();
+    const verify = page.verify();
+    await settle();
+    page.adopt(eligible());
+    now = 2_000;
+    identity.release({kind: "stale"});
+    await verify;
+    assert.deepEqual(page.calls.map(([name]) => name), ["session", "send", "verify", "session", "read"]);
+    assert.deepEqual(page.saveCalls(), []);
+    assert.equal(page.at("inline-resend").hidden, true);
+    assert.equal(page.at("join").textContent, "Join waitlist");
+  } finally { Date.now = originalNow; }
+});
+
 test("an expired intent cannot dispatch enrollment after the verified account read", async () => {
   const enrollment = barrier();
   const originalNow = Date.now;
@@ -400,9 +424,9 @@ test("all 32 product routes keep their locale navigation and isolate the interac
     for (const tail of ["", "compact-24/", "large-72/", "waitlist/"]) {
       const route = dataPath(product + tail + "index.html");
       const html = fs.readFileSync(route, "utf8");
-      assert.match(html, /<meta name="robots" content="noindex">/, route);
       assert.doesNotMatch(html, /waitlist-mock|preview-name|example\.test|\.chatgpt\.site|waitlist-dialog/, route);
       if (tail === "waitlist/") {
+        assert.doesNotMatch(html, /<meta name="robots"/i, route);
         assert.match(html, /<html[^>]* data-note-dots-account>/, route);
         assert.match(html, /(?:<!-- NOTE_DOTS_ACCOUNT_RUNTIME -->|<script data-note-dots-account-sha256="[a-f0-9]{64}">)[\s\S]*?<script defer src="\/dots\/waitlist\.js">/, route);
         assert.match(html, /id="inline-code"[^>]*autocomplete="one-time-code"/, route);
@@ -415,6 +439,7 @@ test("all 32 product routes keep their locale navigation and isolate the interac
         names.add(copy.send);
         removals.add(copy.removed);
       } else {
+        assert.match(html, /<meta name="robots" content="noindex">/, route);
         assert.doesNotMatch(html, /data-note-dots-account|\/dots\/waitlist\.js/, route);
         const size = tail.slice(0, -1);
         assert.ok(html.includes('href="/' + product + "waitlist/" + (size ? "?size=" + size : "") + '"'), route);

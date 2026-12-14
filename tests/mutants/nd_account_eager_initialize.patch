@@ -4,12 +4,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -23200,7 +23200,7 @@ async function noteDotsSession() {
+@@ -23309,7 +23309,7 @@ async function noteDotsSession() {
    if (!current()) return { kind: "stale" };
    const sidecar = syncSidecar();
    if (eligible === "unavailable" || !sidecar) return { kind: "unavailable" };
 -  if (sidecar.raw === null) return { kind: "signed-out" };
 +  if (sidecar.raw === null) { await initializeSavedCollection(); return { kind: "signed-out" }; }
-   const scope = syncScope();
-   if (!scope) return { kind: "unavailable" };
-   const token = await syncToken(scope, current, noteDotsSavedEligibility);
+   if (sidecar.sidecar?.refreshing || sidecar.sidecar?.deleting) {
+     await syncRecoverRetired();
+     if (noteDotsLive && syncSidecar()?.raw === null) return { kind: "signed-out" };

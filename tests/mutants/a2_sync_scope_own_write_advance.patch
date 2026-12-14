@@ -5,10 +5,10 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -22528,7 +22528,7 @@ async function syncWrite(scope, change, requireCredentials = null) {
+@@ -22557,7 +22557,7 @@ async function syncWrite(scope, change, requireCredentials = null) {
      if (!syncMatch(scope, current) || (requireCredentials && !syncSameCredentials(requireCredentials, current.sidecar))) return undefined;
      return change(current.sidecar);
-   });
+   }, null, () => { scope.commitWaitExpired = true; });
 -  if (committed) syncUpdateScope(scope, committed);
 +  if (committed) scope.sidecar = committed.sidecar;
    return committed?.sidecar || null;

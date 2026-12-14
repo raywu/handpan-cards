@@ -320,7 +320,7 @@ function run() {
     await b.eval(`window.__orig = window.__orig || window.fetch; window.__gated = 0; window.fetch = function (u, o) { if (String(u).indexOf(${JSON.stringify(frag)}) >= 0) return new Promise(function (res) { window.__gate = function () { res(window.__orig(u, o)); }; window.__gated++; }); return window.__orig(u, o); };`);
   };
   const releaseGate = () => b.eval(`window.__gate(); window.fetch = window.__orig;`);
-  const failFetch = (frag, status) => b.eval(`window.__orig = window.__orig || window.fetch; window.fetch = function (u, o) { if (String(u).indexOf(${JSON.stringify(frag)}) >= 0) return Promise.resolve({ status: ${status}, ok: false, json: function () { return Promise.resolve(null); } }); return window.__orig(u, o); };`);
+  const failFetch = (frag, status, body = null) => b.eval(`window.__orig = window.__orig || window.fetch; window.fetch = function (u, o) { if (String(u).indexOf(${JSON.stringify(frag)}) >= 0) return Promise.resolve({ status: ${status}, ok: false, json: function () { return Promise.resolve(${JSON.stringify(body)}); } }); return window.__orig(u, o); };`);
   const restoreFetch = () => b.eval(`if (window.__orig) window.fetch = window.__orig;`);
 
   test("polish: signed out the entry says Sign in and the email step has one primary Send code", async () => {
@@ -641,7 +641,7 @@ function run() {
   test("polish: a failed account deletion says so, keeps the session and local scales", async () => {
     await signedSynced();
     const entries = await b.eval(`return savedState.entries.length;`);
-    await failFetch("delete_my_account", 500);
+    await failFetch("delete_my_account", 400, { code: "P0001", message: "not authenticated" });
     await b.click("#sync-delete");
     await b.waitFor(`!!syncDeleteArmed`, { label: "armed" });
     await b.click("#sync-delete");

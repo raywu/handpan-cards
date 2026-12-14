@@ -14818,9 +14818,10 @@ describe("sync store safety", () => {
     assert.deepStrictEqual([...new Set([...source.matchAll(/\bsavedMode\s*=\s*["']([^"']+)["']/g)].map(m=>m[1]))].sort(),["durable","protected","session","starting"]);
     assert.strictEqual((region.match(/syncFetch\("\/rest\/v1\/rpc\/push_scales"/g)||[]).length,1);
     assert.strictEqual((region.match(/\bsyncApply\(/g)||[]).length,3);
-    assert.strictEqual((region.match(/\bsyncKick\(/g)||[]).length,8);
+    assert.strictEqual((region.match(/\bsyncKick\(/g)||[]).length,9);
     assert.strictEqual((region.match(/\bsyncCycle\(/g)||[]).length,2);
-    assert.match(region,/async function syncCycle\(pull\)[\s\S]*?syncScope\(/);
+    assert.match(region,/const scope = syncScope\(\);\s*syncRunning = syncCycle\(pull, scope\)/);
+    assert.match(region,/syncKick\(true, false\)/);
     assert.match(region,/function syncScope\([^)]*\)[\s\S]*?syncStoreToken\(/);
     assert.match(region,/await syncPull\(scope\);\s*if \(!syncStill\(scope\)\) return;/);
     assert.match(region,/await syncPush\(scope\);\s*if \(!syncStill\(scope\)\) return;/);

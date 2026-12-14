@@ -5,12 +5,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -22476,7 +22476,7 @@ function syncSameLogin(a, b) {
+@@ -22480,7 +22480,7 @@ function syncSameLogin(a, b) {
  }
  const syncSameCredentials = (a, b) => syncSameLogin(a, b) && a.access === b.access && a.refresh === b.refresh;
- function syncMatch(scope, current) {
+ function syncMatch(scope, current, allowRefresh = false) {
 -  return scope && !scope.invalid && scope.storeToken === syncStoreToken() &&
 +  return scope && !scope.invalid &&
-     syncSameLogin(scope.sidecar, current?.sidecar) && scope.sidecar.deleting === current.sidecar.deleting;
+     syncSameLogin(scope.sidecar, current?.sidecar) && scope.sidecar.deleting === current.sidecar.deleting &&
+     (allowRefresh || scope.sidecar.refreshing === current.sidecar.refreshing);
  }
- function syncUpdateScope(scope, current) {

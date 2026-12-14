@@ -345,7 +345,17 @@ function mountWaitlist({window, document, account}) {
     const result = await invoke(() => account.verifyCode(intent.email, digits, () => current() && !expired()));
     if (!current()) return;
     busy = "";
-    if (expired() || result?.kind === "expired") return expire();
+    if (expired()) {
+      const session = await invoke(() => account.session());
+      if (!current()) return;
+      if (session?.kind === "signed-out") return expire();
+      if (!ready(session)) return recoverAfterScopeLoss();
+      // A locally adopted Account can be read, but this intent can no longer
+      // enroll it automatically.
+      reset();
+      return readRow(session, stillCurrent());
+    }
+    if (result?.kind === "expired") return expire();
     if (ready(result)) {
       if (result.email.toLowerCase() !== intent.email.toLowerCase()) return recoverAfterScopeLoss();
       return readRow(result, current, intent);

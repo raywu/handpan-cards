@@ -22416,6 +22416,7 @@ const SYNC_ENTRY_ERRS = ["sync.err.cap", "sync.err.rate"];
 const syncCeilMinute = ms => Math.ceil(ms / 60000) * 60000;
 let syncHolder = false, syncLockAsked = false, syncRunning = null, syncQueued = null, syncTimer = null, syncLastPull = 0;
 let syncLockId = 0, syncLockAbort = null, syncRelease = null, syncReleaseAfter = false, syncEpoch = 0;
+let syncCommitWake = null;
 let syncDirtySince = 0, syncStale = false, syncStaleTimer = null;
 const SYNC_STALE_MS = 10000;
 let syncStep = "email", syncEmail = "", syncResendAt = 0, syncResendTimer = null, syncDeleteArmed = null;
@@ -22436,8 +22437,10 @@ function syncSidecar() {
 }
 const syncLoad = () => syncSidecar()?.sidecar || null;
 function syncPatch(userId, change) {
-  const scope = syncScope();
-  return scope && scope.sidecar.userId === userId ? syncWrite(scope, change) : null;
+  const scope = syncScope(true);
+  if (!scope || scope.sidecar.deleting || scope.sidecar.userId !== userId) return null;
+  return syncCommit(current => syncMatch(scope, current, true) ? change(current.sidecar) : undefined)
+    .then(result => result?.sidecar || null);
 }
 async function syncFetch(path, options = {}) {
   const ctl = typeof AbortController === "function" ? new AbortController() : null;
@@ -22463,7 +22466,8 @@ function syncStoreToken() {
 const syncActive = () => syncStoreToken() !== null;
 function syncScope(includeRetiring = false) {
   const storeToken = syncStoreToken(), current = syncSidecar();
-  if (storeToken === null || !current?.sidecar || (current.sidecar.deleting && !includeRetiring)) return null;
+  if (storeToken === null || !current?.sidecar ||
+      (!includeRetiring && (current.sidecar.deleting || current.sidecar.refreshing))) return null;
   return { storeToken, collectionId: savedState.collectionId, expectedRaw: current.raw, sidecar: current.sidecar, invalid: false, epoch: syncEpoch };
 }
 const syncHalted = scope => scope.epoch !== syncEpoch;
@@ -22475,9 +22479,10 @@ function syncSameLogin(a, b) {
   return a.access === b.access && a.refresh === b.refresh && (a.first || !b.first);
 }
 const syncSameCredentials = (a, b) => syncSameLogin(a, b) && a.access === b.access && a.refresh === b.refresh;
-function syncMatch(scope, current) {
+function syncMatch(scope, current, allowRefresh = false) {
   return scope && !scope.invalid && scope.storeToken === syncStoreToken() &&
-    syncSameLogin(scope.sidecar, current?.sidecar) && scope.sidecar.deleting === current.sidecar.deleting;
+    syncSameLogin(scope.sidecar, current?.sidecar) && scope.sidecar.deleting === current.sidecar.deleting &&
+    (allowRefresh || scope.sidecar.refreshing === current.sidecar.refreshing);
 }
 function syncUpdateScope(scope, current) {
   scope.expectedRaw = current.raw;
@@ -22492,13 +22497,13 @@ function syncStill(scope, allowBookkeeping = false) {
   if (scope) scope.invalid = true;
   return false;
 }
-async function syncShortLock(name, work) {
+async function syncShortLock(name, work, onTimeout) {
   let timer;
   try {
     const locks = navigator.locks;
     if (typeof locks?.request !== "function" || typeof AbortController !== "function") return null;
     const controller = new AbortController();
-    timer = setTimeout(() => controller.abort(), 1500);
+    timer = setTimeout(() => { controller.abort(); onTimeout?.(); }, 1500);
     return await locks.request(name, { signal: controller.signal }, () => {
       clearTimeout(timer);
       return work();
@@ -22508,8 +22513,8 @@ async function syncShortLock(name, work) {
 }
 // A commit callback is synchronous. Provider calls and all other locks stay
 // outside this callback. The credential lock may enclose a sidecar commit.
-function syncCommit(change) {
-  return syncShortLock(SYNC_COMMIT_LOCK, () => {
+function syncCommit(change, fence = null, onTimeout) {
+  const commit = () => {
     const current = syncSidecar();
     if (!current) return null;
     const next = change(current);
@@ -22521,13 +22526,37 @@ function syncCommit(change) {
     const raw = JSON.stringify(next);
     localStorage.setItem(SYNC_KEY, raw);
     return { raw, sidecar: next };
-  });
+  };
+  const commitFenced = async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1500);
+    let adoption = null;
+    try {
+      // The readonly transaction excludes writers to this store until the
+      // synchronous sidecar commit has finished.
+      await savedTransaction(fence.db, "readonly", snapshot => {
+        const staged = stageSavedSnapshot(snapshot);
+        if (staged.ok && !staged.envelope.migration.temporary && staged.envelope.collectionId === fence.collectionId)
+          adoption = commit();
+        return { ok: true };
+      }, controller.signal);
+      return adoption;
+    } finally { clearTimeout(timer); }
+  };
+  return syncShortLock(SYNC_COMMIT_LOCK, fence ? commitFenced : commit, onTimeout);
+}
+function syncCancelCommitWake() {
+  const wait = syncCommitWake;
+  if (!wait) return;
+  syncCommitWake = null;
+  clearTimeout(wait.timer);
+  wait.controller.abort();
 }
 async function syncWrite(scope, change, requireCredentials = null) {
   const committed = await syncCommit(current => {
     if (!syncMatch(scope, current) || (requireCredentials && !syncSameCredentials(requireCredentials, current.sidecar))) return undefined;
     return change(current.sidecar);
-  });
+  }, null, () => { scope.commitWaitExpired = true; });
   if (committed) syncUpdateScope(scope, committed);
   return committed?.sidecar || null;
 }
@@ -22587,12 +22616,22 @@ function syncLiveMessage(sc) {
 let syncRetiring = null;
 async function syncDrop(note, scope = syncScope()) {
   if (!scope) return false;
+  syncCancelCommitWake();
   syncEpoch++;
   syncRetiring = scope.sidecar;
   try { return await syncRemove(scope, note); }
   finally { syncRetiring = null; }
 }
 const syncUsableAccess = sc => sc?.access && sc.accessExp > Date.now() + 30000;
+async function syncRecoverRetired() {
+  const scope = syncScope(true);
+  if (!scope || (!scope.sidecar.refreshing && !scope.sidecar.deleting)) return;
+  await syncShortLock(SYNC_CREDENTIAL_LOCK, async () => {
+    // Only a lock owner can establish that the earlier transition is no
+    // longer active. A newer login or completed rotation wins over cleanup.
+    if (syncStill(scope, true)) await syncRemove(scope, "sync.err.signedOut");
+  });
+}
 async function syncToken(scope = syncScope(), isCurrent = () => true, checkStore = null) {
   const eligible = () => isCurrent() && syncStill(scope, true) && !syncHalted(scope) && !syncSameLogin(scope.sidecar, syncRetiring);
   if (!eligible()) return null;
@@ -22601,18 +22640,24 @@ async function syncToken(scope = syncScope(), isCurrent = () => true, checkStore
     if (!eligible()) return null;
     const sc = scope.sidecar;
     if (syncUsableAccess(sc)) return sc.access;
+    const refreshing = savedCryptoId(new Set());
+    if (!refreshing || !await syncWrite(scope, latest => ({ ...latest, refreshing }), sc)) return null;
     const r = await syncFetch("/auth/v1/token?grant_type=refresh_token", { method: "POST", body: { refresh_token: sc.refresh } });
     if (checkStore) await checkStore();
     if (!syncStill(scope, true) || !syncSameCredentials(sc, scope.sidecar)) return null;
     // The provider rotated these credentials even if the initiating document's
     // intent changed. Commit the rotation, then withhold its use from that intent.
     if (r.ok && r.json?.access_token && r.json.refresh_token) {
-      const next = await syncWrite(scope, cur => syncSession(cur, r.json), sc);
+      const next = await syncWrite(scope, cur => {
+        const { refreshing, ...latest } = cur;
+        return syncSession(latest, r.json);
+      }, sc);
       return next && eligible() ? scope.sidecar.access : null;
     }
     if (r.status >= 400 && r.status < 500 && r.status !== 429 && r.status !== 408) {
       await syncRemove(scope, "sync.err.signedOut", sc);
-    } else if (await syncWrite(scope, cur => ({ ...cur, pending: true }), sc) && eligible() && !NOTE_DOTS_ACCOUNT_MOUNT) syncStatus("pending");
+    }
+    // An uncertain response keeps the old generation retired for local recovery.
     return null;
   });
 }
@@ -22692,8 +22737,7 @@ async function syncPush(scope = syncScope()) {
   }
   return false;
 }
-async function syncCycle(pull) {
-  const scope = syncScope();
+async function syncCycle(pull, scope) {
   if (!syncStill(scope)) return;
   syncStatus("syncing");
   let ok = true;
@@ -22714,13 +22758,31 @@ async function syncCycle(pull) {
     if (!syncMsg || syncMsg.key.indexOf("sync.err.") !== 0) syncStatus("pending"); else syncPaint();
   }
 }
-function syncKick(pull) {
+function syncWakeOnCommit(scope) {
+  const locks = navigator.locks;
+  if (!scope || document.hidden || !syncHolder || syncHalted(scope) || !syncStill(scope, true) ||
+      typeof locks?.request !== "function" || typeof AbortController !== "function") return;
+  const controller = new AbortController(), lease = syncRelease;
+  const wait = { controller, scope, timer: setTimeout(syncCancelCommitWake, 10000) };
+  syncCommitWake = wait;
+  Promise.resolve().then(() => locks.request(SYNC_COMMIT_LOCK, { signal: controller.signal }, () => true))
+    .catch(() => false).then(available => {
+      if (syncCommitWake !== wait) return;
+      syncCancelCommitWake();
+      if (available && syncRelease === lease && !document.hidden && !syncHalted(scope) && syncStill(scope, true))
+        syncKick(true, false);
+    });
+}
+function syncKick(pull, wake = true) {
   if (!syncActive() || !syncHolder || syncReleaseAfter || !syncLoad()) return Promise.resolve();
   if (syncRunning) { syncQueued = !!syncQueued || !!pull; return syncRunning; }
-  syncRunning = syncCycle(pull).catch(() => {}).then(() => {
+  syncCancelCommitWake();
+  const scope = syncScope();
+  syncRunning = syncCycle(pull, scope).catch(() => {}).then(() => {
     syncRunning = null;
     if (syncReleaseAfter) { syncQueued = null; return syncReleaseNow(); }
     if (syncQueued !== null) { const again = syncQueued; syncQueued = null; return syncKick(again); }
+    if (wake && scope?.commitWaitExpired) syncWakeOnCommit(scope);
     if (syncSyncing) { syncSyncing = false; syncPaint(); }
     syncCheckStale();
   });
@@ -22755,23 +22817,24 @@ function syncStartLock() {
 }
 async function syncReleaseNow() {
   clearTimeout(syncTimer); syncTimer = null;
+  const epoch = syncEpoch, release = syncRelease;
+  const current = () => syncEpoch === epoch && syncRelease === release && syncReleaseAfter && !syncRunning;
+  const markPending = cur => current() ? { ...cur, pending: true } : undefined;
   try {
     const scope = syncScope();
     if (scope && !scope.sidecar.first && !scope.sidecar.pending && HPE.sync.planPush({ local: syncLocal(), sidecar: scope.sidecar, ctx: syncCtx() }).rows.length) {
-      const committed = await syncWrite(scope, cur => ({ ...cur, pending: true }));
-      // Give contention one more bounded window before yielding the election.
-      // The next holder always replans from local saves if both writes fail.
-      if (!committed && syncReleaseAfter && syncStill(scope, true)) await syncWrite(scope, cur => ({ ...cur, pending: true }));
+      const committed = await syncWrite(scope, markPending);
+      if (!committed && current() && syncStill(scope, true)) await syncWrite(scope, markPending);
     }
   } catch (e) {}
-  if (!syncReleaseAfter) return;
+  if (!current()) return;
   syncReleaseAfter = false;
-  const release = syncRelease;
   syncRelease = null; syncHolder = false; syncLockAsked = false; syncLockId++; syncLockAbort = null;
   if (syncSyncing) { syncSyncing = false; syncPaint(); }
   if (release) release();
 }
 function syncHide() {
+  syncCancelCommitWake();
   clearTimeout(syncTimer); syncTimer = null;
   clearTimeout(syncStaleTimer); syncStaleTimer = null;
   if (!syncHolder) {
@@ -22788,6 +22851,7 @@ function syncHide() {
 }
 function syncShow() {
   if (document.hidden) return;
+  if (syncLoad()?.refreshing) syncRecoverRetired();
   const resumed = syncReleaseAfter;
   syncReleaseAfter = false;
   syncStartLock();
@@ -22911,7 +22975,7 @@ async function syncSendCode(email) {
 }
 function syncAuthFence() {
   const storeToken = syncStoreToken(), current = syncSidecar();
-  return storeToken !== null && current ? { storeToken, raw: current.raw, epoch: syncEpoch } : null;
+  return storeToken !== null && current ? { storeToken, collectionId: savedState.collectionId, raw: current.raw, epoch: syncEpoch } : null;
 }
 function syncFenceMatches(fence, current = syncSidecar()) {
   return fence && current && fence.epoch === syncEpoch && fence.storeToken === syncStoreToken() && fence.raw === current.raw;
@@ -22925,21 +22989,25 @@ async function syncVerifyCode(email, token, fence, isCurrent) {
     const expired = r.json?.error_code === "otp_expired" || r.json?.msg_code === "otp_expired";
     return { kind: expired ? "expired" : "error", message: syncAuthError(r, "sync.err.badCode") };
   }
-  return await syncShortLock(SYNC_CREDENTIAL_LOCK, async () => {
-    if (!current()) return { kind: "stale" };
-    const credentialId = savedCryptoId(new Set());
-    if (!credentialId) return { kind: "unavailable" };
-    const adoption = await syncCommit(sidecar => {
-      if (!isCurrent() || !syncFenceMatches(fence, sidecar)) return undefined;
-      const fresh = { ...HPE.sync.emptySidecar(), credentialId, project: SYNC_CFG.url, userId: String(r.json.user.id),
-        email: String(r.json.user.email || email), first: true };
-      return syncSession(fresh, r.json);
-    });
-    const scope = syncScope();
-    if (!isCurrent() || (adoption ? scope?.sidecar.credentialId !== credentialId : !syncFenceMatches(fence)))
-      return { kind: "stale" };
-    return adoption && scope ? { kind: "adopted", scope } : { kind: "unavailable" };
-  }) || { kind: "unavailable" };
+  const opened = await openSavedDatabase(false);
+  if (!opened.ok || opened.absent) return { kind: "unavailable" };
+  try {
+    return await syncShortLock(SYNC_CREDENTIAL_LOCK, async () => {
+      if (!current()) return { kind: "stale" };
+      const credentialId = savedCryptoId(new Set());
+      if (!credentialId) return { kind: "unavailable" };
+      const adoption = await syncCommit(sidecar => {
+        if (!isCurrent() || !syncFenceMatches(fence, sidecar)) return undefined;
+        const fresh = { ...HPE.sync.emptySidecar(), credentialId, project: SYNC_CFG.url, userId: String(r.json.user.id),
+          email: String(r.json.user.email || email), first: true };
+        return syncSession(fresh, r.json);
+      }, { db: opened.db, collectionId: fence.collectionId });
+      const scope = syncScope();
+      if (!isCurrent() || (adoption ? scope?.sidecar.credentialId !== credentialId : !syncFenceMatches(fence)))
+        return { kind: "stale" };
+      return adoption && scope ? { kind: "adopted", scope } : { kind: "unavailable" };
+    }) || { kind: "unavailable" };
+  } finally { opened.db.close(); }
 }
 async function syncSubmit() {
   if (syncBusy) return;
@@ -22995,7 +23063,7 @@ async function syncSignOut() {
   const scope = syncScope(true);
   if (!scope || !await syncDrop("sync.signedOutDone", scope)) return;
   const sc = scope.sidecar;
-  if (sc.access) syncFetch("/auth/v1/logout", { method: "POST", token: sc.access });
+  if (sc.access && !sc.deleting && !sc.refreshing) syncFetch("/auth/v1/logout", { method: "POST", token: sc.access });
   syncFocusFor(null);
 }
 let syncDeleteOutcome = null;
@@ -23039,6 +23107,7 @@ async function syncDeleteAccount() {
     return;
   }
   clearTimeout(syncDeleteArmed); syncDeleteArmed = null;
+  syncCancelCommitWake();
   syncEpoch++;
   syncRetiring = sc;
   try {
@@ -23050,7 +23119,9 @@ async function syncDeleteAccount() {
       if (!deleting || !await syncWrite(scope, latest => ({ ...latest, deleting }), current)) return "stale";
       const r = await syncFetch("/rest/v1/rpc/delete_my_account", { method: "POST", token: current.access, body: {} });
       if (!syncStill(scope)) return "stale";
-      if (r.status === 0) return "failed";
+      // Only the RPC's explicit pre-delete rejection proves rollback.
+      const rejected = r.status === 400 && r.json?.code === "P0001" && r.json.message === "not authenticated";
+      if (!r.ok && !rejected) return await syncRemove(scope, "sync.err.signedOut") ? "deleted" : "stale";
       const outcome = { scope, deleted: r.ok };
       syncDeleteOutcome = outcome;
       const settled = await syncSettleDelete(scope, outcome.deleted);
@@ -23078,6 +23149,7 @@ function syncBind() {
 }
 window.addEventListener("storage", event => {
   if (event.key !== SYNC_KEY && event.key !== null) return;
+  if (syncCommitWake && !syncMatch(syncCommitWake.scope, syncSidecar())) syncCancelCommitWake();
   syncPaint();
   const sc = syncLoad();
   if (!sc) return;
@@ -23095,7 +23167,7 @@ document.addEventListener("freeze", syncHide);
 window.addEventListener("pageshow", syncShow);
 document.addEventListener("resume", syncShow);
 function syncBoot() {
-  try { syncBind(); syncPaint(); syncStartLock(); syncCheckStale(); } catch (e) {}
+  try { syncBind(); syncPaint(); syncRecoverRetired(); syncStartLock(); syncCheckStale(); } catch (e) {}
   if (incomingAccount) { incomingAccount = false; routedSubpage("account"); }
 }
 
@@ -23238,6 +23310,11 @@ async function noteDotsSession() {
   const sidecar = syncSidecar();
   if (eligible === "unavailable" || !sidecar) return { kind: "unavailable" };
   if (sidecar.raw === null) return { kind: "signed-out" };
+  if (sidecar.sidecar?.refreshing || sidecar.sidecar?.deleting) {
+    await syncRecoverRetired();
+    if (noteDotsLive && syncSidecar()?.raw === null) return { kind: "signed-out" };
+    if (!current()) return { kind: "stale" };
+  }
   const scope = syncScope();
   if (!scope) return { kind: "unavailable" };
   const token = await syncToken(scope, current, noteDotsSavedEligibility);

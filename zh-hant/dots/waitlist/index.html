@@ -4,7 +4,6 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex">
 <meta name="referrer" content="same-origin">
 <meta http-equiv="Content-Security-Policy" content="form-action 'none'; base-uri 'none'; object-src 'none'">
 <title>加入 Note Dots 候補名單 · Handpan Theory</title>
@@ -12,7 +11,7 @@
 <link rel="stylesheet" href="/dots/style.css">
 <link rel="stylesheet" href="/dots/waitlist.css">
 <script type="application/json" id="waitlist-copy">{"back":"返回 Note Dots","title":"加入 Note Dots 候補名單","availability":"預印磁吸片到貨時，我們會寄信通知你。","account_creation":"請透過 Handpan Theory 驗證電子郵件。若你尚未註冊，系統會建立 Handpan Theory 帳戶。","email":"電子郵件地址","code":"六位數驗證碼","cancel":"取消","join":"加入候補名單","save":"儲存選項","saving":"正在儲存候補選項…","resend":"重新傳送驗證碼","conflict":"你的選項已在別處變更。請確認已儲存的選項後再試。","resend_later":"請稍候再要求新的驗證碼。","signed_in":"目前登入：{0}","joined":"你已加入 {0} 候補名單。","purpose":"把和弦卡上的音符與演奏的音符對應起來。","compact_description":"適合標記一只手碟上的和弦及部分音符。","large_description":"適合擴充音位或兩只手碟。","compact_details":"查看 Compact 24 Note Dots 詳情","large_details":"查看 Large 72 Note Dots 詳情","choose":"選擇一種或兩種磁吸片","sign_in":"登入後加入候補名單","disclosure":"輸入驗證碼，即可加入所選磁吸片的候補名單，並在到貨時收到郵件。","saved_legend":"已選磁吸片","edit_legend":"更新磁吸片選項","clear_note":"如果儲存時未選任何磁吸片，你將退出候補名單。","modify":"修改選項","joining":"正在加入候補名單…","removed":"你已退出候補名單。","send":"傳送加入用的驗證碼","verify":"驗證代碼","change_email":"更改電子郵件地址","code_sent":"請查看郵件中的六位數驗證碼。","verifying":"正在驗證…","code_expired":"驗證碼已過期。請申請新的驗證碼。","code_format":"請輸入郵件中的六位數驗證碼。","wrong_code":"驗證碼不符。請再試一次。","selection_changed":"選項已變更。請申請新的驗證碼來加入候補名單。","send_failed":"無法傳送驗證碼。請再試一次。","code_intent":"如果你是首次加入，輸入驗證碼後即可加入 {0} 的候補名單。如果你曾加入過，將看到已儲存的選項。","save_failed":"無法確認你的修改。請再試一次。","closed":"Note Dots 候補名單已關閉。","new_terms":"候補名單條款已更新。請重新載入頁面查看。","review_terms":"候補名單條款已更新。請查看後重新確認選項。","unavailable":"無法存取帳戶。請開啟 Handpan Theory 復原已儲存的收藏，然後再試一次。","recover":"開啟 Handpan Theory","retry":"再試一次","read_failed":"無法載入已儲存的選項。請再試一次。","two_sizes":"{0} 和 {1}","landing_hint":"練習時，用可移除的磁吸圓點標記和弦的音符。"}</script>
-<script data-note-dots-account-sha256="4d3e53681d077e1d79425158c9fa33f6c5b187895726ac2c4c3f8cacc398d913">
+<script data-note-dots-account-sha256="bbc841d93b629171eae3564394862bb29d340e5b7302c025bb0e6504bf163f75">
 (() => {
 /* HPE.core - the D13 seed parser shared by every engine lane and by the app.
  *
@@ -5854,6 +5853,7 @@ const SYNC_ENTRY_ERRS = ["sync.err.cap", "sync.err.rate"];
 const syncCeilMinute = ms => Math.ceil(ms / 60000) * 60000;
 let syncHolder = false, syncLockAsked = false, syncRunning = null, syncQueued = null, syncTimer = null, syncLastPull = 0;
 let syncLockId = 0, syncLockAbort = null, syncRelease = null, syncReleaseAfter = false, syncEpoch = 0;
+let syncCommitWake = null;
 let syncDirtySince = 0, syncStale = false, syncStaleTimer = null;
 const SYNC_STALE_MS = 10000;
 let syncStep = "email", syncEmail = "", syncResendAt = 0, syncResendTimer = null, syncDeleteArmed = null;
@@ -5874,8 +5874,10 @@ function syncSidecar() {
 }
 const syncLoad = () => syncSidecar()?.sidecar || null;
 function syncPatch(userId, change) {
-  const scope = syncScope();
-  return scope && scope.sidecar.userId === userId ? syncWrite(scope, change) : null;
+  const scope = syncScope(true);
+  if (!scope || scope.sidecar.deleting || scope.sidecar.userId !== userId) return null;
+  return syncCommit(current => syncMatch(scope, current, true) ? change(current.sidecar) : undefined)
+    .then(result => result?.sidecar || null);
 }
 async function syncFetch(path, options = {}) {
   const ctl = typeof AbortController === "function" ? new AbortController() : null;
@@ -5901,7 +5903,8 @@ function syncStoreToken() {
 const syncActive = () => syncStoreToken() !== null;
 function syncScope(includeRetiring = false) {
   const storeToken = syncStoreToken(), current = syncSidecar();
-  if (storeToken === null || !current?.sidecar || (current.sidecar.deleting && !includeRetiring)) return null;
+  if (storeToken === null || !current?.sidecar ||
+      (!includeRetiring && (current.sidecar.deleting || current.sidecar.refreshing))) return null;
   return { storeToken, collectionId: savedState.collectionId, expectedRaw: current.raw, sidecar: current.sidecar, invalid: false, epoch: syncEpoch };
 }
 const syncHalted = scope => scope.epoch !== syncEpoch;
@@ -5913,9 +5916,10 @@ function syncSameLogin(a, b) {
   return a.access === b.access && a.refresh === b.refresh && (a.first || !b.first);
 }
 const syncSameCredentials = (a, b) => syncSameLogin(a, b) && a.access === b.access && a.refresh === b.refresh;
-function syncMatch(scope, current) {
+function syncMatch(scope, current, allowRefresh = false) {
   return scope && !scope.invalid && scope.storeToken === syncStoreToken() &&
-    syncSameLogin(scope.sidecar, current?.sidecar) && scope.sidecar.deleting === current.sidecar.deleting;
+    syncSameLogin(scope.sidecar, current?.sidecar) && scope.sidecar.deleting === current.sidecar.deleting &&
+    (allowRefresh || scope.sidecar.refreshing === current.sidecar.refreshing);
 }
 function syncUpdateScope(scope, current) {
   scope.expectedRaw = current.raw;
@@ -5930,13 +5934,13 @@ function syncStill(scope, allowBookkeeping = false) {
   if (scope) scope.invalid = true;
   return false;
 }
-async function syncShortLock(name, work) {
+async function syncShortLock(name, work, onTimeout) {
   let timer;
   try {
     const locks = navigator.locks;
     if (typeof locks?.request !== "function" || typeof AbortController !== "function") return null;
     const controller = new AbortController();
-    timer = setTimeout(() => controller.abort(), 1500);
+    timer = setTimeout(() => { controller.abort(); onTimeout?.(); }, 1500);
     return await locks.request(name, { signal: controller.signal }, () => {
       clearTimeout(timer);
       return work();
@@ -5946,8 +5950,8 @@ async function syncShortLock(name, work) {
 }
 // A commit callback is synchronous. Provider calls and all other locks stay
 // outside this callback. The credential lock may enclose a sidecar commit.
-function syncCommit(change) {
-  return syncShortLock(SYNC_COMMIT_LOCK, () => {
+function syncCommit(change, fence = null, onTimeout) {
+  const commit = () => {
     const current = syncSidecar();
     if (!current) return null;
     const next = change(current);
@@ -5959,13 +5963,37 @@ function syncCommit(change) {
     const raw = JSON.stringify(next);
     localStorage.setItem(SYNC_KEY, raw);
     return { raw, sidecar: next };
-  });
+  };
+  const commitFenced = async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1500);
+    let adoption = null;
+    try {
+      // The readonly transaction excludes writers to this store until the
+      // synchronous sidecar commit has finished.
+      await savedTransaction(fence.db, "readonly", snapshot => {
+        const staged = stageSavedSnapshot(snapshot);
+        if (staged.ok && !staged.envelope.migration.temporary && staged.envelope.collectionId === fence.collectionId)
+          adoption = commit();
+        return { ok: true };
+      }, controller.signal);
+      return adoption;
+    } finally { clearTimeout(timer); }
+  };
+  return syncShortLock(SYNC_COMMIT_LOCK, fence ? commitFenced : commit, onTimeout);
+}
+function syncCancelCommitWake() {
+  const wait = syncCommitWake;
+  if (!wait) return;
+  syncCommitWake = null;
+  clearTimeout(wait.timer);
+  wait.controller.abort();
 }
 async function syncWrite(scope, change, requireCredentials = null) {
   const committed = await syncCommit(current => {
     if (!syncMatch(scope, current) || (requireCredentials && !syncSameCredentials(requireCredentials, current.sidecar))) return undefined;
     return change(current.sidecar);
-  });
+  }, null, () => { scope.commitWaitExpired = true; });
   if (committed) syncUpdateScope(scope, committed);
   return committed?.sidecar || null;
 }
@@ -5987,12 +6015,22 @@ async function syncRemove(scope, note, requireCredentials = null) {
 let syncRetiring = null;
 async function syncDrop(note, scope = syncScope()) {
   if (!scope) return false;
+  syncCancelCommitWake();
   syncEpoch++;
   syncRetiring = scope.sidecar;
   try { return await syncRemove(scope, note); }
   finally { syncRetiring = null; }
 }
 const syncUsableAccess = sc => sc?.access && sc.accessExp > Date.now() + 30000;
+async function syncRecoverRetired() {
+  const scope = syncScope(true);
+  if (!scope || (!scope.sidecar.refreshing && !scope.sidecar.deleting)) return;
+  await syncShortLock(SYNC_CREDENTIAL_LOCK, async () => {
+    // Only a lock owner can establish that the earlier transition is no
+    // longer active. A newer login or completed rotation wins over cleanup.
+    if (syncStill(scope, true)) await syncRemove(scope, "sync.err.signedOut");
+  });
+}
 async function syncToken(scope = syncScope(), isCurrent = () => true, checkStore = null) {
   const eligible = () => isCurrent() && syncStill(scope, true) && !syncHalted(scope) && !syncSameLogin(scope.sidecar, syncRetiring);
   if (!eligible()) return null;
@@ -6001,18 +6039,24 @@ async function syncToken(scope = syncScope(), isCurrent = () => true, checkStore
     if (!eligible()) return null;
     const sc = scope.sidecar;
     if (syncUsableAccess(sc)) return sc.access;
+    const refreshing = savedCryptoId(new Set());
+    if (!refreshing || !await syncWrite(scope, latest => ({ ...latest, refreshing }), sc)) return null;
     const r = await syncFetch("/auth/v1/token?grant_type=refresh_token", { method: "POST", body: { refresh_token: sc.refresh } });
     if (checkStore) await checkStore();
     if (!syncStill(scope, true) || !syncSameCredentials(sc, scope.sidecar)) return null;
     // The provider rotated these credentials even if the initiating document's
     // intent changed. Commit the rotation, then withhold its use from that intent.
     if (r.ok && r.json?.access_token && r.json.refresh_token) {
-      const next = await syncWrite(scope, cur => syncSession(cur, r.json), sc);
+      const next = await syncWrite(scope, cur => {
+        const { refreshing, ...latest } = cur;
+        return syncSession(latest, r.json);
+      }, sc);
       return next && eligible() ? scope.sidecar.access : null;
     }
     if (r.status >= 400 && r.status < 500 && r.status !== 429 && r.status !== 408) {
       await syncRemove(scope, "sync.err.signedOut", sc);
-    } else if (await syncWrite(scope, cur => ({ ...cur, pending: true }), sc) && eligible() && !NOTE_DOTS_ACCOUNT_MOUNT) syncStatus("pending");
+    }
+    // An uncertain response keeps the old generation retired for local recovery.
     return null;
   });
 }
@@ -6028,7 +6072,7 @@ async function syncSendCode(email) {
 }
 function syncAuthFence() {
   const storeToken = syncStoreToken(), current = syncSidecar();
-  return storeToken !== null && current ? { storeToken, raw: current.raw, epoch: syncEpoch } : null;
+  return storeToken !== null && current ? { storeToken, collectionId: savedState.collectionId, raw: current.raw, epoch: syncEpoch } : null;
 }
 function syncFenceMatches(fence, current = syncSidecar()) {
   return fence && current && fence.epoch === syncEpoch && fence.storeToken === syncStoreToken() && fence.raw === current.raw;
@@ -6042,21 +6086,25 @@ async function syncVerifyCode(email, token, fence, isCurrent) {
     const expired = r.json?.error_code === "otp_expired" || r.json?.msg_code === "otp_expired";
     return { kind: expired ? "expired" : "error", message: syncAuthError(r, "sync.err.badCode") };
   }
-  return await syncShortLock(SYNC_CREDENTIAL_LOCK, async () => {
-    if (!current()) return { kind: "stale" };
-    const credentialId = savedCryptoId(new Set());
-    if (!credentialId) return { kind: "unavailable" };
-    const adoption = await syncCommit(sidecar => {
-      if (!isCurrent() || !syncFenceMatches(fence, sidecar)) return undefined;
-      const fresh = { ...HPE.sync.emptySidecar(), credentialId, project: SYNC_CFG.url, userId: String(r.json.user.id),
-        email: String(r.json.user.email || email), first: true };
-      return syncSession(fresh, r.json);
-    });
-    const scope = syncScope();
-    if (!isCurrent() || (adoption ? scope?.sidecar.credentialId !== credentialId : !syncFenceMatches(fence)))
-      return { kind: "stale" };
-    return adoption && scope ? { kind: "adopted", scope } : { kind: "unavailable" };
-  }) || { kind: "unavailable" };
+  const opened = await openSavedDatabase(false);
+  if (!opened.ok || opened.absent) return { kind: "unavailable" };
+  try {
+    return await syncShortLock(SYNC_CREDENTIAL_LOCK, async () => {
+      if (!current()) return { kind: "stale" };
+      const credentialId = savedCryptoId(new Set());
+      if (!credentialId) return { kind: "unavailable" };
+      const adoption = await syncCommit(sidecar => {
+        if (!isCurrent() || !syncFenceMatches(fence, sidecar)) return undefined;
+        const fresh = { ...HPE.sync.emptySidecar(), credentialId, project: SYNC_CFG.url, userId: String(r.json.user.id),
+          email: String(r.json.user.email || email), first: true };
+        return syncSession(fresh, r.json);
+      }, { db: opened.db, collectionId: fence.collectionId });
+      const scope = syncScope();
+      if (!isCurrent() || (adoption ? scope?.sidecar.credentialId !== credentialId : !syncFenceMatches(fence)))
+        return { kind: "stale" };
+      return adoption && scope ? { kind: "adopted", scope } : { kind: "unavailable" };
+    }) || { kind: "unavailable" };
+  } finally { opened.db.close(); }
 }
 /* ---------------- Note Dots Account adapter ---------------- */
 const noteDotsScopes = new WeakMap();
@@ -6197,6 +6245,11 @@ async function noteDotsSession() {
   const sidecar = syncSidecar();
   if (eligible === "unavailable" || !sidecar) return { kind: "unavailable" };
   if (sidecar.raw === null) return { kind: "signed-out" };
+  if (sidecar.sidecar?.refreshing || sidecar.sidecar?.deleting) {
+    await syncRecoverRetired();
+    if (noteDotsLive && syncSidecar()?.raw === null) return { kind: "signed-out" };
+    if (!current()) return { kind: "stale" };
+  }
   const scope = syncScope();
   if (!scope) return { kind: "unavailable" };
   const token = await syncToken(scope, current, noteDotsSavedEligibility);

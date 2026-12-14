@@ -1,14 +1,13 @@
 # kills: ND-ACCOUNT-HANDOFF waits past ordinary commit contention
-# suite: node --test --test-name-pattern=^ND-ACCOUNT-HANDOFF tests/sync.test.js
+# suite: node --test --test-name-pattern=^ND-ACCOUNT-HANDOFF.waits tests/sync.test.js
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -22761,7 +22761,7 @@ async function syncReleaseNow() {
-       const committed = await syncWrite(scope, cur => ({ ...cur, pending: true }));
-       // Give contention one more bounded window before yielding the election.
-       // The next holder always replans from local saves if both writes fail.
--      if (!committed && syncReleaseAfter && syncStill(scope, true)) await syncWrite(scope, cur => ({ ...cur, pending: true }));
-+
+@@ -22824,7 +22824,6 @@ async function syncReleaseNow() {
+     const scope = syncScope();
+     if (scope && !scope.sidecar.first && !scope.sidecar.pending && HPE.sync.planPush({ local: syncLocal(), sidecar: scope.sidecar, ctx: syncCtx() }).rows.length) {
+       const committed = await syncWrite(scope, markPending);
+-      if (!committed && current() && syncStill(scope, true)) await syncWrite(scope, markPending);
      }
    } catch (e) {}
-   if (!syncReleaseAfter) return;
+   if (!current()) return;

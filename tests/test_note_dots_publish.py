@@ -17,7 +17,8 @@ STATIC_ASSETS = (
     'dots/assets/note-dot.svg', 'dots/assets/octave-card.png',
 )
 WAITLIST_ASSETS = ('dots/waitlist.js', 'dots/waitlist.css')
-NOINDEX = '<!doctype html><html><head><meta name="robots" content="noindex"></head><body></body></html>'
+INDEXABLE = '<!doctype html><html><head></head><body></body></html>'
+NOINDEX = INDEXABLE.replace('</head>', '<meta name="robots" content="noindex"></head>')
 
 
 class NoteDotsPublishTest(unittest.TestCase):
@@ -47,10 +48,13 @@ class NoteDotsPublishTest(unittest.TestCase):
             for relative in routes + assets:
                 target = source / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_text(NOINDEX if relative in routes else relative)
+                content = INDEXABLE if '/waitlist/' in relative else NOINDEX
+                target.write_text(content if relative in routes else relative)
             if defect == 'missing-localized':
                 (source / 'fr/dots/waitlist/index.html').unlink()
                 (source / 'dots/index.html').write_text(NOINDEX.replace('</body>', '<a href="/fr/dots/waitlist">Join</a></body>'))
+            if defect == 'waitlist-noindex':
+                (source / 'de/dots/waitlist/index.html').write_text(NOINDEX)
             if defect == 'missing-support':
                 (source / 'dots/waitlist.js').unlink()
             if defect == 'comment-noindex':
@@ -100,7 +104,7 @@ class NoteDotsPublishTest(unittest.TestCase):
     def test_incomplete_or_unapproved_dots_refused_before_output(self):
         for branch in ('main', 'dev'):
             for guides in (False, True):
-                for defect in ('missing-localized', 'missing-support', 'comment-noindex',
+                for defect in ('missing-localized', 'waitlist-noindex', 'missing-support', 'comment-noindex',
                                'inert-noindex', 'unknown-locale', 'mock-source', 'symlink', 'stale-runtime'):
                     with self.subTest(branch=branch, guides=guides, defect=defect):
                         self.check_publish(branch, guides, 'waitlist', defect)

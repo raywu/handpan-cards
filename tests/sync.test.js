@@ -1273,12 +1273,12 @@ function accountBarrier() {
   return { entered, release, pause: () => { enter(); return released; } };
 }
 
-function accountFixture(origin, { dedicated = false, provider = {} } = {}) {
+function accountFixture(origin, { dedicated = false, provider = {}, storageFault } = {}) {
   const calls = [];
   if (dedicated) assert.ok(dedicatedAccountHtml, "the canonical dedicated Account runtime must compose");
   const html = dedicated ? dedicatedAccountHtml : undefined;
   const app = bootAccountRuntime({ html, origin, href: accountOrigin + (dedicated ? "/dots/waitlist/" : "/"),
-    indexedDB: true, locks: true, isSecureContext: true, crypto: accountCrypto, abortController: true });
+    indexedDB: true, locks: true, isSecureContext: true, crypto: accountCrypto, abortController: true, storageFault });
   assert.equal(dedicated, app.get('document.documentElement.hasAttribute("data-note-dots-account")'), "mount precondition");
   app.sandbox.fetch = async (url, options) => {
     const target = new URL(url);
@@ -1291,16 +1291,19 @@ function accountFixture(origin, { dedicated = false, provider = {} } = {}) {
       "/auth/v1/otp": {},
       "/auth/v1/verify": { user: accountUser, access_token: "verified", refresh_token: "verified-refresh" },
       "/auth/v1/user": accountUser,
+      "/auth/v1/logout": {},
       "/auth/v1/token": { access_token: "rotated", refresh_token: "rotated-refresh" },
       "/rest/v1/rpc/note_dots_issue": { kind: "issued", operationId: "e045d187-d5c9-443d-8fb6-fb91c5e91014" },
       "/rest/v1/rpc/note_dots_apply": { kind: "saved", row: accountRow },
       "/rest/v1/rpc/note_dots_enrollment": { kind: "ready", row: null, consentRevision: "note-dots-v5", open: true },
       [accountDelete]: {},
-      "/rest/v1/saved_scales": []
+      "/rest/v1/saved_scales": [],
+      "/rest/v1/rpc/push_scales": () => body.rows.map(row => ({ scale_id: row.scale_id, rev: 1 }))
     };
     assert.ok(Object.hasOwn(defaults, route), "unexpected provider request " + route);
-    const result = provider[route] ? await provider[route]({ body, token }) : defaults[route];
-    const status = route === accountDelete && typeof result === "number" ? result : 200;
+    const respond = provider[route] ?? defaults[route];
+    const result = typeof respond === "function" ? await respond({ body, token }) : respond;
+    const status = typeof result === "number" ? result : result.status ?? 200;
     return { status, ok: status === 200, json: async () => result };
   };
   const replace = sidecar => app.sandbox.localStorage.setItem(accountSidecarKey, JSON.stringify(sidecar));
@@ -1390,12 +1393,91 @@ test("ND-ACCOUNT-HANDOFF waits past ordinary commit contention", { timeout: 6000
   assert.equal(successorPending, true, "the successor observes a durable pending save");
 });
 
-for (const response of [500, 200]) {
+const accountPush = "/rest/v1/rpc/push_scales";
+const accountTick = () => new Promise(resolve => setImmediate(resolve));
+const accountSave = async main => {
+  const result = await main.app.getAsync(`commitSaved({
+    type: "sync-apply", collectionId: savedState.collectionId, ops: [{
+      op: "insert", id: "62c48020-6473-4412-8ac6-305b5a5fbfb3",
+      record: { v: 4, s: "(E3) B3 D4 E4 F#4 G4 A4 B4 D5",
+        o: { palette: 0, mirror: false, mirrorBottom: false, anchor: "one", parent: null } }
+    }]
+  })`);
+  assert.equal(result.ok, true, "the unsent scale has a durable save acknowledgement");
+};
+
+test("ND-ACCOUNT-HANDOFF-LEASE the resumed cycle owns its eventual release", { timeout: 6000 }, async () => {
+  const provider = accountBarrier();
+  const { main } = await accountWithSidecar(accountSidecar(), {}, { provider: { [accountPush]: async ({ body }) => {
+    await provider.pause();
+    return body.rows.map(row => ({ scale_id: row.scale_id, rev: 1 }));
+  } } });
+  await accountSave(main);
+  const locks = main.app.sandbox.navigator.locks;
+  const commit = accountBarrier();
+  const held = locks.request(accountCommitLock, commit.pause);
+  await commit.entered;
+  let granted = false;
+  const successor = locks.request(accountElection, () => { granted = true; });
+  try {
+    main.app.run("document.hidden=true; syncHide()");
+    await accountTick();
+    main.app.run("document.hidden=false; syncShow()");
+    await provider.entered;
+    main.app.run("document.hidden=true; syncHide()");
+    commit.release();
+    await held;
+    await accountTick();
+    assert.equal(granted, false, "the first hide must not release the resumed cycle's election");
+  } finally {
+    commit.release();
+    provider.release();
+    await Promise.all([held, successor]);
+  }
+  assert.equal(granted, true);
+});
+
+for (const delay of [0, 20_000]) {
+  const recovery = delay ? "expires" : "wakes";
+  test(`ND-ACCOUNT-HANDOFF-${recovery} bounds the next visible holder's retry`, { timeout: 6000 }, async () => {
+    const { main, origin } = await accountWithSidecar();
+    await accountSave(main);
+    const peer = accountFixture(origin);
+    await peer.app.getAsync("savedReady");
+    const locks = main.app.sandbox.navigator.locks;
+    const commit = accountBarrier();
+    const held = locks.request(accountCommitLock, commit.pause);
+    await commit.entered;
+    try {
+      main.app.run("document.hidden=true; syncHide()");
+      for (let n = 0; n < 2; n++) { main.app.advance(1600); await accountTick(); }
+      assert.equal(peer.app.get("syncHolder"), true, "successor won the election while the commit was still contended");
+      for (let n = 0; n < 4; n++) { peer.app.advance(1600); await accountTick(); }
+      if (delay) {
+        peer.app.advance(delay);
+        await accountTick();
+        assert.equal((await locks.query()).pending.filter(l => l.name === accountCommitLock).length, 0,
+          "an exhausted wake does not leave queued work behind");
+      }
+    } finally { commit.release(); await held; }
+    for (let attempt = 0; attempt < 30 && !peer.calls.some(call => call.route === accountPush); attempt++)
+      await accountTick();
+    if (delay) {
+      assert.equal(peer.calls.filter(call => call.route === accountPush).length, 0, "exhaustion leaves no automatic retry");
+      assert.equal(peer.app.get("savedState.entries.length"), 1, "the durable unsent scale survives");
+      await peer.app.getAsync("syncKick(false)");
+    }
+    assert.equal(peer.calls.filter(call => call.route === accountPush).length, 1,
+      "the visible successor pushes the durable save exactly once");
+  });
+}
+
+for (const response of [400, 200]) {
   test(`ND-ACCOUNT-DELETE-${response} recovers the same deletion without a provider replay`, { timeout: 6000 }, async () => {
     const reply = accountBarrier();
     const { main } = await accountWithSidecar(accountSidecar(), {}, { provider: { [accountDelete]: async () => {
       await reply.pause();
-      return response;
+      return response === 400 ? { status: 400, code: "P0001", message: "not authenticated" } : response;
     } } });
     const locks = main.app.sandbox.navigator.locks;
     await main.app.getAsync("syncDeleteAccount()");
@@ -1420,7 +1502,7 @@ for (const response of [500, 200]) {
     }
     await main.app.getAsync("syncDeleteAccount()");
     assert.equal(main.calls.filter(call => call.route === accountDelete).length, 1, "recovery never resends the operation");
-    if (response === 500) {
+    if (response === 400) {
       assert.equal(main.snapshot().deleting, undefined, "a failed delete restores the same login");
       assert.equal(main.snapshot().credentialId, "initial-login");
       assert.equal(main.app.get("syncMsg?.key"), "sync.err.deleteFailed");
@@ -1586,6 +1668,111 @@ test("ND-ACCOUNT-REPLACED-COLLECTION refuses dispatch when storage authority cha
   assert.equal((await save).kind, "stale");
   assert.equal(tab.calls.filter(call => call.route.includes("note_dots")).length, 0);
   assert.equal(main.snapshot().access, "initial", "the old collection could not commit a credential rotation");
+});
+
+test("ND-ACCOUNT-VERIFY-DURABLE requires current saved collection at adoption", { timeout: 6000 }, async () => {
+  const verify = accountBarrier();
+  const origin = createAccountOrigin();
+  const tab = accountFixture(origin, { dedicated: true, provider: { "/auth/v1/verify": async () => {
+    await verify.pause();
+    return { user: accountUser, access_token: "verified", refresh_token: "verified-refresh" };
+  } } });
+  const peer = accountFixture(origin);
+  const adapter = tab.app.sandbox.HandpanNoteDotsAccount;
+  assert.equal((await adapter.sendCode(accountUser.email, () => true)).kind, "sent");
+  const result = adapter.verifyCode(accountUser.email, "123456", () => true);
+  await verify.entered;
+  try {
+    await peer.app.getAsync(`(async () => {
+      const { db } = await existingSavedDatabase();
+      await navigator.locks.request(SAVED_LOCK, () => savedTransaction(db, "readwrite", (snapshot, store) => {
+        const replacement = JSON.parse(snapshot.raw);
+        replacement.collectionId = crypto.randomUUID();
+        store.put(JSON.stringify(replacement), "current");
+        return { ok: true };
+      }));
+    })()`);
+  } finally { verify.release(); }
+  assert.notEqual((await result).kind, "ready");
+  assert.equal(peer.snapshot(), null, "only the durable current collection may adopt an Account");
+  assert.deepEqual(tab.calls.map(call => call.route), ["/auth/v1/otp", "/auth/v1/verify"]);
+});
+
+for (const reader of ["Main", "waitlist"]) {
+  test(`ND-ACCOUNT-ROTATION-ABANDONED fresh ${reader} can sign in again`, { timeout: 6000 }, async () => {
+    const gate = accountBarrier();
+    const { main, origin } = await accountWithSidecar(accountSidecar(), {}, { provider: { "/auth/v1/token": async () => {
+      await gate.pause();
+      return { access_token: "rotated", refresh_token: "rotated-refresh" };
+    } } });
+    main.replace({ ...main.snapshot(), accessExp: 0 });
+    const refresh = main.app.getAsync("syncToken()");
+    await gate.entered;
+    const hold = accountBarrier();
+    const locked = main.app.sandbox.navigator.locks.request(accountCommitLock, hold.pause);
+    await hold.entered;
+    try {
+      gate.release();
+      await new Promise(resolve => setImmediate(resolve));
+      main.app.advance(1600);
+      assert.equal(await refresh, null);
+    } finally { hold.release(); await locked; }
+    main.app.run("document.hidden=true; syncHide()");
+    if (reader === "Main") {
+      const peer = accountFixture(origin);
+      await peer.app.getAsync("savedReady");
+      await peer.app.getAsync("syncRunning");
+      assert.deepEqual(peer.calls, []);
+    } else {
+      const tab = accountFixture(origin, { dedicated: true });
+      assert.equal((await tab.session()).kind, "signed-out");
+      assert.deepEqual(tab.calls, []);
+      assert.equal((await tab.app.sandbox.HandpanNoteDotsAccount.sendCode(accountUser.email, () => true)).kind, "sent");
+    }
+    assert.equal(main.snapshot(), null, "a fresh context clears its retired local Account");
+  });
+}
+
+test("ND-ACCOUNT-ROTATION-DURABILITY a failed retirement write prevents dispatch", { timeout: 6000 }, async () => {
+  let refuse = false;
+  const storageFault = ({ operation, key }) => refuse && operation === "setItem" && key === accountSidecarKey
+    ? new Error("fixture storage unavailable") : null;
+  const { main } = await accountWithSidecar(accountSidecar(), {}, { storageFault });
+  main.replace({ ...main.snapshot(), accessExp: 0 });
+  refuse = true;
+  assert.equal(await main.app.getAsync("syncToken()"), null);
+  assert.equal(main.calls.filter(call => call.route === "/auth/v1/token").length, 0);
+  assert.equal(main.snapshot().access, "initial");
+});
+
+test("ND-ACCOUNT-ROTATION-REJECTED definitive rejection returns to sign-in", { timeout: 6000 }, async () => {
+  const { main } = await accountWithSidecar(accountSidecar(), {}, { provider: { "/auth/v1/token": () => 401 } });
+  main.replace({ ...main.snapshot(), accessExp: 0 });
+  assert.equal(await main.app.getAsync("syncToken()"), null);
+  assert.equal(main.calls.filter(call => call.route === "/auth/v1/token").length, 1);
+  assert.equal(main.snapshot(), null);
+  assert.equal(main.app.get("syncMsg?.key"), "sync.err.signedOut");
+});
+
+test("ND-ACCOUNT-SIGNOUT-RETIRED removes only local Account state", { timeout: 6000 }, async () => {
+  const { main } = await accountWithSidecar();
+  main.replace({ ...main.snapshot(), deleting: "fixture-retirement" });
+  await main.app.getAsync("syncSignOut()");
+  assert.equal(main.snapshot(), null);
+  assert.equal(main.calls.filter(call => call.route === "/auth/v1/logout").length, 0);
+});
+
+test("ND-ACCOUNT-DELETE-UNCERTAIN recovers locally and preserves saved scales", { timeout: 6000 }, async () => {
+  const { main, dedicated } = await accountWithSidecar(accountSidecar(), {}, { provider: { [accountDelete]: () => 502 } });
+  const saved = main.app.get("savedState.collectionId");
+  await main.app.getAsync("syncDeleteAccount()");
+  await main.app.getAsync("syncDeleteAccount()");
+  const tab = dedicated();
+  assert.notEqual((await tab.session()).kind, "ready");
+  assert.equal(main.snapshot(), null, "recovery signs out locally on an uncertain result");
+  assert.equal(main.app.get("savedState.collectionId"), saved);
+  assert.equal(main.calls.filter(call => call.route === accountDelete).length, 1);
+  assert.deepEqual(tab.calls, []);
 });
 
 test("ND-ACCOUNT-PAGEHIDE retires the leaving scope without notifying its subscribers", { timeout: 6000 }, async () => {

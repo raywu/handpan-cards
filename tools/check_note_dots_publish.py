@@ -74,12 +74,17 @@ class RobotsHead(HTMLParser):
             self.closed = True
 
 
-def require_noindex(path, content):
+def robots_directives(content):
     meta = RobotsHead()
     meta.feed(content)
     meta.close()
-    if (len(meta.directives) != 1 or "noindex" not in meta.directives[0]
-            or "index" in meta.directives[0]):
+    return meta.directives
+
+
+def require_noindex(path, content):
+    directives = robots_directives(content)
+    if (len(directives) != 1 or "noindex" not in directives[0]
+            or "index" in directives[0]):
         raise ValueError(f"expected one real noindex robots directive in {path}")
 
 
@@ -118,8 +123,13 @@ def inventory(site):
         raise ValueError(f"incomplete cohort; missing {', '.join(sorted(expected - files.keys()))}")
     if files.keys() - expected:
         raise ValueError(f"unapproved files: {', '.join(sorted(files.keys() - expected))}")
+    waitlist_pages = {f"{locale}dots/{WAITLIST}index.html" for locale in LOCALES}
     for name, content in html.items():
-        require_noindex(name, content)
+        if name in waitlist_pages:
+            if any({"noindex", "none"} & values for values in robots_directives(content)):
+                raise ValueError(f"unexpected noindex robots directive in {name}")
+        else:
+            require_noindex(name, content)
     return sorted(expected)
 
 
