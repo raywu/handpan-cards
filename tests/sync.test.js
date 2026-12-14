@@ -1644,6 +1644,60 @@ for (const retired of [false, true]) {
   });
 }
 
+test("ND-ACCOUNT-FRESH-RETRY recovers when the second lock wait times out", { timeout: 6000 }, async () => {
+  const origin = createAccountOrigin();
+  const tab = accountFixture(origin, { dedicated: true });
+  const peer = accountFixture(origin, { dedicated: true });
+  const adapter = tab.app.sandbox.HandpanNoteDotsAccount;
+  const lock = "handpan-cards:saved-scales:v1";
+  const locks = peer.app.sandbox.navigator.locks;
+  async function waitForPending(count) {
+    for (let attempt = 0; attempt < 50; attempt++) {
+      const pending = (await locks.query()).pending.filter(entry => entry.name === lock);
+      if (pending.length === count) return;
+      await new Promise(resolve => setImmediate(resolve));
+    }
+    assert.fail(`Expected ${count} saved-store requests in the queue`);
+  }
+
+  assert.equal((await tab.session()).kind, "signed-out");
+  const first = accountBarrier();
+  const held = locks.request(lock, first.pause);
+  await first.entered;
+  const second = accountBarrier();
+  let heldAgain;
+  try {
+    const main = accountFixture(origin);
+    await waitForPending(1);
+    const sending = adapter.sendCode(accountUser.email, () => true);
+    await waitForPending(2);
+    heldAgain = locks.request(lock, second.pause);
+    await waitForPending(3);
+    first.release();
+    await held;
+    await second.entered;
+    await main.app.getAsync("savedReady");
+    const published = normalise(tab.app.idb.inspect(accountDatabase)?.stores[0]?.entries);
+    assert.ok(published?.length, "the peer published a durable collection before the second wait");
+    await waitForPending(1);
+    tab.app.advance(1500);
+    assert.equal((await sending).kind, "unavailable");
+    assert.deepEqual(tab.calls, []);
+    second.release();
+    await heldAgain;
+    assert.equal((await tab.session()).kind, "signed-out", "Retry recovers after a subsequent lock abort");
+    assert.deepEqual(normalise(tab.app.idb.inspect(accountDatabase)?.stores[0]?.entries), published);
+    assert.deepEqual(tab.calls, [], "Retry itself does not send a code");
+    assert.equal((await adapter.sendCode(accountUser.email, () => true)).kind, "sent");
+    assert.deepEqual(tab.calls.map(call => call.route), ["/auth/v1/otp"]);
+    assert.deepEqual(normalise(tab.app.idb.inspect(accountDatabase)?.stores[0]?.entries), published);
+  } finally {
+    first.release();
+    second.release();
+    await Promise.all([held, heldAgain]);
+  }
+});
+
 for (const isResend of [true, false]) {
   test(`ND-ACCOUNT-${isResend ? "RESEND" : "FRESH-SEND"}-failure keeps only the displayed code`, { timeout: 6000 }, async () => {
     let sends = 0;

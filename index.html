@@ -14089,7 +14089,7 @@ async function initializeSavedIDBSession() {
   return initializeSavedSession(savedFailure("lock","session-only"),staged);
 }
 async function initializeSavedDurable(locks, signal) {
-  let opened=await openSavedDatabase(false),adopted=false,enteredLock=false;
+  let opened=await openSavedDatabase(false),adopted=false;
   if(!opened.ok)return savedProtect(opened,null);
   try{
   for (;;) {
@@ -14104,7 +14104,6 @@ async function initializeSavedDurable(locks, signal) {
     try{
       committed=await locks.request(SAVED_LOCK,{mode:"exclusive",...(signal?{signal}:{})},async()=>{
         callbackEntered=true;
-        enteredLock=true;
         if(opened.absent){opened=await openSavedDatabase(true);if(!opened.ok)return opened;}
         return savedTransaction(opened.db,"readwrite",(fresh,store)=>{
           if(!sameSavedSnapshot(fresh,snapshot))return SAVED_RETRY;
@@ -14120,7 +14119,7 @@ async function initializeSavedDurable(locks, signal) {
       });
     } catch (error) {
       if (!callbackEntered) {
-        if (!enteredLock && signal?.aborted && error?.name === "AbortError") {
+        if (signal?.aborted && error?.name === "AbortError") {
           return savedFailure("lock", "initialization-aborted");
         }
         return initializeSavedSession(savedFailure("lock", "session-only-initialization"), snapshot.present ? staged : null);
@@ -23354,7 +23353,7 @@ async function noteDotsSendCode(email, isCurrent, resend = false) {
       try { initialized = await initialization; }
       finally {
         clearTimeout(timer);
-        // A queued waitlist Send can time out without ever acquiring the saved-store lock.
+        // A Send can time out while waiting for the current lock request, including after an aborted recheck.
         // Clear only its memo so Retry remains read-only and a fresh Send can initialize.
         if (initialized?.detail === "initialization-aborted" && savedInitialization === initialization) {
           savedInitialization = null;

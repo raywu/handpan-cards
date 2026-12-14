@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="/dots/style.css">
 <link rel="stylesheet" href="/dots/waitlist.css">
 <script type="application/json" id="waitlist-copy">{"back":"Zurück zu Note Dots","title":"Auf die Note Dots-Warteliste","availability":"Wir schreiben dir, sobald die vorgedruckten Magnetbögen erhältlich sind.","account_creation":"Bestätige deine E-Mail-Adresse bei Handpan Theory. Falls du noch kein Konto hast, wird eines erstellt.","email":"E-Mail-Adresse","code":"Sechsstelliger Code","cancel":"Abbrechen","join":"Auf die Warteliste","save":"Auswahl speichern","saving":"Deine Auswahl wird gespeichert …","resend":"Code erneut senden","conflict":"Deine Auswahl wurde an anderer Stelle geändert. Prüfe die gespeicherten Bögen und versuche es erneut.","resend_later":"Warte kurz, bevor du einen neuen Code anforderst.","signed_in":"Angemeldet als {0}","joined":"Du stehst auf der Warteliste für {0}.","purpose":"Gleiche die Noten auf deiner Akkordkarte mit den Noten ab, die du spielst.","compact_description":"Für Akkorde und ausgewählte Noten auf einer Handpan.","large_description":"Für erweiterte Tonfelder oder zwei Handpans.","compact_details":"Details zu Compact 24 Note Dots ansehen","large_details":"Details zu Large 72 Note Dots ansehen","choose":"Wähle einen oder beide Bögen","sign_in":"Anmelden und eintragen","disclosure":"Gib den Code ein, um dich für die ausgewählten Bögen auf die Warteliste zu setzen und per E-Mail über ihre Verfügbarkeit informiert zu werden.","saved_legend":"Deine ausgewählten Bögen","edit_legend":"Auswahl der Bögen ändern","clear_note":"Wenn du ohne ausgewählte Bögen speicherst, wirst du von der Warteliste entfernt.","modify":"Auswahl ändern","joining":"Eintrag auf die Warteliste läuft …","removed":"Du stehst nicht mehr auf der Warteliste.","send":"Code zum Eintragen senden","verify":"Code bestätigen","change_email":"E-Mail-Adresse ändern","code_sent":"Schau in deinem Postfach nach dem sechsstelligen Code.","verifying":"Code wird geprüft …","code_expired":"Der Code ist abgelaufen. Fordere einen neuen an.","code_format":"Gib den sechsstelligen Code aus deiner E-Mail ein.","wrong_code":"Der Code stimmt nicht. Versuche es erneut.","selection_changed":"Deine Auswahl hat sich geändert. Fordere einen neuen Code an.","send_failed":"Der Code konnte nicht gesendet werden. Versuche es erneut.","code_intent":"Dein erster Eintrag für {0} erfolgt mit der Code-Eingabe. Falls du schon auf der Warteliste warst, siehst du deine gespeicherte Auswahl.","save_failed":"Deine Änderungen konnten nicht bestätigt werden. Versuche es erneut.","closed":"Die Note Dots-Warteliste ist geschlossen.","new_terms":"Die Bedingungen der Warteliste haben sich geändert. Lade diese Seite neu, um sie zu lesen.","review_terms":"Die Bedingungen der Warteliste haben sich geändert. Lies sie und bestätige deine Auswahl erneut.","unavailable":"Der Kontozugriff ist nicht verfügbar. Öffne Handpan Theory, stelle deine gespeicherte Sammlung wieder her und versuche es erneut.","recover":"Handpan Theory öffnen","retry":"Erneut versuchen","read_failed":"Deine gespeicherte Auswahl konnte nicht geladen werden. Versuche es erneut.","two_sizes":"{0} und {1}","landing_hint":"Markiere beim Üben die Noten eines Akkords mit abnehmbaren Magnetpunkten."}</script>
-<script data-note-dots-account-sha256="c7f11d44eea53eecc8c4af8c017a07cbc8bfdaa819cd9aeb079c7dc38db3e30a">
+<script data-note-dots-account-sha256="7900345068285dece0e419fa52ea93b7fdd0b22107243f8d7bb39ac05c6021e5">
 (() => {
 /* HPE.core - the D13 seed parser shared by every engine lane and by the app.
  *
@@ -5781,7 +5781,7 @@ async function initializeSavedIDBSession() {
   return initializeSavedSession(savedFailure("lock","session-only"),staged);
 }
 async function initializeSavedDurable(locks, signal) {
-  let opened=await openSavedDatabase(false),adopted=false,enteredLock=false;
+  let opened=await openSavedDatabase(false),adopted=false;
   if(!opened.ok)return savedProtect(opened,null);
   try{
   for (;;) {
@@ -5796,7 +5796,6 @@ async function initializeSavedDurable(locks, signal) {
     try{
       committed=await locks.request(SAVED_LOCK,{mode:"exclusive",...(signal?{signal}:{})},async()=>{
         callbackEntered=true;
-        enteredLock=true;
         if(opened.absent){opened=await openSavedDatabase(true);if(!opened.ok)return opened;}
         return savedTransaction(opened.db,"readwrite",(fresh,store)=>{
           if(!sameSavedSnapshot(fresh,snapshot))return SAVED_RETRY;
@@ -5812,7 +5811,7 @@ async function initializeSavedDurable(locks, signal) {
       });
     } catch (error) {
       if (!callbackEntered) {
-        if (!enteredLock && signal?.aborted && error?.name === "AbortError") {
+        if (signal?.aborted && error?.name === "AbortError") {
           return savedFailure("lock", "initialization-aborted");
         }
         return initializeSavedSession(savedFailure("lock", "session-only-initialization"), snapshot.present ? staged : null);
@@ -6211,7 +6210,7 @@ async function noteDotsSendCode(email, isCurrent, resend = false) {
       try { initialized = await initialization; }
       finally {
         clearTimeout(timer);
-        // A queued waitlist Send can time out without ever acquiring the saved-store lock.
+        // A Send can time out while waiting for the current lock request, including after an aborted recheck.
         // Clear only its memo so Retry remains read-only and a fresh Send can initialize.
         if (initialized?.detail === "initialization-aborted" && savedInitialization === initialization) {
           savedInitialization = null;
