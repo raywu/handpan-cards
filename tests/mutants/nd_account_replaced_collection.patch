@@ -1,0 +1,17 @@
+# kills: ND-ACCOUNT-REPLACED-COLLECTION refuses dispatch when storage authority changes during a refresh
+# suite: node --test --test-name-pattern ND-ACCOUNT-REPLACED-COLLECTION tests/sync.test.js
+# Refs TRI-122.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -23235,9 +23235,7 @@ async function noteDotsRpc(context, name, body) {
+   const eligible = await noteDotsSavedEligibility();
+   if (!context.current()) return { kind: "stale" };
+   if (eligible !== "durable") return { kind: "unavailable" };
+-  const token = await syncToken(context.scope, context.current, noteDotsSavedEligibility);
+-  if (!context.current()) return { kind: "stale" };
+-  await noteDotsSavedEligibility();
++  const token = await syncToken(context.scope, context.current);
+   if (!context.current()) return { kind: "stale" };
+   if (!token || token !== context.scope.sidecar.access || !syncUsableAccess(context.scope.sidecar)) return { kind: "unavailable" };
+   const response = await syncFetch("/rest/v1/rpc/" + name, { method: "POST", token, body });

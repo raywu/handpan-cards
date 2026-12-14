@@ -1,0 +1,14 @@
+# kills: ND-ACCOUNT-SIGNOUT-RETIRED removes only local Account state
+# suite: node --test --test-name-pattern=^ND-ACCOUNT-SIGNOUT-RETIRED tests/sync.test.js
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -23063,7 +23063,7 @@ async function syncSignOut() {
+   const scope = syncScope(true);
+   if (!scope || !await syncDrop("sync.signedOutDone", scope)) return;
+   const sc = scope.sidecar;
+-  if (sc.access && !sc.deleting && !sc.refreshing) syncFetch("/auth/v1/logout", { method: "POST", token: sc.access });
++  if (sc.access) syncFetch("/auth/v1/logout", { method: "POST", token: sc.access });
+   syncFocusFor(null);
+ }
+ let syncDeleteOutcome = null;

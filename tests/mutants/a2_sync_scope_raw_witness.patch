@@ -5,12 +5,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -18259,7 +18259,7 @@ function syncScope() {
- function syncStill(scope) {
-   if (!scope || scope.invalid) return false;
-   try {
--    if (scope.storeToken === syncStoreToken() && localStorage.getItem(SYNC_KEY) === scope.expectedRaw) return true;
-+    if (scope.storeToken === syncStoreToken() && true) return true;
-   } catch (e) {}
-   scope.invalid = true;
-   return false;
+@@ -22485,7 +22485,7 @@ function syncUpdateScope(scope, current) {
+ }
+ function syncStill(scope, allowBookkeeping = false) {
+   const current = syncSidecar();
+-  if (syncMatch(scope, current) && (allowBookkeeping || scope.expectedRaw === current.raw)) {
++  if (scope && !scope.invalid && scope.storeToken === syncStoreToken() && current?.sidecar) {
+     syncUpdateScope(scope, current);
+     return true;
+   }

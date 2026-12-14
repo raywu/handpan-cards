@@ -1,0 +1,15 @@
+# kills: test_incomplete_or_unapproved_dots_refused_before_output
+# suite: python3 -m unittest -k test_incomplete_or_unapproved_dots_refused_before_output tests.test_note_dots_publish
+diff --git a/tools/check_note_dots_publish.py b/tools/check_note_dots_publish.py
+--- a/tools/check_note_dots_publish.py
++++ b/tools/check_note_dots_publish.py
+@@ -126,8 +126,7 @@
+     waitlist_pages = {f"{locale}dots/{WAITLIST}index.html" for locale in LOCALES}
+     for name, content in html.items():
+         if name in waitlist_pages:
+-            if any({"noindex", "none"} & values for values in robots_directives(content)):
+-                raise ValueError(f"unexpected noindex robots directive in {name}")
++            pass
+         else:
+             require_noindex(name, content)
+     return sorted(expected)

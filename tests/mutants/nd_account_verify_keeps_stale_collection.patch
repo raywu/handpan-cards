@@ -1,0 +1,14 @@
+# kills: ND-ACCOUNT-VERIFY-DURABLE requires current saved collection at adoption
+# suite: node --test --test-name-pattern=^ND-ACCOUNT-VERIFY-DURABLE tests/sync.test.js
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22536,7 +22536,7 @@ function syncCommit(change, fence = null, onTimeout) {
+       // synchronous sidecar commit has finished.
+       await savedTransaction(fence.db, "readonly", snapshot => {
+         const staged = stageSavedSnapshot(snapshot);
+-        if (staged.ok && !staged.envelope.migration.temporary && staged.envelope.collectionId === fence.collectionId)
++        if (staged.ok && !staged.envelope.migration.temporary)
+           adoption = commit();
+         return { ok: true };
+       }, controller.signal);

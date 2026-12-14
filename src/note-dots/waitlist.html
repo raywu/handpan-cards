@@ -1,0 +1,69 @@
+<!doctype html>
+<!-- Generated from src/note-dots/waitlist.html and data/i18n by tools/build_note_dots_routes.py. -->
+<html lang="$lang" data-note-dots-account>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="same-origin">
+<meta http-equiv="Content-Security-Policy" content="form-action 'none'; base-uri 'none'; object-src 'none'">
+<title>$title · Handpan Theory</title>
+<link rel="stylesheet" href="/fonts/fonts.css">
+<link rel="stylesheet" href="/dots/style.css">
+<link rel="stylesheet" href="/dots/waitlist.css">
+<script type="application/json" id="waitlist-copy">$copy</script>
+<!-- NOTE_DOTS_ACCOUNT_RUNTIME -->
+<script defer src="/dots/waitlist.js"></script>
+</head>
+<body class="inline-waitlist">
+<main class="inline-panel">
+  <header class="inline-mast">
+    <a class="inline-home" href="$product/" aria-label="$back"><img src="/brand/horizontal-mono-light.svg" width="160" height="46" alt="Handpan Theory"></a>
+  </header>
+  <h1>$title</h1>
+  <p class="inline-purpose">$purpose</p>
+  <p class="inline-subtle">$availability</p>
+  <form id="choice-form" data-consent-revision="note-dots-v5">
+    <fieldset>
+      <legend id="choice-legend">$choose</legend>
+      <div class="inline-sheet">
+        <a class="sheet-image-link" aria-label="$compact_details" href="$product/compact-24/"><img src="/dots/assets/compact-24.webp" width="49" height="56" alt=""></a>
+        <label><span><strong>Compact 24</strong><small>$compact_description</small></span><input type="checkbox" name="size" value="compact-24" disabled></label>
+      </div>
+      <div class="inline-sheet">
+        <a class="sheet-image-link" aria-label="$large_details" href="$product/large-72/"><img src="/dots/assets/large-72.webp" width="49" height="56" alt=""></a>
+        <label><span><strong>Large 72</strong><small>$large_description</small></span><input type="checkbox" name="size" value="large-72" disabled></label>
+      </div>
+    </fieldset>
+    <p id="choice-status" role="status" tabindex="-1"></p>
+    <p id="waitlist-disclosure" class="inline-subtle" tabindex="-1" hidden>$availability</p>
+    <div id="waitlist-recovery" hidden><a href="$app">$recover</a></div>
+    <button id="waitlist-retry" class="inline-secondary" type="button" hidden>$retry</button>
+    <div id="join-controls" hidden>
+      <p id="account-status" role="status"></p>
+      <div role="status"><p class="inline-subtle" id="clear-choices-note" hidden>$clear_note</p></div>
+      <div class="inline-actions">
+        <button id="join" class="inline-primary" type="submit" disabled>$join</button>
+        <button id="cancel-choices" class="inline-secondary" type="button" hidden>$cancel</button>
+      </div>
+    </div>
+  </form>
+  <form id="inline-sign-in" hidden>
+    <h2>$sign_in</h2>
+    <p class="inline-account-note">$account_creation</p>
+    <label id="inline-email-step">$email
+      <input id="inline-email" type="email" name="email" autocomplete="email" maxlength="254" required>
+    </label>
+    <label id="inline-code-step" hidden>$code
+      <input id="inline-code" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+    </label>
+    <p id="inline-intent">$disclosure</p>
+    <p id="inline-status" role="status"></p>
+    <div class="inline-actions">
+      <button id="inline-submit" class="inline-primary" type="submit" disabled>$send</button>
+      <button id="inline-resend" class="inline-secondary" type="button" hidden>$resend</button>
+      <button id="inline-change-email" class="inline-secondary" type="button" hidden>$change_email</button>
+    </div>
+  </form>
+</main>
+</body>
+</html>

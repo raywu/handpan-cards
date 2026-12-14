@@ -5,9 +5,9 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -20826,7 +20826,7 @@ async function syncDeleteAccount() {
-   if (!syncStill(scope)) return;
-   const sc = scope.sidecar;
+@@ -23034,7 +23034,7 @@ async function syncDeleteAccount() {
+   }
+   syncDeleteOutcome = null;
    if (!syncDeleteArmed) {
 -    syncDeleteArmed = setTimeout(() => { syncDeleteArmed = null; syncPaint(); }, 6000);
 +    syncDeleteArmed = setTimeout(() => { syncDeleteArmed = null; }, 6000);

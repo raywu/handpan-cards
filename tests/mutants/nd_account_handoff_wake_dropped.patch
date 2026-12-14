@@ -1,0 +1,13 @@
+# kills: ND-ACCOUNT-HANDOFF-wakes bounds the next visible holder's retry
+# suite: node --test --test-name-pattern=^ND-ACCOUNT-HANDOFF-wakes tests/sync.test.js
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22782,7 +22782,6 @@ function syncKick(pull, wake = true) {
+     syncRunning = null;
+     if (syncReleaseAfter) { syncQueued = null; return syncReleaseNow(); }
+     if (syncQueued !== null) { const again = syncQueued; syncQueued = null; return syncKick(again); }
+-    if (wake && scope?.commitWaitExpired) syncWakeOnCommit(scope);
+     if (syncSyncing) { syncSyncing = false; syncPaint(); }
+     syncCheckStale();
+   });

@@ -9861,12 +9861,23 @@ describe("I18N", () => {
       "scaleTitle", "completeTitle", "flip", "diagram", "try", "first", "rail", "add",
       "example", "resume", "saved", "choose",
     ].map(key => "ftue." + key);
-    const postBaselineKeys = [...savedKeys, ...addedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys, ...embedKeys, ...listingImageKeys];
+    const noteDotsKeys = [
+      "back", "title", "availability", "account_creation", "email", "code",
+      "cancel", "join", "save", "saving", "resend", "conflict", "resend_later",
+      "signed_in", "joined", "purpose", "compact_description", "large_description",
+      "compact_details", "large_details", "choose", "sign_in", "disclosure",
+      "saved_legend", "edit_legend", "clear_note", "modify", "joining", "removed",
+      "send", "verify", "change_email", "code_sent", "verifying", "code_expired",
+      "code_format", "wrong_code", "selection_changed", "send_failed", "code_intent",
+      "save_failed", "closed", "new_terms", "review_terms", "unavailable", "recover",
+      "retry", "read_failed", "two_sizes", "landing_hint",
+    ].map(key => "note_dots." + key);
+    const postBaselineKeys = [...savedKeys, ...addedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys, ...embedKeys, ...listingImageKeys, ...noteDotsKeys];
     assert.strictEqual(Object.keys(en).length,
       contract.keyCount + postBaselineKeys.length - retiredKeys.length - removedLegacyKeys.length,
       "frozen base plus approved additions and restorations, less retired keys");
     for (const key of restoredFieldKeys) assert.ok(Object.hasOwn(en, key), key + " is a restored field message");
-    for (const key of [...savedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys, ...embedKeys, ...listingImageKeys])
+    for (const key of [...savedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys, ...embedKeys, ...listingImageKeys, ...noteDotsKeys])
       assert.strictEqual(typeof en[key], "string", key + " is a required scalar message");
     const baseKeys = Object.keys(en).filter(key => !postBaselineKeys.includes(key)).concat(retiredKeys,
       removedLegacyKeys.filter(key => !postBaselineKeys.includes(key)));
@@ -14363,8 +14374,8 @@ describe("sync store safety", () => {
   test("T-APP-M3-no-mass: reconcile failure keeps held present and unheld ids safe", async () => {
     const app=await fixture(); await makeCustom(app); await app.getAsync("syncKick(false)");
     const id=app.get("savedState.entries[0].instanceId"), unheld=uuid();
-    app.run(`syncPatch(syncLoad().userId,s=>({...s,base:{...s.base,[${JSON.stringify(unheld)}]:{rev:1,body:"old"}}}));
-      savedReconciliationFailure(savedFailure("storage","fixture"));`);
+    await app.getAsync(`(async()=>{await syncPatch(syncLoad().userId,s=>({...s,base:{...s.base,[${JSON.stringify(unheld)}]:{rev:1,body:"old"}}}));
+      savedReconciliationFailure(savedFailure("storage","fixture"));})()`);
     assert.ok(app.get("savedRecovery")); reset(app); await app.getAsync("syncKick(false)");
     assert.ok(app.get(`savedState.entries.some(e=>e.instanceId===${JSON.stringify(id)})`));
     assert.ok(pushes(app).every(c=>c.body.rows.every(row=>!row.deleted)));
@@ -14387,12 +14398,12 @@ describe("sync store safety", () => {
     await app.getAsync(`commitSaved({type:"delete",collectionId:savedState.collectionId,instanceId:${JSON.stringify(r.instanceId)},expectedRevision:savedState.entries.find(e=>e.instanceId===${JSON.stringify(r.instanceId)}).revision})`);
     const identity=app.get("syncStoreToken()");
     const next=JSON.parse(sidecar({userId:app.get("syncLoad().userId"),first:true}));
-    app.run(`syncPatch(syncLoad().userId,s=>({...s,accessExp:0}));
+    await app.getAsync(`(async()=>{await syncPatch(syncLoad().userId,s=>({...s,accessExp:0}));
       globalThis.__remoteHook=__hook;
       __hook=async path=>{
         if(path.startsWith("/auth/v1/token"))localStorage.setItem(${JSON.stringify(KEY)},${JSON.stringify(JSON.stringify(next))});
         await __remoteHook(path);
-      };`);
+      };})()`);
     try {
       reset(app); await app.getAsync("syncKick(false)");
       assert.strictEqual(app.get("syncStoreToken()"),identity,"same user and durable authority survive refresh");
@@ -14422,10 +14433,10 @@ describe("sync store safety", () => {
   test("T-APP-M8-flip-before-push: no planner call after refresh changes authority", async () => {
     for(const change of [false,true]) {
       const app=await fixture(); await makeCustom(app); reset(app);
-      app.run(`globalThis.__plans=0;globalThis.__planPush=HPE.sync.planPush;
+      await app.getAsync(`(async()=>{globalThis.__plans=0;globalThis.__planPush=HPE.sync.planPush;
         HPE.sync.planPush=function(...args){__plans++;return __planPush.apply(this,args)};
-        syncPatch(syncLoad().userId,s=>({...s,accessExp:0}));
-        __hook=async path=>{if(path.startsWith("/auth/v1/token")){${change?flip:""}}};`);
+        await syncPatch(syncLoad().userId,s=>({...s,accessExp:0}));
+        __hook=async path=>{if(path.startsWith("/auth/v1/token")){${change?flip:""}}};})()`);
       try {
         await app.getAsync("syncKick(false)");
         if(change) {
@@ -14463,7 +14474,7 @@ describe("sync store safety", () => {
   test("T-APP-S7-signout-mid-pull: a dropped sidecar prevents apply", async () => {
     const app=await fixture(); reset(app);
     app.run(`__rows=[{scale_id:${JSON.stringify(uuid())},rev:5,record:${JSON.stringify(await record())},deleted:false}];
-      __hook=async path=>{if(path.startsWith("/rest/v1/saved_scales"))syncDrop()};`);
+      __hook=async path=>{if(path.startsWith("/rest/v1/saved_scales"))await syncDrop()};`);
     await app.getAsync("syncKick(true)");
     assert.strictEqual(app.get("__commits.length"),0);assert.strictEqual(pushes(app).length,0);
   });
@@ -14505,14 +14516,14 @@ describe("sync store safety", () => {
     {
       const app=await fixture(); await makeCustom(app); reset(app);
       const held=app.get("savedState.entries[0].instanceId"), next=JSON.parse(sidecar({userId:uuid(),first:true}));
-      app.run(`__rows=[];
-        syncPatch(syncLoad().userId,s=>({...s,base:{[${JSON.stringify(held)}]:{rev:5,localRevision:1}},deferredDeletes:[${JSON.stringify(held)}]}));
+      await app.getAsync(`(async()=>{__rows=[];
+        await syncPatch(syncLoad().userId,s=>({...s,base:{[${JSON.stringify(held)}]:{rev:5,localRevision:1}},deferredDeletes:[${JSON.stringify(held)}]}));
         globalThis.__beforeDeferredCommit=commitSaved;
         commitSaved=async function(command,...args){
           const result=await __beforeDeferredCommit(command,...args);
           if(command.type==="sync-apply" && result.ok)localStorage.setItem(${JSON.stringify(KEY)},${JSON.stringify(JSON.stringify(next))});
           return result;
-        };`);
+        };})()`);
       try {
         await app.getAsync("syncKick(true)");
         assert.strictEqual(app.get("syncLoad().first"),true,"deferred apply completion must not finish the new account's first sync");
@@ -14540,7 +14551,7 @@ describe("sync store safety", () => {
   test("T-APP-S7-switch-mid-push: user change prevents later batches", async () => {
     const app=await fixture(); const r=await record();
     app.run(`{const e=savedClone(savedState);for(let i=0;i<201;i++){const id=crypto.randomUUID();e.entries.push({instanceId:id,revision:1,displayOrdinal:e.nextDisplayOrdinal++,record:${JSON.stringify(r)}});e.usedInstanceIds.push(id)}e.revision++;if(!applySavedSnapshot(e).ok)throw Error("fixture")}
-      __hook=async path=>{if(path.endsWith("push_scales"))syncPatch(syncLoad().userId,s=>({...s,userId:crypto.randomUUID()}))};`);
+      __hook=async path=>{if(path.endsWith("push_scales"))await syncPatch(syncLoad().userId,s=>({...s,userId:crypto.randomUUID()}))};`);
     reset(app); await app.getAsync("syncKick(false)");
     assert.strictEqual(pushes(app).length,1,"old user must not dispatch a later batch");
   });
@@ -14562,7 +14573,7 @@ describe("sync store safety", () => {
     assert.strictEqual(app.get("syncLoad()"),null);await blocked(app);
   });
   test("T-APP-M1-signed-out: durable sign-in stays available without a sidecar", async () => {
-    const app=await fixture();app.run("syncDrop();syncPaint()");
+    const app=await fixture();await app.getAsync("syncDrop()");app.run("syncPaint()");
     assert.strictEqual(app.els["sync-open"].hidden,false);assert.notStrictEqual(app.get("syncStoreToken()"),null);
   });
   // Operation authority: section 21 of the sync-store-safety subplan.
@@ -14570,7 +14581,7 @@ describe("sync store safety", () => {
     test(`T-APP-OS-refresh: stale ${status} completion preserves ${replacement}`, async () => {
       const app=await fixture(); reset(app);
       const next=replacement==="remove"?null:sidecar({first:true,...(replacement==="switch"?{userId:uuid()}:{})});
-      app.run(`syncPatch(syncLoad().userId,s=>({...s,accessExp:0}));
+      await app.getAsync(`(async()=>{await syncPatch(syncLoad().userId,s=>({...s,accessExp:0}));
         globalThis.__osFetch=fetch; fetch=async function(...args){
           const response=await __osFetch(...args);
           if(!String(args[0]).includes('/auth/v1/token'))return response;
@@ -14579,7 +14590,7 @@ describe("sync store safety", () => {
             ${next===null?`localStorage.removeItem(${JSON.stringify(KEY)});`:`localStorage.setItem(${JSON.stringify(KEY)},${JSON.stringify(next)});`}
             syncSay('sync.err.offline'); return body;
           }};
-        };`);
+        };})()`);
       try {
         await app.getAsync("syncKick(true)");
         assert.strictEqual(app.get(`localStorage.getItem(${JSON.stringify(KEY)})`),next,"obsolete refresh must leave replacement raw bytes unchanged");
@@ -14592,10 +14603,10 @@ describe("sync store safety", () => {
   for(const status of [200,429,401]) {
     test(`T-APP-OS-refresh: current ${status} completion retains its normal effect`, async () => {
       const app=await fixture(); reset(app);
-      app.run(`syncPatch(syncLoad().userId,s=>({...s,accessExp:0})); globalThis.__osFetch=fetch;
+      await app.getAsync(`(async()=>{await syncPatch(syncLoad().userId,s=>({...s,accessExp:0})); globalThis.__osFetch=fetch;
         fetch=async function(...args){const response=await __osFetch(...args);
           if(!String(args[0]).includes('/auth/v1/token'))return response;
-          return {status:${status},ok:${status===200},json:()=>response.json()};};`);
+          return {status:${status},ok:${status===200},json:()=>response.json()};};})()`);
       try {
         await app.getAsync("syncKick(true)");
         if(status===200) {
@@ -14617,15 +14628,15 @@ describe("sync store safety", () => {
       assert.notDeepStrictEqual(plain(app.get(`savedState.entries.find(e=>e.instanceId===${JSON.stringify(q.instanceId)}).record`)),remote.record);
       await app.getAsync(`commitSaved({type:'delete',collectionId:savedState.collectionId,instanceId:${JSON.stringify(r.instanceId)},expectedRevision:savedState.entries.find(e=>e.instanceId===${JSON.stringify(r.instanceId)}).revision})`);
       const next=sidecar({first:true});
-      app.run(`clearTimeout(syncTimer); syncTimer=null;
+      await app.getAsync(`(async()=>{clearTimeout(syncTimer); syncTimer=null;
         __rows=[{scale_id:${JSON.stringify(remote.scale_id)},record:${JSON.stringify(remote.record)},rev:10,deleted:false}];
-        syncPatch(syncLoad().userId,s=>({...s,cursor:10}));
+        await syncPatch(syncLoad().userId,s=>({...s,cursor:10}));
         ${timing==="before"?`localStorage.setItem(${JSON.stringify(KEY)},${JSON.stringify(next)});`:""}
         globalThis.__osResetPending=true;
         __hook=async path=>{if(path.startsWith('/rest/v1/saved_scales')&&__osResetPending){
           __osResetPending=false;
           ${timing==="during"?`localStorage.setItem(${JSON.stringify(KEY)},${JSON.stringify(next)}); syncSay('sync.err.offline');`:""}
-        }};`);
+        }};})()`);
       try {
         reset(app); await app.getAsync("syncKick(true)");
         if(timing==="during") {
@@ -14680,13 +14691,13 @@ describe("sync store safety", () => {
       let held;
       if(phase==="deferred") {await makeCustom(app); held=app.get("savedState.entries[0].instanceId");}
       const next=sidecar({first:true}); reset(app);
-      app.run(`__rows=${JSON.stringify(phase==="primary"?[{scale_id:uuid(),rev:6,record:body,deleted:false}]:[])};
-        ${phase==="deferred"?`syncPatch(syncLoad().userId,s=>({...s,base:{[${JSON.stringify(held)}]:{rev:5,localRevision:1}},deferredDeletes:[${JSON.stringify(held)}]}));`:""}
+      await app.getAsync(`(async()=>{__rows=${JSON.stringify(phase==="primary"?[{scale_id:uuid(),rev:6,record:body,deleted:false}]:[])};
+        ${phase==="deferred"?`await syncPatch(syncLoad().userId,s=>({...s,base:{[${JSON.stringify(held)}]:{rev:5,localRevision:1}},deferredDeletes:[${JSON.stringify(held)}]}));`:""}
         globalThis.__osCommit=commitSaved; commitSaved=async function(command,...args){
           const result=await __osCommit(command,...args);
           if(command.type==='sync-apply'&&result.ok){localStorage.setItem(${JSON.stringify(KEY)},${JSON.stringify(next)});syncSay('sync.err.offline');}
           return result;
-        };`);
+        };})()`);
       try {
         await app.getAsync("syncKick(true)");
         assert.strictEqual(app.get("__commits.length"),1,"only dispatched real commit finishes");
@@ -14729,8 +14740,8 @@ describe("sync store safety", () => {
   test("T-APP-OS-own-writes: refresh pull audit release multi-batch push and intentional deletion stay live", async () => {
     const app=await fixture(), body=await record(); await makeCustom(app,OTHER_STRING);
     const local=app.get("savedState.entries[0].instanceId"), remote=uuid();
-    app.run(`syncPatch(syncLoad().userId,s=>({...s,accessExp:0,first:true}));
-      __rows=[{scale_id:${JSON.stringify(remote)},rev:3,record:${JSON.stringify(body)},deleted:false}];`);
+    await app.getAsync(`(async()=>{await syncPatch(syncLoad().userId,s=>({...s,accessExp:0,first:true}));
+      __rows=[{scale_id:${JSON.stringify(remote)},rev:3,record:${JSON.stringify(body)},deleted:false}];})()`);
     reset(app); await app.getAsync("syncKick(true)");
     assert.strictEqual(app.get("syncLoad().refresh"),"r1"); assert.strictEqual(app.get("syncLoad().first"),false);
     assert.deepStrictEqual(plain(app.get("syncLoad().localOnly")),[]);
@@ -14780,7 +14791,7 @@ describe("sync store safety", () => {
       } finally {app.run("fetch=__osFetch");}
     });
   }
-  test("T-APP-OS-delete: current deletion and synchronous signout retain saved scales", async () => {
+  test("T-APP-OS-delete: current deletion and signout retain saved scales", async () => {
     const app=await fixture();await makeCustom(app);const before=(await idbRecord(app)).raw;
     await app.getAsync("syncDeleteAccount()");await app.getAsync("syncDeleteAccount()");
     assert.strictEqual(app.get("syncLoad()"),null);assert.strictEqual((await idbRecord(app)).raw,before);
@@ -14794,7 +14805,7 @@ describe("sync store safety", () => {
       if(kind==="baseDrops-only") {
         await makeCustom(app);held=app.get("savedState.entries[0].instanceId");await app.getAsync("syncKick(false)");
         await app.getAsync(`commitSaved({type:'delete',collectionId:savedState.collectionId,instanceId:${JSON.stringify(held)},expectedRevision:1})`);
-        app.run(`syncPatch(syncLoad().userId,s=>({...s,deferredDeletes:[${JSON.stringify(held)}]}));`);
+        await app.getAsync(`(async()=>{await syncPatch(syncLoad().userId,s=>({...s,deferredDeletes:[${JSON.stringify(held)}]}));})()`);
       }
       const next=sidecar({first:true}), method=kind==="zero-op"?"planPull":"planDeferred";
       app.run(`globalThis.__osPlan=HPE.sync.${method};globalThis.__osBoundary=0;
@@ -14815,7 +14826,7 @@ describe("sync store safety", () => {
   }
   test("T-APP-OS-liveness: a scale held in the sidecar is released and sent once by the next cycle", async () => {
     const app=await fixture({clock:true});const q=await makeCustom(app,OTHER_STRING);
-    app.run(`syncPatch(syncLoad().userId,s=>({...s,localOnly:[${JSON.stringify(q.instanceId)}]}));clearTimeout(syncTimer);syncTimer=null`);
+    await app.getAsync(`(async()=>{await syncPatch(syncLoad().userId,s=>({...s,localOnly:[${JSON.stringify(q.instanceId)}]}));clearTimeout(syncTimer);syncTimer=null;})()`);
     reset(app);
     await app.getAsync("syncKick(true)");await app.getAsync("syncRunning");
     assert.deepStrictEqual(plain(app.get("syncLoad().localOnly")),[]);
@@ -14854,10 +14865,11 @@ describe("sync store safety", () => {
     assert.deepStrictEqual([...new Set([...source.matchAll(/\bsavedMode\s*=\s*["']([^"']+)["']/g)].map(m=>m[1]))].sort(),["durable","protected","session","starting"]);
     assert.strictEqual((region.match(/syncFetch\("\/rest\/v1\/rpc\/push_scales"/g)||[]).length,1);
     assert.strictEqual((region.match(/\bsyncApply\(/g)||[]).length,3);
-    assert.strictEqual((region.match(/\bsyncKick\(/g)||[]).length,8);
+    assert.strictEqual((region.match(/\bsyncKick\(/g)||[]).length,9);
     assert.strictEqual((region.match(/\bsyncCycle\(/g)||[]).length,2);
-    assert.match(region,/async function syncCycle\(pull\)[\s\S]*?syncScope\(/);
-    assert.match(region,/function syncScope\(\)[\s\S]*?syncStoreToken\(/);
+    assert.match(region,/const scope = syncScope\(\);\s*syncRunning = syncCycle\(pull, scope\)/);
+    assert.match(region,/syncKick\(true, false\)/);
+    assert.match(region,/function syncScope\([^)]*\)[\s\S]*?syncStoreToken\(/);
     assert.match(region,/await syncPull\(scope\);\s*if \(!syncStill\(scope\)\) return;/);
     assert.match(region,/await syncPush\(scope\);\s*if \(!syncStill\(scope\)\) return;/);
     assert.match(region,/await syncApply\(scope, plan\);\s*if \(!syncStill\(scope\)\) return false;\s*if \(!applied\) continue;/);
@@ -15140,6 +15152,19 @@ describe("sign-in page (TRI-28): entry, account page and sign_in event", () => {
     await app.getAsync("syncSubmit()");
     assert.deepStrictEqual(tracked(app).filter((e) => e[0] === "sign_in"), [["sign_in", { method: "email" }]]);
   });
+
+  test("ND-ACCOUNT-MAIN-RECOVERY verified sign-in replaces a readable malformed sidecar", async () => {
+    const app = await mount({ signedIn: false });
+    app.run('localStorage.setItem(SYNC_KEY, "{"); syncPaint()');
+    assert.strictEqual(app.get("syncLoad()"), null);
+    assert.strictEqual(app.get("localStorage.getItem(SYNC_KEY)"), "{", "painting does not clear the saved sidecar");
+    app.els["sync-email"].value = "pat@example.test";
+    await app.getAsync("syncSubmit()");
+    app.els["sync-code"].value = "123456";
+    await app.getAsync("syncSubmit()");
+    assert.strictEqual(app.get("syncLoad()?.userId"), "22222222-2222-4222-8222-222222222222");
+  });
+
 
   test("no sign_in on a bad code, a resend, a cross-tab sign-in or a failed session write", async () => {
     const app = await mount({ signedIn: false });

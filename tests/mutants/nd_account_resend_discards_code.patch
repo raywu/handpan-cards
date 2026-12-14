@@ -1,0 +1,14 @@
+# suite: node --test --test-name-pattern=ND-ACCOUNT-RESEND.failure.keeps.only.the.displayed.code tests/sync.test.js
+# kills: ND-ACCOUNT-RESEND-failure keeps only the displayed code
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -23330,7 +23330,7 @@
+   const previous = noteDotsChallenge;
+   // A failed Resend leaves the displayed code eligible for normal verification.
+   // A fresh Send retires the previous code, even for the same email address.
+-  if (resend !== true || previous?.email !== email || previous.generation !== generation ||
++  if (resend === true || previous?.email !== email || previous.generation !== generation ||
+       !syncFenceMatches(previous.fence)) noteDotsChallenge = null;
+   try {
+     const eligible = await noteDotsSavedEligibility();

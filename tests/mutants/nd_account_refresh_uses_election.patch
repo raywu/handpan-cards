@@ -1,0 +1,15 @@
+# kills: ND-ACCOUNT-NATIVE-CONTENTION refreshes once while normally booted Main holds sync election
+# suite: node --test --test-name-pattern ND-ACCOUNT-NATIVE-CONTENTION tests/e2e.test.js
+# Refs TRI-122.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22597,7 +22597,7 @@ async function syncToken(scope = syncScope(), isCurrent = () => true, checkStore
+   const eligible = () => isCurrent() && syncStill(scope, true) && !syncHalted(scope) && !syncSameLogin(scope.sidecar, syncRetiring);
+   if (!eligible()) return null;
+   if (syncUsableAccess(scope.sidecar)) return scope.sidecar.access;
+-  return syncShortLock(SYNC_CREDENTIAL_LOCK, async () => {
++  return syncShortLock(SYNC_LOCK, async () => {
+     if (!eligible()) return null;
+     const sc = scope.sidecar;
+     if (syncUsableAccess(sc)) return sc.access;

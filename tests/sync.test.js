@@ -1224,3 +1224,681 @@ test.describe("store safety", () => {
     }
   });
 });
+
+// Account coordination uses the actual inline Main runtime and shared origin
+// stores. Provider responses and lock scheduling are local fixture controls.
+const { boot: bootAccountRuntime, createOrigin: createAccountOrigin } = require("../tools/sandbox.js");
+const accountCrypto = require("node:crypto").webcrypto;
+const accountOrigin = "https://handpan-cards-dev.pages.dev";
+const accountProvider = "https://cknlvnxyjwcjzzrmlhum.supabase.co";
+const accountSidecarKey = "hpfc.sync.v1";
+const accountDatabase = "hpfc.saved-scales.v1";
+const accountCommitLock = "hpfc.sync.commit";
+const accountElection = "hpfc.sync";
+const accountDelete = "/rest/v1/rpc/delete_my_account";
+const accountUser = { id: "test-user", email: "account@example.test" };
+const accountChoices = { action: "join", sizes: ["compact-24"], consentRevision: "note-dots-v5", expectedVersion: null };
+const accountRow = { sizes: accountChoices.sizes, version: 1, consentRevision: accountChoices.consentRevision };
+const dedicatedAccountHtml = (() => {
+  const template = `<html data-note-dots-account><body><script>
+    document.documentElement.setAttribute("data-note-dots-account", "");
+    const accountFixtureListeners = new Map();
+    const accountFixtureRegister = window.addEventListener;
+    window.addEventListener = (type, listener) => {
+      const handlers = accountFixtureListeners.get(type) || [];
+      handlers.push(listener);
+      accountFixtureListeners.set(type, handlers);
+      accountFixtureRegister(type, listener);
+    };
+    window.dispatchEvent = event => {
+      for (const listener of accountFixtureListeners.get(event.type) || []) listener(event);
+    };
+  </script><!-- NOTE_DOTS_ACCOUNT_RUNTIME --></body></html>`;
+  const result = require("node:child_process").spawnSync("python3", ["-c",
+    'import sys; from pathlib import Path; from tools.note_dots_account import compose; print(compose(sys.stdin.read(), Path("index.html").read_text()))'
+  ], { input: template, encoding: "utf8", cwd: path.join(__dirname, ".."), maxBuffer: 2 * 1024 * 1024 });
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout;
+})();
+
+function accountSidecar(access = "initial", expires = Date.now() + 3600000, refresh = "initial-refresh") {
+  return { v: 1, project: accountProvider, userId: accountUser.id, email: accountUser.email,
+    access, refresh, credentialId: refresh === "different-refresh" ? "replacement-login" : "initial-login", accessExp: expires, first: false, cursor: 0, base: {}, localOnly: [], deferredDeletes: [] };
+}
+
+function accountBarrier() {
+  let enter, release;
+  const entered = new Promise(resolve => { enter = resolve; });
+  const released = new Promise(resolve => { release = resolve; });
+  return { entered, release, pause: () => { enter(); return released; } };
+}
+
+function accountFixture(origin, { dedicated = false, provider = {}, storageFault } = {}) {
+  const calls = [];
+  if (dedicated) assert.ok(dedicatedAccountHtml, "the canonical dedicated Account runtime must compose");
+  const html = dedicated ? dedicatedAccountHtml : undefined;
+  const app = bootAccountRuntime({ html, origin, href: accountOrigin + (dedicated ? "/dots/waitlist/" : "/"),
+    indexedDB: true, locks: true, isSecureContext: true, crypto: accountCrypto, abortController: true, storageFault });
+  assert.equal(dedicated, app.get('document.documentElement.hasAttribute("data-note-dots-account")'), "mount precondition");
+  app.sandbox.fetch = async (url, options) => {
+    const target = new URL(url);
+    assert.equal(target.origin, accountProvider, "fixture refuses external calls");
+    const route = target.pathname;
+    const body = options.body ? JSON.parse(options.body) : null;
+    const token = options.headers.authorization?.slice("Bearer ".length);
+    calls.push({ route, body, token });
+    const defaults = {
+      "/auth/v1/otp": {},
+      "/auth/v1/verify": { user: accountUser, access_token: "verified", refresh_token: "verified-refresh" },
+      "/auth/v1/user": accountUser,
+      "/auth/v1/logout": {},
+      "/auth/v1/token": { access_token: "rotated", refresh_token: "rotated-refresh" },
+      "/rest/v1/rpc/note_dots_issue": { kind: "issued", operationId: "e045d187-d5c9-443d-8fb6-fb91c5e91014" },
+      "/rest/v1/rpc/note_dots_apply": { kind: "saved", row: accountRow },
+      "/rest/v1/rpc/note_dots_enrollment": { kind: "ready", row: null, consentRevision: "note-dots-v5", open: true },
+      [accountDelete]: {},
+      "/rest/v1/saved_scales": [],
+      "/rest/v1/rpc/push_scales": () => body.rows.map(row => ({ scale_id: row.scale_id, rev: 1 }))
+    };
+    assert.ok(Object.hasOwn(defaults, route), "unexpected provider request " + route);
+    const respond = provider[route] ?? defaults[route];
+    const result = typeof respond === "function" ? await respond({ body, token }) : respond;
+    const status = typeof result === "number" ? result : result.status ?? 200;
+    return { status, ok: status === 200, json: async () => result };
+  };
+  const replace = sidecar => app.sandbox.localStorage.setItem(accountSidecarKey, JSON.stringify(sidecar));
+  const snapshot = () => JSON.parse(app.sandbox.localStorage.getItem(accountSidecarKey));
+  const session = async () => {
+    assert.ok(app.sandbox.HandpanNoteDotsAccount, "dedicated mount must expose the Account adapter");
+    return app.sandbox.HandpanNoteDotsAccount.session();
+  };
+  return { app, calls, replace, snapshot, session };
+}
+
+async function accountWithSidecar(sidecar = accountSidecar(), options = {}, mainOptions = {}) {
+  const origin = createAccountOrigin({ storage: { [accountSidecarKey]: JSON.stringify(sidecar) } });
+  const main = accountFixture(origin, mainOptions);
+  await main.app.getAsync("savedReady");
+  await main.app.getAsync("syncRunning");
+  assert.ok(main.app.get("syncHolder"), "ordinary Main holds the saved-scale election");
+  return { origin, main, dedicated: () => accountFixture(origin, { dedicated: true, ...options }) };
+}
+
+for (const ordering of ["bookkeeping-first", "rotation-first"]) {
+  test(`ND-ACCOUNT-COMMIT-${ordering} queues both writers and preserves both changes`, { timeout: 6000 }, async () => {
+    const { origin, main } = await accountWithSidecar();
+    const refresh = accountBarrier();
+    const peer = accountFixture(origin, { provider: { "/auth/v1/token": async () => {
+      await refresh.pause();
+      return { access_token: "rotated", refresh_token: "rotated-refresh" };
+    } } });
+    await peer.app.getAsync("savedReady");
+    main.replace(accountSidecar("initial", 0));
+    const rotation = peer.app.getAsync("syncToken()");
+    await refresh.entered;
+    const hold = accountBarrier();
+    const lock = main.app.sandbox.navigator.locks.request(accountCommitLock, hold.pause);
+    await hold.entered;
+    const book = () => main.app.getAsync("syncPatch(syncLoad().userId, cur => ({...cur,cursor:42}))");
+    let bookkeeping;
+    try {
+      if (ordering === "bookkeeping-first") {
+        bookkeeping = book();
+        refresh.release();
+      } else {
+        refresh.release();
+        await new Promise(resolve => setImmediate(resolve));
+        bookkeeping = book();
+      }
+      await new Promise(resolve => setImmediate(resolve));
+      const queued = (await main.app.sandbox.navigator.locks.query()).pending.filter(lock => lock.name === accountCommitLock);
+      assert.equal(queued.length, 2, "both live writers must queue behind the same held commit lock");
+      assert.equal(main.snapshot().cursor, 0, "bookkeeping did not bypass the lock");
+      assert.equal(main.snapshot().access, "initial", "rotation did not bypass the lock");
+    } finally {
+      hold.release();
+      refresh.release();
+      await Promise.all([lock, rotation, bookkeeping]);
+    }
+    assert.equal(main.snapshot().cursor, 42);
+    assert.equal(main.snapshot().access, "rotated");
+    assert.equal(main.snapshot().refresh, "rotated-refresh");
+    assert.ok(main.app.get("syncHolder"), "credential work did not disturb the Main sync election");
+  });
+}
+
+test("ND-ACCOUNT-HANDOFF waits past ordinary commit contention", { timeout: 6000 }, async () => {
+  const { main } = await accountWithSidecar();
+  const locks = main.app.sandbox.navigator.locks;
+  const commit = accountBarrier();
+  const held = locks.request(accountCommitLock, commit.pause);
+  await commit.entered;
+  let successorPending;
+  const successor = locks.request(accountElection, () => {
+    successorPending = main.snapshot().pending === true;
+  });
+  try {
+    main.app.get(`savedState.entries.push({ instanceId: "62c48020-6473-4412-8ac6-305b5a5fbfb3",
+      revision: 1, record: { v: 4, s: "(E3) B3 D4 E4 F#4 G4 A4 B4 D5", o: { palette: 0, mirror: false, mirrorBottom: false, anchor: "one", parent: null } } })`);
+    assert.equal(main.app.get("HPE.sync.planPush({ local: syncLocal(), sidecar: syncLoad(), ctx: syncCtx() }).rows.length"), 1, "one readable local save is pending");
+    main.app.get("syncHide()");
+    assert.ok((await locks.query()).pending.some(lock => lock.name === accountCommitLock), "the handoff requested the busy commit lock");
+    main.app.advance(1600);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(successorPending, undefined, "the successor cannot acquire the election with the save unmarked");
+  } finally {
+    commit.release();
+    await Promise.all([held, successor]);
+  }
+  assert.equal(successorPending, true, "the successor observes a durable pending save");
+});
+
+const accountPush = "/rest/v1/rpc/push_scales";
+const accountTick = () => new Promise(resolve => setImmediate(resolve));
+const accountSave = async main => {
+  const result = await main.app.getAsync(`commitSaved({
+    type: "sync-apply", collectionId: savedState.collectionId, ops: [{
+      op: "insert", id: "62c48020-6473-4412-8ac6-305b5a5fbfb3",
+      record: { v: 4, s: "(E3) B3 D4 E4 F#4 G4 A4 B4 D5",
+        o: { palette: 0, mirror: false, mirrorBottom: false, anchor: "one", parent: null } }
+    }]
+  })`);
+  assert.equal(result.ok, true, "the unsent scale has a durable save acknowledgement");
+};
+
+test("ND-ACCOUNT-HANDOFF-LEASE the resumed cycle owns its eventual release", { timeout: 6000 }, async () => {
+  const provider = accountBarrier();
+  const { main } = await accountWithSidecar(accountSidecar(), {}, { provider: { [accountPush]: async ({ body }) => {
+    await provider.pause();
+    return body.rows.map(row => ({ scale_id: row.scale_id, rev: 1 }));
+  } } });
+  await accountSave(main);
+  const locks = main.app.sandbox.navigator.locks;
+  const commit = accountBarrier();
+  const held = locks.request(accountCommitLock, commit.pause);
+  await commit.entered;
+  let granted = false;
+  const successor = locks.request(accountElection, () => { granted = true; });
+  try {
+    main.app.run("document.hidden=true; syncHide()");
+    await accountTick();
+    main.app.run("document.hidden=false; syncShow()");
+    await provider.entered;
+    main.app.run("document.hidden=true; syncHide()");
+    commit.release();
+    await held;
+    await accountTick();
+    assert.equal(granted, false, "the first hide must not release the resumed cycle's election");
+  } finally {
+    commit.release();
+    provider.release();
+    await Promise.all([held, successor]);
+  }
+  assert.equal(granted, true);
+});
+
+for (const delay of [0, 20_000]) {
+  const recovery = delay ? "expires" : "wakes";
+  test(`ND-ACCOUNT-HANDOFF-${recovery} bounds the next visible holder's retry`, { timeout: 6000 }, async () => {
+    const { main, origin } = await accountWithSidecar();
+    await accountSave(main);
+    const peer = accountFixture(origin);
+    await peer.app.getAsync("savedReady");
+    const locks = main.app.sandbox.navigator.locks;
+    const commit = accountBarrier();
+    const held = locks.request(accountCommitLock, commit.pause);
+    await commit.entered;
+    try {
+      main.app.run("document.hidden=true; syncHide()");
+      for (let n = 0; n < 2; n++) { main.app.advance(1600); await accountTick(); }
+      assert.equal(peer.app.get("syncHolder"), true, "successor won the election while the commit was still contended");
+      for (let n = 0; n < 4; n++) { peer.app.advance(1600); await accountTick(); }
+      if (delay) {
+        peer.app.advance(delay);
+        await accountTick();
+        assert.equal((await locks.query()).pending.filter(l => l.name === accountCommitLock).length, 0,
+          "an exhausted wake does not leave queued work behind");
+      }
+    } finally { commit.release(); await held; }
+    for (let attempt = 0; attempt < 30 && !peer.calls.some(call => call.route === accountPush); attempt++)
+      await accountTick();
+    if (delay) {
+      assert.equal(peer.calls.filter(call => call.route === accountPush).length, 0, "exhaustion leaves no automatic retry");
+      assert.equal(peer.app.get("savedState.entries.length"), 1, "the durable unsent scale survives");
+      await peer.app.getAsync("syncKick(false)");
+    }
+    assert.equal(peer.calls.filter(call => call.route === accountPush).length, 1,
+      "the visible successor pushes the durable save exactly once");
+  });
+}
+
+for (const response of [400, 200]) {
+  test(`ND-ACCOUNT-DELETE-${response} recovers the same deletion without a provider replay`, { timeout: 6000 }, async () => {
+    const reply = accountBarrier();
+    const { main } = await accountWithSidecar(accountSidecar(), {}, { provider: { [accountDelete]: async () => {
+      await reply.pause();
+      return response === 400 ? { status: 400, code: "P0001", message: "not authenticated" } : response;
+    } } });
+    const locks = main.app.sandbox.navigator.locks;
+    await main.app.getAsync("syncDeleteAccount()");
+    const deletion = main.app.getAsync("syncDeleteAccount()");
+    await reply.entered;
+    const hold = accountBarrier();
+    const held = locks.request(accountCommitLock, hold.pause);
+    await hold.entered;
+    const mark = main.snapshot().deleting;
+    try {
+      assert.ok(mark, "the deletion marker was committed before provider dispatch");
+      reply.release();
+      await new Promise(resolve => setImmediate(resolve));
+      assert.ok((await locks.query()).pending.some(lock => lock.name === accountCommitLock), "cleanup requested the busy commit lock");
+      main.app.advance(1600);
+      await deletion;
+      assert.equal(main.snapshot().deleting, mark, "local cleanup could not commit");
+    } finally {
+      hold.release();
+      reply.release();
+      await held;
+    }
+    await main.app.getAsync("syncDeleteAccount()");
+    assert.equal(main.calls.filter(call => call.route === accountDelete).length, 1, "recovery never resends the operation");
+    if (response === 400) {
+      assert.equal(main.snapshot().deleting, undefined, "a failed delete restores the same login");
+      assert.equal(main.snapshot().credentialId, "initial-login");
+      assert.equal(main.app.get("syncMsg?.key"), "sync.err.deleteFailed");
+    } else assert.equal(main.snapshot(), null, "a successful delete removes the old local session");
+  });
+}
+
+test("ND-ACCOUNT-DELETE waits until credentials finish rotating", { timeout: 6000 }, async () => {
+  const { main } = await accountWithSidecar();
+  const usable = main.snapshot();
+  const pending = { ...usable, refreshing: "pending-rotation" };
+  main.replace(pending);
+  await main.app.getAsync("syncDeleteAccount()");
+  assert.equal(main.app.get("Boolean(syncDeleteArmed)"), false,
+    "a pending credential refresh must not arm account deletion");
+  assert.deepEqual(main.snapshot(), pending);
+  assert.equal(main.calls.filter(call => call.route === accountDelete).length, 0);
+  main.replace({ ...usable, access: "rotated", refresh: "rotated-refresh" });
+  await main.app.getAsync("syncDeleteAccount()");
+  assert.equal(main.app.get("Boolean(syncDeleteArmed)"), true,
+    "a current login can begin a new confirmation");
+});
+
+test("ND-ACCOUNT-DELETE-unknown retires only the stranded local session", { timeout: 6000 }, async () => {
+  const { main } = await accountWithSidecar();
+  // Install the abandoned attempt after startup so the Account action owns recovery.
+  main.replace({ ...main.snapshot(), deleting: "stranded-attempt" });
+  assert.equal(main.snapshot().deleting, "stranded-attempt", "recovery starts with a stranded delete marker");
+  await main.app.getAsync("syncDeleteAccount()");
+  assert.equal(main.snapshot(), null, "recovering an unknown attempt cannot restore possibly deleted credentials");
+  assert.equal(main.calls.filter(call => call.route === accountDelete).length, 0, "an unknown attempt cannot replay provider deletion");
+  assert.equal(main.app.get("syncMsg?.key"), "sync.err.signedOut");
+});
+
+test("ND-ACCOUNT-EXPIRED-ONE-TAP refreshes before issue and apply", { timeout: 6000 }, async () => {
+  const { main, dedicated } = await accountWithSidecar();
+  const tab = dedicated();
+  const session = await tab.session();
+  assert.equal(session.kind, "ready");
+  assert.equal(session.email, accountUser.email);
+  assert.deepEqual(Object.keys(session.scope), [], "the scope contains no display or credential fields");
+  main.replace({ ...main.snapshot(), accessExp: 0 });
+  const result = await tab.app.sandbox.HandpanNoteDotsAccount.saveEnrollment(session.scope, accountChoices, () => true);
+  assert.equal(result.kind, "saved");
+  assert.deepEqual(tab.calls.filter(call => call.route.includes("note_dots")).map(call => call.token), ["rotated", "rotated"]);
+  assert.equal(tab.calls.filter(call => call.route === "/auth/v1/token").length, 1);
+});
+
+test("ND-ACCOUNT-EXPIRED-REPLACEMENT refuses one-tap write when a same-user session wins the refresh barrier", { timeout: 6000 }, async () => {
+  const gate = accountBarrier();
+  const { main, dedicated } = await accountWithSidecar(accountSidecar(), { provider: { "/auth/v1/token": async () => {
+    await gate.pause();
+    return { access_token: "rotated", refresh_token: "rotated-refresh" };
+  } } });
+  const tab = dedicated();
+  const session = await tab.session();
+  assert.equal(session.kind, "ready");
+  main.replace({ ...main.snapshot(), accessExp: 0 });
+  const save = tab.app.sandbox.HandpanNoteDotsAccount.saveEnrollment(session.scope, accountChoices, () => true);
+  await gate.entered;
+  main.replace(accountSidecar("replacement", Date.now() + 3600000, "different-refresh"));
+  gate.release();
+  assert.equal((await save).kind, "stale");
+  assert.equal(tab.calls.filter(call => call.route.includes("note_dots")).length, 0);
+  assert.equal(main.snapshot().access, "replacement");
+});
+
+test("ND-ACCOUNT-FRESH-ACK initializes only on explicit send and never sends a retired action", { timeout: 6000 }, async () => {
+  const origin = createAccountOrigin();
+  const tab = accountFixture(origin, { dedicated: true });
+  const session = await tab.session();
+  assert.equal(tab.app.idb.inspect(accountDatabase), undefined, "ordinary dedicated visit leaves the database absent");
+  assert.equal(session.kind, "signed-out");
+  assert.equal(tab.calls.length, 0);
+  tab.app.idb.hold("put");
+  let current = true;
+  const adapter = tab.app.sandbox.HandpanNoteDotsAccount;
+  const pending = adapter.sendCode(accountUser.email, () => current);
+  try {
+    for (let attempt = 0; attempt < 25 && !tab.app.idb.pending("put"); attempt++)
+      await new Promise(resolve => setImmediate(resolve));
+    assert.equal(tab.app.idb.pending("put"), 1, "the canonical initializer reached the held write");
+    tab.app.idb.hold("complete");
+    tab.app.idb.release("put");
+    for (let attempt = 0; attempt < 25 && !tab.app.idb.pending("complete"); attempt++)
+      await new Promise(resolve => setImmediate(resolve));
+    assert.equal(tab.app.idb.pending("complete"), 1, "the transaction completed internally but its ACK is held");
+    assert.equal(tab.calls.length, 0, "OTP is still gated by the durable acknowledgement");
+    current = false;
+  } finally {
+    tab.app.idb.release("put");
+    tab.app.idb.release("complete");
+  }
+  assert.equal((await pending).kind, "stale");
+  assert.equal(tab.calls.length, 0);
+  assert.equal((await adapter.sendCode(accountUser.email, () => true)).kind, "sent");
+  assert.ok(tab.app.idb.inspect(accountDatabase)?.stores[0]?.entries.length, "explicit Send initialized the durable collection");
+  const verified = await adapter.verifyCode(accountUser.email, "123456", () => true);
+  assert.equal(verified.kind, "ready");
+  assert.deepEqual(tab.calls.map(call => call.route), ["/auth/v1/otp", "/auth/v1/verify", "/auth/v1/user"]);
+});
+
+for (const isResend of [true, false]) {
+  test(`ND-ACCOUNT-${isResend ? "RESEND" : "FRESH-SEND"}-failure keeps only the displayed code`, { timeout: 6000 }, async () => {
+    let sends = 0;
+    const tab = accountFixture(createAccountOrigin(), { dedicated: true, provider: {
+      "/auth/v1/otp": () => ++sends === 1 ? {} : 429,
+    } });
+    const adapter = tab.app.sandbox.HandpanNoteDotsAccount;
+    const current = () => true;
+    assert.equal((await adapter.sendCode(accountUser.email, current)).kind, "sent");
+    assert.equal((await adapter.sendCode(accountUser.email, current, isResend)).kind, "error");
+    const result = await adapter.verifyCode(accountUser.email, "123456", current);
+    assert.equal(result.kind, isResend ? "ready" : "stale");
+    assert.equal(tab.calls.filter(call => call.route === "/auth/v1/verify").length, isResend ? 1 : 0);
+  });
+}
+
+test("ND-ACCOUNT-RESEND-pending blocks Verify before a new code replaces the first", { timeout: 6000 }, async () => {
+  const reply = accountBarrier();
+  let sends = 0;
+  let acceptedCode = "123456";
+  const tab = accountFixture(createAccountOrigin(), { dedicated: true, provider: {
+    "/auth/v1/otp": async () => {
+      if (++sends > 1) { await reply.pause(); acceptedCode = "654321"; }
+      return {};
+    },
+    "/auth/v1/verify": ({ body }) => body.token === acceptedCode
+      ? { user: accountUser, access_token: "verified", refresh_token: "verified-refresh" }
+      : 400,
+  } });
+  const adapter = tab.app.sandbox.HandpanNoteDotsAccount;
+  const current = () => true;
+  assert.equal((await adapter.sendCode(accountUser.email, current)).kind, "sent");
+  const resend = adapter.sendCode(accountUser.email, current, true);
+  await reply.entered;
+  try {
+    assert.equal((await adapter.verifyCode(accountUser.email, "123456", current)).kind, "stale");
+    assert.equal(tab.calls.some(call => call.route === "/auth/v1/verify"), false);
+  } finally { reply.release(); }
+  assert.equal((await resend).kind, "sent");
+  assert.equal((await adapter.verifyCode(accountUser.email, "123456", current)).kind, "error");
+  assert.equal((await adapter.verifyCode(accountUser.email, "654321", current)).kind, "ready");
+});
+
+test("ND-ACCOUNT-RESEND-late failure cannot outlive a newer send", { timeout: 6000 }, async () => {
+  const reply = accountBarrier();
+  let sends = 0;
+  const tab = accountFixture(createAccountOrigin(), { dedicated: true, provider: {
+    "/auth/v1/otp": async () => {
+      if (++sends === 2) { await reply.pause(); return 429; }
+      return {};
+    },
+  } });
+  const adapter = tab.app.sandbox.HandpanNoteDotsAccount;
+  const current = () => true;
+  assert.equal((await adapter.sendCode(accountUser.email, current)).kind, "sent");
+  const resend = adapter.sendCode(accountUser.email, current, true);
+  await reply.entered;
+  try {
+    assert.equal((await adapter.sendCode(accountUser.email, current)).kind, "sent");
+  } finally { reply.release(); }
+  assert.equal((await resend).kind, "stale");
+  assert.equal((await adapter.verifyCode(accountUser.email, "654321", current)).kind, "ready");
+});
+
+test("ND-ACCOUNT-RESEND-fence change cannot revive the previous code", { timeout: 6000 }, async () => {
+  const reply = accountBarrier();
+  let sends = 0;
+  const origin = createAccountOrigin();
+  const tab = accountFixture(origin, { dedicated: true, provider: {
+    "/auth/v1/otp": async () => {
+      if (++sends === 2) { await reply.pause(); return 429; }
+      return {};
+    },
+  } });
+  const peer = accountFixture(origin);
+  const adapter = tab.app.sandbox.HandpanNoteDotsAccount;
+  const current = () => true;
+  assert.equal((await adapter.sendCode(accountUser.email, current)).kind, "sent");
+  const resend = adapter.sendCode(accountUser.email, current, true);
+  await reply.entered;
+  try {
+    peer.replace(accountSidecar("replacement", Date.now() + 3600000, "different-refresh"));
+  } finally { reply.release(); }
+  assert.equal((await resend).kind, "stale");
+  assert.equal((await adapter.verifyCode(accountUser.email, "123456", current)).kind, "stale");
+  assert.equal(tab.calls.some(call => call.route === "/auth/v1/verify"), false);
+});
+
+test("ND-ACCOUNT-REJOIN passes the retained empty-row version to both RPCs", { timeout: 6000 }, async () => {
+  const { dedicated } = await accountWithSidecar();
+  const tab = dedicated();
+  const session = await tab.session();
+  assert.equal(session.kind, "ready");
+  const rejoin = { ...accountChoices, expectedVersion: 3 };
+  const result = await tab.app.sandbox.HandpanNoteDotsAccount.saveEnrollment(session.scope, rejoin, () => true);
+  assert.equal(result.kind, "saved");
+  const writes = tab.calls.filter(call => call.route.includes("note_dots"));
+  assert.deepEqual(writes.map(call => call.route.split("/").at(-1)), ["note_dots_issue", "note_dots_apply"]);
+  for (const { body } of writes) assert.deepEqual(body.request, rejoin);
+});
+
+test("ND-ACCOUNT-ADOPTED-REPLACEMENT refuses stale identity when the same user signs in again after OTP adoption", { timeout: 6000 }, async () => {
+  const gate = accountBarrier();
+  const origin = createAccountOrigin();
+  const tab = accountFixture(origin, { dedicated: true, provider: { "/auth/v1/user": async () => {
+    await gate.pause();
+    return accountUser;
+  } } });
+  const peer = accountFixture(origin);
+  const adapter = tab.app.sandbox.HandpanNoteDotsAccount;
+  assert.equal((await adapter.sendCode(accountUser.email, () => true)).kind, "sent");
+  const verified = adapter.verifyCode(accountUser.email, "123456", () => true);
+  await gate.entered;
+  assert.equal(peer.snapshot().access, "verified", "the first OTP credential was adopted before identity verification");
+  peer.replace(accountSidecar("replacement", Date.now() + 3600000, "different-refresh"));
+  gate.release();
+  assert.equal((await verified).kind, "stale");
+  assert.equal(peer.snapshot().access, "replacement");
+  assert.equal(tab.calls.filter(call => call.route.includes("note_dots")).length, 0);
+});
+
+test("ND-ACCOUNT-PROTECTED refuses OTP and enrollment when a saved collection cannot be read", { timeout: 6000 }, async () => {
+  const { main, dedicated } = await accountWithSidecar();
+  await main.app.getAsync(`(async () => {
+    const { db } = await existingSavedDatabase();
+    await savedTransaction(db, "readwrite", (snapshot, store) => {
+      store.put("unreadable collection", "current");
+      return { ok: true };
+    });
+  })()`);
+  const tab = dedicated();
+  assert.equal((await tab.session()).kind, "unavailable");
+  assert.equal((await tab.app.sandbox.HandpanNoteDotsAccount.sendCode(accountUser.email, () => true)).kind, "unavailable");
+  assert.deepEqual(tab.calls, []);
+
+  const readable = await accountWithSidecar();
+  readable.main.app.sandbox.localStorage.setItem(accountSidecarKey, "{");
+  const malformed = readable.dedicated();
+  assert.equal((await malformed.session()).kind, "unavailable");
+  assert.equal((await malformed.app.sandbox.HandpanNoteDotsAccount.sendCode(accountUser.email, () => true)).kind, "unavailable");
+  assert.deepEqual(malformed.calls, []);
+  assert.equal(readable.main.app.sandbox.localStorage.getItem(accountSidecarKey), "{");
+});
+
+test("ND-ACCOUNT-REPLACED-COLLECTION refuses dispatch when storage authority changes during a refresh", { timeout: 6000 }, async () => {
+  const gate = accountBarrier();
+  const { main, dedicated } = await accountWithSidecar(accountSidecar(), { provider: { "/auth/v1/token": async () => {
+    await gate.pause();
+    return { access_token: "rotated", refresh_token: "rotated-refresh" };
+  } } });
+  const tab = dedicated();
+  const session = await tab.session();
+  assert.equal(session.kind, "ready");
+  main.replace({ ...main.snapshot(), accessExp: 0 });
+  const save = tab.app.sandbox.HandpanNoteDotsAccount.saveEnrollment(session.scope, accountChoices, () => true);
+  await gate.entered;
+  try {
+    await main.app.getAsync(`(async () => {
+      const { db } = await existingSavedDatabase();
+      await savedTransaction(db, "readwrite", (snapshot, store) => {
+        const replacement = JSON.parse(snapshot.raw);
+        replacement.collectionId = crypto.randomUUID();
+        store.put(JSON.stringify(replacement), "current");
+        return { ok: true };
+      });
+    })()`);
+  } finally { gate.release(); }
+  assert.equal((await save).kind, "stale");
+  assert.equal(tab.calls.filter(call => call.route.includes("note_dots")).length, 0);
+  assert.equal(main.snapshot().access, "initial", "the old collection could not commit a credential rotation");
+});
+
+test("ND-ACCOUNT-VERIFY-DURABLE requires current saved collection at adoption", { timeout: 6000 }, async () => {
+  const verify = accountBarrier();
+  const origin = createAccountOrigin();
+  const tab = accountFixture(origin, { dedicated: true, provider: { "/auth/v1/verify": async () => {
+    await verify.pause();
+    return { user: accountUser, access_token: "verified", refresh_token: "verified-refresh" };
+  } } });
+  const peer = accountFixture(origin);
+  const adapter = tab.app.sandbox.HandpanNoteDotsAccount;
+  assert.equal((await adapter.sendCode(accountUser.email, () => true)).kind, "sent");
+  const result = adapter.verifyCode(accountUser.email, "123456", () => true);
+  await verify.entered;
+  try {
+    await peer.app.getAsync(`(async () => {
+      const { db } = await existingSavedDatabase();
+      await navigator.locks.request(SAVED_LOCK, () => savedTransaction(db, "readwrite", (snapshot, store) => {
+        const replacement = JSON.parse(snapshot.raw);
+        replacement.collectionId = crypto.randomUUID();
+        store.put(JSON.stringify(replacement), "current");
+        return { ok: true };
+      }));
+    })()`);
+  } finally { verify.release(); }
+  assert.notEqual((await result).kind, "ready");
+  assert.equal(peer.snapshot(), null, "only the durable current collection may adopt an Account");
+  assert.deepEqual(tab.calls.map(call => call.route), ["/auth/v1/otp", "/auth/v1/verify"]);
+});
+
+for (const reader of ["Main", "waitlist"]) {
+  test(`ND-ACCOUNT-ROTATION-ABANDONED fresh ${reader} can sign in again`, { timeout: 6000 }, async () => {
+    const gate = accountBarrier();
+    const { main, origin } = await accountWithSidecar(accountSidecar(), {}, { provider: { "/auth/v1/token": async () => {
+      await gate.pause();
+      return { access_token: "rotated", refresh_token: "rotated-refresh" };
+    } } });
+    main.replace({ ...main.snapshot(), accessExp: 0 });
+    const refresh = main.app.getAsync("syncToken()");
+    await gate.entered;
+    const hold = accountBarrier();
+    const locked = main.app.sandbox.navigator.locks.request(accountCommitLock, hold.pause);
+    await hold.entered;
+    try {
+      gate.release();
+      await new Promise(resolve => setImmediate(resolve));
+      main.app.advance(1600);
+      assert.equal(await refresh, null);
+    } finally { hold.release(); await locked; }
+    main.app.run("document.hidden=true; syncHide()");
+    if (reader === "Main") {
+      const peer = accountFixture(origin);
+      await peer.app.getAsync("savedReady");
+      await peer.app.getAsync("syncRunning");
+      assert.deepEqual(peer.calls, []);
+    } else {
+      const tab = accountFixture(origin, { dedicated: true });
+      assert.equal((await tab.session()).kind, "signed-out");
+      assert.deepEqual(tab.calls, []);
+      assert.equal((await tab.app.sandbox.HandpanNoteDotsAccount.sendCode(accountUser.email, () => true)).kind, "sent");
+    }
+    assert.equal(main.snapshot(), null, "a fresh context clears its retired local Account");
+  });
+}
+
+test("ND-ACCOUNT-ROTATION-DURABILITY a failed retirement write prevents dispatch", { timeout: 6000 }, async () => {
+  let refuse = false;
+  const storageFault = ({ operation, key }) => refuse && operation === "setItem" && key === accountSidecarKey
+    ? new Error("fixture storage unavailable") : null;
+  const { main } = await accountWithSidecar(accountSidecar(), {}, { storageFault });
+  main.replace({ ...main.snapshot(), accessExp: 0 });
+  refuse = true;
+  assert.equal(await main.app.getAsync("syncToken()"), null);
+  assert.equal(main.calls.filter(call => call.route === "/auth/v1/token").length, 0);
+  assert.equal(main.snapshot().access, "initial");
+});
+
+test("ND-ACCOUNT-ROTATION-REJECTED definitive rejection returns to sign-in", { timeout: 6000 }, async () => {
+  const { main } = await accountWithSidecar(accountSidecar(), {}, { provider: { "/auth/v1/token": () => 401 } });
+  main.replace({ ...main.snapshot(), accessExp: 0 });
+  assert.equal(await main.app.getAsync("syncToken()"), null);
+  assert.equal(main.calls.filter(call => call.route === "/auth/v1/token").length, 1);
+  assert.equal(main.snapshot(), null);
+  assert.equal(main.app.get("syncMsg?.key"), "sync.err.signedOut");
+});
+
+test("ND-ACCOUNT-SIGNOUT-RETIRED removes only local Account state", { timeout: 6000 }, async () => {
+  const { main } = await accountWithSidecar();
+  main.replace({ ...main.snapshot(), deleting: "fixture-retirement" });
+  await main.app.getAsync("syncSignOut()");
+  assert.equal(main.snapshot(), null);
+  assert.equal(main.calls.filter(call => call.route === "/auth/v1/logout").length, 0);
+});
+
+test("ND-ACCOUNT-DELETE-UNCERTAIN recovers locally and preserves saved scales", { timeout: 6000 }, async () => {
+  const { main, dedicated } = await accountWithSidecar(accountSidecar(), {}, { provider: { [accountDelete]: () => 502 } });
+  const saved = main.app.get("savedState.collectionId");
+  await main.app.getAsync("syncDeleteAccount()");
+  await main.app.getAsync("syncDeleteAccount()");
+  const tab = dedicated();
+  assert.notEqual((await tab.session()).kind, "ready");
+  assert.equal(main.snapshot(), null, "recovery signs out locally on an uncertain result");
+  assert.equal(main.app.get("savedState.collectionId"), saved);
+  assert.equal(main.calls.filter(call => call.route === accountDelete).length, 1);
+  assert.deepEqual(tab.calls, []);
+});
+
+test("ND-ACCOUNT-PAGEHIDE retires the leaving scope without notifying its subscribers", { timeout: 6000 }, async () => {
+  const { main, dedicated } = await accountWithSidecar();
+  const tab = dedicated();
+  const adapter = tab.app.sandbox.HandpanNoteDotsAccount;
+  const initial = await tab.session();
+  assert.equal(initial.kind, "ready");
+  let replacements = 0;
+  const unsubscribe = adapter.subscribe(() => { replacements++; });
+  tab.app.run('window.dispatchEvent({ type: "pagehide", persisted: true })');
+  assert.equal(replacements, 0, "the leaving controller must not start a new account probe");
+  assert.equal((await adapter.saveEnrollment(initial.scope, accountChoices, () => true)).kind, "stale");
+  tab.app.run('window.dispatchEvent({ type: "pageshow", persisted: true })');
+  const restored = await tab.session();
+  assert.equal(restored.kind, "ready");
+  assert.notEqual(restored.scope, initial.scope, "BFCache restores a new authorized scope");
+  main.replace(accountSidecar("replacement", Date.now() + 3600000, "different-refresh"));
+  tab.app.run('window.dispatchEvent({ type: "storage", key: "hpfc.sync.v1" })');
+  assert.equal(replacements, 1, "external changes still notify the active controller");
+  unsubscribe();
+});

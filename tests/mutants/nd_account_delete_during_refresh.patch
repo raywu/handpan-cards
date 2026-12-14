@@ -1,0 +1,18 @@
+# suite: node --test --test-name-pattern=ND-ACCOUNT-DELETE.waits.until.credentials.finish.rotating tests/sync.test.js
+# kills: ND-ACCOUNT-DELETE waits until credentials finish rotating
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -23172,12 +23172,6 @@
+     else if (recovered === "failed" || recovered === null) syncSay("sync.err.deleteFailed");
+     return;
+   }
+-  if (sc.refreshing) {
+-    clearTimeout(syncDeleteArmed);
+-    syncDeleteArmed = null;
+-    syncSay("sync.err.deleteFailed");
+-    return;
+-  }
+   syncDeleteOutcome = null;
+   if (!syncDeleteArmed) {
+     syncDeleteArmed = setTimeout(() => { syncDeleteArmed = null; syncPaint(); }, 6000);
