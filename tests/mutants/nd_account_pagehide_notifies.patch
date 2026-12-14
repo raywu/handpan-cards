@@ -4,9 +4,9 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -23072,7 +23072,6 @@ function noteDotsRetire() {
-   noteDotsScope = null;
+@@ -23260,7 +23260,6 @@
    noteDotsChallenge = null;
+   noteDotsSend = null;
    noteDotsGeneration++;
 -  if (!noteDotsLive) return;
    for (const listener of noteDotsListeners) {

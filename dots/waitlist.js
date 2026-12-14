@@ -298,7 +298,7 @@ function mountWaitlist({window, document, account}) {
     const sendStartedAt = Date.now();
     busy = "send";
     render();
-    const result = await invoke(() => account.sendCode(intent.email, current));
+    const result = await invoke(() => account.sendCode(intent.email, current, Boolean(previous)));
     if (!current()) return;
     busy = "";
     if (result?.kind === "sent") {

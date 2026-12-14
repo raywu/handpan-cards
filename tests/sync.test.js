@@ -1602,6 +1602,94 @@ test("ND-ACCOUNT-FRESH-ACK initializes only on explicit send and never sends a r
   assert.deepEqual(tab.calls.map(call => call.route), ["/auth/v1/otp", "/auth/v1/verify", "/auth/v1/user"]);
 });
 
+for (const isResend of [true, false]) {
+  test(`ND-ACCOUNT-${isResend ? "RESEND" : "FRESH-SEND"}-failure keeps only the displayed code`, { timeout: 6000 }, async () => {
+    let sends = 0;
+    const tab = accountFixture(createAccountOrigin(), { dedicated: true, provider: {
+      "/auth/v1/otp": () => ++sends === 1 ? {} : 429,
+    } });
+    const adapter = tab.app.sandbox.HandpanNoteDotsAccount;
+    const current = () => true;
+    assert.equal((await adapter.sendCode(accountUser.email, current)).kind, "sent");
+    assert.equal((await adapter.sendCode(accountUser.email, current, isResend)).kind, "error");
+    const result = await adapter.verifyCode(accountUser.email, "123456", current);
+    assert.equal(result.kind, isResend ? "ready" : "stale");
+    assert.equal(tab.calls.filter(call => call.route === "/auth/v1/verify").length, isResend ? 1 : 0);
+  });
+}
+
+test("ND-ACCOUNT-RESEND-pending blocks Verify before a new code replaces the first", { timeout: 6000 }, async () => {
+  const reply = accountBarrier();
+  let sends = 0;
+  let acceptedCode = "123456";
+  const tab = accountFixture(createAccountOrigin(), { dedicated: true, provider: {
+    "/auth/v1/otp": async () => {
+      if (++sends > 1) { await reply.pause(); acceptedCode = "654321"; }
+      return {};
+    },
+    "/auth/v1/verify": ({ body }) => body.token === acceptedCode
+      ? { user: accountUser, access_token: "verified", refresh_token: "verified-refresh" }
+      : 400,
+  } });
+  const adapter = tab.app.sandbox.HandpanNoteDotsAccount;
+  const current = () => true;
+  assert.equal((await adapter.sendCode(accountUser.email, current)).kind, "sent");
+  const resend = adapter.sendCode(accountUser.email, current, true);
+  await reply.entered;
+  try {
+    assert.equal((await adapter.verifyCode(accountUser.email, "123456", current)).kind, "stale");
+    assert.equal(tab.calls.some(call => call.route === "/auth/v1/verify"), false);
+  } finally { reply.release(); }
+  assert.equal((await resend).kind, "sent");
+  assert.equal((await adapter.verifyCode(accountUser.email, "123456", current)).kind, "error");
+  assert.equal((await adapter.verifyCode(accountUser.email, "654321", current)).kind, "ready");
+});
+
+test("ND-ACCOUNT-RESEND-late failure cannot outlive a newer send", { timeout: 6000 }, async () => {
+  const reply = accountBarrier();
+  let sends = 0;
+  const tab = accountFixture(createAccountOrigin(), { dedicated: true, provider: {
+    "/auth/v1/otp": async () => {
+      if (++sends === 2) { await reply.pause(); return 429; }
+      return {};
+    },
+  } });
+  const adapter = tab.app.sandbox.HandpanNoteDotsAccount;
+  const current = () => true;
+  assert.equal((await adapter.sendCode(accountUser.email, current)).kind, "sent");
+  const resend = adapter.sendCode(accountUser.email, current, true);
+  await reply.entered;
+  try {
+    assert.equal((await adapter.sendCode(accountUser.email, current)).kind, "sent");
+  } finally { reply.release(); }
+  assert.equal((await resend).kind, "stale");
+  assert.equal((await adapter.verifyCode(accountUser.email, "654321", current)).kind, "ready");
+});
+
+test("ND-ACCOUNT-RESEND-fence change cannot revive the previous code", { timeout: 6000 }, async () => {
+  const reply = accountBarrier();
+  let sends = 0;
+  const origin = createAccountOrigin();
+  const tab = accountFixture(origin, { dedicated: true, provider: {
+    "/auth/v1/otp": async () => {
+      if (++sends === 2) { await reply.pause(); return 429; }
+      return {};
+    },
+  } });
+  const peer = accountFixture(origin);
+  const adapter = tab.app.sandbox.HandpanNoteDotsAccount;
+  const current = () => true;
+  assert.equal((await adapter.sendCode(accountUser.email, current)).kind, "sent");
+  const resend = adapter.sendCode(accountUser.email, current, true);
+  await reply.entered;
+  try {
+    peer.replace(accountSidecar("replacement", Date.now() + 3600000, "different-refresh"));
+  } finally { reply.release(); }
+  assert.equal((await resend).kind, "stale");
+  assert.equal((await adapter.verifyCode(accountUser.email, "123456", current)).kind, "stale");
+  assert.equal(tab.calls.some(call => call.route === "/auth/v1/verify"), false);
+});
+
 test("ND-ACCOUNT-REJOIN passes the retained empty-row version to both RPCs", { timeout: 6000 }, async () => {
   const { dedicated } = await accountWithSidecar();
   const tab = dedicated();

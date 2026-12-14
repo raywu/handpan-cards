@@ -75,7 +75,11 @@ test("Note Dots composed Account joins, clears and rejoins through exact operati
         const body = await requestBody(request);
         assert.equal(body.email, email);
         auth.push(pathname);
-        if (pathname.endsWith("/otp")) return json(response, {});
+        if (pathname.endsWith("/otp")) {
+          if (auth.filter(route => route === pathname).length === 2)
+            return response.writeHead(429, { "content-type": "application/json" }).end("{}");
+          return json(response, {});
+        }
         assert.equal(body.token, "123456");
         return json(response, {user, access_token: access, refresh_token: "fixture-refresh", expires_in: 3600});
       }
@@ -136,6 +140,10 @@ test("Note Dots composed Account joins, clears and rejoins through exact operati
     await input(browser, "#inline-email", email);
     await click(browser, "#inline-submit");
     await browser.waitFor('!document.querySelector("#inline-code-step").hidden');
+    await browser.eval("const now = Date.now; Date.now = () => now() + 61000;");
+    await click(browser, "#inline-resend");
+    await browser.waitFor(`document.querySelector("#inline-status").textContent.includes("Couldn't send a code")`);
+    assert.equal(await browser.eval('return document.querySelector("#inline-code-step").hidden;'), false);
     await input(browser, "#inline-code", "123456");
     await click(browser, "#inline-submit");
     await browser.waitFor('document.querySelector("#choice-status").textContent.includes("joined the waitlist")');
@@ -160,7 +168,7 @@ test("Note Dots composed Account joins, clears and rejoins through exact operati
     await click(browser, compact);
     await click(browser, "#join");
     await browser.waitFor('document.querySelector("#choice-status").textContent.includes("joined the waitlist")');
-    assert.deepEqual(auth, ["/auth/v1/otp", "/auth/v1/verify"]);
+    assert.deepEqual(auth, ["/auth/v1/otp", "/auth/v1/otp", "/auth/v1/verify"]);
     assert.deepEqual(operations, [
       {action: "join", sizes: sizes.slice(0, 1), consentRevision: version, expectedVersion: null},
       {action: "edit", sizes: [], consentRevision: version, expectedVersion: 1},

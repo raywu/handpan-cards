@@ -23252,12 +23252,13 @@ function syncBoot() {
 /* ---------------- Note Dots Account adapter ---------------- */
 const noteDotsScopes = new WeakMap();
 const noteDotsListeners = new Set();
-let noteDotsScope = null, noteDotsChallenge = null, noteDotsGeneration = 0;
+let noteDotsScope = null, noteDotsChallenge = null, noteDotsSend = null, noteDotsGeneration = 0;
 let noteDotsObserved = null, noteDotsProbe = null, noteDotsLive = true;
 
 function noteDotsRetire() {
   noteDotsScope = null;
   noteDotsChallenge = null;
+  noteDotsSend = null;
   noteDotsGeneration++;
   if (!noteDotsLive) return;
   for (const listener of noteDotsListeners) {
@@ -23319,31 +23320,49 @@ const noteDotsValidEmail = email => typeof email === "string" && email.length <=
 function noteDotsCurrent(generation, isCurrent) {
   return noteDotsLive && generation === noteDotsGeneration && typeof isCurrent === "function" && isCurrent() === true;
 }
-async function noteDotsSendCode(email, isCurrent) {
+async function noteDotsSendCode(email, isCurrent, resend = false) {
   const generation = noteDotsGeneration;
   if (!noteDotsValidEmail(email)) return { kind: "error" };
   if (!noteDotsCurrent(generation, isCurrent)) return { kind: "stale" };
-  const eligible = await noteDotsSavedEligibility();
-  if (!noteDotsCurrent(generation, isCurrent)) return { kind: "stale" };
-  if (eligible === "unavailable") return { kind: "unavailable" };
-  if (eligible === "fresh") {
-    if (typeof AbortController !== "function") return { kind: "unavailable" };
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 1500);
-    let initialized;
-    try { initialized = await initializeSavedCollection(controller.signal); }
-    finally { clearTimeout(timer); }
-    if (!noteDotsCurrent(generation, isCurrent)) return { kind: "stale" };
-    if (initialized?.persistence !== "durable" || initialized.published !== true) return { kind: "unavailable" };
+  const send = { pending: true };
+  noteDotsSend = send;
+  const current = () => noteDotsSend === send && noteDotsCurrent(generation, isCurrent);
+  const previous = noteDotsChallenge;
+  // A failed Resend leaves the displayed code eligible for normal verification.
+  // A fresh Send retires the previous code, even for the same email address.
+  if (resend !== true || previous?.email !== email || previous.generation !== generation ||
+      !syncFenceMatches(previous.fence)) noteDotsChallenge = null;
+  try {
+    const eligible = await noteDotsSavedEligibility();
+    if (!current()) return { kind: "stale" };
+    if (eligible === "unavailable") return { kind: "unavailable" };
+    if (eligible === "fresh") {
+      if (typeof AbortController !== "function") return { kind: "unavailable" };
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 1500);
+      let initialized;
+      try { initialized = await initializeSavedCollection(controller.signal); }
+      finally { clearTimeout(timer); }
+      if (!current()) return { kind: "stale" };
+      if (initialized?.persistence !== "durable" || initialized.published !== true) return { kind: "unavailable" };
+    }
+    const fence = syncAuthFence();
+    if (!fence || fence.raw !== null) return { kind: "unavailable" };
+    const fail = await syncSendCode(email);
+    if (!current()) return { kind: "stale" };
+    if (!syncFenceMatches(fence)) {
+      noteDotsChallenge = null;
+      return { kind: "stale" };
+    }
+    if (fail) return { kind: "error" };
+    noteDotsChallenge = { email, fence, generation };
+    return { kind: "sent" };
+  } finally {
+    if (noteDotsSend === send) {
+      if (!current()) noteDotsChallenge = null;
+      send.pending = false;
+    }
   }
-  const fence = syncAuthFence();
-  if (!fence || fence.raw !== null) return { kind: "unavailable" };
-  noteDotsChallenge = null;
-  const fail = await syncSendCode(email);
-  if (!noteDotsCurrent(generation, isCurrent) || !syncFenceMatches(fence)) return { kind: "stale" };
-  if (fail) return { kind: "error" };
-  noteDotsChallenge = { email, fence, generation };
-  return { kind: "sent" };
 }
 
 async function noteDotsVerifyIdentity(scope, token, isCurrent) {
@@ -23363,8 +23382,9 @@ async function noteDotsVerifyIdentity(scope, token, isCurrent) {
 }
 
 async function noteDotsVerifyCode(email, code, isCurrent) {
-  const attempt = noteDotsChallenge;
-  const current = () => !!attempt && noteDotsChallenge === attempt && noteDotsCurrent(attempt.generation, isCurrent);
+  const attempt = noteDotsChallenge, send = noteDotsSend;
+  const current = () => !!attempt && noteDotsChallenge === attempt && noteDotsSend === send &&
+    !send?.pending && noteDotsCurrent(attempt.generation, isCurrent);
   if (!current() || attempt.email !== email) return { kind: "stale" };
   if (typeof code !== "string" || !/^[0-9]{6}$/.test(code)) return { kind: "error" };
   const eligible = await noteDotsSavedEligibility();

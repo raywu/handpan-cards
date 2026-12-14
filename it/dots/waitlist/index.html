@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="/dots/style.css">
 <link rel="stylesheet" href="/dots/waitlist.css">
 <script type="application/json" id="waitlist-copy">{"back":"Torna a Note Dots","title":"Iscriviti alla lista d’attesa Note Dots","availability":"Ricevi un’e-mail quando i fogli magnetici prestampati saranno disponibili.","account_creation":"Verifica la tua e-mail con Handpan Theory. Se non hai ancora un account, verrà creato un account Handpan Theory.","email":"Indirizzo e-mail","code":"Codice a sei cifre","cancel":"Annulla","join":"Iscriviti alla lista d’attesa","save":"Salva le scelte","saving":"Salvataggio delle scelte…","resend":"Invia di nuovo il codice","conflict":"Le tue scelte sono cambiate altrove. Controlla quelle salvate e riprova.","resend_later":"Attendi prima di richiedere un altro codice.","signed_in":"Accesso come {0}","joined":"Sei nella lista d’attesa per {0}.","purpose":"Abbina le note sulla scheda dell’accordo a quelle che suoni.","compact_description":"Per accordi e alcune note di un handpan.","large_description":"Per configurazioni estese o due handpan.","compact_details":"Vedi i dettagli di Note Dots Compact 24","large_details":"Vedi i dettagli di Note Dots Large 72","choose":"Scegli un foglio o entrambi","sign_in":"Accedi per iscriverti","disclosure":"Inserisci il codice per iscriverti alla lista d’attesa dei fogli scelti e ricevere un’e-mail quando saranno disponibili.","saved_legend":"I fogli che hai scelto","edit_legend":"Aggiorna la scelta dei fogli","clear_note":"Se salvi senza selezionare fogli, verrai rimosso dalla lista d’attesa.","modify":"Modifica le scelte","joining":"Iscrizione alla lista d’attesa…","removed":"Non sei più nella lista d’attesa.","send":"Invia il codice per iscrivermi","verify":"Verifica il codice","change_email":"Cambia e-mail","code_sent":"Controlla la posta per trovare il codice a sei cifre.","verifying":"Verifica del codice…","code_expired":"Il codice è scaduto. Chiedi un nuovo codice.","code_format":"Inserisci il codice a sei cifre che hai ricevuto per e-mail.","wrong_code":"Il codice non è corretto. Riprova.","selection_changed":"La tua scelta è cambiata. Chiedi un nuovo codice per iscriverti.","send_failed":"Non è stato possibile inviare un codice. Riprova.","code_intent":"Se è la prima iscrizione, il codice ti aggiunge alla lista d’attesa per {0}. Se ti eri già iscritto, vedrai le scelte salvate.","save_failed":"Non è stato possibile confermare le modifiche. Riprova.","closed":"La lista d’attesa di Note Dots è chiusa.","new_terms":"Le condizioni della lista d’attesa sono cambiate. Ricarica la pagina per leggerle.","review_terms":"Le condizioni della lista d’attesa sono cambiate. Leggile e conferma di nuovo la tua scelta.","unavailable":"Non puoi accedere al tuo account. Apri Handpan Theory per recuperare la raccolta salvata, poi riprova.","recover":"Apri Handpan Theory","retry":"Riprova","read_failed":"Non è stato possibile caricare le scelte salvate. Riprova.","two_sizes":"{0} e {1}","landing_hint":"Mentre ti eserciti, usa i punti magnetici rimovibili per segnare le note di un accordo."}</script>
-<script data-note-dots-account-sha256="bbc841d93b629171eae3564394862bb29d340e5b7302c025bb0e6504bf163f75">
+<script data-note-dots-account-sha256="1b517503ec4d249539cc86b81951674f2d89d9d32f5a3ae7ace8804908bff1d2">
 (() => {
 /* HPE.core - the D13 seed parser shared by every engine lane and by the app.
  *
@@ -6109,12 +6109,13 @@ async function syncVerifyCode(email, token, fence, isCurrent) {
 /* ---------------- Note Dots Account adapter ---------------- */
 const noteDotsScopes = new WeakMap();
 const noteDotsListeners = new Set();
-let noteDotsScope = null, noteDotsChallenge = null, noteDotsGeneration = 0;
+let noteDotsScope = null, noteDotsChallenge = null, noteDotsSend = null, noteDotsGeneration = 0;
 let noteDotsObserved = null, noteDotsProbe = null, noteDotsLive = true;
 
 function noteDotsRetire() {
   noteDotsScope = null;
   noteDotsChallenge = null;
+  noteDotsSend = null;
   noteDotsGeneration++;
   if (!noteDotsLive) return;
   for (const listener of noteDotsListeners) {
@@ -6176,31 +6177,49 @@ const noteDotsValidEmail = email => typeof email === "string" && email.length <=
 function noteDotsCurrent(generation, isCurrent) {
   return noteDotsLive && generation === noteDotsGeneration && typeof isCurrent === "function" && isCurrent() === true;
 }
-async function noteDotsSendCode(email, isCurrent) {
+async function noteDotsSendCode(email, isCurrent, resend = false) {
   const generation = noteDotsGeneration;
   if (!noteDotsValidEmail(email)) return { kind: "error" };
   if (!noteDotsCurrent(generation, isCurrent)) return { kind: "stale" };
-  const eligible = await noteDotsSavedEligibility();
-  if (!noteDotsCurrent(generation, isCurrent)) return { kind: "stale" };
-  if (eligible === "unavailable") return { kind: "unavailable" };
-  if (eligible === "fresh") {
-    if (typeof AbortController !== "function") return { kind: "unavailable" };
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 1500);
-    let initialized;
-    try { initialized = await initializeSavedCollection(controller.signal); }
-    finally { clearTimeout(timer); }
-    if (!noteDotsCurrent(generation, isCurrent)) return { kind: "stale" };
-    if (initialized?.persistence !== "durable" || initialized.published !== true) return { kind: "unavailable" };
+  const send = { pending: true };
+  noteDotsSend = send;
+  const current = () => noteDotsSend === send && noteDotsCurrent(generation, isCurrent);
+  const previous = noteDotsChallenge;
+  // A failed Resend leaves the displayed code eligible for normal verification.
+  // A fresh Send retires the previous code, even for the same email address.
+  if (resend !== true || previous?.email !== email || previous.generation !== generation ||
+      !syncFenceMatches(previous.fence)) noteDotsChallenge = null;
+  try {
+    const eligible = await noteDotsSavedEligibility();
+    if (!current()) return { kind: "stale" };
+    if (eligible === "unavailable") return { kind: "unavailable" };
+    if (eligible === "fresh") {
+      if (typeof AbortController !== "function") return { kind: "unavailable" };
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 1500);
+      let initialized;
+      try { initialized = await initializeSavedCollection(controller.signal); }
+      finally { clearTimeout(timer); }
+      if (!current()) return { kind: "stale" };
+      if (initialized?.persistence !== "durable" || initialized.published !== true) return { kind: "unavailable" };
+    }
+    const fence = syncAuthFence();
+    if (!fence || fence.raw !== null) return { kind: "unavailable" };
+    const fail = await syncSendCode(email);
+    if (!current()) return { kind: "stale" };
+    if (!syncFenceMatches(fence)) {
+      noteDotsChallenge = null;
+      return { kind: "stale" };
+    }
+    if (fail) return { kind: "error" };
+    noteDotsChallenge = { email, fence, generation };
+    return { kind: "sent" };
+  } finally {
+    if (noteDotsSend === send) {
+      if (!current()) noteDotsChallenge = null;
+      send.pending = false;
+    }
   }
-  const fence = syncAuthFence();
-  if (!fence || fence.raw !== null) return { kind: "unavailable" };
-  noteDotsChallenge = null;
-  const fail = await syncSendCode(email);
-  if (!noteDotsCurrent(generation, isCurrent) || !syncFenceMatches(fence)) return { kind: "stale" };
-  if (fail) return { kind: "error" };
-  noteDotsChallenge = { email, fence, generation };
-  return { kind: "sent" };
 }
 
 async function noteDotsVerifyIdentity(scope, token, isCurrent) {
@@ -6220,8 +6239,9 @@ async function noteDotsVerifyIdentity(scope, token, isCurrent) {
 }
 
 async function noteDotsVerifyCode(email, code, isCurrent) {
-  const attempt = noteDotsChallenge;
-  const current = () => !!attempt && noteDotsChallenge === attempt && noteDotsCurrent(attempt.generation, isCurrent);
+  const attempt = noteDotsChallenge, send = noteDotsSend;
+  const current = () => !!attempt && noteDotsChallenge === attempt && noteDotsSend === send &&
+    !send?.pending && noteDotsCurrent(attempt.generation, isCurrent);
   if (!current() || attempt.email !== email) return { kind: "stale" };
   if (typeof code !== "string" || !/^[0-9]{6}$/.test(code)) return { kind: "error" };
   const eligible = await noteDotsSavedEligibility();
