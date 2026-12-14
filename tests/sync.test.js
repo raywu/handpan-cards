@@ -1527,7 +1527,10 @@ test("ND-ACCOUNT-DELETE waits until credentials finish rotating", { timeout: 600
 });
 
 test("ND-ACCOUNT-DELETE-unknown retires only the stranded local session", { timeout: 6000 }, async () => {
-  const { main } = await accountWithSidecar({ ...accountSidecar(), deleting: "stranded-attempt" });
+  const { main } = await accountWithSidecar();
+  // Install the abandoned attempt after startup so the Account action owns recovery.
+  main.replace({ ...main.snapshot(), deleting: "stranded-attempt" });
+  assert.equal(main.snapshot().deleting, "stranded-attempt", "recovery starts with a stranded delete marker");
   await main.app.getAsync("syncDeleteAccount()");
   assert.equal(main.snapshot(), null, "recovering an unknown attempt cannot restore possibly deleted credentials");
   assert.equal(main.calls.filter(call => call.route === accountDelete).length, 0, "an unknown attempt cannot replay provider deletion");
