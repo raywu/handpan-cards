@@ -43,6 +43,10 @@ class NoteDotsPublishTest(unittest.TestCase):
                 )
             if branch == 'dev':
                 (source / 'qa-seed.html').write_text('qa')
+                qa = Path(ROOT) / 'tools/qa'
+                if (qa / 'build_custom_preview.py').is_file():
+                    shutil.copytree(qa, source / 'tools/qa')
+                    shutil.copy(Path(ROOT) / 'index.html', source / 'index.html')
             routes = tuple(p for p in PAGES if mode == 'waitlist' or '/waitlist/' not in p)
             assets = STATIC_ASSETS + (WAITLIST_ASSETS if mode == 'waitlist' else ())
             for relative in routes + assets:
