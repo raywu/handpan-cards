@@ -1,0 +1,15 @@
+# suite: node --test --test-name-pattern=^ND-ACCOUNT-FRESH-RETRY tests/sync.test.js
+# kills: ND-ACCOUNT-FRESH-RETRY resumes after a pre-lock Send timeout
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -14120,9 +14120,6 @@
+       });
+     } catch (error) {
+       if (!callbackEntered) {
+-        if (!enteredLock && signal?.aborted && error?.name === "AbortError") {
+-          return savedFailure("lock", "initialization-aborted");
+-        }
+         return initializeSavedSession(savedFailure("lock", "session-only-initialization"), snapshot.present ? staged : null);
+       }
+       return savedProtect(savedFailure("storage", "initialization-refused"), snapshot.raw);

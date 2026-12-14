@@ -1605,6 +1605,45 @@ test("ND-ACCOUNT-FRESH-ACK initializes only on explicit send and never sends a r
   assert.deepEqual(tab.calls.map(call => call.route), ["/auth/v1/otp", "/auth/v1/verify", "/auth/v1/user"]);
 });
 
+for (const retired of [false, true]) {
+  test(`ND-ACCOUNT-FRESH-RETRY ${retired ? "after leaving the page" : "resumes after a pre-lock Send timeout"}`, { timeout: 6000 }, async () => {
+    const origin = createAccountOrigin();
+    const tab = accountFixture(origin, { dedicated: true });
+    const peer = accountFixture(origin, { dedicated: true });
+    const adapter = tab.app.sandbox.HandpanNoteDotsAccount;
+    assert.equal((await tab.session()).kind, "signed-out");
+    const lockName = "handpan-cards:saved-scales:v1";
+    const locks = peer.app.sandbox.navigator.locks;
+    const barrier = accountBarrier();
+    const held = locks.request(lockName, barrier.pause);
+    await barrier.entered;
+    try {
+      const pending = adapter.sendCode(accountUser.email, () => true);
+      let queued = false;
+      for (let attempt = 0; attempt < 25 && !queued; attempt++) {
+        await new Promise(resolve => setImmediate(resolve));
+        queued = (await locks.query()).pending.some(lock => lock.name === lockName);
+      }
+      assert.equal(queued, true, "the Send is waiting before its saved-store lock callback");
+      if (retired) tab.app.get('window.dispatchEvent({ type: "pagehide" })');
+      tab.app.advance(1500);
+      assert.equal((await pending).kind, retired ? "stale" : "unavailable");
+      assert.deepEqual(tab.calls, [], "the timed-out Send cannot reach the provider");
+      assert.equal(tab.app.idb.inspect(accountDatabase), undefined);
+    } finally {
+      barrier.release();
+      await held;
+    }
+    if (retired) tab.app.get('window.dispatchEvent({ type: "pageshow", persisted: true })');
+    assert.equal((await tab.session()).kind, "signed-out", "Retry returns to the signed-out form");
+    assert.deepEqual(tab.calls, [], "Retry itself does not send a code");
+    assert.equal(tab.app.idb.inspect(accountDatabase), undefined, "Retry remains read-only");
+    assert.equal((await adapter.sendCode(accountUser.email, () => true)).kind, "sent");
+    assert.ok(tab.app.idb.inspect(accountDatabase)?.stores[0]?.entries.length, "fresh Send publishes the durable collection");
+    assert.deepEqual(tab.calls.map(call => call.route), ["/auth/v1/otp"]);
+  });
+}
+
 for (const isResend of [true, false]) {
   test(`ND-ACCOUNT-${isResend ? "RESEND" : "FRESH-SEND"}-failure keeps only the displayed code`, { timeout: 6000 }, async () => {
     let sends = 0;

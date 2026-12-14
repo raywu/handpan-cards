@@ -137,6 +137,24 @@ test("Note Dots composed Account joins, clears and rejoins through exact operati
     await browser.waitFor('document.readyState === "complete" && !document.querySelector("#inline-sign-in").hidden');
     assert.deepEqual(await browser.eval("return indexedDB.databases();"), [], "opening waitlist does not create a durable collection");
     assert.deepEqual(auth, []);
+    await browser.eval(`
+      navigator.locks.request("handpan-cards:saved-scales:v1", () => new Promise(resolve => {
+        window.releaseSavedTestLock = resolve;
+      }));
+    `);
+    await browser.waitFor('typeof window.releaseSavedTestLock === "function"', { label: "held saved-store lock" });
+    try {
+      await input(browser, "#inline-email", email);
+      await click(browser, "#inline-submit");
+      await browser.waitFor('!document.querySelector("#waitlist-retry").hidden', { label: "retry after Send timeout" });
+      assert.deepEqual(auth, []);
+    } finally {
+      await browser.eval("window.releaseSavedTestLock();");
+    }
+    await click(browser, "#waitlist-retry");
+    await browser.waitFor('!document.querySelector("#inline-sign-in").hidden', { label: "signed-out form after Retry" });
+    assert.deepEqual(auth, []);
+    if (!await browser.eval(`return document.querySelector(${JSON.stringify(compact)}).checked;`)) await click(browser, compact);
     await input(browser, "#inline-email", email);
     await click(browser, "#inline-submit");
     await browser.waitFor('!document.querySelector("#inline-code-step").hidden');

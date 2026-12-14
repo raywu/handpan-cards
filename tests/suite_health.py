@@ -91,7 +91,7 @@ FLOORS = {
     "tests/pdf_builtin.test.js": 13,
     "tests/sequence.test.js": 59,
     "tests/swipe.test.js": 21,
-    "tests/sync.test.js": 208,
+    "tests/sync.test.js": 210,
     "tests/e2e_note_dots_waitlist.test.js": 14,
     "tests/e2e_note_dots_composed.test.js": 1,
     "tests/note-dots-waitlist.test.js": 20,
