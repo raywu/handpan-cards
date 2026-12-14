@@ -17431,7 +17431,8 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         }
         try {
           for (let attempt = 0; attempt < 80 && !heldGuideTail; attempt++) await sleep(50);
-          assert.ok(heldGuideTail, "the rendered guide has a pending parser dependency after Practice");
+          assert.ok(heldGuideTail, "the guide requested the held parser dependency");
+          await b.waitFor(`document.querySelector(${JSON.stringify(first)}) !== null`, { label: "the streamed Practice link" });
           assert.equal(await b.eval("return document.readyState"), "loading");
           const readyHref = await b.eval(`return document.querySelector(${JSON.stringify(first)}).href;`);
           assert.equal(new globalThis.URL(readyHref).searchParams.get("utm_source"), "maker.example",
