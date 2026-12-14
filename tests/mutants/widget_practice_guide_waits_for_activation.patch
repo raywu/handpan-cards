@@ -1,0 +1,13 @@
+# kills: WIDGET-ATTRIBUTION: generated guides forward a matching tuple to Practice only
+# suite: node --test --test-name-pattern=^WIDGET-ATTRIBUTION:.generated.guides.forward.a.matching.tuple.to.Practice.only$ tests/embed_snapshot_player.test.js
+diff --git a/scales/widget-campaign.js b/scales/widget-campaign.js
+--- a/scales/widget-campaign.js
++++ b/scales/widget-campaign.js
+@@ -47,7 +47,6 @@
+     forward(practice);
+     insertion.disconnect();
+   });
+-  insertion.observe(document.documentElement, { childList: true, subtree: true });
+   document.addEventListener("DOMContentLoaded", () => {
+     insertion.disconnect();
+     forward(document.querySelector(selector));

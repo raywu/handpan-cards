@@ -1,0 +1,13 @@
+# kills: WIDGET-ATTRIBUTION: footer gates branding and tags the exact Practice destination
+# suite: node --test --test-name-pattern ^WIDGET-ATTRIBUTION:.footer.gates.branding.and.tags.the.exact.Practice.destination$ tests/embed_snapshot_player.test.js
+diff --git a/tools/embed_snapshot_player.js b/tools/embed_snapshot_player.js
+--- a/tools/embed_snapshot_player.js
++++ b/tools/embed_snapshot_player.js
+@@ -185,7 +185,6 @@
+       ? publicPracticeContent(url.hash) || "custom-layout"
+       : url.pathname.split("/")[2];
+     url.searchParams.set("utm_source", widgetReferrerHost());
+-    url.searchParams.set("utm_content", content);
+     url.searchParams.set("utm_campaign", "embed_widget");
+     link.href = url.href;
+     link.lang = coBranded ? "en" : tuning.lang;

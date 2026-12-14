@@ -130,6 +130,11 @@ class GuideHTML(HTMLParser):
 
 
 class SiteFilesTest(unittest.TestCase):
+    def test_widget_campaign_generated_asset_is_current(self):
+        result = subprocess.run([sys.executable, "tools/gen_scale_page.py", "--sync-widget-campaign", "--check"],
+                                cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_robots_allows_everything(self):
         lines = [l.strip() for l in read("robots.txt").splitlines()]
         self.assertIn("User-agent: *", lines)
@@ -241,7 +246,7 @@ class SiteFilesTest(unittest.TestCase):
                 for f in tracked_files():
                     if f.startswith(d + "/"):
                         expected.add(f)
-            expected |= CUSTOM_SCALE_PAGES | HIJAZ_21_PAGES | HIJAZ_21_COPY
+            expected |= CUSTOM_SCALE_PAGES | HIJAZ_21_PAGES | HIJAZ_21_COPY | {"scales/widget-campaign.js"}
             self.assertEqual(built, expected)
             for rel in expected:
                 with open(os.path.join(out, rel), "rb") as a, open(os.path.join(ROOT, rel), "rb") as b:
