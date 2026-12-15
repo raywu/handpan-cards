@@ -15,7 +15,7 @@ PAGES = tuple((Path(ROOT) / 'tests/fixtures/note_dots_routes.txt').read_text().s
 STATIC_ASSETS = (
     'dots/style.css', 'dots/language.js', 'dots/assets/compact-24.svg', 'dots/assets/large-72.svg',
     'dots/assets/compact-24.webp', 'dots/assets/large-72.webp',
-    'dots/assets/note-dot.svg', 'dots/assets/octave-card.png',
+    'dots/assets/note-dot.svg', 'dots/assets/note-dot.png', 'dots/assets/octave-card.png',
 )
 WAITLIST_ASSETS = ('dots/waitlist.js', 'dots/waitlist.css')
 INDEXABLE = '<!doctype html><html><head></head><body></body></html>'
@@ -64,6 +64,8 @@ class NoteDotsPublishTest(unittest.TestCase):
                 (source / 'de/dots/waitlist/index.html').write_text(NOINDEX)
             if defect == 'missing-support':
                 (source / 'dots/waitlist.js').unlink()
+            if defect == 'missing-dot-image':
+                (source / 'dots/assets/note-dot.png').unlink()
             if defect == 'comment-noindex':
                 (source / 'de/dots/index.html').write_text(NOINDEX.replace('<meta name="robots" content="noindex">', '<!-- <meta name="robots" content="noindex"> -->'))
             if defect == 'inert-noindex':
@@ -127,7 +129,8 @@ class NoteDotsPublishTest(unittest.TestCase):
         for branch in ('main', 'dev'):
             for guides in (False, True):
                 for defect in ('missing-localized', 'waitlist-noindex', 'missing-support', 'comment-noindex',
-                               'inert-noindex', 'unknown-locale', 'mock-source', 'symlink', 'stale-runtime'):
+                               'inert-noindex', 'unknown-locale', 'mock-source', 'symlink', 'stale-runtime',
+                               'missing-dot-image'):
                     with self.subTest(branch=branch, guides=guides, defect=defect):
                         self.check_publish(branch, guides, 'waitlist', defect)
                 with self.subTest(branch=branch, guides=guides, defect='advertised-extensionless'):

@@ -13,7 +13,7 @@ ASSETS = {
     "dots/style.css", "dots/language.js",
     "dots/assets/compact-24.svg", "dots/assets/large-72.svg",
     "dots/assets/compact-24.webp", "dots/assets/large-72.webp",
-    "dots/assets/note-dot.svg", "dots/assets/octave-card.png",
+    "dots/assets/note-dot.svg", "dots/assets/note-dot.png", "dots/assets/octave-card.png",
 }
 WAITLIST_ASSETS = {"dots/waitlist.css", "dots/waitlist.js"}
 WAITLIST_LINK = re.compile(r"""(?:^|[/="'\s])waitlist(?:[/?#"'\s<]|$)""", re.I)

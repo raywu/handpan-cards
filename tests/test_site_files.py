@@ -31,7 +31,7 @@ HIJAZ_21_COPY = {HIJAZ_21_DIR + "/copy" + suffix + ".json"
 NOTE_DOTS_ASSETS = {
     "dots/style.css", "dots/assets/compact-24.svg", "dots/assets/large-72.svg",
     "dots/assets/compact-24.webp", "dots/assets/large-72.webp",
-    "dots/assets/note-dot.svg", "dots/assets/octave-card.png",
+    "dots/assets/note-dot.svg", "dots/assets/note-dot.png", "dots/assets/octave-card.png",
 }
 NOTE_DOTS_HEADER = (
     b"\n/dots/assets/compact-24.svg\n  X-Robots-Tag: noindex\n"
