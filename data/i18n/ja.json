@@ -498,6 +498,7 @@
   "note_dots.review_terms": "入荷通知の条件が変わりました。条件を確認してから、選択をもう一度確定してください。",
   "note_dots.unavailable": "アカウントにアクセスできません。Handpan Theory を開いて保存済みのコレクションを復元してからお試しください。",
   "note_dots.recover": "Handpan Theory を開く",
+  "note_dots.return_practice": "練習に戻る",
   "note_dots.retry": "もう一度試す",
   "note_dots.read_failed": "保存済みの選択を読み込めませんでした。もう一度お試しください。",
   "note_dots.two_sizes": "{0} と {1}",

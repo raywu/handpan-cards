@@ -3072,7 +3072,7 @@ test("PM rule 7: HANDPAN 101 is the second Resources link, the /handpan-101/ pag
   const panel = pmPanel();
   const group = panel.slice(panel.indexOf('<h3 class="panel-heading">Resources</h3>'));
   const links = [...group.matchAll(/<a\b[^>]*>[\s\S]*?<\/a>/g)].map((m) => m[0]);
-  assert.strictEqual(links.length, 2, "two Resources links");
+  assert.strictEqual(links.length, 3, "three Resources links");
   const link = links[1];
   assert.match(link, /\bid="res-handpan-101"/);
   assert.match(link, /href="\/handpan-101\/"/);
@@ -3083,7 +3083,7 @@ test("PM rule 7: HANDPAN 101 is the second Resources link, the /handpan-101/ pag
   assert.ok(!/onclick/.test(link), "a link click must not close the panel");
   assert.strictEqual(strip(link).replace(/\s+/g, " ").trim(), "Handpan 101", "the complete name survives");
   const rows = [...group.matchAll(/<div class="modebar([^"]*)">([\s\S]*?)<\/div>/g)];
-  assert.strictEqual(rows.length, 3, "three modebar rows");
+  assert.strictEqual(rows.length, 4, "four modebar rows");
   assert.deepStrictEqual([...rows[1][2].matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]), ["res-handpan-101"], "HANDPAN 101 is alone in the second row");
   assert.strictEqual(rows[1][1], "", "the row is a plain full-width modebar");
 });
@@ -3101,14 +3101,20 @@ function pmResources() {
 test("RR: Resources rows are EXPLORE SCALES, HANDPAN 101, ABOUT, each alone and full width, and the group has no external link", () => {
   const group = pmResources();
   const rows = [...group.matchAll(/<div class="modebar([^"]*)">([\s\S]*?)<\/div>/g)];
-  assert.strictEqual(rows.length, 3);
+  assert.strictEqual(rows.length, 4);
   assert.deepStrictEqual(rows.map((r) => [...r[2].matchAll(/\bid="([^"]+)"/g)].map((m) => m[1])),
-    [["res-explore"], ["res-handpan-101"], ["about-open"]]);
+    [["res-explore"], ["res-handpan-101"], ["res-note-dots"], ["about-open"]]);
   for (const r of rows) assert.strictEqual(r[1], "", "each row is a plain full-width modebar");
   assert.match(rows[0][2], /href="\/scales\/"/);
   assert.ok(!/\btarget=|\brel=/.test(rows[0][2]), "EXPLORE SCALES opens in the same tab");
   assert.strictEqual(strip(rows[0][2]).replace(/\s+/g, " ").trim(), "Explore scales");
-  assert.match(rows[2][2], /<button class="mode" type="button" id="about-open"/);
+  assert.match(rows[2][2], /href="\/dots\/"/);
+  const app = boot();
+  app.run('setLang("zh-Hant")');
+  assert.strictEqual(app.els["res-note-dots"].getAttribute("href"), "/zh-hant/dots/");
+  app.run('setLang("en")');
+  assert.strictEqual(app.els["res-note-dots"].getAttribute("href"), "/dots/");
+  assert.match(rows[3][2], /<button class="mode" type="button" id="about-open"/);
   assert.ok(!/href="https?:/.test(group), "no external link in the group");
   assert.ok(!/target="_blank"/.test(group), "no new-tab link in the group");
 });
@@ -3135,7 +3141,7 @@ test("RR: panel.explore is in every i18n table", () => {
 
 test("RR: panelStops lists the Resources group in visual order in single column and both grid modes", () => {
   const stubIds = [...pmResources().matchAll(/<(?:a|button)\b[^>]*id="(res-[\w-]+|about-open)"/g)].map((m) => m[1]);
-  assert.deepStrictEqual(stubIds, ["res-explore", "res-handpan-101", "about-open"], "DOM order is visual order");
+  assert.deepStrictEqual(stubIds, ["res-explore", "res-handpan-101", "res-note-dots", "about-open"], "DOM order is visual order");
   for (const display of ["block", "flex"]) {
     const app = boot();
     app.run(`settingsPanel.querySelectorAll = (sel) => ${JSON.stringify(stubIds)}.filter((id) => id === "about-open" ? sel.includes("#about-open") : sel.includes('[id^="res-"]')).map((id) => ({ id, disabled: false, getClientRects: () => [{}] }))`);
@@ -8596,7 +8602,7 @@ describe("about overlay", () => {
     app.run("openPanel()");
     const ids = app.get("panelStops().map((e) => e.id)");
     const language = ids.indexOf("lang-select");
-    assert.deepStrictEqual(Array.from(ids.slice(language - 3, language)), ["res-handpan-101", "about-open", "ftue-replay"]);
+    assert.deepStrictEqual(Array.from(ids.slice(language - 4, language)), ["res-handpan-101", "res-note-dots", "about-open", "ftue-replay"]);
   });
 
   test("AO: opening About tracks about_open with no params", async () => {
@@ -9870,7 +9876,7 @@ describe("I18N", () => {
       "send", "verify", "change_email", "code_sent", "verifying", "code_expired",
       "code_format", "wrong_code", "selection_changed", "send_failed", "code_intent",
       "save_failed", "closed", "new_terms", "review_terms", "unavailable", "recover",
-      "retry", "read_failed", "two_sizes", "landing_hint",
+      "retry", "read_failed", "two_sizes", "landing_hint", "return_practice",
     ].map(key => "note_dots." + key);
     const postBaselineKeys = [...savedKeys, ...addedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys, ...embedKeys, ...listingImageKeys, ...noteDotsKeys];
     assert.strictEqual(Object.keys(en).length,

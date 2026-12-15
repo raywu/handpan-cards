@@ -40,6 +40,7 @@ function mountWaitlist({window, document, account}) {
   let busy = "";
   let blocked = "";
   let editing = false;
+  let confirmedForReturn = false;
   let accountScope;
   let displayedEmail = "";
   let confirmed = null;
@@ -64,6 +65,8 @@ function mountWaitlist({window, document, account}) {
     const active = !!confirmed?.sizes.length;
     const signedIn = phase === "ready";
     const signedOut = phase === "signed-out";
+    element("practice-return").hidden = !signedIn || !active || !confirmedForReturn ||
+      editing || !!busy || !!blocked || confirmed.consentRevision !== displayedRevision;
     for (const box of boxes) {
       box.disabled = phase === "checking" || !!blocked || busy === "save" || (active && !editing);
     }
@@ -174,6 +177,7 @@ function mountWaitlist({window, document, account}) {
       return;
     }
     if (!showConsent(result.consentRevision, !!intent)) return;
+    confirmedForReturn = true;
     render();
     if (intent && result.row) choiceStatus.focus();
     if (intent && !result.row) {
@@ -219,6 +223,7 @@ function mountWaitlist({window, document, account}) {
     busy = blocked = displayedEmail = "";
     editing = false;
     confirmed = null;
+    confirmedForReturn = false;
     pendingJoin = undefined;
     accountScope = undefined;
     email.value = "";
@@ -236,6 +241,7 @@ function mountWaitlist({window, document, account}) {
 
   async function save(request, current) {
     busy = "save";
+    confirmedForReturn = false;
     choiceStatus.textContent = text(request.action === "edit" ? "saving" : "joining");
     render();
     const result = await invoke(() => account.saveEnrollment(accountScope, request, current));
@@ -246,6 +252,7 @@ function mountWaitlist({window, document, account}) {
         && result.row.version === (request.expectedVersion ?? 0) + 1
         && sameSizes(result.row.sizes, request.sizes)) {
       showRow(result.row);
+      confirmedForReturn = true;
       render();
       choiceStatus.focus();
     } else if (result?.kind === "conflict" && validRow(result.row)) {

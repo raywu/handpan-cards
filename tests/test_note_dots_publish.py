@@ -12,7 +12,7 @@ from tests.test_site_files import CUSTOM_SCALE_DIRS, CUSTOM_SCALE_PAGES
 
 PAGES = tuple((Path(ROOT) / 'tests/fixtures/note_dots_routes.txt').read_text().splitlines())
 STATIC_ASSETS = (
-    'dots/style.css', 'dots/assets/compact-24.svg', 'dots/assets/large-72.svg',
+    'dots/style.css', 'dots/language.js', 'dots/assets/compact-24.svg', 'dots/assets/large-72.svg',
     'dots/assets/compact-24.webp', 'dots/assets/large-72.webp',
     'dots/assets/note-dot.svg', 'dots/assets/octave-card.png',
 )

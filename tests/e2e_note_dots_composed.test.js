@@ -8,7 +8,7 @@ const path = require("node:path");
 const {test} = require("node:test");
 const {assertNoUncaught, findBrowser, launch} = require("./helpers/cdp.js");
 
-const root = path.join(__dirname, "..");
+const root = process.env.NOTE_DOTS_PUBLISHED_ROOT || path.join(__dirname, "..");
 const email = "waitlist-owner@example.test";
 const version = "note-dots-v5";
 const access = "isolated-waitlist-access";
@@ -66,9 +66,9 @@ test("Note Dots composed Account joins, clears and rejoins through exact operati
           "const SYNC_ORIGINS = " + JSON.stringify({"127.0.0.1": {url: origin, key: "fixture-only"}}) + ";");
         return response.writeHead(200, {"content-type": "text/html; charset=utf-8"}).end(html);
       }
-      if (pathname === "/dots/") {
+      if (pathname === "/" || pathname === "/dots/") {
         return response.writeHead(200, {"content-type": "text/html; charset=utf-8"})
-          .end(readFileSync(path.join(root, "dots/index.html")));
+          .end(readFileSync(path.join(root, pathname, "index.html")));
       }
       if (pathname === "/auth/v1/otp" || pathname === "/auth/v1/verify") {
         assert.equal(request.method, "POST");
@@ -114,7 +114,7 @@ test("Note Dots composed Account joins, clears and rejoins through exact operati
         if (operations.length === 1) return response.writeHead(503).end();
         return json(response, {kind: "saved", row});
       }
-      const match = /^(?:\/dots\/(?:waitlist\.js|[\w-]+\.css|assets\/[\w.-]+)|\/brand\/[\w.-]+|\/fonts\/[\w.-]+)$/.test(pathname);
+      const match = /^(?:\/dots\/(?:(?:language|waitlist)\.js|[\w-]+\.css|assets\/[\w.-]+)|\/brand\/[\w.-]+|\/fonts\/[\w.-]+)$/.test(pathname);
       if (!match) return response.writeHead(404).end();
       const type = {".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".webp": "image/webp"};
       return response.writeHead(200, {"content-type": type[path.extname(pathname)] || "application/octet-stream"})
@@ -134,7 +134,7 @@ test("Note Dots composed Account joins, clears and rejoins through exact operati
     browser = await launch({foregroundSettle: true});
     await browser.setViewport(380, 850, true);
     await browser.send("Page.navigate", {url: origin + "/dots/waitlist/?size=compact-24"});
-    await browser.waitFor('document.readyState === "complete" && !document.querySelector("#inline-sign-in").hidden');
+    await browser.waitFor('document.readyState === "complete" && !document.querySelector("#inline-sign-in")?.hidden');
     assert.deepEqual(await browser.eval("return indexedDB.databases();"), [], "opening waitlist does not create a durable collection");
     assert.deepEqual(auth, []);
     await browser.eval(`
@@ -154,6 +154,17 @@ test("Note Dots composed Account joins, clears and rejoins through exact operati
     await click(browser, "#waitlist-retry");
     await browser.waitFor('!document.querySelector("#inline-sign-in").hidden', { label: "signed-out form after Retry" });
     assert.deepEqual(auth, []);
+    await browser.send("Page.navigate", {url: origin + "/"});
+    await browser.waitFor('document.readyState === "complete" && !!document.querySelector("#settings-trigger")');
+    if (await browser.eval('return !!document.querySelector("#ftue-skip")?.getClientRects().length;')) {
+      await click(browser, "#ftue-skip");
+    }
+    await click(browser, "#settings-trigger");
+    await browser.waitFor('!document.querySelector("#settings-panel").hidden');
+    await click(browser, "#res-note-dots");
+    await browser.waitFor('location.pathname === "/dots/" && document.readyState === "complete"');
+    await click(browser, ".hero .waitlist-entry");
+    await browser.waitFor('document.readyState === "complete" && !document.querySelector("#inline-sign-in").hidden');
     if (!await browser.eval(`return document.querySelector(${JSON.stringify(compact)}).checked;`)) await click(browser, compact);
     await input(browser, "#inline-email", email);
     await click(browser, "#inline-submit");
@@ -192,6 +203,9 @@ test("Note Dots composed Account joins, clears and rejoins through exact operati
       {action: "edit", sizes: [], consentRevision: version, expectedVersion: 1},
       {action: "join", sizes: sizes.slice(0, 1), consentRevision: version, expectedVersion: 2},
     ]);
+    await browser.waitFor('!document.querySelector("#practice-return")?.hidden', {label: "joined action"});
+    await click(browser, "#practice-return");
+    await browser.waitFor('location.pathname === "/" && document.readyState === "complete" && !!document.querySelector("#settings-trigger")');
     assert.equal(tickets.size, 3);
     assert.deepEqual(receiptReads, [[...tickets.keys()][0]]);
     assert.equal(errors.length, 0, String(errors[0] || ""));
