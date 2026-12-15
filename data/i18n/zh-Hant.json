@@ -324,6 +324,7 @@
   },
   "sync.status.pending": "變更尚未儲存到帳戶",
   "sync.signOut": "登出",
+  "sync.signOutRetry": "無法登出。請再試一次。",
   "sync.signedOutDone": "已登出。你的音階仍保留在此裝置上。",
   "sync.delete": "刪除帳號",
   "sync.deleteArmed": "將永久刪除你的帳戶及儲存在其中的音階。此裝置上的副本會保留。",

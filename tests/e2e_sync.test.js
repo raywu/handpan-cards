@@ -230,6 +230,46 @@ function run() {
     assert.strictEqual(await active(), "sync-email");
   });
 
+  test("Practice Sign out reports an Account lock timeout and retries by click", async () => {
+    await b.setViewport(380, 800, true);
+    try {
+      await fresh();
+      await signIn();
+      await b.waitFor("syncLoad()?.first === false && !syncRunning", {label: "first sync complete"});
+      const before = await b.eval('return localStorage.getItem("hpfc.sync.v1");');
+      const commitLock = "hpfc.sync.commit";
+      const message = "Could not sign out. Try again.";
+      await b.click("#sync-delete");
+      await b.waitFor('document.getElementById("sync-delete").textContent === "Confirm account deletion"',
+        {label: "the competing confirmation is armed"});
+      await b.eval(`
+        void navigator.locks.request(${JSON.stringify(commitLock)}, () =>
+          new Promise(resolve => { window.releaseSignOutCommit = resolve; }));
+      `);
+      await until(async () => (await lockCounts(commitLock)).held === 1, "fixture holds the Account lock");
+      try {
+        await b.click("#sync-out");
+        await until(async () => (await lockCounts(commitLock)).pending === 1, "Sign out waits for the Account lock");
+        await until(async () => (await lockCounts(commitLock)).pending === 0, "Sign out aborts its waiting request");
+        assert.equal(await q("#sync-delete", "$$.textContent"), "Delete account");
+        await b.waitFor(`document.getElementById("sync-msg").textContent === ${JSON.stringify(message)} &&
+          document.activeElement.id === "sync-out"`, {label: "the retry announcement with focus on Sign out"});
+        assert.equal(await b.eval('return localStorage.getItem("hpfc.sync.v1");'), before);
+        assert.equal((await log()).filter(entry => entry.path === "/auth/v1/logout").length, 0);
+      } finally {
+        await b.eval("window.releaseSignOutCommit();");
+      }
+      await until(async () => (await lockCounts(commitLock)).held === 0, "fixture releases the Account lock");
+      await b.click("#sync-out");
+      await b.waitFor(`localStorage.getItem("hpfc.sync.v1") === null &&
+        document.getElementById("sync-msg").textContent.startsWith("Signed out.") &&
+        document.activeElement.id === "sync-email"`, {label: "the retry signs out and returns focus"});
+      assert.equal((await log()).filter(entry => entry.path === "/auth/v1/logout").length, 1);
+    } finally {
+      await b.setViewport(390, 800, true);
+    }
+  });
+
   const frameJs = expr => b.eval(`const w = document.getElementById("tabB").contentWindow; return w.eval(${JSON.stringify(expr)});`);
   const openFrame = async () => {
     await b.eval(`const f = document.createElement("iframe"); f.name = "B"; f.id = "tabB"; f.style.cssText = "position:fixed;left:0;top:0;width:390px;height:800px;opacity:0;pointer-events:none"; f.src = ${JSON.stringify(URL)}; document.body.appendChild(f);`);

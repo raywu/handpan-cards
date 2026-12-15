@@ -1,0 +1,18 @@
+# kills: Practice Sign out reports an Account lock timeout and retries by click
+# suite: node --test --test-name-pattern=^Practice.Sign.out.reports tests/e2e_sync.test.js
+# Leave an uncommitted Delete account confirmation visible after choosing Sign out.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -23157,11 +23157,6 @@
+ async function syncSignOut() {
+   const scope = syncScope(true);
+   if (!scope) return;
+-  if (syncDeleteArmed) {
+-    clearTimeout(syncDeleteArmed);
+-    syncDeleteArmed = null;
+-    syncPaint();
+-  }
+   if (!await syncDrop("sync.signedOutDone", scope)) {
+     if (syncFeedbackFits(scope, syncLoad())) syncSay("sync.signOutRetry", undefined, undefined, scope);
+     return;

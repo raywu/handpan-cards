@@ -5,12 +5,14 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -23061,7 +23061,7 @@ function syncOtherEmail() {
- }
- async function syncSignOut() {
-   const scope = syncScope(true);
--  if (!scope || !await syncDrop("sync.signedOutDone", scope)) return;
-+  if (!scope) return;
+@@ -23162,10 +23162,6 @@
+     syncDeleteArmed = null;
+     syncPaint();
+   }
+-  if (!await syncDrop("sync.signedOutDone", scope)) {
+-    if (syncFeedbackFits(scope, syncLoad())) syncSay("sync.signOutRetry", undefined, undefined, scope);
+-    return;
+-  }
    const sc = scope.sidecar;
    if (sc.access && !sc.deleting && !sc.refreshing) syncFetch("/auth/v1/logout", { method: "POST", token: sc.access });
    syncFocusFor(null);

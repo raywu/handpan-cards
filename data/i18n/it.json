@@ -329,6 +329,7 @@
   },
   "sync.status.pending": "Modifiche non ancora salvate nel tuo account",
   "sync.signOut": "Esci",
+  "sync.signOutRetry": "Impossibile uscire. Riprova.",
   "sync.signedOutDone": "Disconnesso. Le tue scale restano su questo dispositivo.",
   "sync.delete": "Elimina account",
   "sync.deleteArmed": "Elimina per sempre il tuo account e le scale salvate al suo interno. Le copie su questo dispositivo restano.",

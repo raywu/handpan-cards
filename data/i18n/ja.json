@@ -324,6 +324,7 @@
   },
   "sync.status.pending": "アカウントに未保存の変更があります",
   "sync.signOut": "ログアウト",
+  "sync.signOutRetry": "ログアウトできませんでした。もう一度お試しください。",
   "sync.signedOutDone": "ログアウトしました。スケールはこの端末に残ります。",
   "sync.delete": "アカウントを削除",
   "sync.deleteArmed": "アカウントと、そこに保存したスケールを完全に削除します。この端末にあるコピーは残ります。",
