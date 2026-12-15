@@ -455,7 +455,7 @@
   "listing_image.error": "画像を準備できませんでした。「画像をダウンロード」をもう一度お試しください。",
   "note_dots.back": "Note Dots に戻る",
   "note_dots.title": "Note Dots の入荷通知に登録",
-  "note_dots.availability": "印刷済みのマグネットシートが入荷したらメールでお知らせします。",
+  "note_dots.availability": "注文の受付が始まったらメールでお知らせします。入荷通知に登録しても、購入する必要はありません。注文する場合は、購入するシートの枚数を選べます。",
   "note_dots.account_creation": "Handpan Theory でメールアドレスを確認します。初めての方は Handpan Theory アカウントが作成されます。",
   "note_dots.email": "メールアドレス",
   "note_dots.code": "6 桁のコード",
