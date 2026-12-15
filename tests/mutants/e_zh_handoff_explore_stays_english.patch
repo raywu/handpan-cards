@@ -4,10 +4,10 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -11834,7 +11834,7 @@ function applyResourceLabel(link, label, englishFallback) {
+@@ -13316,7 +13316,7 @@ function applyResourceLabel(link, label, englishFallback) {
+   if (dots && dots.getAttribute("href") !== dotsPrefix + "/dots/") {
+     dots.setAttribute("href", dotsPrefix + "/dots/");
    }
- }
- function applyResourceLanguage(lang) {
 -  const routes = LOCALIZED_CHART_ROUTES[lang];
 +  const routes = LOCALIZED_CHART_ROUTES.en;
    for (const [link, englishHref] of chartLinks) {

@@ -190,6 +190,11 @@ if (!findBrowser()) {
       await click("#inline-submit");
       await status("You've joined the waitlist for Compact 24 and Large 72.");
       assert.equal(await isFocused("#choice-status"), true);
+      assert.equal(await value("#practice-return", ".getAttribute('href')"), "/");
+      const tab = {key: "Tab", code: "Tab", windowsVirtualKeyCode: 9};
+      await browser.send("Input.dispatchKeyEvent", {type: "rawKeyDown", ...tab});
+      await browser.send("Input.dispatchKeyEvent", {type: "keyUp", ...tab});
+      await wait("document.activeElement === document.querySelector('#practice-return')", "return to practice follows the joined status");
       assert.deepEqual(await reads(), ["session", "send", "verify", "send", "verify", "read", ["join", ["compact-24", "large-72"], null]]);
     });
   }
@@ -248,6 +253,7 @@ if (!findBrowser()) {
 
   test("waitlist failed removal retains the confirmed enrollment and focuses retry", async () => {
     await open();
+    assert.equal(await value("#practice-return", ".hidden"), false);
     await browser.eval(`noteDotsBrowserTest.nextSave = {kind:"uncertain"};`);
     await click("#join");
     await click(compact);
@@ -257,6 +263,7 @@ if (!findBrowser()) {
     await click("#cancel-choices");
     await status("You've joined the waitlist for Compact 24.");
     assert.equal(await value(compact, ".checked"), true);
+    assert.equal(await value("#practice-return", ".hidden"), true);
     assert.deepEqual(await reads(), ["session", "read", ["edit", [], 1]]);
   });
 

@@ -70,7 +70,7 @@ function harness(options = {}) {
   }
   const boxes = [element(compact, compact), element(large, large)];
   const ids = [
-    "choice-form", "choice-legend", "choice-status", "account-status", "join-controls", "join",
+    "choice-form", "choice-legend", "choice-status", "practice-return", "account-status", "join-controls", "join",
     "cancel-choices", "clear-choices-note", "inline-sign-in", "inline-email-step", "inline-email",
     "inline-code-step", "inline-code", "inline-intent", "inline-status", "inline-submit",
     "inline-resend", "inline-change-email", "waitlist-disclosure", "waitlist-retry", "waitlist-copy",
@@ -139,6 +139,7 @@ test("verified first signup saves once for the frozen sizes with progress and mo
   await verify;
   assert.equal(page.at("choice-status").textContent, "You've joined the waitlist for Compact 24 and Large 72.");
   assert.equal(page.focus(), "choice-status");
+  assert.equal(page.at("practice-return").hidden, false);
   assert.ok(page.box.every(box => box.disabled));
 });
 
@@ -431,6 +432,7 @@ test("all 32 product routes keep their locale navigation and isolate the interac
         assert.match(html, /(?:<!-- NOTE_DOTS_ACCOUNT_RUNTIME -->|<script data-note-dots-account-sha256="[a-f0-9]{64}">)[\s\S]*?<script defer src="\/dots\/waitlist\.js">/, route);
         assert.match(html, /id="inline-code"[^>]*autocomplete="one-time-code"/, route);
         assert.match(html, /id="choice-status" role="status" tabindex="-1"/, route);
+        assert.match(html, /id="practice-return" href="\/" hidden/, route);
         assert.match(html, /id="account-status" role="status"/, route);
         assert.ok(html.includes('href="/' + product + '"'), route);
         const copy = JSON.parse(html.match(/id="waitlist-copy">([\s\S]*?)<\/script>/)[1]);
@@ -440,7 +442,11 @@ test("all 32 product routes keep their locale navigation and isolate the interac
         removals.add(copy.removed);
       } else {
         assert.match(html, /<meta name="robots" content="noindex">/, route);
-        assert.doesNotMatch(html, /data-note-dots-account|\/dots\/waitlist\.js/, route);
+        assert.doesNotMatch(html, /data-note-dots-account|\/dots\/waitlist\.js|guide-languages/, route);
+        const picker = html.match(/<details id="dots-language-picker"[\s\S]*?<\/details>/)?.[0];
+        assert.ok(picker, route + " has a native language disclosure");
+        assert.equal([...picker.matchAll(/hreflang=/g)].length, 8, route);
+        assert.equal([...picker.matchAll(/aria-current="page"/g)].length, 1, route);
         const size = tail.slice(0, -1);
         assert.ok(html.includes('href="/' + product + "waitlist/" + (size ? "?size=" + size : "") + '"'), route);
       }

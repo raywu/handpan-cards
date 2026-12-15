@@ -498,6 +498,7 @@
   "note_dots.review_terms": "候补名单条款已更新。请查看后重新确认选项。",
   "note_dots.unavailable": "无法访问账号。请打开 Handpan Theory 恢复已保存的合集，然后重试。",
   "note_dots.recover": "打开 Handpan Theory",
+  "note_dots.return_practice": "返回练习",
   "note_dots.retry": "重试",
   "note_dots.read_failed": "无法加载已保存的选项。请重试。",
   "note_dots.two_sizes": "{0} 和 {1}",
