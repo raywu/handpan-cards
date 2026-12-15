@@ -97,7 +97,8 @@ if (!findBrowser()) {
       const filename = path.join(root, rel);
       const ext = path.extname(filename);
       const type = {".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript",
-        ".webp": "image/webp", ".svg": "image/svg+xml", ".png": "image/png", ".woff": "font/woff"}[ext];
+        ".webp": "image/webp", ".svg": "image/svg+xml", ".png": "image/png",
+        ".pdf": "application/pdf", ".woff": "font/woff"}[ext];
       if (!type || !fs.existsSync(filename)) return response.writeHead(404).end();
       let body = fs.readFileSync(filename);
       if (url.pathname.endsWith("/waitlist/")) {
@@ -194,7 +195,17 @@ if (!findBrowser()) {
         if (height > 375) assert.ok(detail.visible, "Waitlist is clickable before scrolling");
         assert.ok(detail.noOverflow, "Detail fits the viewport");
         assert.ok(detail.printTargets, "The print links remain usable touch targets");
+        const printHref = "/dots/assets/" + size + ".pdf";
+        assert.equal(await value(".sheet-art img", ".getAttribute('src')"), "/dots/assets/" + size + ".svg");
+        assert.equal(await value(".sheet-print a[download]", ".getAttribute('href')"), printHref);
+        assert.equal(await value(".sheet-print a[download]", ".download"), "note-dots-" + size + ".pdf");
+        assert.equal(await value(".sheet-print a:not([download])", ".getAttribute('href')"), printHref);
         if (width === 380) {
+          const pdfUrl = await value(".sheet-print a:not([download])", ".href");
+          const pdf = await fetch(pdfUrl);
+          assert.equal(pdf.status, 200);
+          assert.equal(pdf.headers.get("Content-Type"), "application/pdf");
+          assert.equal((await pdf.text()).slice(0, 5), "%PDF-");
           await browser.eval("document.querySelector('.waitlist-entry').focus()");
           await browser.key("Tab", "Tab", 9);
           assert.ok(await isFocused(".sheet-print a[download]"), "Tab reaches the first print link after Join Waitlist");
@@ -284,7 +295,7 @@ if (!findBrowser()) {
       assert.deepEqual(await reads(), ["session", "read", ["edit", [], 1]]);
       await click(compactLink);
       await wait("location.pathname === " + JSON.stringify(prefix + "/dots/compact-24/") + " && document.querySelector('a[download]')", "localized detail destination");
-      assert.equal(await value("a[download]", ".getAttribute('href')"), "/dots/assets/compact-24.svg");
+      assert.equal(await value("a[download]", ".getAttribute('href')"), "/dots/assets/compact-24.pdf");
       if (locale) return;
       await browser.send("Page.navigate", {url});
       await status(removed);

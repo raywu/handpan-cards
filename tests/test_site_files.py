@@ -30,12 +30,15 @@ HIJAZ_21_COPY = {HIJAZ_21_DIR + "/copy" + suffix + ".json"
                  for suffix in ("", ".de", ".ja", ".zh-Hant", ".zh-Hans", ".es", ".fr", ".it")}
 NOTE_DOTS_ASSETS = {
     "dots/style.css", "dots/assets/compact-24.svg", "dots/assets/large-72.svg",
+    "dots/assets/compact-24.pdf", "dots/assets/large-72.pdf",
     "dots/assets/compact-24.webp", "dots/assets/large-72.webp",
     "dots/assets/note-dot.svg", "dots/assets/note-dot.png", "dots/assets/octave-card.png",
 }
 NOTE_DOTS_HEADER = (
     b"\n/dots/assets/compact-24.svg\n  X-Robots-Tag: noindex\n"
     b"\n/dots/assets/large-72.svg\n  X-Robots-Tag: noindex\n"
+    b"\n/dots/assets/compact-24.pdf\n  X-Robots-Tag: noindex\n"
+    b"\n/dots/assets/large-72.pdf\n  X-Robots-Tag: noindex\n"
 )
 EXAMPLE_SCALE_FRAGMENT = "s=6/(D3)_A3_Bb3_C4_D4_E4_F4_G4_A4_C5/D+Kurd+10/palette-7/6d15e5"
 
