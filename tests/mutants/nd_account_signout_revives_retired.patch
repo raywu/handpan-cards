@@ -3,7 +3,7 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -23161,7 +23161,7 @@
+@@ -23167,7 +23167,7 @@
      return;
    }
    const sc = scope.sidecar;

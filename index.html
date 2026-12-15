@@ -22691,10 +22691,11 @@ function syncStatus(kind) {
   if (kind === "synced" && syncMsg && syncMsg.key.indexOf("sync.err.") === 0) { syncMsg = null; syncField = null; }
   syncPaint();
 }
+function syncFeedbackFits(scope, sc) {
+  return scope.storeToken === syncStoreToken() && syncSameLogin(scope.sidecar, sc);
+}
 function syncMsgFits(msg, sc) {
-  if (msg?.scope) {
-    return msg.scope.storeToken === syncStoreToken() && syncSameLogin(msg.scope.sidecar, sc);
-  }
+  if (msg?.scope) return syncFeedbackFits(msg.scope, sc);
   return !msg || msg.signedIn == null || msg.signedIn === !!sc;
 }
 const syncSavedCount = sc => Object.keys(sc.base || {}).length;
@@ -23156,8 +23157,13 @@ function syncOtherEmail() {
 async function syncSignOut() {
   const scope = syncScope(true);
   if (!scope) return;
+  if (syncDeleteArmed) {
+    clearTimeout(syncDeleteArmed);
+    syncDeleteArmed = null;
+    syncPaint();
+  }
   if (!await syncDrop("sync.signedOutDone", scope)) {
-    if (syncStill(scope, true)) syncSay("sync.signOutRetry", undefined, undefined, scope);
+    if (syncFeedbackFits(scope, syncLoad())) syncSay("sync.signOutRetry", undefined, undefined, scope);
     return;
   }
   const sc = scope.sidecar;

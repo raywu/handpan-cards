@@ -243,6 +243,9 @@ function run() {
       const before = await b.eval('return localStorage.getItem("hpfc.sync.v1");');
       const commitLock = "hpfc.sync.commit";
       const message = "Could not sign out. Try again.";
+      await b.click("#sync-delete");
+      await b.waitFor('document.getElementById("sync-delete").textContent === "Confirm account deletion"',
+        {label: "the competing confirmation is armed"});
       await b.eval(`
         void navigator.locks.request(${JSON.stringify(commitLock)}, () =>
           new Promise(resolve => { window.releaseSignOutCommit = resolve; }));
@@ -252,8 +255,9 @@ function run() {
         await b.click("#sync-out");
         await until(async () => (await lockCounts(commitLock)).pending === 1, "Sign out waits for the Account lock");
         await until(async () => (await lockCounts(commitLock)).pending === 0, "Sign out aborts its waiting request");
-        assert.equal(await q("#sync-msg", "$$.textContent"), message);
-        assert.equal(await active(), "sync-out");
+        assert.equal(await q("#sync-delete", "$$.textContent"), "Delete account");
+        await b.waitFor(`document.getElementById("sync-msg").textContent === ${JSON.stringify(message)} &&
+          document.activeElement.id === "sync-out"`, {label: "the retry announcement with focus on Sign out"});
         assert.equal(await b.eval('return localStorage.getItem("hpfc.sync.v1");'), before);
         assert.equal((await log()).filter(entry => entry.path === "/auth/v1/logout").length, 0);
       } finally {
@@ -261,10 +265,10 @@ function run() {
       }
       await until(async () => (await lockCounts(commitLock)).held === 0, "fixture releases the Account lock");
       await b.click("#sync-out");
-      await b.waitFor('localStorage.getItem("hpfc.sync.v1") === null', {label: "the retry signs out"});
-      assert.match(await q("#sync-msg", "$$.textContent"), /^Signed out\./);
+      await b.waitFor(`localStorage.getItem("hpfc.sync.v1") === null &&
+        document.getElementById("sync-msg").textContent.startsWith("Signed out.") &&
+        document.activeElement.id === "sync-email"`, {label: "the retry signs out and returns focus"});
       assert.equal((await log()).filter(entry => entry.path === "/auth/v1/logout").length, 1);
-      assert.equal(await active(), "sync-email");
     } finally {
       await b.setViewport(390, 800, true);
     }

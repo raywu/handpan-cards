@@ -5,10 +5,10 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -22695,7 +22695,7 @@
-   if (msg?.scope) {
-     return msg.scope.storeToken === syncStoreToken() && syncSameLogin(msg.scope.sidecar, sc);
-   }
+@@ -22696,7 +22696,7 @@
+ }
+ function syncMsgFits(msg, sc) {
+   if (msg?.scope) return syncFeedbackFits(msg.scope, sc);
 -  return !msg || msg.signedIn == null || msg.signedIn === !!sc;
 +  return true;
  }

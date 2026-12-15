@@ -14341,6 +14341,31 @@ describe("sync store safety", () => {
     assert.match(app.els["sync-msg"].textContent, /^Signed out\./);
   });
 
+  test("Practice sign-out asks for retry if the same login enters credential refresh", async () => {
+    const app = await fixture({}, {credentialId: "adoption-a"});
+    const rotating = {...signOutSidecar(app), refreshing: "fixture-rotation"};
+    const locks = app.sandbox.navigator.locks;
+    let finishRefreshCommit;
+    const refreshCommit = locks.request("hpfc.sync.commit", async () => {
+      await new Promise(resolve => { finishRefreshCommit = resolve; });
+      app.sandbox.localStorage.setItem(KEY, JSON.stringify(rotating));
+    });
+    await app.waitFor('navigator.locks.query().then(q => q.held.some(l => l.name === "hpfc.sync.commit"))');
+    try {
+      const signOut = app.getAsync("syncSignOut()");
+      await app.waitFor('navigator.locks.query().then(q => q.pending.some(l => l.name === "hpfc.sync.commit"))');
+      finishRefreshCommit();
+      await refreshCommit;
+      await signOut;
+      assert.deepStrictEqual(signOutSidecar(app), rotating);
+      assert.equal(logoutCount(app), 0);
+      assert.equal(app.els["sync-msg"].textContent, "Could not sign out. Try again.");
+    } finally {
+      finishRefreshCommit();
+      await refreshCommit;
+    }
+  });
+
   for (const timing of ["while Sign out waits", "after the retry message"]) {
     test(`Practice sign-out preserves a different adoption ${timing}`, async () => {
       const app = await fixture({}, {credentialId: "adoption-a"});

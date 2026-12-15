@@ -58,10 +58,10 @@ FLOORS = {
     "tests/test_note_dots_publish.py": 2,
     "tests/test_romanian_hijaz_21.py": 11,
     # node
-    "tests/app.test.js": 816,
+    "tests/app.test.js": 846,
     "tests/gen_share_images.test.js": 29,  # static lead thumbnails and interrupted generation
     "tests/e2e.test.js": 470,
-    "tests/e2e_sync.test.js": 50,
+    "tests/e2e_sync.test.js": 51,
     "tests/harness.test.js": 67,
     # pre-seeded for the scale-engine lanes; each lane raises its own row only.
     "tests/core.test.js": 123,

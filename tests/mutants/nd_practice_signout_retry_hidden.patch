@@ -4,11 +4,11 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -23157,7 +23157,6 @@
-   const scope = syncScope(true);
-   if (!scope) return;
+@@ -23163,7 +23163,6 @@
+     syncPaint();
+   }
    if (!await syncDrop("sync.signedOutDone", scope)) {
--    if (syncStill(scope, true)) syncSay("sync.signOutRetry", undefined, undefined, scope);
+-    if (syncFeedbackFits(scope, syncLoad())) syncSay("sync.signOutRetry", undefined, undefined, scope);
      return;
    }
    const sc = scope.sidecar;

@@ -5,12 +5,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -23156,10 +23156,6 @@
- async function syncSignOut() {
-   const scope = syncScope(true);
-   if (!scope) return;
+@@ -23162,10 +23162,6 @@
+     syncDeleteArmed = null;
+     syncPaint();
+   }
 -  if (!await syncDrop("sync.signedOutDone", scope)) {
--    if (syncStill(scope, true)) syncSay("sync.signOutRetry", undefined, undefined, scope);
+-    if (syncFeedbackFits(scope, syncLoad())) syncSay("sync.signOutRetry", undefined, undefined, scope);
 -    return;
 -  }
    const sc = scope.sidecar;
