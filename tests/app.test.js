@@ -9821,7 +9821,7 @@ describe("I18N", () => {
     assert.strictEqual(contract.provenance.baselineCommit, "1510ea369573078e6296fe873edb6f538c3212a3");
     assert.strictEqual(contract.keyCount, 250);
     const savedKeys=["saved.ackPending","saved.failure","saved.importFailure","saved.legacy","saved.presetToken","saved.recovery","saved.resetConflict","saved.resetFailure","saved.savedToken","saved.session","saved.sessionAckPending","saved.sessionImportAckPending","saved.temporary"];
-    const syncKeys=["entryErr","entrySignIn","entrySub","pageSignIn","pageAccount","pageBack","resendAt","signedIn","intro","title","email","send","sending","code","signIn","signingIn","otherEmail","resend","resending","sent","status.syncing","status.synced","status.count","status.pending","retry","signOut","signedOutDone","delete","deleteArmed","deleteConfirm","err.deleteFailed","err.badEmail","err.badCode","err.expired","err.rateLimited","err.sendFailed","err.offline","err.signedOut","err.rate","err.cap"].map(k=>"sync."+k);
+    const syncKeys=["entryErr","entrySignIn","entrySub","pageSignIn","pageAccount","pageBack","resendAt","signedIn","intro","title","email","send","sending","code","signIn","signingIn","otherEmail","resend","resending","sent","status.syncing","status.synced","status.count","status.pending","retry","signOut","signOutRetry","signedOutDone","delete","deleteArmed","deleteConfirm","err.deleteFailed","err.badEmail","err.badCode","err.expired","err.rateLimited","err.sendFailed","err.offline","err.signedOut","err.rate","err.cap"].map(k=>"sync."+k);
     const retiredKeys=["panel.res_amy_bottom","panel.res_amy_bottom.aria","panel.res_amy_prog","panel.res_amy_prog.aria","footer.shuffle_off","footer.shuffle_on","seq.no_playable","about.title","sheet.your_scale","sheet.note_by_note","sheet.lip.aria","sheet.duplicate","sheet.hit_label","sheet.only_note","sheet.mirror_reflow"],neotoneKeys=["sheet.layout_mode", "sheet.mode_standard", "sheet.neotone_check", "sheet.mode_neotone", "sheet.neotone_inner_extra", "sheet.neotone_top_extra", "sheet.neotone_both_extra", "sheet.neotone_extra_mutant", "sheet.neotone_extra_main", "sheet.neotone_and", "sheet.neotone_pair_help", "sheet.neotone_unused", "sheet.neotone_range", "sheet.neotone_rearrange", "sheet.neotone_builtin", "sheet.neotone_builtin_plain", "sheet.neotone_name_label", "sheet.neotone_name_suffix", "sheet.neotone_name_suffix_plain", "sheet.neotone_name_hint", "sheet.drawer_hint_neotone", "sheet.tonefield_label", "sheet.neotone_ring_main", "sheet.neotone_ring_mutant", "sheet.neotone_empty", "sheet.neotone_demo", "sheet.neotone_picked", "sheet.neotone_swapped", "sheet.neotone_moved", "sheet.neotone_other_ring", "sheet.neotone_input_inner", "reason.NEOTONE_INPUT", "reason.PROFILE_UNKNOWN", "reason.PROFILE_MAP_INVALID", "reason.PROFILE_NOTE_MISSING", "reason.PROFILE_NOTE_TWICE", "reason.PROFILE_FULL", "reason.PROFILE_CONFLICT"],addedKeys=["fab.label","fab.aria","panel.explore","header.share","sheet.mirror_keeps_numbers","move.notice","move.failed","move.banner","move.banner_empty","move.banner_overcap","move.go","move.go_plain","move.dismiss","move.banner_label","move.deadline","move.deadline_empty","panel.pdf_menu","panel.pdf_easy","panel.pdf_easy_medium","panel.pdf_all","editor.line.aria","editor.name.aria","editor.name.auto","editor.pins_reset","editor.undo","editor.redo","editor.remove","editor.reset","editor.save","editor.dlg.title","editor.dlg.body","editor.dlg.save","editor.dlg.discard","editor.dlg.keep","editor.empty","editor.pan.aria","editor.pantype","editor.standard","editor.neotone","editor.held","editor.cancel","editor.say.swapped","editor.say.ding_swap","editor.say.ding_replace","editor.say.replaced","editor.say.removed","editor.say.went_back","editor.release_remove","editor.say.ding_stays","editor.say.same_zone","editor.say.zone_is_full","editor.say.no_room","editor.zone_full","editor.say.placed","editor.say.added","editor.say.picked","editor.say.zone_inner","editor.say.zone_bottom","editor.say.ding_required","editor.say.rim_min","editor.say.moved","editor.say.nudged","editor.area.aria.inner","editor.area.aria.bottom","editor.neo.field_empty","editor.neo.own_row","editor.seats_reset","editor.tray.aria","editor.octave","editor.octave_label","editor.dragging","editor.octave_down","editor.octave_up","editor.flats","editor.palette","editor.palette_n","editor.layout.aria","editor.note.aria","editor.note.aria_ding","editor.zone.rim","editor.zone.inner","editor.zone.bottom","editor.zone.ding","editor.ding_bottom_only","editor.full.rim","editor.full.inner","editor.full.bottom","editor.crowded","editor.reset.inner","editor.reset.bottom","editor.reset_both","editor.reset_both_aria","editor.hint.place","editor.hint.ding","editor.hint.toggle","editor.hint.toggle.aria","editor.hint.close","editor.tabs.aria","editor.accidentals.aria","editor.sharps","editor.more.aria","editor.menu.delete","editor.menu.delete_armed","editor.count.rim","editor.count.inner","editor.count.bottom","editor.count.ding","editor.count.main","editor.count.mutant","editor.neo.pair_help","editor.neo.builtin","editor.neo.name_hint","editor.say.stage_need_ding","editor.say.stage_need_fifth","editor.say.ding_first","editor.rebound","editor.say.del_kept","editor.note.aria_ding_empty","editor.area.aria.rim",...["open","intro","session","restore","text.aria","share","copy","download","empty","copied","shared","select","downloaded","last","file_title","file_hidden","file_newer","file_newer_none","signIn"].map(k=>"backup."+k),"saved.newer",...neotoneKeys,...syncKeys],addedPluralKeys=["move.notice","move.banner","saved.newer","backup.file_newer","backup.file_newer_none","sync.status.count"];
     const legacySheetKeys=["compose.DING_EMPTY", "compose.DING_ONE", "compose.DOUBLE_B", "compose.DUPLICATE_NOTE.ding", "compose.DUPLICATE_NOTE.inner", "compose.DUPLICATE_NOTE.top", "compose.INNER_BELOW_TOP", "compose.IN_BOTTOM", "compose.IN_TOP", "compose.NOT_ABOVE_DING", "compose.NOT_A_NOTE", "compose.NO_FIFTH", "compose.NO_OCTAVE_FITS", "compose.OCTAVES_GUESSED", "compose.OCTAVES_GUESSED_INNER", "compose.OUT_OF_RANGE", "compose.SOLFEGE", "compose.TOP_EMPTY", "compose.TYPE_NOTES_ONLY", "sheet.anchor_hint", "sheet.angle_next", "sheet.angle_next.aria", "sheet.angle_prev", "sheet.angle_prev.aria", "sheet.angles_reset", "sheet.at", "sheet.bottom", "sheet.bottom_now_has", "sheet.bottom_now_has_angles", "sheet.bottom_now_has_both", "sheet.bottom_opt", "sheet.cancelled", "sheet.counts", "sheet.del_armed", "sheet.del_idle", "sheet.ding", "sheet.drawer.aria", "sheet.drawer_hint", "sheet.drawer_hint_neotone", "sheet.drawer_hint_slide", "sheet.drop_swap", "sheet.field_msg", "sheet.fields_follow", "sheet.fields_head", "sheet.fields_stale", "sheet.fine_hide", "sheet.fine_show", "sheet.generating", "sheet.in_way", "sheet.inner", "sheet.inner_below", "sheet.inner_follows", "sheet.inner_short", "sheet.layout_changed", "sheet.layout_hint_empty", "sheet.layout_reset", "sheet.layout_unsaved_add", "sheet.layout_unsaved_edit", "sheet.line_follows", "sheet.line_label", "sheet.line_stale", "sheet.line_sub", "sheet.lip_show", "sheet.list_and", "sheet.mirror_bottom", "sheet.mirror_bottom_off", "sheet.mirror_bottom_on", "sheet.mirror_hint", "sheet.mirror_keeps_numbers", "sheet.mirror_top", "sheet.mirror_top_off", "sheet.mirror_top_on", "sheet.mode_standard", "sheet.moved_to", "sheet.name_label", "sheet.neotone_and", "sheet.neotone_both_extra", "sheet.neotone_builtin", "sheet.neotone_builtin_plain", "sheet.neotone_demo", "sheet.neotone_empty", "sheet.neotone_extra_main", "sheet.neotone_extra_mutant", "sheet.neotone_inner_extra", "sheet.neotone_input_inner", "sheet.neotone_moved", "sheet.neotone_name_hint", "sheet.neotone_name_label", "sheet.neotone_other_ring", "sheet.neotone_pair_help", "sheet.neotone_picked", "sheet.neotone_range", "sheet.neotone_rearrange", "sheet.neotone_ring_main", "sheet.neotone_ring_mutant", "sheet.neotone_swapped", "sheet.neotone_top_extra", "sheet.neotone_unused", "sheet.next", "sheet.next_note", "sheet.next_seat", "sheet.no_free_place", "sheet.no_two_ring", "sheet.not_moved", "sheet.octave_sentence", "sheet.or", "sheet.or.aria", "sheet.order_hint", "sheet.orientation", "sheet.palette", "sheet.palette_n", "sheet.pan_example", "sheet.pan_held", "sheet.parse_hint", "sheet.parse_summary", "sheet.parse_zone", "sheet.pick_bottom_many", "sheet.pick_bottom_many_fine", "sheet.pick_bottom_one", "sheet.pick_bottom_one_fine", "sheet.pick_keys", "sheet.pick_note", "sheet.pick_tap", "sheet.pick_tap_seat", "sheet.place.bottom", "sheet.place.left", "sheet.place.lower_left", "sheet.place.lower_right", "sheet.place.right", "sheet.place.top", "sheet.place.upper_left", "sheet.place.upper_right", "sheet.prev_note", "sheet.prev_seat", "sheet.preview.aria", "sheet.put_down", "sheet.put_down_kept", "sheet.put_down_kept_moves", "sheet.reset_layout", "sheet.rim_follows", "sheet.ring_back", "sheet.ring_bottom", "sheet.ring_inner", "sheet.ring_reset", "sheet.ring_rim", "sheet.save", "sheet.saving", "sheet.seat_is_now", "sheet.seat_renumber", "sheet.seat_stays", "sheet.seats_angles_reset", "sheet.seats_reset", "sheet.stays", "sheet.stays_at", "sheet.swapped", "sheet.tablist", "sheet.tonefield_label", "sheet.too_close_so", "sheet.too_close_steps", "sheet.top", "sheet.zone_bottom", "sheet.zone_inner", "sheet.zone_top"];
     // The reviewed editor RC restores the field editor's existing vocabulary
@@ -14301,6 +14301,71 @@ describe("sync store safety", () => {
     await app.getAsync("syncRunning");
     return app;
   };
+  const signOutSidecar = app => JSON.parse(app.sandbox.localStorage.getItem(KEY));
+  const logoutCount = app => app.get('__requests.filter(call => call.path === "/auth/v1/logout").length');
+
+  async function withSignOutCommitLock(app, verify) {
+    const name = "hpfc.sync.commit";
+    const locks = app.sandbox.navigator.locks;
+    let release;
+    const held = locks.request(name, () => new Promise(resolve => { release = resolve; }));
+    await app.waitFor(`navigator.locks.query().then(q => q.held.some(l => l.name === ${JSON.stringify(name)}))`);
+    try {
+      const signOut = app.getAsync("syncSignOut()");
+      await app.waitFor(`navigator.locks.query().then(q => q.pending.some(l => l.name === ${JSON.stringify(name)}))`);
+      await verify(async () => {
+        app.advance(1501);
+        await signOut;
+      });
+    } finally {
+      release();
+      await held;
+    }
+  }
+
+  test("Practice sign-out timeout prompts a retry and preserves the session", async () => {
+    const app = await fixture({}, {credentialId: "adoption-a"});
+    const before = signOutSidecar(app);
+    await withSignOutCommitLock(app, async timeout => {
+      await timeout();
+      assert.deepStrictEqual(signOutSidecar(app), before);
+      assert.equal(logoutCount(app), 0);
+      assert.equal(app.els["sync-msg"].textContent, "Could not sign out. Try again.");
+      app.run('syncStatus("synced")');
+      assert.equal(app.els["sync-msg"].textContent, "Could not sign out. Try again.",
+        "background sync status does not overwrite the result of Sign out");
+    });
+    await app.getAsync("syncSignOut()");
+    assert.equal(signOutSidecar(app), null);
+    assert.equal(logoutCount(app), 1);
+    assert.match(app.els["sync-msg"].textContent, /^Signed out\./);
+  });
+
+  for (const timing of ["while Sign out waits", "after the retry message"]) {
+    test(`Practice sign-out preserves a different adoption ${timing}`, async () => {
+      const app = await fixture({}, {credentialId: "adoption-a"});
+      const replacement = sidecar({credentialId: "adoption-b"});
+      const peer = boot({origin: app.fixtureOrigin, href: DEV + "?peer"});
+      const replace = () => {
+        peer.sandbox.localStorage.setItem(KEY, replacement);
+        app.fixtureOrigin.flushStorageEvents();
+      };
+      await withSignOutCommitLock(app, async timeout => {
+        if (timing === "while Sign out waits") {
+          replace();
+          await timeout();
+        } else {
+          await timeout();
+          assert.equal(app.els["sync-msg"].textContent, "Could not sign out. Try again.");
+          replace();
+        }
+        assert.deepStrictEqual(signOutSidecar(app), JSON.parse(replacement));
+        assert.notEqual(app.els["sync-msg"].textContent, "Could not sign out. Try again.");
+        assert.equal(logoutCount(app), 0);
+      });
+    });
+  }
+
   const pushes = app => plain(app.get('__requests.filter(r=>r.path.endsWith("push_scales"))'));
   const reset = app => app.run("__requests=[]; __commits=[];");
   const record = async () => { const a=boot(); await makeCustom(a); return plain(a.get("savedState.entries[0].record")); };
@@ -14939,6 +15004,7 @@ describe("login sync UI polish (TRI-28): copy and status contract", () => {
       "sync.status.pending": "Changes not yet saved to your account",
       "sync.status.synced": "Saved to your account at {time}",
       "sync.signOut": "Sign out",
+      "sync.signOutRetry": "Could not sign out. Try again.",
       "sync.signedOutDone": "Signed out. Your scales remain on this device.",
       "sync.delete": "Delete account",
       "sync.deleteArmed": "Permanently deletes your account and the scales saved to it. Copies on this device stay.",

@@ -329,6 +329,7 @@
   },
   "sync.status.pending": "Changes not yet saved to your account",
   "sync.signOut": "Sign out",
+  "sync.signOutRetry": "Could not sign out. Try again.",
   "sync.signedOutDone": "Signed out. Your scales remain on this device.",
   "sync.delete": "Delete account",
   "sync.deleteArmed": "Permanently deletes your account and the scales saved to it. Copies on this device stay.",

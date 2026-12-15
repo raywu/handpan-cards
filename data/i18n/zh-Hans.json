@@ -324,6 +324,7 @@
   },
   "sync.status.pending": "更改尚未保存到账户",
   "sync.signOut": "退出登录",
+  "sync.signOutRetry": "无法退出登录。请重试。",
   "sync.signedOutDone": "已退出登录。你的音阶仍保留在此设备上。",
   "sync.delete": "删除账号",
   "sync.deleteArmed": "将永久删除你的账户及保存在其中的音阶。此设备上的副本会保留。",

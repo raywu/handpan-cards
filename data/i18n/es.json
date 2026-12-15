@@ -329,6 +329,7 @@
   },
   "sync.status.pending": "Cambios aún no guardados en tu cuenta",
   "sync.signOut": "Cerrar sesión",
+  "sync.signOutRetry": "No se pudo cerrar sesión. Inténtalo de nuevo.",
   "sync.signedOutDone": "Sesión cerrada. Tus escalas siguen en este dispositivo.",
   "sync.delete": "Eliminar cuenta",
   "sync.deleteArmed": "Elimina para siempre tu cuenta y las escalas guardadas en ella. Las copias de este dispositivo se conservan.",

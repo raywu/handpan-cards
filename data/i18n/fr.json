@@ -329,6 +329,7 @@
   },
   "sync.status.pending": "Modifications pas encore enregistrées dans votre compte",
   "sync.signOut": "Se déconnecter",
+  "sync.signOutRetry": "Impossible de vous déconnecter. Réessayez.",
   "sync.signedOutDone": "Déconnecté. Vos gammes restent sur cet appareil.",
   "sync.delete": "Supprimer le compte",
   "sync.deleteArmed": "Supprime définitivement votre compte et les gammes qui y sont enregistrées. Les copies sur cet appareil restent.",

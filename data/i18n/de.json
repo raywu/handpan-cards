@@ -329,6 +329,7 @@
   },
   "sync.status.pending": "Änderungen noch nicht im Konto gespeichert",
   "sync.signOut": "Abmelden",
+  "sync.signOutRetry": "Du konntest nicht abgemeldet werden. Versuche es erneut.",
   "sync.signedOutDone": "Abgemeldet. Deine Skalen bleiben auf diesem Gerät.",
   "sync.delete": "Konto löschen",
   "sync.deleteArmed": "Löscht dein Konto und die darin gespeicherten Skalen dauerhaft. Kopien auf diesem Gerät bleiben erhalten.",
