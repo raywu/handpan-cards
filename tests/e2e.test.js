@@ -13766,6 +13766,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       await b.settle();
       assert.match(await hash(), /^#s=/);
       await openSettingsPanel();
+      await revealMenuControl(b, "about-open", "About from custom-scale Practice");
       await b.click("#about-open");
       await b.waitFor(`document.getElementById("about").hidden === false`, { label: "About to open" });
       await b.eval(`window.__noReload = true; document.querySelector('#about a[href="${HIJAZ}"]').scrollIntoView({ block: "center" }); return true;`);

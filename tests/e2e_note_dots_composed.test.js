@@ -134,7 +134,8 @@ test("Note Dots composed Account joins, clears and rejoins through exact operati
     browser = await launch({foregroundSettle: true});
     await browser.setViewport(380, 850, true);
     await browser.send("Page.navigate", {url: origin + "/dots/waitlist/?size=compact-24"});
-    await browser.waitFor('document.readyState === "complete" && !document.querySelector("#inline-sign-in")?.hidden');
+    await browser.waitFor('location.pathname === "/dots/waitlist/" && document.readyState === "complete" && document.querySelector("#inline-sign-in")?.hidden === false',
+      {label: "fresh signed-out waitlist"});
     assert.deepEqual(await browser.eval("return indexedDB.databases();"), [], "opening waitlist does not create a durable collection");
     assert.deepEqual(auth, []);
     await browser.eval(`
@@ -203,7 +204,7 @@ test("Note Dots composed Account joins, clears and rejoins through exact operati
       {action: "edit", sizes: [], consentRevision: version, expectedVersion: 1},
       {action: "join", sizes: sizes.slice(0, 1), consentRevision: version, expectedVersion: 2},
     ]);
-    await browser.waitFor('!document.querySelector("#practice-return")?.hidden', {label: "joined action"});
+    await browser.waitFor('document.querySelector("#practice-return")?.hidden === false', {label: "joined action"});
     await click(browser, "#practice-return");
     await browser.waitFor('location.pathname === "/" && document.readyState === "complete" && !!document.querySelector("#settings-trigger")');
     assert.equal(tickets.size, 3);
