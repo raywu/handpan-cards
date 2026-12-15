@@ -82,6 +82,7 @@ if (!findBrowser()) {
   let server;
   let origin;
   let fixtureId = 0;
+  let detailMode;
 
   before(async () => {
     server = http.createServer((request, response) => {
@@ -89,7 +90,7 @@ if (!findBrowser()) {
       const allowed = /^\/(?:(?:de|es|fr|it|ja|zh-hans|zh-hant)\/)?dots\/(?:waitlist\/|compact-24\/|large-72\/)?$/;
       let rel;
       if (allowed.test(url.pathname)) rel = url.pathname + "index.html";
-      if (/^\/(?:fonts\/[^/]+|dots\/assets\/[^/]+|dots\/(?:style\.css|waitlist\.css|waitlist\.js)|brand\/horizontal-mono-light\.svg)$/.test(url.pathname)) {
+      if (/^\/(?:fonts\/[^/]+|dots\/assets\/[^/]+|dots\/(?:style\.css|waitlist\.css|waitlist\.js|language\.js)|brand\/horizontal-mono-light\.svg)$/.test(url.pathname)) {
         rel = url.pathname;
       }
       if (!rel) return response.writeHead(404).end();
@@ -100,7 +101,7 @@ if (!findBrowser()) {
       if (!type || !fs.existsSync(filename)) return response.writeHead(404).end();
       let body = fs.readFileSync(filename);
       if (url.pathname.endsWith("/waitlist/")) {
-        const config = JSON.stringify({fixture: url.searchParams.get("fixture"), mode: url.searchParams.get("mode")})
+        const config = JSON.stringify({fixture: url.searchParams.get("fixture"), mode: url.searchParams.get("mode") ?? detailMode})
           .replace(/</g, "\\u003c");
         const account = /<!-- NOTE_DOTS_ACCOUNT_RUNTIME -->|<script data-note-dots-account-sha256="[a-f0-9]{64}">[\s\S]*?<\/script>/;
         body = body.toString().replace(account, () => "<script>(" + fakeAccount + ")(" + config + ")</script>");
@@ -157,6 +158,61 @@ if (!findBrowser()) {
     await click("#inline-submit");
     await wait("document.activeElement === document.querySelector('#inline-code')", "verification input focus");
   }
+
+  test("Note Dots detail prioritizes the size-specific waitlist before print links", async () => {
+    const views = [
+      [320, 568, "", "compact-24"], [320, 568, "", "large-72"],
+      [380, 844, "", "compact-24"], [380, 844, "", "large-72"],
+      [320, 568, "/es", "compact-24"], [667, 375, "", "large-72"],
+      [1360, 900, "", "compact-24"],
+    ];
+    detailMode = "no-row";
+    try {
+      for (const [width, height, prefix, size] of views) {
+        await browser.setViewport(width, height, width < 700);
+        const route = prefix + "/dots/" + size + "/";
+        await browser.send("Page.navigate", {url: origin + route});
+        await wait("location.pathname === " + JSON.stringify(route) + " && document.readyState === 'complete'", "detail page");
+        await browser.settle();
+        const detail = await browser.eval(`
+          const join = document.querySelector(".waitlist-entry");
+          const rect = join.getBoundingClientRect();
+          const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+          const actions = [...document.querySelectorAll("main .button")];
+          const image = document.querySelector(".sheet-art");
+          const print = document.querySelector("a[download]");
+          const follows = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+          return {
+            primary: actions.length === 1 && actions[0] === join,
+            ordered: follows(join, image) && follows(image, print),
+            visible: scrollY === 0 && rect.top >= 0 && rect.bottom <= innerHeight && join.contains(hit),
+            noOverflow: document.documentElement.scrollWidth === document.documentElement.clientWidth,
+            printTargets: [...document.querySelectorAll(".sheet-print a")].every(link => link.getBoundingClientRect().height >= 44)
+          };
+        `);
+        assert.ok(detail.primary && detail.ordered, "Waitlist is the only filled action and precedes the artwork and printing");
+        if (height > 375) assert.ok(detail.visible, "Waitlist is clickable before scrolling");
+        assert.ok(detail.noOverflow, "Detail fits the viewport");
+        assert.ok(detail.printTargets, "The print links remain usable touch targets");
+        if (width === 380) {
+          await browser.eval("document.querySelector('.waitlist-entry').focus()");
+          await browser.key("Tab", "Tab", 9);
+          assert.ok(await isFocused(".sheet-print a[download]"), "Tab reaches the first print link after Join Waitlist");
+        }
+        await click(".waitlist-entry");
+        await wait(`location.pathname === ${JSON.stringify(prefix + "/dots/waitlist/")} && location.search === "?size=${size}" && document.querySelector('input[name="size"][value="${size}"]')?.checked`, "preselected localized waitlist");
+        await browser.eval("history.back()");
+        await wait("location.pathname === " + JSON.stringify(route) + " && !!document.querySelector('.sheet-art')", "Back returns to detail");
+      }
+      detailMode = "signed-in";
+      await browser.send("Page.navigate", {url: origin + "/dots/large-72/"});
+      await wait('location.pathname === "/dots/large-72/" && document.readyState === "complete"', "existing-enrollment detail");
+      await click(".waitlist-entry");
+      await wait('location.pathname === "/dots/waitlist/" && document.querySelector(' + JSON.stringify(compact) + ')?.checked && !document.querySelector(' + JSON.stringify(large) + ')?.checked', "existing enrollment takes priority over the link");
+    } finally {
+      detailMode = undefined;
+    }
+  });
 
   for (const width of [320, 380, 1360]) {
     test("waitlist fresh signup, keyboard and product links at " + width + " CSS px", async () => {

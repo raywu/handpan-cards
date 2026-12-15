@@ -1,5 +1,6 @@
 """Run the real publisher against the approved Note Dots route inventory."""
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -53,6 +54,8 @@ class NoteDotsPublishTest(unittest.TestCase):
                 target = source / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
                 content = INDEXABLE if '/waitlist/' in relative else NOINDEX
+                if mode == 'waitlist' and re.search(r'/dots/(?:compact-24|large-72)/', '/' + relative):
+                    content = (Path(ROOT) / relative).read_text()
                 target.write_text(content if relative in routes else relative)
             if defect == 'missing-localized':
                 (source / 'fr/dots/waitlist/index.html').unlink()
@@ -94,6 +97,21 @@ class NoteDotsPublishTest(unittest.TestCase):
             self.assertEqual(actual, set(routes + assets))
             for relative in routes + assets:
                 self.assertEqual((output / relative).read_bytes(), (source / relative).read_bytes())
+            if mode == 'waitlist':
+                for relative in routes:
+                    detail = re.fullmatch(r'(.*?/)?dots/(compact-24|large-72)/index.html', relative)
+                    if not detail:
+                        continue
+                    locale, size = detail.groups()
+                    html = (output / relative).read_text()
+                    join = f'href="/{locale or ""}dots/waitlist/?size={size}"'
+                    artwork = f'<img src="/dots/assets/{size}.svg"'
+                    download = f'href="/dots/assets/{size}.svg" download="note-dots-{size}.svg"'
+                    with self.subTest(detail=relative):
+                        self.assertTrue(html.find(join) < html.find(artwork) < html.find(download)
+                                        and html.find(join) >= 0,
+                                        'Show waitlist, artwork, then print actions in that order')
+                        self.assertIn(f'<a href="/dots/assets/{size}.svg">', html)
             for filename in ('compact-24.svg', 'large-72.svg'):
                 self.assertRegex((output / '_headers').read_text(),
                                  rf'(?m)^/dots/assets/{filename}\n  X-Robots-Tag: noindex$')
