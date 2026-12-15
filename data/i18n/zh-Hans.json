@@ -455,7 +455,7 @@
   "listing_image.error": "无法准备图片。请再次点击“下载图片”重试。",
   "note_dots.back": "返回 Note Dots",
   "note_dots.title": "加入 Note Dots 候补名单",
-  "note_dots.availability": "预印磁吸片到货时，我们会发邮件通知你。",
+  "note_dots.availability": "开放订购时，我们会发邮件通知你。加入候补名单不代表承诺购买。如果你决定下单，可以在订购时选择要买几张。",
   "note_dots.account_creation": "请通过 Handpan Theory 验证电子邮件。如果你尚未注册，系统会创建 Handpan Theory 账号。",
   "note_dots.email": "电子邮件地址",
   "note_dots.code": "六位数验证码",
