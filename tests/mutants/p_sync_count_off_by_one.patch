@@ -4,7 +4,7 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -22698,7 +22698,7 @@
+@@ -22716,7 +22716,7 @@
    if (msg?.scope) return syncFeedbackFits(msg.scope, sc);
    return !msg || msg.signedIn == null || msg.signedIn === !!sc;
  }

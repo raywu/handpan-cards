@@ -22691,8 +22691,26 @@ function syncStatus(kind) {
   if (kind === "synced" && syncMsg && syncMsg.key.indexOf("sync.err.") === 0) { syncMsg = null; syncField = null; }
   syncPaint();
 }
+function syncLegacyFeedbackSession(sidecar) {
+  if (typeof sidecar.access !== "string") return null;
+  const parts = sidecar.access.split(".");
+  if (parts.length !== 3) return null;
+  try {
+    const { sub, session_id: id } = JSON.parse(atob(parts[1].replaceAll("-", "+").replaceAll("_", "/")));
+    return sub === sidecar.userId && typeof id === "string" &&
+      /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) ? id : null;
+  } catch (e) { return null; }
+}
 function syncFeedbackFits(scope, sc) {
-  return scope.storeToken === syncStoreToken() && syncSameLogin(scope.sidecar, sc);
+  if (!sc || scope.storeToken !== syncStoreToken()) return false;
+  const prior = scope.sidecar;
+  if (syncSameLogin(prior, sc)) return true;
+  if (prior.credentialId || sc.credentialId || prior.userId !== sc.userId ||
+      prior.project !== sc.project || (!prior.first && sc.first)) return false;
+  // The provider session ID tracks feedback across a legacy token rotation only.
+  // Credential writes and logout still use the stricter Account guards.
+  const session = syncLegacyFeedbackSession(prior);
+  return session !== null && session === syncLegacyFeedbackSession(sc);
 }
 function syncMsgFits(msg, sc) {
   if (msg?.scope) return syncFeedbackFits(msg.scope, sc);

@@ -14391,6 +14391,40 @@ describe("sync store safety", () => {
     });
   }
 
+  for (const [timing, sameSession] of [["while Sign out waits", true],
+    ["after the retry message", true], ["after the retry message", false]]) {
+    test(`Practice sign-out legacy feedback after ${sameSession ? "rotation" : "replacement"} ${timing}`, async () => {
+      const userId = JSON.parse(sidecar()).userId;
+      const session = "11111111-2222-4333-8444-555555555555";
+      const other = "22222222-3333-4444-8555-666666666666";
+      const token = (sessionId, iat) => {
+        const claims = {sub: userId, session_id: sessionId, iat};
+        return "fixture." + Buffer.from(JSON.stringify(claims)).toString("base64url") + ".fixture";
+      };
+      const app = await fixture({}, {access: token(session, 1)});
+      const next = sidecar({access: token(sameSession ? session : other, 2), refresh: "r1"});
+      const peer = boot({origin: app.fixtureOrigin, href: DEV + "?peer"});
+      const replace = () => {
+        peer.sandbox.localStorage.setItem(KEY, next);
+        app.fixtureOrigin.flushStorageEvents();
+      };
+      const message = "Could not sign out. Try again.";
+      await withSignOutCommitLock(app, async timeout => {
+        if (timing === "while Sign out waits") {
+          replace();
+          await timeout();
+        } else {
+          await timeout();
+          assert.equal(app.els["sync-msg"].textContent, message);
+          replace();
+        }
+        assert.deepStrictEqual(signOutSidecar(app), JSON.parse(next));
+        assert.equal(app.els["sync-msg"].textContent === message, sameSession);
+        assert.equal(logoutCount(app), 0);
+      });
+    });
+  }
+
   const pushes = app => plain(app.get('__requests.filter(r=>r.path.endsWith("push_scales"))'));
   const reset = app => app.run("__requests=[]; __commits=[];");
   const record = async () => { const a=boot(); await makeCustom(a); return plain(a.get("savedState.entries[0].record")); };
