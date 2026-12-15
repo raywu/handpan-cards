@@ -576,7 +576,7 @@ function run() {
   };
   const PRACTICE_DISPLAY_MAX = 166;
   const PRACTICE_DISPLAY_FOLLOWS = new Set(["deck-restore", "scale-embed", "backup-open", "listing-image-download",
-    "print-download", "print-paper", "res-explore", "res-handpan-101", "about-open", "lang-select", "ftue-replay"]);
+    "print-download", "print-paper", "res-explore", "res-handpan-101", "res-note-dots", "about-open", "lang-select", "ftue-replay"]);
   async function checkCompactPracticeFold(label, originallyAllowed) {
     const m = await b.eval(`
       const panel = document.getElementById("settings-panel");
@@ -2744,13 +2744,12 @@ function run() {
   // and only this list matters. "+ ADD A SCALE" (#deck-add) sits between the
   // mode buttons and the print controls in DOM order and must be one of the
   // stops.
-  // Resources menu links in DOM order: EXPLORE SCALES, HANDPAN 101, each alone
-  // in a full-width row, then the ABOUT button (not a link). Every list of
-  // Resources ids in this file derives from this literal acceptance inventory.
+  // Resources menu links in DOM order, each alone in a full-width row. About follows the links.
   const RESOURCES = [
     { id: "res-explore", href: "/scales/", label: "Explore scales", row: 0, sameTab: true },
     { id: "res-handpan-101", href: "/handpan-101/", label: "Handpan 101", row: 1,
       aria: "Handpan 101", sameTab: true },
+    { id: "res-note-dots", href: "/dots/", label: "Note Dots", row: 2, sameTab: true },
   ];
   const RES_IDS = RESOURCES.map((r) => r.id);
   const RES_IDS_JS = JSON.stringify(RES_IDS);
@@ -2793,12 +2792,18 @@ function run() {
         const replay = document.getElementById("ftue-replay");
         const replayFootprint = replay.getBoundingClientRect().height + (parseFloat(getComputedStyle(replay.parentElement).rowGap) || 0);
         const wasHidden = replay.hidden;
+        const dotsRow = document.getElementById("res-note-dots").parentElement;
+        const dotsDisplay = dotsRow.style.display;
+        const dotsFootprint = dotsRow.getBoundingClientRect().height + (parseFloat(getComputedStyle(dotsRow.parentElement).rowGap) || 0);
         try {
           replay.hidden = true;
-          return { live, withoutListing, listingFootprint, listingReachable, withoutDisplay, withoutBoth: extraHeight(),
-            replayFootprint, footprint, unreachable, resources };
+          const withoutBoth = extraHeight();
+          dotsRow.style.display = "none";
+          return {live, withoutListing, listingFootprint, listingReachable, withoutDisplay, withoutBoth,
+            withoutDots: extraHeight(), dotsFootprint, replayFootprint, footprint, unreachable, resources};
         } finally {
           replay.hidden = wasHidden;
+          dotsRow.style.display = dotsDisplay;
         }
       } finally {
         section.style.display = originalDisplay;
@@ -2811,9 +2816,11 @@ function run() {
       m.live - m.withoutListing <= m.listingFootprint + 1,
       `${label}: Marketplace adds more scroll than its own approved row`);
     if (exactFitWithoutDisplay) {
-      assert.ok(m.withoutBoth <= 1,
-        `${label}: the original sidebar overflows by ${m.withoutBoth}px with Practice display and Replay suppressed`);
+      assert.ok(m.withoutDots <= 1,
+        `${label}: the original sidebar overflows by ${m.withoutDots}px with the added rows suppressed`);
     }
+    assert.ok(m.dotsFootprint >= 44 && m.withoutBoth - m.withoutDots <= m.dotsFootprint + 1,
+      `${label}: Note Dots adds more scroll than its own row`);
     assert.ok(m.withoutDisplay - m.withoutBoth <= m.replayFootprint + 1,
       `${label}: Replay adds more scroll than its own row`);
     const extraScroll = m.withoutListing - m.withoutDisplay;
@@ -2833,7 +2840,7 @@ function run() {
           const panel = document.querySelector("#settings-panel");
           const get = id => document.getElementById(id);
           const ids = ["deck-add", "modeA", "modeB"];
-          const commands = ["listing-image-download", "res-explore", "res-handpan-101", "about-open"];
+          const commands = ["listing-image-download", ...${RES_IDS_JS}, "about-open"];
           const look = node => {
             const style = getComputedStyle(node);
             return [style.borderTopColor, style.fontSize, style.fontWeight, style.borderRadius, style.textDecorationLine];
@@ -2858,9 +2865,9 @@ function run() {
         assert.ok(view.aboveFold, `${size}: Add and Practice modes are reachable without scrolling`);
         assert.ok(view.direct, `${size}: secondary tools remain directly visible`);
         assert.deepStrictEqual(view.titles, ["+ Add a scale", "Name → notes", "Notes → name",
-          "Download image", "Explore scales", "Handpan 101", "About"], size);
-        assert.deepStrictEqual(view.roles, ["BUTTON", "A", "A", "BUTTON"], size);
-        assert.deepStrictEqual(view.styles, [view.styles[0], view.styles[0], view.styles[0]], size);
+          "Download image", "Explore scales", "Handpan 101", "Note Dots", "About"], size);
+        assert.deepStrictEqual(view.roles, ["BUTTON", "A", "A", "A", "BUTTON"], size);
+        assert.deepStrictEqual(view.styles, [view.styles[0], view.styles[0], view.styles[0], view.styles[0]], size);
         assert.strictEqual(view.imageTransform, "none", size);
         assert.deepStrictEqual(view.order, [...view.order].sort((a, b) => a - b), size);
       }
@@ -3363,7 +3370,7 @@ function run() {
    * amendments 1-7)
    * ---------------------------------------------------------------- */
 
-  test("the settings panel has exactly one Resources group with its two same-tab links and ABOUT, each alone in a row", async () => {
+  test("the settings panel has exactly one Resources group with its three same-tab links and ABOUT, each alone in a row", async () => {
     await freshLoad();
     await openSettingsPanel();
     const m = await b.eval(`
@@ -3386,8 +3393,8 @@ function run() {
       };
     `);
     assert.strictEqual(m.headingCount, 1, "expected exactly one Resources heading");
-    assert.deepStrictEqual(m.rowSizes, [1, 1, 0], "two link rows, then the ABOUT row with no link");
-    assert.strictEqual(m.links.length, 2, `expected 7 links in the Resources group, got ${JSON.stringify(m.links)}`);
+    assert.deepStrictEqual(m.rowSizes, [1, 1, 1, 0], "three link rows, then the ABOUT row");
+    assert.strictEqual(m.links.length, RESOURCES.length, `unexpected Resources inventory: ${JSON.stringify(m.links)}`);
     m.links.forEach((link, i) => {
       const expected = RESOURCES[i];
       assert.strictEqual(link.id, expected.id, `link ${i} id mismatch: ${JSON.stringify(link)}`);
@@ -8862,11 +8869,8 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     // panel" test above), and
     // returns the ids visited, stopping once focus wraps back to the trigger
     // or after `max` presses.
-    // D-8 added three more panelStops() (the tier buttons) between the
-    // sequence link and #deck-add, pushing the mode-S cycle past the old
-    // default of 14 presses before it wraps back to the trigger.
-    async function driveTabCycle(reverse, max = 20) {
-      await b.eval(`window.panelStops().forEach((el, i) => el.setAttribute("data-stop-idx", i));`);
+    async function driveTabCycle(reverse) {
+      const max = await b.eval(`return window.panelStops().length + 1;`);
       const describe = () => b.eval(`
         const a = document.activeElement;
         return { id: a && a.id || null, isTrigger: a && a.id === "settings-trigger" };
@@ -8977,10 +8981,10 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     };
     async function cycleIds() {
       await b.eval(`document.getElementById("settings-trigger").focus(); return true;`);
-      const seen = await driveTabCycle(false, 20);
+      const seen = await driveTabCycle(false);
       const back = (await (async () => {
         await b.eval(`document.getElementById("settings-trigger").focus(); return true;`);
-        return driveTabCycle(true, 20);
+        return driveTabCycle(true);
       })());
       return { fwd: seen.map((x) => x.id || ""), back: back.map((x) => x.id || "") };
     }
@@ -12922,7 +12926,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
             "modeA", "modeB", "tier-basic", "tier-intermediate", "tier-advanced",
             ...(mode === "S" ? ["seq-source-link"] : []), "pitch-color-toggle",
             ...scales, ...print,
-            "res-explore", "res-handpan-101", "about-open", "ftue-replay", "lang-select", "menu-support"];
+            ...RES_IDS, "about-open", "ftue-replay", "lang-select", "menu-support"];
           const directions = [[false, [...order.slice(1), order[0]]], [true, [...order.slice(1).reverse(), order[0]]]];
           let scrolled = false;
           for (const [reverse, stops] of directions) {

@@ -261,7 +261,7 @@ class SiteFilesTest(unittest.TestCase):
                 dots_routes = set(route_fixture.read_text(encoding="utf-8").splitlines())
                 expected |= NOTE_DOTS_ASSETS
                 if (Path(ROOT) / "dots/waitlist/index.html").is_file():
-                    expected |= dots_routes | {"dots/waitlist.js", "dots/waitlist.css"}
+                    expected |= dots_routes | {"dots/language.js", "dots/waitlist.js", "dots/waitlist.css"}
                 else:
                     expected |= {route for route in dots_routes if "/waitlist/" not in route}
             self.assertEqual(built, expected)
