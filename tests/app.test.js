@@ -3072,7 +3072,7 @@ test("PM rule 7: HANDPAN 101 is the second Resources link, the /handpan-101/ pag
   const panel = pmPanel();
   const group = panel.slice(panel.indexOf('<h3 class="panel-heading">Resources</h3>'));
   const links = [...group.matchAll(/<a\b[^>]*>[\s\S]*?<\/a>/g)].map((m) => m[0]);
-  assert.strictEqual(links.length, 2, "two Resources links");
+  assert.strictEqual(links.length, 3, "three Resources links");
   const link = links[1];
   assert.match(link, /\bid="res-handpan-101"/);
   assert.match(link, /href="\/handpan-101\/"/);
@@ -3083,7 +3083,7 @@ test("PM rule 7: HANDPAN 101 is the second Resources link, the /handpan-101/ pag
   assert.ok(!/onclick/.test(link), "a link click must not close the panel");
   assert.strictEqual(strip(link).replace(/\s+/g, " ").trim(), "Handpan 101", "the complete name survives");
   const rows = [...group.matchAll(/<div class="modebar([^"]*)">([\s\S]*?)<\/div>/g)];
-  assert.strictEqual(rows.length, 3, "three modebar rows");
+  assert.strictEqual(rows.length, 4, "four modebar rows");
   assert.deepStrictEqual([...rows[1][2].matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]), ["res-handpan-101"], "HANDPAN 101 is alone in the second row");
   assert.strictEqual(rows[1][1], "", "the row is a plain full-width modebar");
 });
@@ -3101,14 +3101,20 @@ function pmResources() {
 test("RR: Resources rows are EXPLORE SCALES, HANDPAN 101, ABOUT, each alone and full width, and the group has no external link", () => {
   const group = pmResources();
   const rows = [...group.matchAll(/<div class="modebar([^"]*)">([\s\S]*?)<\/div>/g)];
-  assert.strictEqual(rows.length, 3);
+  assert.strictEqual(rows.length, 4);
   assert.deepStrictEqual(rows.map((r) => [...r[2].matchAll(/\bid="([^"]+)"/g)].map((m) => m[1])),
-    [["res-explore"], ["res-handpan-101"], ["about-open"]]);
+    [["res-explore"], ["res-handpan-101"], ["res-note-dots"], ["about-open"]]);
   for (const r of rows) assert.strictEqual(r[1], "", "each row is a plain full-width modebar");
   assert.match(rows[0][2], /href="\/scales\/"/);
   assert.ok(!/\btarget=|\brel=/.test(rows[0][2]), "EXPLORE SCALES opens in the same tab");
   assert.strictEqual(strip(rows[0][2]).replace(/\s+/g, " ").trim(), "Explore scales");
-  assert.match(rows[2][2], /<button class="mode" type="button" id="about-open"/);
+  assert.match(rows[2][2], /href="\/dots\/"/);
+  const app = boot();
+  app.run('setLang("zh-Hant")');
+  assert.strictEqual(app.els["res-note-dots"].getAttribute("href"), "/zh-hant/dots/");
+  app.run('setLang("en")');
+  assert.strictEqual(app.els["res-note-dots"].getAttribute("href"), "/dots/");
+  assert.match(rows[3][2], /<button class="mode" type="button" id="about-open"/);
   assert.ok(!/href="https?:/.test(group), "no external link in the group");
   assert.ok(!/target="_blank"/.test(group), "no new-tab link in the group");
 });
@@ -3135,7 +3141,7 @@ test("RR: panel.explore is in every i18n table", () => {
 
 test("RR: panelStops lists the Resources group in visual order in single column and both grid modes", () => {
   const stubIds = [...pmResources().matchAll(/<(?:a|button)\b[^>]*id="(res-[\w-]+|about-open)"/g)].map((m) => m[1]);
-  assert.deepStrictEqual(stubIds, ["res-explore", "res-handpan-101", "about-open"], "DOM order is visual order");
+  assert.deepStrictEqual(stubIds, ["res-explore", "res-handpan-101", "res-note-dots", "about-open"], "DOM order is visual order");
   for (const display of ["block", "flex"]) {
     const app = boot();
     app.run(`settingsPanel.querySelectorAll = (sel) => ${JSON.stringify(stubIds)}.filter((id) => id === "about-open" ? sel.includes("#about-open") : sel.includes('[id^="res-"]')).map((id) => ({ id, disabled: false, getClientRects: () => [{}] }))`);
@@ -8596,7 +8602,7 @@ describe("about overlay", () => {
     app.run("openPanel()");
     const ids = app.get("panelStops().map((e) => e.id)");
     const language = ids.indexOf("lang-select");
-    assert.deepStrictEqual(Array.from(ids.slice(language - 3, language)), ["res-handpan-101", "about-open", "ftue-replay"]);
+    assert.deepStrictEqual(Array.from(ids.slice(language - 4, language)), ["res-handpan-101", "res-note-dots", "about-open", "ftue-replay"]);
   });
 
   test("AO: opening About tracks about_open with no params", async () => {
@@ -9815,7 +9821,7 @@ describe("I18N", () => {
     assert.strictEqual(contract.provenance.baselineCommit, "1510ea369573078e6296fe873edb6f538c3212a3");
     assert.strictEqual(contract.keyCount, 250);
     const savedKeys=["saved.ackPending","saved.failure","saved.importFailure","saved.legacy","saved.presetToken","saved.recovery","saved.resetConflict","saved.resetFailure","saved.savedToken","saved.session","saved.sessionAckPending","saved.sessionImportAckPending","saved.temporary"];
-    const syncKeys=["entryErr","entrySignIn","entrySub","pageSignIn","pageAccount","pageBack","resendAt","signedIn","intro","title","email","send","sending","code","signIn","signingIn","otherEmail","resend","resending","sent","status.syncing","status.synced","status.count","status.pending","retry","signOut","signedOutDone","delete","deleteArmed","deleteConfirm","err.deleteFailed","err.badEmail","err.badCode","err.expired","err.rateLimited","err.sendFailed","err.offline","err.signedOut","err.rate","err.cap"].map(k=>"sync."+k);
+    const syncKeys=["entryErr","entrySignIn","entrySub","pageSignIn","pageAccount","pageBack","resendAt","signedIn","intro","title","email","send","sending","code","signIn","signingIn","otherEmail","resend","resending","sent","status.syncing","status.synced","status.count","status.pending","retry","signOut","signOutRetry","signedOutDone","delete","deleteArmed","deleteConfirm","err.deleteFailed","err.badEmail","err.badCode","err.expired","err.rateLimited","err.sendFailed","err.offline","err.signedOut","err.rate","err.cap"].map(k=>"sync."+k);
     const retiredKeys=["panel.res_amy_bottom","panel.res_amy_bottom.aria","panel.res_amy_prog","panel.res_amy_prog.aria","footer.shuffle_off","footer.shuffle_on","seq.no_playable","about.title","sheet.your_scale","sheet.note_by_note","sheet.lip.aria","sheet.duplicate","sheet.hit_label","sheet.only_note","sheet.mirror_reflow"],neotoneKeys=["sheet.layout_mode", "sheet.mode_standard", "sheet.neotone_check", "sheet.mode_neotone", "sheet.neotone_inner_extra", "sheet.neotone_top_extra", "sheet.neotone_both_extra", "sheet.neotone_extra_mutant", "sheet.neotone_extra_main", "sheet.neotone_and", "sheet.neotone_pair_help", "sheet.neotone_unused", "sheet.neotone_range", "sheet.neotone_rearrange", "sheet.neotone_builtin", "sheet.neotone_builtin_plain", "sheet.neotone_name_label", "sheet.neotone_name_suffix", "sheet.neotone_name_suffix_plain", "sheet.neotone_name_hint", "sheet.drawer_hint_neotone", "sheet.tonefield_label", "sheet.neotone_ring_main", "sheet.neotone_ring_mutant", "sheet.neotone_empty", "sheet.neotone_demo", "sheet.neotone_picked", "sheet.neotone_swapped", "sheet.neotone_moved", "sheet.neotone_other_ring", "sheet.neotone_input_inner", "reason.NEOTONE_INPUT", "reason.PROFILE_UNKNOWN", "reason.PROFILE_MAP_INVALID", "reason.PROFILE_NOTE_MISSING", "reason.PROFILE_NOTE_TWICE", "reason.PROFILE_FULL", "reason.PROFILE_CONFLICT"],addedKeys=["fab.label","fab.aria","panel.explore","header.share","sheet.mirror_keeps_numbers","move.notice","move.failed","move.banner","move.banner_empty","move.banner_overcap","move.go","move.go_plain","move.dismiss","move.banner_label","move.deadline","move.deadline_empty","panel.pdf_menu","panel.pdf_easy","panel.pdf_easy_medium","panel.pdf_all","editor.line.aria","editor.name.aria","editor.name.auto","editor.pins_reset","editor.undo","editor.redo","editor.remove","editor.reset","editor.save","editor.dlg.title","editor.dlg.body","editor.dlg.save","editor.dlg.discard","editor.dlg.keep","editor.empty","editor.pan.aria","editor.pantype","editor.standard","editor.neotone","editor.held","editor.cancel","editor.say.swapped","editor.say.ding_swap","editor.say.ding_replace","editor.say.replaced","editor.say.removed","editor.say.went_back","editor.release_remove","editor.say.ding_stays","editor.say.same_zone","editor.say.zone_is_full","editor.say.no_room","editor.zone_full","editor.say.placed","editor.say.added","editor.say.picked","editor.say.zone_inner","editor.say.zone_bottom","editor.say.ding_required","editor.say.rim_min","editor.say.moved","editor.say.nudged","editor.area.aria.inner","editor.area.aria.bottom","editor.neo.field_empty","editor.neo.own_row","editor.seats_reset","editor.tray.aria","editor.octave","editor.octave_label","editor.dragging","editor.octave_down","editor.octave_up","editor.flats","editor.palette","editor.palette_n","editor.layout.aria","editor.note.aria","editor.note.aria_ding","editor.zone.rim","editor.zone.inner","editor.zone.bottom","editor.zone.ding","editor.ding_bottom_only","editor.full.rim","editor.full.inner","editor.full.bottom","editor.crowded","editor.reset.inner","editor.reset.bottom","editor.reset_both","editor.reset_both_aria","editor.hint.place","editor.hint.ding","editor.hint.toggle","editor.hint.toggle.aria","editor.hint.close","editor.tabs.aria","editor.accidentals.aria","editor.sharps","editor.more.aria","editor.menu.delete","editor.menu.delete_armed","editor.count.rim","editor.count.inner","editor.count.bottom","editor.count.ding","editor.count.main","editor.count.mutant","editor.neo.pair_help","editor.neo.builtin","editor.neo.name_hint","editor.say.stage_need_ding","editor.say.stage_need_fifth","editor.say.ding_first","editor.rebound","editor.say.del_kept","editor.note.aria_ding_empty","editor.area.aria.rim",...["open","intro","session","restore","text.aria","share","copy","download","empty","copied","shared","select","downloaded","last","file_title","file_hidden","file_newer","file_newer_none","signIn"].map(k=>"backup."+k),"saved.newer",...neotoneKeys,...syncKeys],addedPluralKeys=["move.notice","move.banner","saved.newer","backup.file_newer","backup.file_newer_none","sync.status.count"];
     const legacySheetKeys=["compose.DING_EMPTY", "compose.DING_ONE", "compose.DOUBLE_B", "compose.DUPLICATE_NOTE.ding", "compose.DUPLICATE_NOTE.inner", "compose.DUPLICATE_NOTE.top", "compose.INNER_BELOW_TOP", "compose.IN_BOTTOM", "compose.IN_TOP", "compose.NOT_ABOVE_DING", "compose.NOT_A_NOTE", "compose.NO_FIFTH", "compose.NO_OCTAVE_FITS", "compose.OCTAVES_GUESSED", "compose.OCTAVES_GUESSED_INNER", "compose.OUT_OF_RANGE", "compose.SOLFEGE", "compose.TOP_EMPTY", "compose.TYPE_NOTES_ONLY", "sheet.anchor_hint", "sheet.angle_next", "sheet.angle_next.aria", "sheet.angle_prev", "sheet.angle_prev.aria", "sheet.angles_reset", "sheet.at", "sheet.bottom", "sheet.bottom_now_has", "sheet.bottom_now_has_angles", "sheet.bottom_now_has_both", "sheet.bottom_opt", "sheet.cancelled", "sheet.counts", "sheet.del_armed", "sheet.del_idle", "sheet.ding", "sheet.drawer.aria", "sheet.drawer_hint", "sheet.drawer_hint_neotone", "sheet.drawer_hint_slide", "sheet.drop_swap", "sheet.field_msg", "sheet.fields_follow", "sheet.fields_head", "sheet.fields_stale", "sheet.fine_hide", "sheet.fine_show", "sheet.generating", "sheet.in_way", "sheet.inner", "sheet.inner_below", "sheet.inner_follows", "sheet.inner_short", "sheet.layout_changed", "sheet.layout_hint_empty", "sheet.layout_reset", "sheet.layout_unsaved_add", "sheet.layout_unsaved_edit", "sheet.line_follows", "sheet.line_label", "sheet.line_stale", "sheet.line_sub", "sheet.lip_show", "sheet.list_and", "sheet.mirror_bottom", "sheet.mirror_bottom_off", "sheet.mirror_bottom_on", "sheet.mirror_hint", "sheet.mirror_keeps_numbers", "sheet.mirror_top", "sheet.mirror_top_off", "sheet.mirror_top_on", "sheet.mode_standard", "sheet.moved_to", "sheet.name_label", "sheet.neotone_and", "sheet.neotone_both_extra", "sheet.neotone_builtin", "sheet.neotone_builtin_plain", "sheet.neotone_demo", "sheet.neotone_empty", "sheet.neotone_extra_main", "sheet.neotone_extra_mutant", "sheet.neotone_inner_extra", "sheet.neotone_input_inner", "sheet.neotone_moved", "sheet.neotone_name_hint", "sheet.neotone_name_label", "sheet.neotone_other_ring", "sheet.neotone_pair_help", "sheet.neotone_picked", "sheet.neotone_range", "sheet.neotone_rearrange", "sheet.neotone_ring_main", "sheet.neotone_ring_mutant", "sheet.neotone_swapped", "sheet.neotone_top_extra", "sheet.neotone_unused", "sheet.next", "sheet.next_note", "sheet.next_seat", "sheet.no_free_place", "sheet.no_two_ring", "sheet.not_moved", "sheet.octave_sentence", "sheet.or", "sheet.or.aria", "sheet.order_hint", "sheet.orientation", "sheet.palette", "sheet.palette_n", "sheet.pan_example", "sheet.pan_held", "sheet.parse_hint", "sheet.parse_summary", "sheet.parse_zone", "sheet.pick_bottom_many", "sheet.pick_bottom_many_fine", "sheet.pick_bottom_one", "sheet.pick_bottom_one_fine", "sheet.pick_keys", "sheet.pick_note", "sheet.pick_tap", "sheet.pick_tap_seat", "sheet.place.bottom", "sheet.place.left", "sheet.place.lower_left", "sheet.place.lower_right", "sheet.place.right", "sheet.place.top", "sheet.place.upper_left", "sheet.place.upper_right", "sheet.prev_note", "sheet.prev_seat", "sheet.preview.aria", "sheet.put_down", "sheet.put_down_kept", "sheet.put_down_kept_moves", "sheet.reset_layout", "sheet.rim_follows", "sheet.ring_back", "sheet.ring_bottom", "sheet.ring_inner", "sheet.ring_reset", "sheet.ring_rim", "sheet.save", "sheet.saving", "sheet.seat_is_now", "sheet.seat_renumber", "sheet.seat_stays", "sheet.seats_angles_reset", "sheet.seats_reset", "sheet.stays", "sheet.stays_at", "sheet.swapped", "sheet.tablist", "sheet.tonefield_label", "sheet.too_close_so", "sheet.too_close_steps", "sheet.top", "sheet.zone_bottom", "sheet.zone_inner", "sheet.zone_top"];
     // The reviewed editor RC restores the field editor's existing vocabulary
@@ -9861,12 +9867,23 @@ describe("I18N", () => {
       "scaleTitle", "completeTitle", "flip", "diagram", "try", "first", "rail", "add",
       "example", "resume", "saved", "choose",
     ].map(key => "ftue." + key);
-    const postBaselineKeys = [...savedKeys, ...addedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys, ...embedKeys, ...listingImageKeys];
+    const noteDotsKeys = [
+      "back", "title", "availability", "account_creation", "email", "code",
+      "cancel", "join", "save", "saving", "resend", "conflict", "resend_later",
+      "signed_in", "joined", "purpose", "compact_description", "large_description",
+      "compact_details", "large_details", "choose", "sign_in", "disclosure",
+      "saved_legend", "edit_legend", "clear_note", "modify", "joining", "removed",
+      "send", "verify", "change_email", "code_sent", "verifying", "code_expired",
+      "code_format", "wrong_code", "selection_changed", "send_failed", "code_intent",
+      "save_failed", "closed", "new_terms", "review_terms", "unavailable", "recover",
+      "retry", "read_failed", "two_sizes", "landing_hint", "return_practice",
+    ].map(key => "note_dots." + key);
+    const postBaselineKeys = [...savedKeys, ...addedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys, ...embedKeys, ...listingImageKeys, ...noteDotsKeys];
     assert.strictEqual(Object.keys(en).length,
       contract.keyCount + postBaselineKeys.length - retiredKeys.length - removedLegacyKeys.length,
       "frozen base plus approved additions and restorations, less retired keys");
     for (const key of restoredFieldKeys) assert.ok(Object.hasOwn(en, key), key + " is a restored field message");
-    for (const key of [...savedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys, ...embedKeys, ...listingImageKeys])
+    for (const key of [...savedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys, ...embedKeys, ...listingImageKeys, ...noteDotsKeys])
       assert.strictEqual(typeof en[key], "string", key + " is a required scalar message");
     const baseKeys = Object.keys(en).filter(key => !postBaselineKeys.includes(key)).concat(retiredKeys,
       removedLegacyKeys.filter(key => !postBaselineKeys.includes(key)));
@@ -14284,6 +14301,130 @@ describe("sync store safety", () => {
     await app.getAsync("syncRunning");
     return app;
   };
+  const signOutSidecar = app => JSON.parse(app.sandbox.localStorage.getItem(KEY));
+  const logoutCount = app => app.get('__requests.filter(call => call.path === "/auth/v1/logout").length');
+
+  async function withSignOutCommitLock(app, verify) {
+    const name = "hpfc.sync.commit";
+    const locks = app.sandbox.navigator.locks;
+    let release;
+    const held = locks.request(name, () => new Promise(resolve => { release = resolve; }));
+    await app.waitFor(`navigator.locks.query().then(q => q.held.some(l => l.name === ${JSON.stringify(name)}))`);
+    try {
+      const signOut = app.getAsync("syncSignOut()");
+      await app.waitFor(`navigator.locks.query().then(q => q.pending.some(l => l.name === ${JSON.stringify(name)}))`);
+      await verify(async () => {
+        app.advance(1501);
+        await signOut;
+      });
+    } finally {
+      release();
+      await held;
+    }
+  }
+
+  test("Practice sign-out timeout prompts a retry and preserves the session", async () => {
+    const app = await fixture({}, {credentialId: "adoption-a"});
+    const before = signOutSidecar(app);
+    await withSignOutCommitLock(app, async timeout => {
+      await timeout();
+      assert.deepStrictEqual(signOutSidecar(app), before);
+      assert.equal(logoutCount(app), 0);
+      assert.equal(app.els["sync-msg"].textContent, "Could not sign out. Try again.");
+      app.run('syncStatus("synced")');
+      assert.equal(app.els["sync-msg"].textContent, "Could not sign out. Try again.",
+        "background sync status does not overwrite the result of Sign out");
+    });
+    await app.getAsync("syncSignOut()");
+    assert.equal(signOutSidecar(app), null);
+    assert.equal(logoutCount(app), 1);
+    assert.match(app.els["sync-msg"].textContent, /^Signed out\./);
+  });
+
+  test("Practice sign-out asks for retry if the same login enters credential refresh", async () => {
+    const app = await fixture({}, {credentialId: "adoption-a"});
+    const rotating = {...signOutSidecar(app), refreshing: "fixture-rotation"};
+    const locks = app.sandbox.navigator.locks;
+    let finishRefreshCommit;
+    const refreshCommit = locks.request("hpfc.sync.commit", async () => {
+      await new Promise(resolve => { finishRefreshCommit = resolve; });
+      app.sandbox.localStorage.setItem(KEY, JSON.stringify(rotating));
+    });
+    await app.waitFor('navigator.locks.query().then(q => q.held.some(l => l.name === "hpfc.sync.commit"))');
+    try {
+      const signOut = app.getAsync("syncSignOut()");
+      await app.waitFor('navigator.locks.query().then(q => q.pending.some(l => l.name === "hpfc.sync.commit"))');
+      finishRefreshCommit();
+      await refreshCommit;
+      await signOut;
+      assert.deepStrictEqual(signOutSidecar(app), rotating);
+      assert.equal(logoutCount(app), 0);
+      assert.equal(app.els["sync-msg"].textContent, "Could not sign out. Try again.");
+    } finally {
+      finishRefreshCommit();
+      await refreshCommit;
+    }
+  });
+
+  for (const timing of ["while Sign out waits", "after the retry message"]) {
+    test(`Practice sign-out preserves a different adoption ${timing}`, async () => {
+      const app = await fixture({}, {credentialId: "adoption-a"});
+      const replacement = sidecar({credentialId: "adoption-b"});
+      const peer = boot({origin: app.fixtureOrigin, href: DEV + "?peer"});
+      const replace = () => {
+        peer.sandbox.localStorage.setItem(KEY, replacement);
+        app.fixtureOrigin.flushStorageEvents();
+      };
+      await withSignOutCommitLock(app, async timeout => {
+        if (timing === "while Sign out waits") {
+          replace();
+          await timeout();
+        } else {
+          await timeout();
+          assert.equal(app.els["sync-msg"].textContent, "Could not sign out. Try again.");
+          replace();
+        }
+        assert.deepStrictEqual(signOutSidecar(app), JSON.parse(replacement));
+        assert.notEqual(app.els["sync-msg"].textContent, "Could not sign out. Try again.");
+        assert.equal(logoutCount(app), 0);
+      });
+    });
+  }
+
+  for (const [timing, sameSession] of [["while Sign out waits", true],
+    ["after the retry message", true], ["after the retry message", false]]) {
+    test(`Practice sign-out legacy feedback after ${sameSession ? "rotation" : "replacement"} ${timing}`, async () => {
+      const userId = JSON.parse(sidecar()).userId;
+      const session = "11111111-2222-4333-8444-555555555555";
+      const other = "22222222-3333-4444-8555-666666666666";
+      const token = (sessionId, iat) => {
+        const claims = {sub: userId, session_id: sessionId, iat};
+        return "fixture." + Buffer.from(JSON.stringify(claims)).toString("base64url") + ".fixture";
+      };
+      const app = await fixture({}, {access: token(session, 1)});
+      const next = sidecar({access: token(sameSession ? session : other, 2), refresh: "r1"});
+      const peer = boot({origin: app.fixtureOrigin, href: DEV + "?peer"});
+      const replace = () => {
+        peer.sandbox.localStorage.setItem(KEY, next);
+        app.fixtureOrigin.flushStorageEvents();
+      };
+      const message = "Could not sign out. Try again.";
+      await withSignOutCommitLock(app, async timeout => {
+        if (timing === "while Sign out waits") {
+          replace();
+          await timeout();
+        } else {
+          await timeout();
+          assert.equal(app.els["sync-msg"].textContent, message);
+          replace();
+        }
+        assert.deepStrictEqual(signOutSidecar(app), JSON.parse(next));
+        assert.equal(app.els["sync-msg"].textContent === message, sameSession);
+        assert.equal(logoutCount(app), 0);
+      });
+    });
+  }
+
   const pushes = app => plain(app.get('__requests.filter(r=>r.path.endsWith("push_scales"))'));
   const reset = app => app.run("__requests=[]; __commits=[];");
   const record = async () => { const a=boot(); await makeCustom(a); return plain(a.get("savedState.entries[0].record")); };
@@ -14363,8 +14504,8 @@ describe("sync store safety", () => {
   test("T-APP-M3-no-mass: reconcile failure keeps held present and unheld ids safe", async () => {
     const app=await fixture(); await makeCustom(app); await app.getAsync("syncKick(false)");
     const id=app.get("savedState.entries[0].instanceId"), unheld=uuid();
-    app.run(`syncPatch(syncLoad().userId,s=>({...s,base:{...s.base,[${JSON.stringify(unheld)}]:{rev:1,body:"old"}}}));
-      savedReconciliationFailure(savedFailure("storage","fixture"));`);
+    await app.getAsync(`(async()=>{await syncPatch(syncLoad().userId,s=>({...s,base:{...s.base,[${JSON.stringify(unheld)}]:{rev:1,body:"old"}}}));
+      savedReconciliationFailure(savedFailure("storage","fixture"));})()`);
     assert.ok(app.get("savedRecovery")); reset(app); await app.getAsync("syncKick(false)");
     assert.ok(app.get(`savedState.entries.some(e=>e.instanceId===${JSON.stringify(id)})`));
     assert.ok(pushes(app).every(c=>c.body.rows.every(row=>!row.deleted)));
@@ -14387,12 +14528,12 @@ describe("sync store safety", () => {
     await app.getAsync(`commitSaved({type:"delete",collectionId:savedState.collectionId,instanceId:${JSON.stringify(r.instanceId)},expectedRevision:savedState.entries.find(e=>e.instanceId===${JSON.stringify(r.instanceId)}).revision})`);
     const identity=app.get("syncStoreToken()");
     const next=JSON.parse(sidecar({userId:app.get("syncLoad().userId"),first:true}));
-    app.run(`syncPatch(syncLoad().userId,s=>({...s,accessExp:0}));
+    await app.getAsync(`(async()=>{await syncPatch(syncLoad().userId,s=>({...s,accessExp:0}));
       globalThis.__remoteHook=__hook;
       __hook=async path=>{
         if(path.startsWith("/auth/v1/token"))localStorage.setItem(${JSON.stringify(KEY)},${JSON.stringify(JSON.stringify(next))});
         await __remoteHook(path);
-      };`);
+      };})()`);
     try {
       reset(app); await app.getAsync("syncKick(false)");
       assert.strictEqual(app.get("syncStoreToken()"),identity,"same user and durable authority survive refresh");
@@ -14422,10 +14563,10 @@ describe("sync store safety", () => {
   test("T-APP-M8-flip-before-push: no planner call after refresh changes authority", async () => {
     for(const change of [false,true]) {
       const app=await fixture(); await makeCustom(app); reset(app);
-      app.run(`globalThis.__plans=0;globalThis.__planPush=HPE.sync.planPush;
+      await app.getAsync(`(async()=>{globalThis.__plans=0;globalThis.__planPush=HPE.sync.planPush;
         HPE.sync.planPush=function(...args){__plans++;return __planPush.apply(this,args)};
-        syncPatch(syncLoad().userId,s=>({...s,accessExp:0}));
-        __hook=async path=>{if(path.startsWith("/auth/v1/token")){${change?flip:""}}};`);
+        await syncPatch(syncLoad().userId,s=>({...s,accessExp:0}));
+        __hook=async path=>{if(path.startsWith("/auth/v1/token")){${change?flip:""}}};})()`);
       try {
         await app.getAsync("syncKick(false)");
         if(change) {
@@ -14463,7 +14604,7 @@ describe("sync store safety", () => {
   test("T-APP-S7-signout-mid-pull: a dropped sidecar prevents apply", async () => {
     const app=await fixture(); reset(app);
     app.run(`__rows=[{scale_id:${JSON.stringify(uuid())},rev:5,record:${JSON.stringify(await record())},deleted:false}];
-      __hook=async path=>{if(path.startsWith("/rest/v1/saved_scales"))syncDrop()};`);
+      __hook=async path=>{if(path.startsWith("/rest/v1/saved_scales"))await syncDrop()};`);
     await app.getAsync("syncKick(true)");
     assert.strictEqual(app.get("__commits.length"),0);assert.strictEqual(pushes(app).length,0);
   });
@@ -14505,14 +14646,14 @@ describe("sync store safety", () => {
     {
       const app=await fixture(); await makeCustom(app); reset(app);
       const held=app.get("savedState.entries[0].instanceId"), next=JSON.parse(sidecar({userId:uuid(),first:true}));
-      app.run(`__rows=[];
-        syncPatch(syncLoad().userId,s=>({...s,base:{[${JSON.stringify(held)}]:{rev:5,localRevision:1}},deferredDeletes:[${JSON.stringify(held)}]}));
+      await app.getAsync(`(async()=>{__rows=[];
+        await syncPatch(syncLoad().userId,s=>({...s,base:{[${JSON.stringify(held)}]:{rev:5,localRevision:1}},deferredDeletes:[${JSON.stringify(held)}]}));
         globalThis.__beforeDeferredCommit=commitSaved;
         commitSaved=async function(command,...args){
           const result=await __beforeDeferredCommit(command,...args);
           if(command.type==="sync-apply" && result.ok)localStorage.setItem(${JSON.stringify(KEY)},${JSON.stringify(JSON.stringify(next))});
           return result;
-        };`);
+        };})()`);
       try {
         await app.getAsync("syncKick(true)");
         assert.strictEqual(app.get("syncLoad().first"),true,"deferred apply completion must not finish the new account's first sync");
@@ -14540,7 +14681,7 @@ describe("sync store safety", () => {
   test("T-APP-S7-switch-mid-push: user change prevents later batches", async () => {
     const app=await fixture(); const r=await record();
     app.run(`{const e=savedClone(savedState);for(let i=0;i<201;i++){const id=crypto.randomUUID();e.entries.push({instanceId:id,revision:1,displayOrdinal:e.nextDisplayOrdinal++,record:${JSON.stringify(r)}});e.usedInstanceIds.push(id)}e.revision++;if(!applySavedSnapshot(e).ok)throw Error("fixture")}
-      __hook=async path=>{if(path.endsWith("push_scales"))syncPatch(syncLoad().userId,s=>({...s,userId:crypto.randomUUID()}))};`);
+      __hook=async path=>{if(path.endsWith("push_scales"))await syncPatch(syncLoad().userId,s=>({...s,userId:crypto.randomUUID()}))};`);
     reset(app); await app.getAsync("syncKick(false)");
     assert.strictEqual(pushes(app).length,1,"old user must not dispatch a later batch");
   });
@@ -14562,7 +14703,7 @@ describe("sync store safety", () => {
     assert.strictEqual(app.get("syncLoad()"),null);await blocked(app);
   });
   test("T-APP-M1-signed-out: durable sign-in stays available without a sidecar", async () => {
-    const app=await fixture();app.run("syncDrop();syncPaint()");
+    const app=await fixture();await app.getAsync("syncDrop()");app.run("syncPaint()");
     assert.strictEqual(app.els["sync-open"].hidden,false);assert.notStrictEqual(app.get("syncStoreToken()"),null);
   });
   // Operation authority: section 21 of the sync-store-safety subplan.
@@ -14570,7 +14711,7 @@ describe("sync store safety", () => {
     test(`T-APP-OS-refresh: stale ${status} completion preserves ${replacement}`, async () => {
       const app=await fixture(); reset(app);
       const next=replacement==="remove"?null:sidecar({first:true,...(replacement==="switch"?{userId:uuid()}:{})});
-      app.run(`syncPatch(syncLoad().userId,s=>({...s,accessExp:0}));
+      await app.getAsync(`(async()=>{await syncPatch(syncLoad().userId,s=>({...s,accessExp:0}));
         globalThis.__osFetch=fetch; fetch=async function(...args){
           const response=await __osFetch(...args);
           if(!String(args[0]).includes('/auth/v1/token'))return response;
@@ -14579,7 +14720,7 @@ describe("sync store safety", () => {
             ${next===null?`localStorage.removeItem(${JSON.stringify(KEY)});`:`localStorage.setItem(${JSON.stringify(KEY)},${JSON.stringify(next)});`}
             syncSay('sync.err.offline'); return body;
           }};
-        };`);
+        };})()`);
       try {
         await app.getAsync("syncKick(true)");
         assert.strictEqual(app.get(`localStorage.getItem(${JSON.stringify(KEY)})`),next,"obsolete refresh must leave replacement raw bytes unchanged");
@@ -14592,10 +14733,10 @@ describe("sync store safety", () => {
   for(const status of [200,429,401]) {
     test(`T-APP-OS-refresh: current ${status} completion retains its normal effect`, async () => {
       const app=await fixture(); reset(app);
-      app.run(`syncPatch(syncLoad().userId,s=>({...s,accessExp:0})); globalThis.__osFetch=fetch;
+      await app.getAsync(`(async()=>{await syncPatch(syncLoad().userId,s=>({...s,accessExp:0})); globalThis.__osFetch=fetch;
         fetch=async function(...args){const response=await __osFetch(...args);
           if(!String(args[0]).includes('/auth/v1/token'))return response;
-          return {status:${status},ok:${status===200},json:()=>response.json()};};`);
+          return {status:${status},ok:${status===200},json:()=>response.json()};};})()`);
       try {
         await app.getAsync("syncKick(true)");
         if(status===200) {
@@ -14617,15 +14758,15 @@ describe("sync store safety", () => {
       assert.notDeepStrictEqual(plain(app.get(`savedState.entries.find(e=>e.instanceId===${JSON.stringify(q.instanceId)}).record`)),remote.record);
       await app.getAsync(`commitSaved({type:'delete',collectionId:savedState.collectionId,instanceId:${JSON.stringify(r.instanceId)},expectedRevision:savedState.entries.find(e=>e.instanceId===${JSON.stringify(r.instanceId)}).revision})`);
       const next=sidecar({first:true});
-      app.run(`clearTimeout(syncTimer); syncTimer=null;
+      await app.getAsync(`(async()=>{clearTimeout(syncTimer); syncTimer=null;
         __rows=[{scale_id:${JSON.stringify(remote.scale_id)},record:${JSON.stringify(remote.record)},rev:10,deleted:false}];
-        syncPatch(syncLoad().userId,s=>({...s,cursor:10}));
+        await syncPatch(syncLoad().userId,s=>({...s,cursor:10}));
         ${timing==="before"?`localStorage.setItem(${JSON.stringify(KEY)},${JSON.stringify(next)});`:""}
         globalThis.__osResetPending=true;
         __hook=async path=>{if(path.startsWith('/rest/v1/saved_scales')&&__osResetPending){
           __osResetPending=false;
           ${timing==="during"?`localStorage.setItem(${JSON.stringify(KEY)},${JSON.stringify(next)}); syncSay('sync.err.offline');`:""}
-        }};`);
+        }};})()`);
       try {
         reset(app); await app.getAsync("syncKick(true)");
         if(timing==="during") {
@@ -14680,13 +14821,13 @@ describe("sync store safety", () => {
       let held;
       if(phase==="deferred") {await makeCustom(app); held=app.get("savedState.entries[0].instanceId");}
       const next=sidecar({first:true}); reset(app);
-      app.run(`__rows=${JSON.stringify(phase==="primary"?[{scale_id:uuid(),rev:6,record:body,deleted:false}]:[])};
-        ${phase==="deferred"?`syncPatch(syncLoad().userId,s=>({...s,base:{[${JSON.stringify(held)}]:{rev:5,localRevision:1}},deferredDeletes:[${JSON.stringify(held)}]}));`:""}
+      await app.getAsync(`(async()=>{__rows=${JSON.stringify(phase==="primary"?[{scale_id:uuid(),rev:6,record:body,deleted:false}]:[])};
+        ${phase==="deferred"?`await syncPatch(syncLoad().userId,s=>({...s,base:{[${JSON.stringify(held)}]:{rev:5,localRevision:1}},deferredDeletes:[${JSON.stringify(held)}]}));`:""}
         globalThis.__osCommit=commitSaved; commitSaved=async function(command,...args){
           const result=await __osCommit(command,...args);
           if(command.type==='sync-apply'&&result.ok){localStorage.setItem(${JSON.stringify(KEY)},${JSON.stringify(next)});syncSay('sync.err.offline');}
           return result;
-        };`);
+        };})()`);
       try {
         await app.getAsync("syncKick(true)");
         assert.strictEqual(app.get("__commits.length"),1,"only dispatched real commit finishes");
@@ -14729,8 +14870,8 @@ describe("sync store safety", () => {
   test("T-APP-OS-own-writes: refresh pull audit release multi-batch push and intentional deletion stay live", async () => {
     const app=await fixture(), body=await record(); await makeCustom(app,OTHER_STRING);
     const local=app.get("savedState.entries[0].instanceId"), remote=uuid();
-    app.run(`syncPatch(syncLoad().userId,s=>({...s,accessExp:0,first:true}));
-      __rows=[{scale_id:${JSON.stringify(remote)},rev:3,record:${JSON.stringify(body)},deleted:false}];`);
+    await app.getAsync(`(async()=>{await syncPatch(syncLoad().userId,s=>({...s,accessExp:0,first:true}));
+      __rows=[{scale_id:${JSON.stringify(remote)},rev:3,record:${JSON.stringify(body)},deleted:false}];})()`);
     reset(app); await app.getAsync("syncKick(true)");
     assert.strictEqual(app.get("syncLoad().refresh"),"r1"); assert.strictEqual(app.get("syncLoad().first"),false);
     assert.deepStrictEqual(plain(app.get("syncLoad().localOnly")),[]);
@@ -14780,7 +14921,7 @@ describe("sync store safety", () => {
       } finally {app.run("fetch=__osFetch");}
     });
   }
-  test("T-APP-OS-delete: current deletion and synchronous signout retain saved scales", async () => {
+  test("T-APP-OS-delete: current deletion and signout retain saved scales", async () => {
     const app=await fixture();await makeCustom(app);const before=(await idbRecord(app)).raw;
     await app.getAsync("syncDeleteAccount()");await app.getAsync("syncDeleteAccount()");
     assert.strictEqual(app.get("syncLoad()"),null);assert.strictEqual((await idbRecord(app)).raw,before);
@@ -14794,7 +14935,7 @@ describe("sync store safety", () => {
       if(kind==="baseDrops-only") {
         await makeCustom(app);held=app.get("savedState.entries[0].instanceId");await app.getAsync("syncKick(false)");
         await app.getAsync(`commitSaved({type:'delete',collectionId:savedState.collectionId,instanceId:${JSON.stringify(held)},expectedRevision:1})`);
-        app.run(`syncPatch(syncLoad().userId,s=>({...s,deferredDeletes:[${JSON.stringify(held)}]}));`);
+        await app.getAsync(`(async()=>{await syncPatch(syncLoad().userId,s=>({...s,deferredDeletes:[${JSON.stringify(held)}]}));})()`);
       }
       const next=sidecar({first:true}), method=kind==="zero-op"?"planPull":"planDeferred";
       app.run(`globalThis.__osPlan=HPE.sync.${method};globalThis.__osBoundary=0;
@@ -14815,7 +14956,7 @@ describe("sync store safety", () => {
   }
   test("T-APP-OS-liveness: a scale held in the sidecar is released and sent once by the next cycle", async () => {
     const app=await fixture({clock:true});const q=await makeCustom(app,OTHER_STRING);
-    app.run(`syncPatch(syncLoad().userId,s=>({...s,localOnly:[${JSON.stringify(q.instanceId)}]}));clearTimeout(syncTimer);syncTimer=null`);
+    await app.getAsync(`(async()=>{await syncPatch(syncLoad().userId,s=>({...s,localOnly:[${JSON.stringify(q.instanceId)}]}));clearTimeout(syncTimer);syncTimer=null;})()`);
     reset(app);
     await app.getAsync("syncKick(true)");await app.getAsync("syncRunning");
     assert.deepStrictEqual(plain(app.get("syncLoad().localOnly")),[]);
@@ -14854,10 +14995,11 @@ describe("sync store safety", () => {
     assert.deepStrictEqual([...new Set([...source.matchAll(/\bsavedMode\s*=\s*["']([^"']+)["']/g)].map(m=>m[1]))].sort(),["durable","protected","session","starting"]);
     assert.strictEqual((region.match(/syncFetch\("\/rest\/v1\/rpc\/push_scales"/g)||[]).length,1);
     assert.strictEqual((region.match(/\bsyncApply\(/g)||[]).length,3);
-    assert.strictEqual((region.match(/\bsyncKick\(/g)||[]).length,8);
+    assert.strictEqual((region.match(/\bsyncKick\(/g)||[]).length,9);
     assert.strictEqual((region.match(/\bsyncCycle\(/g)||[]).length,2);
-    assert.match(region,/async function syncCycle\(pull\)[\s\S]*?syncScope\(/);
-    assert.match(region,/function syncScope\(\)[\s\S]*?syncStoreToken\(/);
+    assert.match(region,/const scope = syncScope\(\);\s*syncRunning = syncCycle\(pull, scope\)/);
+    assert.match(region,/syncKick\(true, false\)/);
+    assert.match(region,/function syncScope\([^)]*\)[\s\S]*?syncStoreToken\(/);
     assert.match(region,/await syncPull\(scope\);\s*if \(!syncStill\(scope\)\) return;/);
     assert.match(region,/await syncPush\(scope\);\s*if \(!syncStill\(scope\)\) return;/);
     assert.match(region,/await syncApply\(scope, plan\);\s*if \(!syncStill\(scope\)\) return false;\s*if \(!applied\) continue;/);
@@ -14921,6 +15063,7 @@ describe("login sync UI polish (TRI-28): copy and status contract", () => {
       "sync.status.pending": "Changes not yet saved to your account",
       "sync.status.synced": "Saved to your account at {time}",
       "sync.signOut": "Sign out",
+      "sync.signOutRetry": "Could not sign out. Try again.",
       "sync.signedOutDone": "Signed out. Your scales remain on this device.",
       "sync.delete": "Delete account",
       "sync.deleteArmed": "Permanently deletes your account and the scales saved to it. Copies on this device stay.",
@@ -15140,6 +15283,19 @@ describe("sign-in page (TRI-28): entry, account page and sign_in event", () => {
     await app.getAsync("syncSubmit()");
     assert.deepStrictEqual(tracked(app).filter((e) => e[0] === "sign_in"), [["sign_in", { method: "email" }]]);
   });
+
+  test("ND-ACCOUNT-MAIN-RECOVERY verified sign-in replaces a readable malformed sidecar", async () => {
+    const app = await mount({ signedIn: false });
+    app.run('localStorage.setItem(SYNC_KEY, "{"); syncPaint()');
+    assert.strictEqual(app.get("syncLoad()"), null);
+    assert.strictEqual(app.get("localStorage.getItem(SYNC_KEY)"), "{", "painting does not clear the saved sidecar");
+    app.els["sync-email"].value = "pat@example.test";
+    await app.getAsync("syncSubmit()");
+    app.els["sync-code"].value = "123456";
+    await app.getAsync("syncSubmit()");
+    assert.strictEqual(app.get("syncLoad()?.userId"), "22222222-2222-4222-8222-222222222222");
+  });
+
 
   test("no sign_in on a bad code, a resend, a cross-tab sign-in or a failed session write", async () => {
     const app = await mount({ signedIn: false });

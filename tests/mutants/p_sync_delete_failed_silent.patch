@@ -5,12 +5,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -20954,7 +20954,7 @@ async function syncDeleteAccount() {
-   const token = sc.accessExp > Date.now() + 5000 ? sc.access : null;
-   const r = token ? await syncFetch("/rest/v1/rpc/delete_my_account", { method: "POST", token, body: {} }) : { ok: false };
-   if (!syncStill(scope)) return;
--  if (!r.ok) { syncSay("sync.err.deleteFailed"); return; }
-+  if (!r.ok) { syncSay(null); return; }
-   if (syncRemove(scope, null)) syncFocusFor(null);
+@@ -23058,7 +23058,7 @@ async function syncDeleteAccount() {
+       return settled === "stale" && !outcome.deleted ? "failed" : settled;
+     });
+     if (result === "deleted") syncFocusFor(null);
+-    else if (result === "failed" || result === null) syncSay("sync.err.deleteFailed");
++    else if (result === "failed" || result === null) syncSay(null);
+   } finally { syncRetiring = null; }
  }
  function syncRetry() {

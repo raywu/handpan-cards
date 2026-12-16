@@ -1,0 +1,15 @@
+# kills: ND-ACCOUNT-MAIN-RECOVERY verified sign-in replaces a readable malformed sidecar
+# suite: node --test --test-name-pattern ND-ACCOUNT-MAIN-RECOVERY tests/app.test.js
+# Refs TRI-122.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22428,7 +22428,7 @@ function syncSidecar() {
+     if (raw === null) return { raw, sidecar: null };
+     let sidecar;
+     try { sidecar = JSON.parse(raw); }
+-    catch (e) { return { raw, sidecar: null }; }
++    catch (e) { return null; }
+     if (sidecar?.v !== 1 || typeof sidecar.userId !== "string" || typeof sidecar.refresh !== "string" || sidecar.project !== SYNC_CFG.url)
+       return { raw, sidecar: null };
+     return { raw, sidecar };

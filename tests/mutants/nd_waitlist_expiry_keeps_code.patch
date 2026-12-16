@@ -1,0 +1,13 @@
+# kills: expiry after local adoption returns through read-only Account recovery
+# suite: node --test --test-name-pattern=^expiry.after.local.adoption tests/note-dots-waitlist.test.js
+diff --git a/dots/waitlist.js b/dots/waitlist.js
+--- a/dots/waitlist.js
++++ b/dots/waitlist.js
+@@ -346,6 +346,7 @@ function mountWaitlist({window, document, account}) {
+     if (!current()) return;
+     busy = "";
+     if (expired()) {
++      return expire();
+       const session = await invoke(() => account.session());
+       if (!current()) return;
+       if (session?.kind === "signed-out") return expire();

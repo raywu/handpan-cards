@@ -1,0 +1,13 @@
+# kills: ND-ACCOUNT-DELETE-UNCERTAIN recovers locally and preserves saved scales
+# suite: node --test --test-name-pattern=^ND-ACCOUNT-DELETE-UNCERTAIN tests/sync.test.js
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -23121,7 +23121,6 @@ async function syncDeleteAccount() {
+       if (!syncStill(scope)) return "stale";
+       // Only the RPC's explicit pre-delete rejection proves rollback.
+       const rejected = r.status === 400 && r.json?.code === "P0001" && r.json.message === "not authenticated";
+-      if (!r.ok && !rejected) return await syncRemove(scope, "sync.err.signedOut") ? "deleted" : "stale";
+       const outcome = { scope, deleted: r.ok };
+       syncDeleteOutcome = outcome;
+       const settled = await syncSettleDelete(scope, outcome.deleted);

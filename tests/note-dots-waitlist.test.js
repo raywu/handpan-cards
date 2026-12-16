@@ -1,0 +1,495 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+
+const compact = "compact-24";
+const large = "large-72";
+const revision = "note-dots-v5";
+const email = "visitor@example.test";
+const signedOut = {kind: "signed-out"};
+const eligible = (address = email) => ({kind: "ready", email: address, scope: {}});
+const row = (sizes, version = 1) => ({sizes, version, consentRevision: revision});
+const read = (saved = null, options = {}) => ({kind: "ready", row: saved, consentRevision: revision, open: true, ...options});
+const saved = (sizes, version) => ({kind: "saved", row: row(sizes, version)});
+const dataPath = name => path.join(__dirname, "..", name);
+
+function barrier() {
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  return {pending, release};
+}
+
+function harness(options = {}) {
+  const {mountWaitlist} = require("../dots/waitlist.js");
+  const locale = JSON.parse(fs.readFileSync(dataPath("data/i18n/en.json"), "utf8"));
+  const dynamic = Object.fromEntries(Object.entries(locale).filter(([key]) => key.startsWith("note_dots."))
+    .map(([key, value]) => [key.slice("note_dots.".length), value]));
+  const calls = [];
+  let session = options.session ?? signedOut;
+  let enrollment = options.enrollment ?? read();
+  let listener;
+  const account = {
+    async session() { calls.push(["session"]); return session; },
+    async sendCode(address, current) {
+      calls.push(["send", address]);
+      return options.send ? options.send(current) : {kind: "sent"};
+    },
+    async verifyCode(address, code, current) {
+      calls.push(["verify", address, code]);
+      return options.verify ? options.verify(current) : eligible(address);
+    },
+    async readEnrollment(scope, current) {
+      calls.push(["read", scope]);
+      return options.read ? options.read(current) : enrollment;
+    },
+    async saveEnrollment(scope, request, current) {
+      calls.push(["save", scope, request]);
+      return options.save ? options.save(request, current) : saved(request.sizes, (request.expectedVersion ?? 0) + 1);
+    },
+    subscribe(callback) {
+      listener = callback;
+      return () => { listener = null; };
+    },
+  };
+  const events = new Map();
+  const window = {location: {search: options.query ?? ""}, addEventListener: (type, fn) => events.set(type, fn)};
+  let focused;
+  function element(id, value = "") {
+    const handlers = new Map();
+    return {
+      id, value, checked: false, disabled: false, hidden: false, required: false, textContent: "", dataset: {},
+      focus() { focused = id; },
+      addEventListener(type, callback) { handlers.set(type, callback); },
+      dispatch(type) { return handlers.get(type)?.({preventDefault() {}}); },
+      checkValidity() { return this.value.includes("@"); },
+      reportValidity() {},
+    };
+  }
+  const boxes = [element(compact, compact), element(large, large)];
+  const ids = [
+    "choice-form", "choice-legend", "choice-status", "practice-return", "account-status", "join-controls", "join",
+    "cancel-choices", "clear-choices-note", "inline-sign-in", "inline-email-step", "inline-email",
+    "inline-code-step", "inline-code", "inline-intent", "inline-status", "inline-submit",
+    "inline-resend", "inline-change-email", "waitlist-disclosure", "waitlist-retry", "waitlist-copy",
+  ];
+  const elements = Object.fromEntries(ids.map(id => [id, element(id)]));
+  elements["choice-form"].querySelectorAll = () => boxes;
+  elements["choice-form"].dataset.consentRevision = revision;
+  elements["waitlist-copy"].textContent = JSON.stringify(dynamic);
+  const document = {getElementById: id => elements[id] ?? null};
+  mountWaitlist({window, document, account});
+  return {
+    calls, box: boxes, at: id => elements[id], focus: () => focused,
+    sizes: () => boxes.filter(box => box.checked).map(box => box.value),
+    async select(index, checked) {
+      boxes[index].checked = checked;
+      await boxes[index].dispatch("change");
+    },
+    adopt(nextSession) { session = nextSession; },
+    replace(nextSession, nextEnrollment = read()) {
+      session = nextSession;
+      enrollment = nextEnrollment;
+      listener();
+    },
+    saveCalls: () => calls.filter(([name]) => name === "save").map(([, scope, request]) => [scope, request]),
+    event(type, event) { return events.get(type)?.(event); },
+    async send(address = email) {
+      elements["inline-email"].value = address;
+      await elements["inline-email"].dispatch("input");
+      return elements["inline-sign-in"].dispatch("submit");
+    },
+    async verify(code = "123456") {
+      elements["inline-code"].value = code;
+      return elements["inline-sign-in"].dispatch("submit");
+    },
+    join() { return elements["choice-form"].dispatch("submit"); },
+  };
+}
+
+const settle = () => new Promise(resolve => setImmediate(resolve));
+
+test("generic entry is unselected and single detail entries preselect without any writes", async () => {
+  for (const [query, choices] of [["", []], ["?size=compact-24", [compact]], ["?size=large-72", [large]], ["?size=other", []]]) {
+    const page = harness({query});
+    await settle();
+    assert.deepEqual(page.sizes(), choices);
+    assert.equal(page.at("inline-submit").disabled, !choices.length);
+    assert.deepEqual(page.calls, [["session"]]);
+    assert.deepEqual(page.saveCalls(), []);
+  }
+});
+
+test("verified first signup saves once for the frozen sizes with progress and moves focus to confirmation", async () => {
+  const write = barrier();
+  const session = eligible();
+  const page = harness({query: "?size=compact-24", verify: () => session, save: () => write.pending});
+  await settle();
+  await page.select(1, true);
+  await page.send();
+  assert.equal(page.at("inline-submit").textContent, "Verify code");
+  assert.equal(page.focus(), "inline-code");
+  const verify = page.verify();
+  await settle();
+  assert.equal(page.at("choice-status").textContent, "Joining waitlist…");
+  assert.deepEqual(page.saveCalls(), [[session.scope, {action: "join", sizes: [compact, large], consentRevision: revision, expectedVersion: null}]]);
+  write.release(saved([compact, large]));
+  await verify;
+  assert.equal(page.at("choice-status").textContent, "You've joined the waitlist for Compact 24 and Large 72.");
+  assert.equal(page.focus(), "choice-status");
+  assert.equal(page.at("practice-return").hidden, false);
+  assert.ok(page.box.every(box => box.disabled));
+});
+
+test("existing active and empty rows win over the verified signed-out draft", async () => {
+  for (const choices of [[large], []]) {
+    const page = harness({query: "?size=compact-24", enrollment: read(row(choices))});
+    await settle();
+    await page.send();
+    await page.verify();
+    assert.deepEqual(page.sizes(), choices);
+    assert.deepEqual(page.saveCalls(), []);
+    assert.equal(page.at("choice-status").textContent, choices.length ?
+      "You've joined the waitlist for Large 72." : "You're no longer on the waitlist.");
+  }
+});
+
+test("a concurrent first signup shows the competing row including removal", async () => {
+  const page = harness({query: "?size=compact-24", save: () => ({kind: "conflict", row: row([])})});
+  await settle();
+  await page.send();
+  await page.verify();
+  assert.equal(page.saveCalls().length, 1);
+  assert.deepEqual(page.sizes(), []);
+  assert.equal(page.at("choice-status").textContent, "You're no longer on the waitlist.");
+});
+
+test("an absent or uncertain write response cannot show joined and offers a focused retry", async () => {
+  for (const outcome of [undefined, {kind: "uncertain"}]) {
+    const page = harness({query: "?size=compact-24", save: () => outcome});
+    await settle();
+    await page.send();
+    await page.verify();
+    assert.equal(page.at("choice-status").textContent, "Couldn't confirm your waitlist changes. Try again.");
+    assert.equal(page.focus(), "join");
+    assert.equal(page.at("join").textContent, "Join waitlist");
+    assert.deepEqual(page.sizes(), [compact]);
+    assert.equal(page.saveCalls().length, 1);
+  }
+});
+
+test("editing focuses the first choice and cancel restores the confirmed row without a write", async () => {
+  const page = harness({session: eligible(), enrollment: read(row([large]))});
+  await settle();
+  assert.equal(page.at("account-status").textContent, "Signed in as visitor@example.test");
+  await page.join();
+  assert.equal(page.at("choice-legend").textContent, "Update your sheet choices");
+  assert.equal(page.focus(), compact);
+  assert.equal(page.at("join").disabled, true);
+  await page.select(0, true);
+  assert.equal(page.at("join").disabled, false);
+  await page.at("cancel-choices").dispatch("click");
+  assert.equal(page.focus(), "join");
+  assert.equal(page.at("join").textContent, "Modify choices");
+  assert.deepEqual(page.sizes(), [large]);
+  assert.deepEqual(page.saveCalls(), []);
+});
+
+test("an empty edit removes the visitor and an empty saved row rejoins explicitly with its version", async () => {
+  const session = eligible();
+  const page = harness({session, enrollment: read(row([compact], 4))});
+  await settle();
+  await page.join();
+  await page.select(0, false);
+  assert.equal(page.at("clear-choices-note").hidden, false);
+  assert.equal(page.at("join").disabled, false);
+  await page.join();
+  assert.equal(page.at("choice-status").textContent, "You're no longer on the waitlist.");
+  assert.equal(page.focus(), "choice-status");
+  const reload = harness({session, enrollment: read(row([], 5))});
+  await settle();
+  assert.equal(reload.at("choice-status").textContent, "You're no longer on the waitlist.");
+  await reload.select(1, true);
+  assert.deepEqual(reload.saveCalls(), []);
+  await reload.join();
+  assert.deepEqual([...page.saveCalls(), ...reload.saveCalls()], [
+    [session.scope, {action: "edit", sizes: [], consentRevision: revision, expectedVersion: 4}],
+    [session.scope, {action: "join", sizes: [large], consentRevision: revision, expectedVersion: 5}],
+  ]);
+  assert.equal(reload.at("choice-status").textContent, "You've joined the waitlist for Large 72.");
+});
+
+test("wrong and expired codes cannot read or save enrollment and restore recovery focus", async () => {
+  for (const kind of ["error", "expired"]) {
+    const page = harness({query: "?size=large-72", verify: () => ({kind})});
+    await settle();
+    await page.send();
+    await page.verify("111111");
+    assert.equal(page.focus(), kind === "expired" ? "inline-resend" : "inline-code");
+    assert.deepEqual(page.calls.map(([name]) => name), ["session", "send", "verify"]);
+    await page.at("inline-change-email").dispatch("click");
+    assert.equal(page.focus(), "inline-email");
+    assert.equal(page.at("inline-code-step").hidden, true);
+  }
+});
+
+test("changing sizes retires a delayed Verify and focuses the next valid action", async () => {
+  for (const remaining of [true, false]) {
+    const response = barrier();
+    let stillCurrent;
+    const page = harness({query: "?size=compact-24", verify: current => {
+      stillCurrent = current;
+      return response.pending;
+    }});
+    await settle();
+    await page.send();
+    const verify = page.verify();
+    await settle();
+    await page.select(remaining ? 1 : 0, remaining);
+    assert.equal(page.focus(), remaining ? "inline-submit" : compact);
+    assert.equal(stillCurrent(), false);
+    response.release(eligible());
+    await verify;
+    assert.deepEqual(page.calls.map(([name]) => name), ["session", "send", "verify"]);
+    assert.equal(page.at("inline-code-step").hidden, true);
+    assert.equal(page.at("account-status").textContent, "");
+  }
+});
+
+test("same-user scope replacement clears the draft and cannot publish a retired write response", async () => {
+  const response = barrier();
+  const oldSession = eligible();
+  const replacement = eligible();
+  let stillCurrent;
+  const page = harness({query: "?size=compact-24", session: oldSession, save: (_, current) => {
+    stillCurrent = current;
+    return response.pending;
+  }});
+  await settle();
+  const join = page.join();
+  await settle();
+  page.replace(replacement, read(row([large])));
+  assert.equal(page.at("account-status").textContent, "");
+  assert.deepEqual(page.sizes(), []);
+  assert.equal(stillCurrent(), false);
+  await settle();
+  response.release(saved([compact]));
+  await join;
+  assert.equal(page.at("choice-status").textContent, "You've joined the waitlist for Large 72.");
+  assert.deepEqual(page.sizes(), [large]);
+  assert.equal(page.saveCalls().length, 1);
+});
+
+test("leaving and persisted restoration retire a delayed result and recheck the account", async () => {
+  const response = barrier();
+  let stillCurrent;
+  const page = harness({query: "?size=compact-24", verify: current => {
+    stillCurrent = current;
+    return response.pending;
+  }});
+  await settle();
+  await page.send();
+  const verify = page.verify();
+  await settle();
+  page.event("pagehide", {persisted: true});
+  assert.equal(stillCurrent(), false);
+  page.event("pageshow", {persisted: true});
+  await settle();
+  response.release(eligible());
+  await verify;
+  assert.deepEqual(page.calls.map(([name]) => name), ["session", "send", "verify", "session"]);
+  assert.equal(page.at("inline-code-step").hidden, true);
+  assert.equal(page.at("account-status").textContent, "");
+});
+
+test("uncompiled stale consent and closed enrollment prohibit additional writes", async () => {
+  for (const outcome of [{kind: "stale-consent", consentRevision: "note-dots-v6"}, {kind: "closed"}]) {
+    const page = harness({query: "?size=compact-24", session: eligible(), save: () => outcome});
+    await settle();
+    await page.join();
+    assert.equal(page.at("choice-status").textContent, outcome.kind === "closed" ?
+      "The Note Dots waitlist is closed." : "The waitlist terms changed. Reload this page to review them.");
+    assert.equal(page.at("join").disabled, true);
+    await page.join();
+    assert.equal(page.saveCalls().length, 1);
+    if (outcome.kind === "stale-consent") assert.equal(page.focus(), "waitlist-disclosure");
+  }
+});
+
+test("unavailable account cannot send a code or read or save choices", async () => {
+  const page = harness({query: "?size=compact-24", session: {kind: "unavailable"}});
+  await settle();
+  await page.send();
+  await page.join();
+  assert.equal(page.at("choice-status").textContent, "Account access is unavailable. Open Handpan Theory to recover your saved collection, then try again.");
+  assert.deepEqual(page.calls, [["session"]]);
+});
+
+test("expiry after local adoption returns through read-only Account recovery", async () => {
+  const identity = barrier();
+  const originalNow = Date.now;
+  let now = 1_000;
+  Date.now = () => now;
+  try {
+    const page = harness({query: "?size=compact-24", send: () => ({kind: "sent", expiresAt: 2_000}),
+      verify: () => identity.pending});
+    await settle();
+    await page.send();
+    const verify = page.verify();
+    await settle();
+    page.adopt(eligible());
+    now = 2_000;
+    identity.release({kind: "stale"});
+    await verify;
+    assert.deepEqual(page.calls.map(([name]) => name), ["session", "send", "verify", "session", "read"]);
+    assert.deepEqual(page.saveCalls(), []);
+    assert.equal(page.at("inline-resend").hidden, true);
+    assert.equal(page.at("join").textContent, "Join waitlist");
+  } finally { Date.now = originalNow; }
+});
+
+test("an expired intent cannot dispatch enrollment after the verified account read", async () => {
+  const enrollment = barrier();
+  const originalNow = Date.now;
+  let now = 1_000;
+  Date.now = () => now;
+  try {
+    const page = harness({query: "?size=compact-24", send: () => ({kind: "sent", expiresAt: 2_000}),
+      read: () => enrollment.pending});
+    await settle();
+    await page.send();
+    const verify = page.verify();
+    await settle();
+    assert.ok(page.calls.some(([name]) => name === "read"));
+    now = 2_000;
+    enrollment.release(read());
+    await verify;
+    assert.deepEqual(page.saveCalls(), []);
+    assert.equal(page.at("join").textContent, "Join waitlist");
+    assert.equal(page.focus(), "join");
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
+test("an intent expiring during operation issuance cannot apply enrollment", async () => {
+  const ticket = barrier();
+  const originalNow = Date.now;
+  let now = 900;
+  let applyCalls = 0;
+  Date.now = () => now;
+  try {
+    const page = harness({
+      query: "?size=compact-24",
+      send: () => ({kind: "sent", expiresAt: 1_000}),
+      save: async (request, current) => {
+        assert.equal(current(), true);
+        await ticket.pending;
+        if (!current()) return {kind: "stale"};
+        applyCalls++;
+        return saved(request.sizes);
+      },
+    });
+    await settle();
+    await page.send();
+    const verify = page.verify();
+    await settle();
+    assert.equal(page.saveCalls().length, 1, "operation issuance started");
+    now = 1_100;
+    ticket.release();
+    await verify;
+    assert.equal(applyCalls, 0, "the late ticket did not authorize apply");
+    assert.doesNotMatch(page.at("choice-status").textContent, /You've joined/);
+    assert.equal(page.at("waitlist-retry").hidden, false);
+  } finally {
+    Date.now = originalNow;
+  }
+});
+
+test("a stale enrollment read clears displayed account identity and stops until explicit retry", async () => {
+  const page = harness({session: eligible(), enrollment: {kind: "stale"}});
+  await settle();
+  assert.equal(page.at("account-status").textContent, "");
+  assert.equal(page.at("waitlist-retry").hidden, false);
+  assert.deepEqual(page.calls.map(([name]) => name), ["session", "read"]);
+});
+
+test("all 32 product routes keep their locale navigation and isolate the interactive waitlist", () => {
+  const locales = ["", "de/", "es/", "fr/", "it/", "ja/", "zh-hans/", "zh-hant/"];
+  const names = new Set();
+  const removals = new Set();
+  for (const locale of locales) {
+    const product = locale + "dots/";
+    for (const tail of ["", "compact-24/", "large-72/", "waitlist/"]) {
+      const route = dataPath(product + tail + "index.html");
+      const html = fs.readFileSync(route, "utf8");
+      assert.doesNotMatch(html, /waitlist-mock|preview-name|example\.test|\.chatgpt\.site|waitlist-dialog/, route);
+      if (tail === "waitlist/") {
+        assert.doesNotMatch(html, /<meta name="robots"/i, route);
+        assert.match(html, /<html[^>]* data-note-dots-account>/, route);
+        assert.match(html, /(?:<!-- NOTE_DOTS_ACCOUNT_RUNTIME -->|<script data-note-dots-account-sha256="[a-f0-9]{64}">)[\s\S]*?<script defer src="\/dots\/waitlist\.js">/, route);
+        assert.match(html, /id="inline-code"[^>]*autocomplete="one-time-code"/, route);
+        assert.match(html, /id="choice-status" role="status" tabindex="-1"/, route);
+        assert.match(html, /id="practice-return" href="\/" hidden/, route);
+        assert.match(html, /id="account-status" role="status"/, route);
+        assert.ok(html.includes('href="/' + product + '"'), route);
+        const copy = JSON.parse(html.match(/id="waitlist-copy">([\s\S]*?)<\/script>/)[1]);
+        assert.equal(typeof copy.removed, "string", route);
+        assert.match(copy.joined, /\{0\}/, route);
+        names.add(copy.send);
+        removals.add(copy.removed);
+      } else {
+        assert.match(html, /<meta name="robots" content="noindex">/, route);
+        assert.doesNotMatch(html, /data-note-dots-account|\/dots\/waitlist\.js|guide-languages/, route);
+        const picker = html.match(/<details id="dots-language-picker"[\s\S]*?<\/details>/)?.[0];
+        assert.ok(picker, route + " has a native language disclosure");
+        assert.equal([...picker.matchAll(/hreflang=/g)].length, 8, route);
+        assert.equal([...picker.matchAll(/aria-current="page"/g)].length, 1, route);
+        const size = tail.slice(0, -1);
+        assert.ok(html.includes('href="/' + product + "waitlist/" + (size ? "?size=" + size : "") + '"'), route);
+      }
+      if (!tail || tail === "waitlist/") {
+        for (const size of [compact, large]) {
+          assert.ok(new RegExp('class="sheet-image-link" aria-label="[^"]+" href="/' + product + size +
+            '/"><img[^>]*src="/dots/assets/' + size + '\\.webp"').test(html), route + " links product image " + size);
+        }
+      } else {
+        const size = tail.slice(0, -1);
+        assert.ok(html.includes(`href="/dots/assets/${size}.pdf" download="note-dots-${size}.pdf"`), route);
+      }
+    }
+  }
+  assert.equal(names.size, 8);
+  assert.equal(removals.size, 8);
+});
+
+test("changing a size during the authenticated read retires the automatic join", async () => {
+  const response = barrier();
+  const page = harness({query: "?size=compact-24", read: () => response.pending});
+  await settle();
+  await page.send();
+  const verify = page.verify();
+  await settle();
+  assert.ok(page.calls.some(([name]) => name === "read"));
+  await page.select(1, true);
+  await page.select(1, false);
+  response.release(read());
+  await verify;
+  assert.deepEqual(page.saveCalls(), []);
+  assert.equal(page.at("join").textContent, "Join waitlist");
+  await page.join();
+  assert.deepEqual(page.saveCalls()[0][1], {action: "join", sizes: [compact], consentRevision: revision, expectedVersion: null});
+});
+
+test("a stale verification shows recovery with no enrollment request", async () => {
+  const page = harness({query: "?size=compact-24", verify: () => ({kind: "stale"})});
+  await settle();
+  await page.send();
+  await page.verify();
+  assert.equal(page.at("choice-status").textContent, "Account access is unavailable. Open Handpan Theory to recover your saved collection, then try again.");
+  assert.equal(page.at("account-status").textContent, "");
+  assert.equal(page.focus(), "waitlist-retry");
+  assert.deepEqual(page.calls.map(([name]) => name), ["session", "send", "verify"]);
+});

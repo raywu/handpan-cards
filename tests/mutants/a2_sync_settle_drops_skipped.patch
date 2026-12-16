@@ -5,12 +5,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -18359,7 +18359,7 @@ async function syncApply(scope, plan) {
+@@ -22635,7 +22635,7 @@ async function syncApply(scope, plan) {
      result = await commitSaved({ type: "sync-apply", collectionId: scope.collectionId, ops: plan.ops });
      if (!syncStill(scope) || !result.ok) return false;
    }
--  return !!syncWrite(scope, cur => HPE.sync.settlePull(cur, plan, result.sync.committed, result.sync.skipped));
-+  return !!syncWrite(scope, cur => HPE.sync.settlePull(cur, plan, result.sync.committed));
+-  return !!await syncWrite(scope, cur => HPE.sync.settlePull(cur, plan, result.sync.committed, result.sync.skipped));
++  return !!await syncWrite(scope, cur => HPE.sync.settlePull(cur, plan, result.sync.committed));
  }
  async function syncPull(scope = syncScope()) {
    if (!syncStill(scope)) return false;

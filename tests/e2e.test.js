@@ -74,6 +74,48 @@ function run() {
       .replace(/const I18N = \{.*\};/, () => "const I18N = " + JSON.stringify({ en, de }) + ";");
   }
 
+  // Both documents receive the candidate runtime with a local-only provider.
+  // Main's fixture seeds the sidecar before the normal application startup.
+  function noteDotsAccountBrowserPage(dedicated) {
+    const candidate = fs.readFileSync(path.join(REPO, "index.html"), "utf8");
+    const origin = new globalThis.URL(URL).origin;
+    const provider = origin + "/__nd_account_provider";
+    const source = candidate.replace(/^const SYNC_ORIGINS = .*;$/m,
+      "const SYNC_ORIGINS = " + JSON.stringify({ "127.0.0.1": { url: provider, key: "fixture-only" } }) + ";");
+    const providerFixture = `<script>
+      const accountFixtureUser = { id: "fixture-account", email: "account@example.test" };
+      if (window === top) {
+        window.accountRefreshes = 0;
+        window.accountReleaseRefresh = null;
+        localStorage.setItem("hpfc.sync.v1", JSON.stringify({ v: 1, project: ${JSON.stringify(provider)},
+          userId: accountFixtureUser.id, email: accountFixtureUser.email, credentialId: "fixture-login",
+          access: "initial", refresh: "initial-refresh", accessExp: 0, first: false }));
+      }
+      window.fetch = async value => {
+        const request = new globalThis.URL(value, location.href);
+        const prefix = ${JSON.stringify(provider)};
+        if (!request.href.startsWith(prefix + "/")) throw new Error("Fixture request outside provider");
+        const route = request.href.slice(prefix.length).split("?")[0];
+        if (route === "/auth/v1/token") {
+          top.accountRefreshes++;
+          await new Promise(resolve => { top.accountReleaseRefresh = resolve; });
+          return new Response(JSON.stringify({ access_token: "rotated", refresh_token: "rotated-refresh" }));
+        }
+        if (route === "/auth/v1/user") return new Response(JSON.stringify(accountFixtureUser));
+        if (route === "/rest/v1/saved_scales") return new Response("[]");
+        throw new Error("Unexpected provider fixture path");
+      };
+    </script>`;
+    if (!dedicated) return source.replace("<head>", "<head>" + providerFixture);
+    const template = '<!doctype html><html data-note-dots-account><head>' + providerFixture +
+      '</head><body><!-- NOTE_DOTS_ACCOUNT_RUNTIME --></body></html>';
+    const compose = require("node:child_process").spawnSync("python3", ["-c",
+      "import sys; from tools.note_dots_account import compose; template, source = sys.stdin.read().split(chr(0), 1); print(compose(template, source))"
+    ], { input: template + "\0" + source, encoding: "utf8", cwd: REPO, maxBuffer: 2 * 1024 * 1024 });
+    if (compose.status !== 0) throw new Error(compose.stderr || "Could not compose Account browser fixture");
+    return compose.stdout;
+  }
+
   /* ---------------------------------------------------------------- *
    * server + browser lifecycle
    * ---------------------------------------------------------------- */
@@ -92,6 +134,16 @@ function run() {
       if (moveMode && (rel === "" || rel === "index.html")) {
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
         res.end(moveHtml());
+        return;
+      }
+      if (rel === "__nd_account_main.html" || rel === "__nd_account_dedicated.html") {
+        try {
+          const html = noteDotsAccountBrowserPage(rel === "__nd_account_dedicated.html");
+          res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+          res.end(html);
+        } catch (error) {
+          res.writeHead(500).end(String(error));
+        }
         return;
       }
       if (rel === "__pseudo_de.html") {
@@ -376,6 +428,38 @@ function run() {
     });
   }
 
+  test("ND-ACCOUNT-NATIVE-CONTENTION refreshes once while normally booted Main holds sync election", async () => {
+    const main = new globalThis.URL("/__nd_account_main.html", URL).href;
+    await resetPracticeProfile({ walkthroughShown: true });
+    try {
+      await b.goto(main);
+      await b.waitFor('booted && syncHolder && typeof accountReleaseRefresh === "function"');
+      assert.equal(await b.eval("return accountRefreshes"), 1, "ordinary Main initiated the provider refresh");
+      await b.eval(`
+        const frame = document.createElement("iframe");
+        frame.id = "note-dots-account-frame";
+        frame.src = "/__nd_account_dedicated.html";
+        frame.onload = () => frame.contentWindow.HandpanNoteDotsAccount.session().then(session => {
+          window.accountWaitlistState = [session.kind, session.email, Object.keys(session.scope || {})];
+        });
+        document.body.append(frame);
+        return true;`);
+      await b.waitFor('navigator.locks.query().then(locks => locks.pending.some(lock => lock.name === "hpfc.sync.credentials"))',
+        { label: "dedicated context queued behind Main's provider refresh" });
+      await b.eval("accountReleaseRefresh(); return true;");
+      await b.waitFor('Array.isArray(window.accountWaitlistState)');
+      assert.deepStrictEqual(await b.eval("return accountWaitlistState"),
+        ["ready", "account@example.test", []]);
+      assert.equal(await b.eval("return accountRefreshes"), 1, "no second request used the rotated refresh token");
+      const election = await b.eval('return navigator.locks.query().then(locks => locks.held.some(lock => lock.name === "hpfc.sync"));');
+      assert.equal(election, true, "Main keeps its saved-scale election throughout verification");
+      assert.equal(await b.eval("return typeof globalThis.HandpanNoteDotsAccount"), "undefined");
+    } finally {
+      await b.eval("if (window.accountReleaseRefresh) accountReleaseRefresh(); return true;").catch(() => {});
+      await freshLoad();
+    }
+  });
+
   // ENGINE-SPEC sections12/14 and the transactional-storage amendment:
   // legacy selection/hidden state migrates only when current IDB authority is
   // absent. These explicit fixture resets belong before migration navigation;
@@ -492,7 +576,7 @@ function run() {
   };
   const PRACTICE_DISPLAY_MAX = 166;
   const PRACTICE_DISPLAY_FOLLOWS = new Set(["deck-restore", "scale-embed", "backup-open", "listing-image-download",
-    "print-download", "print-paper", "res-explore", "res-handpan-101", "about-open", "lang-select", "ftue-replay"]);
+    "print-download", "print-paper", "res-explore", "res-handpan-101", "res-note-dots", "about-open", "lang-select", "ftue-replay"]);
   async function checkCompactPracticeFold(label, originallyAllowed) {
     const m = await b.eval(`
       const panel = document.getElementById("settings-panel");
@@ -2660,13 +2744,12 @@ function run() {
   // and only this list matters. "+ ADD A SCALE" (#deck-add) sits between the
   // mode buttons and the print controls in DOM order and must be one of the
   // stops.
-  // Resources menu links in DOM order: EXPLORE SCALES, HANDPAN 101, each alone
-  // in a full-width row, then the ABOUT button (not a link). Every list of
-  // Resources ids in this file derives from this literal acceptance inventory.
+  // Resources menu links in DOM order, each alone in a full-width row. About follows the links.
   const RESOURCES = [
     { id: "res-explore", href: "/scales/", label: "Explore scales", row: 0, sameTab: true },
     { id: "res-handpan-101", href: "/handpan-101/", label: "Handpan 101", row: 1,
       aria: "Handpan 101", sameTab: true },
+    { id: "res-note-dots", href: "/dots/", label: "Note Dots", row: 2, sameTab: true },
   ];
   const RES_IDS = RESOURCES.map((r) => r.id);
   const RES_IDS_JS = JSON.stringify(RES_IDS);
@@ -2709,12 +2792,18 @@ function run() {
         const replay = document.getElementById("ftue-replay");
         const replayFootprint = replay.getBoundingClientRect().height + (parseFloat(getComputedStyle(replay.parentElement).rowGap) || 0);
         const wasHidden = replay.hidden;
+        const dotsRow = document.getElementById("res-note-dots").parentElement;
+        const dotsDisplay = dotsRow.style.display;
+        const dotsFootprint = dotsRow.getBoundingClientRect().height + (parseFloat(getComputedStyle(dotsRow.parentElement).rowGap) || 0);
         try {
           replay.hidden = true;
-          return { live, withoutListing, listingFootprint, listingReachable, withoutDisplay, withoutBoth: extraHeight(),
-            replayFootprint, footprint, unreachable, resources };
+          const withoutBoth = extraHeight();
+          dotsRow.style.display = "none";
+          return {live, withoutListing, listingFootprint, listingReachable, withoutDisplay, withoutBoth,
+            withoutDots: extraHeight(), dotsFootprint, replayFootprint, footprint, unreachable, resources};
         } finally {
           replay.hidden = wasHidden;
+          dotsRow.style.display = dotsDisplay;
         }
       } finally {
         section.style.display = originalDisplay;
@@ -2727,9 +2816,11 @@ function run() {
       m.live - m.withoutListing <= m.listingFootprint + 1,
       `${label}: Marketplace adds more scroll than its own approved row`);
     if (exactFitWithoutDisplay) {
-      assert.ok(m.withoutBoth <= 1,
-        `${label}: the original sidebar overflows by ${m.withoutBoth}px with Practice display and Replay suppressed`);
+      assert.ok(m.withoutDots <= 1,
+        `${label}: the original sidebar overflows by ${m.withoutDots}px with the added rows suppressed`);
     }
+    assert.ok(m.dotsFootprint >= 44 && m.withoutBoth - m.withoutDots <= m.dotsFootprint + 1,
+      `${label}: Note Dots adds more scroll than its own row`);
     assert.ok(m.withoutDisplay - m.withoutBoth <= m.replayFootprint + 1,
       `${label}: Replay adds more scroll than its own row`);
     const extraScroll = m.withoutListing - m.withoutDisplay;
@@ -2749,7 +2840,7 @@ function run() {
           const panel = document.querySelector("#settings-panel");
           const get = id => document.getElementById(id);
           const ids = ["deck-add", "modeA", "modeB"];
-          const commands = ["listing-image-download", "res-explore", "res-handpan-101", "about-open"];
+          const commands = ["listing-image-download", ...${RES_IDS_JS}, "about-open"];
           const look = node => {
             const style = getComputedStyle(node);
             return [style.borderTopColor, style.fontSize, style.fontWeight, style.borderRadius, style.textDecorationLine];
@@ -2774,9 +2865,9 @@ function run() {
         assert.ok(view.aboveFold, `${size}: Add and Practice modes are reachable without scrolling`);
         assert.ok(view.direct, `${size}: secondary tools remain directly visible`);
         assert.deepStrictEqual(view.titles, ["+ Add a scale", "Name → notes", "Notes → name",
-          "Download image", "Explore scales", "Handpan 101", "About"], size);
-        assert.deepStrictEqual(view.roles, ["BUTTON", "A", "A", "BUTTON"], size);
-        assert.deepStrictEqual(view.styles, [view.styles[0], view.styles[0], view.styles[0]], size);
+          "Download image", "Explore scales", "Handpan 101", "Note Dots", "About"], size);
+        assert.deepStrictEqual(view.roles, ["BUTTON", "A", "A", "A", "BUTTON"], size);
+        assert.deepStrictEqual(view.styles, [view.styles[0], view.styles[0], view.styles[0], view.styles[0]], size);
         assert.strictEqual(view.imageTransform, "none", size);
         assert.deepStrictEqual(view.order, [...view.order].sort((a, b) => a - b), size);
       }
@@ -3279,7 +3370,7 @@ function run() {
    * amendments 1-7)
    * ---------------------------------------------------------------- */
 
-  test("the settings panel has exactly one Resources group with its two same-tab links and ABOUT, each alone in a row", async () => {
+  test("the settings panel has exactly one Resources group with its three same-tab links and ABOUT, each alone in a row", async () => {
     await freshLoad();
     await openSettingsPanel();
     const m = await b.eval(`
@@ -3302,8 +3393,8 @@ function run() {
       };
     `);
     assert.strictEqual(m.headingCount, 1, "expected exactly one Resources heading");
-    assert.deepStrictEqual(m.rowSizes, [1, 1, 0], "two link rows, then the ABOUT row with no link");
-    assert.strictEqual(m.links.length, 2, `expected 7 links in the Resources group, got ${JSON.stringify(m.links)}`);
+    assert.deepStrictEqual(m.rowSizes, [1, 1, 1, 0], "three link rows, then the ABOUT row");
+    assert.strictEqual(m.links.length, RESOURCES.length, `unexpected Resources inventory: ${JSON.stringify(m.links)}`);
     m.links.forEach((link, i) => {
       const expected = RESOURCES[i];
       assert.strictEqual(link.id, expected.id, `link ${i} id mismatch: ${JSON.stringify(link)}`);
@@ -8778,11 +8869,8 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     // panel" test above), and
     // returns the ids visited, stopping once focus wraps back to the trigger
     // or after `max` presses.
-    // D-8 added three more panelStops() (the tier buttons) between the
-    // sequence link and #deck-add, pushing the mode-S cycle past the old
-    // default of 14 presses before it wraps back to the trigger.
-    async function driveTabCycle(reverse, max = 20) {
-      await b.eval(`window.panelStops().forEach((el, i) => el.setAttribute("data-stop-idx", i));`);
+    async function driveTabCycle(reverse) {
+      const max = await b.eval(`return window.panelStops().length + 1;`);
       const describe = () => b.eval(`
         const a = document.activeElement;
         return { id: a && a.id || null, isTrigger: a && a.id === "settings-trigger" };
@@ -8893,10 +8981,10 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     };
     async function cycleIds() {
       await b.eval(`document.getElementById("settings-trigger").focus(); return true;`);
-      const seen = await driveTabCycle(false, 20);
+      const seen = await driveTabCycle(false);
       const back = (await (async () => {
         await b.eval(`document.getElementById("settings-trigger").focus(); return true;`);
-        return driveTabCycle(true, 20);
+        return driveTabCycle(true);
       })());
       return { fwd: seen.map((x) => x.id || ""), back: back.map((x) => x.id || "") };
     }
@@ -12838,7 +12926,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
             "modeA", "modeB", "tier-basic", "tier-intermediate", "tier-advanced",
             ...(mode === "S" ? ["seq-source-link"] : []), "pitch-color-toggle",
             ...scales, ...print,
-            "res-explore", "res-handpan-101", "about-open", "ftue-replay", "lang-select", "menu-support"];
+            ...RES_IDS, "about-open", "ftue-replay", "lang-select", "menu-support"];
           const directions = [[false, [...order.slice(1), order[0]]], [true, [...order.slice(1).reverse(), order[0]]]];
           let scrolled = false;
           for (const [reverse, stops] of directions) {
@@ -13678,6 +13766,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       await b.settle();
       assert.match(await hash(), /^#s=/);
       await openSettingsPanel();
+      await revealMenuControl(b, "about-open", "About from custom-scale Practice");
       await b.click("#about-open");
       await b.waitFor(`document.getElementById("about").hidden === false`, { label: "About to open" });
       await b.eval(`window.__noReload = true; document.querySelector('#about a[href="${HIJAZ}"]').scrollIntoView({ block: "center" }); return true;`);

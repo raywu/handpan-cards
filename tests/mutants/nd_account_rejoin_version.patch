@@ -1,0 +1,15 @@
+# kills: ND-ACCOUNT-REJOIN passes the retained empty-row version to both RPCs
+# suite: node --test --test-name-pattern ND-ACCOUNT-REJOIN tests/sync.test.js
+# Refs TRI-122.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -23263,7 +23263,7 @@ async function noteDotsSaveEnrollment(handle, request, isCurrent) {
+   if (!request || !["join", "edit"].includes(request.action) || !Array.isArray(request.sizes) ||
+       !request.sizes.every(size => size === "compact-24" || size === "large-72") ||
+       typeof request.consentRevision !== "string" ||
+-      (request.action === "join" ? (!versioned && request.expectedVersion !== null) || !request.sizes.length : !versioned))
++      (request.action === "join" ? request.expectedVersion !== null || !request.sizes.length : !versioned))
+     return { kind: "invalid" };
+   const captured = { action: request.action, sizes: [...request.sizes], consentRevision: request.consentRevision,
+     expectedVersion: request.expectedVersion };

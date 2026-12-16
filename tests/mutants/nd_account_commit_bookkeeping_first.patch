@@ -1,0 +1,15 @@
+# kills: ND-ACCOUNT-COMMIT-bookkeeping-first queues both writers and preserves both changes
+# suite: node --test --test-name-pattern ND-ACCOUNT-COMMIT-bookkeeping-first tests/sync.test.js
+# Refs TRI-122.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22543,7 +22543,7 @@ function syncCommit(change, fence = null, onTimeout) {
+       return adoption;
+     } finally { clearTimeout(timer); }
+   };
+-  return syncShortLock(SYNC_COMMIT_LOCK, fence ? commitFenced : commit, onTimeout);
++  return fence ? commitFenced() : commit();
+ }
+ function syncCancelCommitWake() {
+   const wait = syncCommitWake;

@@ -1,0 +1,15 @@
+# kills: Practice sign-out legacy feedback after rotation while Sign out waits
+# suite: node --test --test-name-pattern=Practice.sign-out.legacy.feedback tests/app.test.js
+# Discard the stable provider session identity when legacy credentials rotate.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22710,7 +22710,7 @@
+   // The provider session ID tracks feedback across a legacy token rotation only.
+   // Credential writes and logout still use the stricter Account guards.
+   const session = syncLegacyFeedbackSession(prior);
+-  return session !== null && session === syncLegacyFeedbackSession(sc);
++  return false;
+ }
+ function syncMsgFits(msg, sc) {
+   if (msg?.scope) return syncFeedbackFits(msg.scope, sc);
