@@ -456,7 +456,8 @@ test("all 32 product routes keep their locale navigation and isolate the interac
             '/"><img[^>]*src="/dots/assets/' + size + '\\.webp"').test(html), route + " links product image " + size);
         }
       } else {
-        assert.ok(html.includes('href="/dots/assets/' + tail.slice(0, -1) + '.svg" download='), route);
+        const size = tail.slice(0, -1);
+        assert.ok(html.includes(`href="/dots/assets/${size}.pdf" download="note-dots-${size}.pdf"`), route);
       }
     }
   }
