@@ -15,7 +15,8 @@ PAGES = tuple((Path(ROOT) / 'tests/fixtures/note_dots_routes.txt').read_text().s
 STATIC_ASSETS = (
     'dots/style.css', 'dots/language.js', 'dots/assets/compact-24.svg', 'dots/assets/large-72.svg',
     'dots/assets/compact-24.webp', 'dots/assets/large-72.webp',
-    'dots/assets/note-dot.svg', 'dots/assets/octave-card.png',
+    'dots/assets/compact-24.pdf', 'dots/assets/large-72.pdf',
+    'dots/assets/note-dot.svg', 'dots/assets/note-dot.png', 'dots/assets/octave-card.png',
 )
 WAITLIST_ASSETS = ('dots/waitlist.js', 'dots/waitlist.css')
 INDEXABLE = '<!doctype html><html><head></head><body></body></html>'
@@ -56,7 +57,12 @@ class NoteDotsPublishTest(unittest.TestCase):
                 content = INDEXABLE if '/waitlist/' in relative else NOINDEX
                 if mode == 'waitlist' and re.search(r'/dots/(?:compact-24|large-72)/', '/' + relative):
                     content = (Path(ROOT) / relative).read_text()
-                target.write_text(content if relative in routes else relative)
+                if target.suffix == '.pdf':
+                    pdf = (Path(ROOT) / relative).read_bytes()
+                    self.assertTrue(pdf.startswith(b'%PDF-'), relative)
+                    target.write_bytes(pdf)
+                else:
+                    target.write_text(content if relative in routes else relative)
             if defect == 'missing-localized':
                 (source / 'fr/dots/waitlist/index.html').unlink()
                 (source / 'dots/index.html').write_text(NOINDEX.replace('</body>', '<a href="/fr/dots/waitlist">Join</a></body>'))
@@ -64,6 +70,10 @@ class NoteDotsPublishTest(unittest.TestCase):
                 (source / 'de/dots/waitlist/index.html').write_text(NOINDEX)
             if defect == 'missing-support':
                 (source / 'dots/waitlist.js').unlink()
+            if defect == 'missing-dot-image':
+                (source / 'dots/assets/note-dot.png').unlink()
+            if defect in ('compact-24.pdf', 'large-72.pdf'):
+                (source / 'dots/assets' / defect).unlink()
             if defect == 'comment-noindex':
                 (source / 'de/dots/index.html').write_text(NOINDEX.replace('<meta name="robots" content="noindex">', '<!-- <meta name="robots" content="noindex"> -->'))
             if defect == 'inert-noindex':
@@ -106,13 +116,13 @@ class NoteDotsPublishTest(unittest.TestCase):
                     html = (output / relative).read_text()
                     join = f'href="/{locale or ""}dots/waitlist/?size={size}"'
                     artwork = f'<img src="/dots/assets/{size}.svg"'
-                    download = f'href="/dots/assets/{size}.svg" download="note-dots-{size}.svg"'
+                    download = f'href="/dots/assets/{size}.pdf" download="note-dots-{size}.pdf"'
                     with self.subTest(detail=relative):
                         self.assertTrue(html.find(join) < html.find(artwork) < html.find(download)
                                         and html.find(join) >= 0,
                                         'Show waitlist, artwork, then print actions in that order')
-                        self.assertIn(f'<a href="/dots/assets/{size}.svg">', html)
-            for filename in ('compact-24.svg', 'large-72.svg'):
+                        self.assertIn(f'<a href="/dots/assets/{size}.pdf">', html)
+            for filename in ('compact-24.svg', 'large-72.svg', 'compact-24.pdf', 'large-72.pdf'):
                 self.assertRegex((output / '_headers').read_text(),
                                  rf'(?m)^/dots/assets/{filename}\n  X-Robots-Tag: noindex$')
 
@@ -127,7 +137,8 @@ class NoteDotsPublishTest(unittest.TestCase):
         for branch in ('main', 'dev'):
             for guides in (False, True):
                 for defect in ('missing-localized', 'waitlist-noindex', 'missing-support', 'comment-noindex',
-                               'inert-noindex', 'unknown-locale', 'mock-source', 'symlink', 'stale-runtime'):
+                               'inert-noindex', 'unknown-locale', 'mock-source', 'symlink', 'stale-runtime',
+                               'missing-dot-image', 'compact-24.pdf', 'large-72.pdf'):
                     with self.subTest(branch=branch, guides=guides, defect=defect):
                         self.check_publish(branch, guides, 'waitlist', defect)
                 with self.subTest(branch=branch, guides=guides, defect='advertised-extensionless'):

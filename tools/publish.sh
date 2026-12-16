@@ -145,6 +145,12 @@ if [ "$publish_note_dots" = true ]; then
 
 /dots/assets/large-72.svg
   X-Robots-Tag: noindex
+
+/dots/assets/compact-24.pdf
+  X-Robots-Tag: noindex
+
+/dots/assets/large-72.pdf
+  X-Robots-Tag: noindex
 EOF
 fi
 if [ -d fonts ]; then
