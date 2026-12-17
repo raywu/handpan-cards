@@ -9877,6 +9877,8 @@ describe("I18N", () => {
       "code_format", "wrong_code", "selection_changed", "send_failed", "code_intent",
       "save_failed", "closed", "new_terms", "review_terms", "unavailable", "recover",
       "retry", "read_failed", "two_sizes", "landing_hint", "return_practice",
+      "country", "country_blank", "country_join_required", "country_edit_required",
+      "country_unchanged", "country_verified", "country_reselect", "country_update",
     ].map(key => "note_dots." + key);
     const postBaselineKeys = [...savedKeys, ...addedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys, ...embedKeys, ...listingImageKeys, ...noteDotsKeys];
     assert.strictEqual(Object.keys(en).length,

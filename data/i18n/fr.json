@@ -511,5 +511,13 @@
   "note_dots.retry": "Réessayer",
   "note_dots.read_failed": "Impossible de charger vos choix enregistrés. Réessayez.",
   "note_dots.two_sizes": "{0} et {1}",
-  "note_dots.landing_hint": "Marquez les notes d’un accord pendant vos exercices avec des pastilles magnétiques amovibles."
+  "note_dots.landing_hint": "Marquez les notes d’un accord pendant vos exercices avec des pastilles magnétiques amovibles.",
+  "note_dots.country": "Pays",
+  "note_dots.country_blank": "Sélectionner un pays",
+  "note_dots.country_join_required": "Choisissez un pays pour terminer votre inscription.",
+  "note_dots.country_edit_required": "Choisissez un pays pour enregistrer ces modifications.",
+  "note_dots.country_unchanged": "Vos choix enregistrés n’ont pas changé.",
+  "note_dots.country_verified": "Votre adresse e-mail est vérifiée.",
+  "note_dots.country_reselect": "Ce pays n’a pas pu être enregistré. Choisissez un autre pays dans la liste.",
+  "note_dots.country_update": "Rechargez cette page pour modifier vos choix sur la liste d’attente."
 }

@@ -1,0 +1,10 @@
+# kills: Country server rejection preserves the draft and waits for an explicit corrected Save
+# suite: node --test --test-name-pattern=Country.server.rejection.preserves.the.draft.and.waits.for.an.explicit.corrected.Save tests/note-dots-waitlist.test.js
+diff --git a/src/note-dots/waitlist-country.js b/src/note-dots/waitlist-country.js
+--- a/src/note-dots/waitlist-country.js
++++ b/src/note-dots/waitlist-country.js
+@@ -94,3 +94,3 @@
+     const rejected = draft.length && country.value === rejectedCountry;
+-    join.disabled = !!blocked || !!busy || !!rejected || (editing ? unchanged : !active && !draft.length);
++    join.disabled = !!blocked || !!busy || (editing ? unchanged : !active && !draft.length);
+     country.disabled = phase === "checking" || !!blocked || busy === "save" || (active && !editing);

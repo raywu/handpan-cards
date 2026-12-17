@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- Generated from src/note-dots/waitlist.html and data/i18n by tools/build_note_dots_routes.py. -->
-<html lang="$lang" data-note-dots-account>
+<html lang="$lang" data-note-dots-account data-note-dots-country>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="/dots/waitlist.css">
 <script type="application/json" id="waitlist-copy">$copy</script>
 <!-- NOTE_DOTS_ACCOUNT_RUNTIME -->
-<script defer src="/dots/waitlist.js"></script>
+<script defer src="/$country_controller"></script>
 </head>
 <body class="inline-waitlist">
 <main class="inline-panel">
@@ -22,7 +22,8 @@
   <h1>$title</h1>
   <p class="inline-purpose">$purpose</p>
   <p class="inline-subtle">$availability</p>
-  <form id="choice-form" data-consent-revision="note-dots-v5">
+  <p id="waitlist-update" role="status" tabindex="-1"><a href="">$country_update</a></p>
+  <form id="country-choice-form" data-consent-revision="note-dots-v5" data-country-disclosure-revision="note-dots-country-v1">
     <fieldset>
       <legend id="choice-legend">$choose</legend>
       <div class="inline-sheet">
@@ -34,6 +35,12 @@
         <label><span><strong>Large 72</strong><small>$large_description</small></span><input type="checkbox" name="size" value="large-72" disabled></label>
       </div>
     </fieldset>
+    <label class="inline-country" for="waitlist-country">$country</label>
+    <select id="waitlist-country" name="country" aria-describedby="waitlist-country-error" disabled>
+      <option value="">$country_blank</option>
+$country_options
+    </select>
+    <p id="waitlist-country-error" class="inline-subtle" role="alert" hidden></p>
     <p id="choice-status" role="status" tabindex="-1"></p>
     <p id="waitlist-disclosure" class="inline-subtle" tabindex="-1" hidden>$availability</p>
     <a id="practice-return" href="/" hidden>$return_practice</a>

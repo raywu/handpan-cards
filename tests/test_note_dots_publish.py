@@ -1,4 +1,6 @@
 """Run the real publisher against the approved Note Dots route inventory."""
+import hashlib
+import json
 import os
 import re
 from pathlib import Path
@@ -35,7 +37,7 @@ class NoteDotsPublishTest(unittest.TestCase):
             helper = Path(ROOT) / 'tools/check_note_dots_publish.py'
             if helper.is_file():
                 shutil.copy(helper, source / 'tools')
-            if mode == 'waitlist':
+            if mode in ('waitlist', 'country', 'country-rollback'):
                 (source / 'tools/build_note_dots_routes.py').write_text(
                     "import sys\n"
                     "assert sys.argv[1:] == ['--with-account', '--check']\n"
@@ -49,8 +51,8 @@ class NoteDotsPublishTest(unittest.TestCase):
                 if (qa / 'build_custom_preview.py').is_file():
                     shutil.copytree(qa, source / 'tools/qa')
                     shutil.copy(Path(ROOT) / 'index.html', source / 'index.html')
-            routes = tuple(p for p in PAGES if mode == 'waitlist' or '/waitlist/' not in p)
-            assets = STATIC_ASSETS + (WAITLIST_ASSETS if mode == 'waitlist' else ())
+            routes = tuple(p for p in PAGES if mode != 'static' or '/waitlist/' not in p)
+            assets = STATIC_ASSETS + (WAITLIST_ASSETS if mode != 'static' else ())
             for relative in routes + assets:
                 target = source / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
@@ -63,6 +65,26 @@ class NoteDotsPublishTest(unittest.TestCase):
                     target.write_bytes(pdf)
                 else:
                     target.write_text(content if relative in routes else relative)
+            if mode.startswith('country'):
+                payload = b'// synthetic immutable controller fixture\n'
+                fingerprint = hashlib.sha256(payload).hexdigest()
+                controller = f'dots/waitlist-country-{fingerprint}.js'
+                manifest = 'dots/waitlist-country-assets.json'
+                (source / controller).write_bytes(payload)
+                (source / manifest).write_text(json.dumps([controller]))
+                assets += (controller, manifest)
+                for page in routes:
+                    if '/waitlist/' not in page:
+                        continue
+                    path = source / page
+                    file = controller if mode == 'country' else 'dots/waitlist.js'
+                    path.write_text(INDEXABLE.replace('</head>', f'<script defer src="/{file}"></script></head>'))
+                if defect == 'missing-country-asset':
+                    (source / controller).unlink()
+                if defect == 'changed-country-asset':
+                    (source / controller).write_text('bad bytes')
+                if defect == 'extra-country-asset':
+                    (source / 'dots' / ('waitlist-country-' + '0' * 64 + '.js')).write_text('unapproved')
             if defect == 'missing-localized':
                 (source / 'fr/dots/waitlist/index.html').unlink()
                 (source / 'dots/index.html').write_text(NOINDEX.replace('</body>', '<a href="/fr/dots/waitlist">Join</a></body>'))
@@ -143,3 +165,36 @@ class NoteDotsPublishTest(unittest.TestCase):
                         self.check_publish(branch, guides, 'waitlist', defect)
                 with self.subTest(branch=branch, guides=guides, defect='advertised-extensionless'):
                     self.check_publish(branch, guides, 'static', 'advertised-extensionless')
+
+
+    def test_country_asset_inventory_in_forward_and_v5_rollback_publish(self):
+        for mode in ('country', 'country-rollback'):
+            for defect in (None, 'missing-country-asset', 'changed-country-asset', 'extra-country-asset', 'missing-support'):
+                with self.subTest(mode=mode, defect=defect):
+                    self.check_publish('main', False, mode, defect)
+
+    def test_all_country_options_match_the_pinned_codes_in_every_route(self):
+        source = Path(ROOT) / 'src/note-dots/countries.json'
+        labels = json.loads(source.read_text(encoding='utf-8'))
+        codes = sorted(labels['en'])
+        self.assertEqual(len(codes), 249)
+        german_order = list(labels['de'])
+        french_order = list(labels['fr'])
+        self.assertLess(german_order.index('AT'), german_order.index('PL'))
+        self.assertLess(french_order.index('EG'), french_order.index('FI'))
+        self.assertEqual(hashlib.sha256((' '.join(codes) + '\n').encode()).hexdigest(),
+                         'b2b6fd87b51e5cc106f1de72b3fb326dec3f45b2e19fb3d5cb12ce094c199163')
+        manifest = json.loads((Path(ROOT) / 'dots/waitlist-country-assets.json').read_text())
+        for path in (p for p in PAGES if '/waitlist/' in p):
+            with self.subTest(path=path):
+                html = (Path(ROOT) / path).read_text(encoding='utf-8')
+                picker = re.search(r'<select id="waitlist-country"[^>]*>(.*?)</select>', html, re.S)
+                self.assertIsNotNone(picker)
+                self.assertEqual(re.findall(r'<option value="([^"]*)">', picker[1]).count(''), 1)
+                prefix = path.split('/')[0]
+                locale = {'zh-hans': 'zh-Hans', 'zh-hant': 'zh-Hant', 'dots': 'en'}.get(prefix, prefix)
+                self.assertEqual(re.findall(r'<option value="([A-Z]{2})">', picker[1]), list(labels[locale]))
+                self.assertEqual(sorted(labels[locale]), codes)
+                controller = re.search(r'<script defer src="/(dots/waitlist-country-[a-f0-9]{64}\.js)">', html)
+                self.assertIsNotNone(controller)
+                self.assertIn(controller[1], manifest)

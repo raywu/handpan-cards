@@ -503,5 +503,13 @@
   "note_dots.retry": "重试",
   "note_dots.read_failed": "无法加载已保存的选项。请重试。",
   "note_dots.two_sizes": "{0} 和 {1}",
-  "note_dots.landing_hint": "练习时，用可移除的磁吸圆点标记和弦的音符。"
+  "note_dots.landing_hint": "练习时，用可移除的磁吸圆点标记和弦的音符。",
+  "note_dots.country": "国家或地区",
+  "note_dots.country_blank": "选择国家或地区",
+  "note_dots.country_join_required": "请选择国家或地区以完成登记。",
+  "note_dots.country_edit_required": "请选择国家或地区以保存这些更改。",
+  "note_dots.country_unchanged": "你已保存的选项没有更改。",
+  "note_dots.country_verified": "你的电子邮箱已验证。",
+  "note_dots.country_reselect": "无法保存此国家或地区。请从列表中选择其他国家或地区。",
+  "note_dots.country_update": "请重新加载此页面，再更新候补名单选项。"
 }

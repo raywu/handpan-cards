@@ -19,9 +19,9 @@ for attempt in {1..60}; do
   sleep 0.25
 done
 
-psql <<'SQL'
-create role anon;
-create role authenticated;
+psql -c 'create role anon; create role authenticated;'
+setup_account() {
+  psql "$@" <<'SQL'
 create schema auth;
 create table auth.users (id uuid primary key);
 create function auth.uid() returns uuid
@@ -29,7 +29,10 @@ language sql stable
 as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 grant usage on schema auth to authenticated, anon;
 SQL
-psql < tools/sync/schema.sql
+  psql "$@" < tools/sync/schema.sql
+}
+
+setup_account
 if [[ -f tools/sync/note-dots.sql ]]; then
   psql < tools/sync/note-dots.sql
 fi
@@ -103,3 +106,72 @@ if [[ "$state" != 'false|saved' ]]; then
   exit 1
 fi
 echo "PASS write acquired first remains recorded after closure"
+
+psql -qAtc "select public.note_dots_set_intake(true, 'note-dots-v6')"
+cutover_owner=ffffffff-ffff-4fff-8fff-ffffffffffff
+psql -qAtc "insert into auth.users values ('$cutover_owner')"
+cutover_ticket=$(psql -qAt <<SQL
+set role authenticated;
+set "request.jwt.claim.sub" = '$cutover_owner';
+select public.note_dots_issue('$request')->>'operationId';
+SQL
+)
+[[ "$cutover_ticket" =~ ^[0-9a-f-]{36}$ ]]
+psql 'application_name=note-dots-country-cutover-first' <<'SQL' &
+begin;
+select public.note_dots_set_country_required(true);
+select pg_sleep(3);
+commit;
+SQL
+cutting_over=$!
+wait_for_barrier note-dots-country-cutover-first
+state=$(psql -qAt <<SQL
+set role authenticated;
+set "request.jwt.claim.sub" = '$cutover_owner';
+select public.note_dots_apply('$cutover_ticket', '$request')->>'kind';
+select public.note_dots_enrollment()->'row';
+SQL
+)
+wait "$cutting_over"
+if [[ "$state" != $'invalid-country\nnull' ]]; then
+  echo "FAIL cutover acquired first: expected invalid-country and null row, got $state" >&2
+  exit 1
+fi
+echo "PASS country cutover acquired first refuses the concurrent legacy write"
+
+psql -qAtc "select public.note_dots_set_country_required(false)"
+psql 'application_name=note-dots-country-write-first' <<SQL &
+begin;
+set role authenticated;
+set "request.jwt.claim.sub" = '$cutover_owner';
+select public.note_dots_apply('$cutover_ticket', '$request');
+select pg_sleep(3);
+commit;
+SQL
+writing=$!
+wait_for_barrier note-dots-country-write-first
+psql -qAtc "select public.note_dots_set_country_required(true)"
+wait "$writing"
+state=$(psql -qAt <<SQL
+set role authenticated;
+set "request.jwt.claim.sub" = '$cutover_owner';
+select public.note_dots_enrollment_country()->>'countryRequired',
+       public.note_dots_receipt('$cutover_ticket')->>'kind';
+SQL
+)
+if [[ "$state" != 'true|saved' ]]; then
+  echo "FAIL write acquired first: expected true|saved, got $state" >&2
+  exit 1
+fi
+echo "PASS legacy write acquired first remains receiptable after country cutover"
+
+# Supply a separately verified incumbent SQL file to rehearse a real upgrade.
+if [[ -n ${NOTE_DOTS_INCUMBENT_SQL:-} ]]; then
+  psql -c 'create database note_dots_upgrade'
+  setup_account -d note_dots_upgrade
+  psql -d note_dots_upgrade < "$NOTE_DOTS_INCUMBENT_SQL"
+  psql -d note_dots_upgrade -v upgrade_seed=1 < tools/sync/note-dots-local-test.sql
+  psql -d note_dots_upgrade < tools/sync/note-dots.sql
+  psql -d note_dots_upgrade < tools/sync/note-dots.sql
+  psql -d note_dots_upgrade -v upgrade_verify=1 < tools/sync/note-dots-local-test.sql
+fi

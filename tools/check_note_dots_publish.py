@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Print the complete allowlist only after the Note Dots cohort passes preflight."""
 
+import hashlib
 from html.parser import HTMLParser
+import json
 from pathlib import Path
 import re
 import sys
@@ -17,6 +19,9 @@ ASSETS = {
     "dots/assets/note-dot.svg", "dots/assets/note-dot.png", "dots/assets/octave-card.png",
 }
 WAITLIST_ASSETS = {"dots/waitlist.css", "dots/waitlist.js"}
+COUNTRY_MANIFEST = "dots/waitlist-country-assets.json"
+COUNTRY_CONTROLLER = re.compile(r"dots/waitlist-country-([0-9a-f]{64})\.js")
+COUNTRY_SCRIPT = re.compile(r'<script defer src="/(dots/waitlist-country-[0-9a-f]{64}\.js)"></script>')
 WAITLIST_LINK = re.compile(r"""(?:^|[/="'\s])waitlist(?:[/?#"'\s<]|$)""", re.I)
 EXTERNAL_WAITLIST_LINK = re.compile(r"""(?:^|/)dots/waitlist(?:[/?#"'\s<]|$)""", re.I)
 DISCOVERY = ("sitemap.xml", "llms.txt", "_headers", "_redirects", "index.html")
@@ -119,12 +124,29 @@ def inventory(site):
     )
     routes = SHEETS + ((WAITLIST,) if need_waitlist else ())
     pages = {f"{locale}dots/{route}index.html" for locale in LOCALES for route in routes}
-    expected = pages | ASSETS | (WAITLIST_ASSETS if need_waitlist else set())
+    waitlist_pages = {f"{locale}dots/{WAITLIST}index.html" for locale in LOCALES}
+    script_lists = [COUNTRY_SCRIPT.findall(html[name]) for name in sorted(waitlist_pages & html.keys())]
+    country_assets = set()
+    if COUNTRY_MANIFEST in files:
+        entries = json.loads(files[COUNTRY_MANIFEST].read_text(encoding="utf-8"))
+        if not need_waitlist or not isinstance(entries, list) or not entries or any(
+            not isinstance(entry, str) or not COUNTRY_CONTROLLER.fullmatch(entry) for entry in entries
+        ) or len(set(entries)) != len(entries):
+            raise ValueError("invalid fingerprinted Country controller inventory")
+        country_assets = {COUNTRY_MANIFEST, *entries}
+        for entry in entries:
+            if entry not in files or hashlib.sha256(files[entry].read_bytes()).hexdigest() != COUNTRY_CONTROLLER.fullmatch(entry)[1]:
+                raise ValueError(f"missing or changed fingerprinted Country controller: {entry}")
+    if any(script_lists):
+        if not all(len(scripts) == 1 and scripts == script_lists[0] for scripts in script_lists):
+            raise ValueError("inconsistent Country controller across waitlist locales")
+        if script_lists[0][0] not in country_assets:
+            raise ValueError("Country controller declared by waitlist pages is missing from its inventory")
+    expected = pages | ASSETS | country_assets | (WAITLIST_ASSETS if need_waitlist else set())
     if expected - files.keys():
         raise ValueError(f"incomplete cohort; missing {', '.join(sorted(expected - files.keys()))}")
     if files.keys() - expected:
         raise ValueError(f"unapproved files: {', '.join(sorted(files.keys() - expected))}")
-    waitlist_pages = {f"{locale}dots/{WAITLIST}index.html" for locale in LOCALES}
     for name, content in html.items():
         if name in waitlist_pages:
             if any({"noindex", "none"} & values for values in robots_directives(content)):
