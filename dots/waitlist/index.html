@@ -6421,7 +6421,8 @@ function noteDotsAccountBoot() {
 noteDotsAccountBoot();
 })();
 </script>
-<script defer src="/dots/waitlist-country-3323d91a2baa8ed00ef079be9325aa94e1b51f7623cb8b7195623bdad14e8aa2.js"></script>
+<script defer src="/dots/waitlist-analytics.js"></script>
+<script defer src="/dots/waitlist-country-795bc8c37f5556b2fe9bb8774ee16cf6cc850670e281cb52ee1d3a27077e1571.js"></script>
 </head>
 <body class="inline-waitlist">
 <main class="inline-panel">
@@ -6432,7 +6433,7 @@ noteDotsAccountBoot();
   <p class="inline-purpose">Match the notes on your chord card to the notes you play.</p>
   <p class="inline-subtle">We’ll email you when ordering opens. Joining the waitlist doesn’t commit you to buying. If you decide to order, you can choose how many sheets to buy.</p>
   <p id="waitlist-update" role="status" tabindex="-1"><a href="">Reload this page to update your waitlist choices.</a></p>
-  <form id="country-choice-form" data-consent-revision="note-dots-v5" data-country-disclosure-revision="note-dots-country-v1">
+  <form id="country-choice-form" action="/dots/waitlist/" data-consent-revision="note-dots-v5" data-country-disclosure-revision="note-dots-country-v1">
     <fieldset>
       <legend id="choice-legend">Choose one or both sheets</legend>
       <div class="inline-sheet">
@@ -6716,7 +6717,7 @@ noteDotsAccountBoot();
       </div>
     </div>
   </form>
-  <form id="inline-sign-in" hidden>
+  <form id="inline-sign-in" action="/dots/waitlist/" hidden>
     <h2>Sign in to join</h2>
     <p class="inline-account-note">If you&#x27;re new, verifying your email creates a Handpan Theory account.</p>
     <label id="inline-email-step">Email address

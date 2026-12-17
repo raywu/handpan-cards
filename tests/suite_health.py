@@ -55,7 +55,7 @@ FLOORS = {
     "tests/test_ci_scope.py": 36,
     "tests/test_web_fonts.py": 10,
     "tests/test_zh_scale_pages.py": 39,
-    "tests/test_note_dots_publish.py": 4,
+    "tests/test_note_dots_publish.py": 5,
     "tests/test_romanian_hijaz_21.py": 11,
     # node
     "tests/app.test.js": 849,
@@ -94,7 +94,7 @@ FLOORS = {
     "tests/sync.test.js": 211,
     "tests/e2e_note_dots_waitlist.test.js": 18,
     "tests/e2e_note_dots_composed.test.js": 1,
-    "tests/note-dots-waitlist.test.js": 28,
+    "tests/note-dots-waitlist.test.js": 30,
     "tests/sync_opaque_probe.test.js": 7,
     "tests/sync_v6_v7.test.js": 9,
     "tests/scale.test.js": 15,
