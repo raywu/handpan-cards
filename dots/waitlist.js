@@ -1,6 +1,6 @@
 "use strict";
 
-function mountWaitlist({window, document, account}) {
+function mountWaitlist({window, document, account, analytics}) {
   const element = id => document.getElementById(id);
   const choices = element("choice-form");
   if (!choices) return;
@@ -240,6 +240,7 @@ function mountWaitlist({window, document, account}) {
   }
 
   async function save(request, current) {
+    const joining = request.action === "join" && !confirmed?.sizes.length && request.sizes.length > 0;
     busy = "save";
     confirmedForReturn = false;
     choiceStatus.textContent = text(request.action === "edit" ? "saving" : "joining");
@@ -255,6 +256,13 @@ function mountWaitlist({window, document, account}) {
       confirmedForReturn = true;
       render();
       choiceStatus.focus();
+      if (joining) {
+        try {
+          analytics?.joined();
+        } catch {
+          // Signup confirmation must survive unavailable measurement.
+        }
+      }
     } else if (result?.kind === "conflict" && validRow(result.row)) {
       showRow(result.row);
       if (request.expectedVersion !== null) {
@@ -441,4 +449,5 @@ function mountWaitlist({window, document, account}) {
 }
 
 if (typeof module === "object" && module.exports) module.exports = {mountWaitlist};
-else mountWaitlist({window, document, account: globalThis.HandpanNoteDotsAccount});
+else mountWaitlist({window, document, account: globalThis.HandpanNoteDotsAccount,
+  analytics: globalThis.HandpanNoteDotsAnalytics});

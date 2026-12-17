@@ -41,6 +41,7 @@ test("Note Dots composed Account joins, clears and rejoins through exact operati
   const receipts = new Map();
   const receiptReads = [];
   const errors = [];
+  const measurementRequests = [];
   let row = null;
   let origin;
   let browser;
@@ -114,6 +115,18 @@ test("Note Dots composed Account joins, clears and rejoins through exact operati
         if (operations.length === 1) return response.writeHead(503).end();
         return json(response, {kind: "saved", row});
       }
+      if (pathname === "/dots/waitlist-analytics.js") {
+        const source = readFileSync(path.join(root, pathname), "utf8");
+        const productionGuard = 'location.origin !== "https://handpantheory.com" || navigator.webdriver';
+        assert.ok(source.includes(productionGuard), "enable measurement only in this intercepted fixture");
+        const fixture = source.replace(productionGuard, `location.origin !== ${JSON.stringify(origin)}`)
+          .replace("https://www.googletagmanager.com/gtag/js?id=", origin + "/__qa/gtag.js?id=");
+        return response.writeHead(200, {"content-type": "text/javascript"}).end(fixture);
+      }
+      if (pathname === "/__qa/gtag.js") {
+        measurementRequests.push(request.url);
+        return response.writeHead(200, {"content-type": "text/javascript"}).end("");
+      }
       const match = /^(?:\/dots\/(?:(?:language|waitlist)\.js|[\w-]+\.css|assets\/[\w.-]+)|\/brand\/[\w.-]+|\/fonts\/[\w.-]+)$/.test(pathname);
       if (!match) return response.writeHead(404).end();
       const type = {".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".webp": "image/webp"};
@@ -133,11 +146,16 @@ test("Note Dots composed Account joins, clears and rejoins through exact operati
     origin = "http://127.0.0.1:" + server.address().port;
     browser = await launch({foregroundSettle: true});
     await browser.setViewport(380, 850, true);
+    const measurementEvents = () => browser.eval(
+      'return (window.dataLayer || []).filter(entry => entry[0] === "event").map(entry => [entry[1], entry[2]])'
+    );
+    const measuredPage = {page_location: origin + "/dots/waitlist/", page_referrer: origin};
     await browser.send("Page.navigate", {url: origin + "/dots/waitlist/?size=compact-24"});
     await browser.waitFor('location.pathname === "/dots/waitlist/" && document.readyState === "complete" && document.querySelector("#inline-sign-in")?.hidden === false',
       {label: "fresh signed-out waitlist"});
     assert.deepEqual(await browser.eval("return indexedDB.databases();"), [], "opening waitlist does not create a durable collection");
     assert.deepEqual(auth, []);
+    assert.deepEqual(await measurementEvents(), [["page_view", {...measuredPage, page_referrer: ""}]]);
     await browser.eval(`
       navigator.locks.request("handpan-cards:saved-scales:v1", () => new Promise(resolve => {
         window.releaseSavedTestLock = resolve;
@@ -170,6 +188,7 @@ test("Note Dots composed Account joins, clears and rejoins through exact operati
     await input(browser, "#inline-email", email);
     await click(browser, "#inline-submit");
     await browser.waitFor('!document.querySelector("#inline-code-step").hidden');
+    assert.deepEqual(await measurementEvents(), [["page_view", measuredPage]]);
     await browser.eval("const now = Date.now; Date.now = () => now() + 61000;");
     await click(browser, "#inline-resend");
     await browser.waitFor(`document.querySelector("#inline-status").textContent.includes("Couldn't send a code")`);
@@ -191,13 +210,22 @@ test("Note Dots composed Account joins, clears and rejoins through exact operati
       "composed Account permits native cache restoration: " + JSON.stringify(cacheMiss));
     await browser.waitFor('document.querySelector("#choice-status").textContent.includes("joined the waitlist")');
     assert.equal(operations.length, 1, "history restore does not resubmit enrollment");
+    assert.deepEqual(await measurementEvents(), [
+      ["page_view", measuredPage], ["note_dots_waitlist_join", measuredPage],
+    ], "accepted operation receipt emits once, including after history restore");
     await click(browser, "#join");
     await click(browser, compact);
     await click(browser, "#join");
     await browser.waitFor('document.querySelector("#choice-status").textContent.includes("no longer")');
+    assert.equal((await measurementEvents()).length, 2, "leaving produces no conversion");
     await click(browser, compact);
     await click(browser, "#join");
     await browser.waitFor('document.querySelector("#choice-status").textContent.includes("joined the waitlist")');
+    assert.deepEqual(await measurementEvents(), [
+      ["page_view", measuredPage], ["note_dots_waitlist_join", measuredPage], ["note_dots_waitlist_join", measuredPage],
+    ], "explicit rejoin from a versioned empty row is a second conversion");
+    assert.ok(measurementRequests.length > 0, "loader exercised through the fixture-only transport");
+    assert.ok(measurementRequests.every(url => url === "/__qa/gtag.js?id=G-QTYWB2HSSV"));
     assert.deepEqual(auth, ["/auth/v1/otp", "/auth/v1/otp", "/auth/v1/verify"]);
     assert.deepEqual(operations, [
       {action: "join", sizes: sizes.slice(0, 1), consentRevision: version, expectedVersion: null},

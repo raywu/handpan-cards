@@ -80,7 +80,7 @@ function harness(options = {}) {
   elements["choice-form"].dataset.consentRevision = revision;
   elements["waitlist-copy"].textContent = JSON.stringify(dynamic);
   const document = {getElementById: id => elements[id] ?? null};
-  mountWaitlist({window, document, account});
+  mountWaitlist({window, document, account, analytics: options.analytics});
   return {
     calls, box: boxes, at: id => elements[id], focus: () => focused,
     sizes: () => boxes.filter(box => box.checked).map(box => box.value),
@@ -492,4 +492,85 @@ test("a stale verification shows recovery with no enrollment request", async () 
   assert.equal(page.at("account-status").textContent, "");
   assert.equal(page.focus(), "waitlist-retry");
   assert.deepEqual(page.calls.map(([name]) => name), ["session", "send", "verify"]);
+});
+
+
+test("waitlist analytics counts only confirmed joins and explicit rejoins", async () => {
+  const events = [];
+  const analytics = {joined: (...args) => events.push(args)};
+  const write = barrier();
+  const page = harness({query: "?size=compact-24", analytics, save: () => write.pending});
+  await settle();
+  await page.select(1, true);
+  await page.send();
+  const verifying = page.verify();
+  await settle();
+  assert.deepEqual(events, []);
+  write.release(saved([compact, large]));
+  await verifying;
+  assert.deepEqual(events, [[]]);
+
+  const returning = harness({session: eligible(), enrollment: read(row([], 9)), analytics});
+  await settle();
+  assert.deepEqual(events, [[]]);
+  await returning.select(0, true);
+  await Promise.all([returning.join(), returning.join()]);
+  assert.equal(returning.saveCalls().length, 1);
+  assert.deepEqual(events, [[], []]);
+  await returning.join();
+  await returning.select(0, false);
+  await returning.join();
+  assert.deepEqual(events, [[], []]);
+
+  const conflict = harness({session: eligible(), analytics,
+    save: () => ({kind: "conflict", row: row([compact])})});
+  await settle();
+  await conflict.select(0, true);
+  await conflict.join();
+  assert.deepEqual(events, [[], []]);
+});
+
+test("a blocked analytics observer cannot interfere with an acknowledged waitlist save", async () => {
+  const page = harness({session: eligible(), analytics: {joined: () => { throw Error("blocked"); }}});
+  await settle();
+  await page.select(0, true);
+  await page.join();
+  assert.match(page.at("choice-status").textContent, /You've joined/);
+  assert.equal(page.focus(), "choice-status");
+});
+
+test("waitlist analytics uses only the canonical safe route and Practice consent defaults", () => {
+  const {startWaitlistAnalytics} = require("../dots/waitlist-analytics.js");
+  for (const [url, webdriver] of [
+    ["file:///dots/waitlist/index.html", false],
+    ["https://handpan-cards-dev.pages.dev/dots/waitlist/", false],
+    ["https://localhost/dots/waitlist/", false],
+    ["https://handpantheory.com/dots/waitlist/", true],
+    ["https://handpantheory.com/account/email@example.test", false],
+  ]) {
+    const window = {location: new URL(url), navigator: {webdriver}};
+    assert.equal(startWaitlistAnalytics({window, document: {}}), undefined);
+    assert.equal(window.dataLayer, undefined);
+  }
+  const window = {location: new URL("https://handpantheory.com/fr/dots/waitlist/?private=example#token"),
+    navigator: {webdriver: false}};
+  const scripts = [];
+  const document = {referrer: "https://example.net/email@example.test?secret=code", createElement: () => ({}),
+    head: {appendChild: script => scripts.push(script)}};
+  const analytics = startWaitlistAnalytics({window, document});
+  analytics.joined({ignored: "private"});
+  const calls = window.dataLayer.map(args => Array.from(args));
+  assert.deepEqual(calls.map(([command, name]) => [command, name instanceof Date ? "date" : name]), [
+    ["consent", "default"], ["consent", "default"], ["js", "date"], ["config", "G-QTYWB2HSSV"],
+    ["event", "page_view"], ["event", "note_dots_waitlist_join"],
+  ]);
+  assert.equal(calls[0][2].analytics_storage, "granted");
+  assert.equal(calls[1][2].analytics_storage, "denied");
+  assert.ok(calls[1][2].region.includes("GB"));
+  assert.equal(calls[3][2].send_page_view, false);
+  assert.equal(calls[3][2].allow_google_signals, false);
+  assert.equal(calls[3][2].allow_ad_personalization_signals, false);
+  assert.deepEqual(calls[4][2], {page_location: "https://handpantheory.com/fr/dots/waitlist/", page_referrer: "https://example.net"});
+  assert.deepEqual(calls[5][2], calls[4][2]);
+  assert.deepEqual(scripts.map(script => script.src), ["https://www.googletagmanager.com/gtag/js?id=G-QTYWB2HSSV"]);
 });

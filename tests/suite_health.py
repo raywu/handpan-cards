@@ -94,7 +94,7 @@ FLOORS = {
     "tests/sync.test.js": 211,
     "tests/e2e_note_dots_waitlist.test.js": 15,
     "tests/e2e_note_dots_composed.test.js": 1,
-    "tests/note-dots-waitlist.test.js": 20,
+    "tests/note-dots-waitlist.test.js": 23,
     "tests/sync_opaque_probe.test.js": 7,
     "tests/sync_v6_v7.test.js": 9,
     "tests/scale.test.js": 15,

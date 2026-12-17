@@ -18,7 +18,7 @@ STATIC_ASSETS = (
     'dots/assets/compact-24.pdf', 'dots/assets/large-72.pdf',
     'dots/assets/note-dot.svg', 'dots/assets/note-dot.png', 'dots/assets/octave-card.png',
 )
-WAITLIST_ASSETS = ('dots/waitlist.js', 'dots/waitlist.css')
+WAITLIST_ASSETS = ('dots/waitlist.js', 'dots/waitlist.css', 'dots/waitlist-analytics.js')
 INDEXABLE = '<!doctype html><html><head></head><body></body></html>'
 NOINDEX = INDEXABLE.replace('</head>', '<meta name="robots" content="noindex"></head>')
 
@@ -70,6 +70,8 @@ class NoteDotsPublishTest(unittest.TestCase):
                 (source / 'de/dots/waitlist/index.html').write_text(NOINDEX)
             if defect == 'missing-support':
                 (source / 'dots/waitlist.js').unlink()
+            if defect == 'missing-analytics':
+                (source / 'dots/waitlist-analytics.js').unlink()
             if defect == 'missing-dot-image':
                 (source / 'dots/assets/note-dot.png').unlink()
             if defect in ('compact-24.pdf', 'large-72.pdf'):
@@ -137,7 +139,7 @@ class NoteDotsPublishTest(unittest.TestCase):
         for branch in ('main', 'dev'):
             for guides in (False, True):
                 for defect in ('missing-localized', 'waitlist-noindex', 'missing-support', 'comment-noindex',
-                               'inert-noindex', 'unknown-locale', 'mock-source', 'symlink', 'stale-runtime',
+                               'inert-noindex', 'unknown-locale', 'mock-source', 'symlink', 'stale-runtime', 'missing-analytics',
                                'missing-dot-image', 'compact-24.pdf', 'large-72.pdf'):
                     with self.subTest(branch=branch, guides=guides, defect=defect):
                         self.check_publish(branch, guides, 'waitlist', defect)
