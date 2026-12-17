@@ -34,7 +34,10 @@ NOTE_DOTS_ASSETS = {
     "dots/assets/compact-24.pdf", "dots/assets/large-72.pdf",
     "dots/assets/compact-24.webp", "dots/assets/large-72.webp",
     "dots/assets/note-dot.svg", "dots/assets/note-dot.png", "dots/assets/octave-card.png",
+    "dots/assets/note-dots-og-v1.png",
 }
+NOTE_DOTS_LANDINGS = {SITE + prefix + "dots/" for prefix in
+                      ("", "de/", "es/", "fr/", "it/", "ja/", "zh-hans/", "zh-hant/")}
 NOTE_DOTS_HEADER = (
     b"\n/dots/assets/compact-24.svg\n  X-Robots-Tag: noindex\n"
     b"\n/dots/assets/large-72.svg\n  X-Robots-Tag: noindex\n"
@@ -191,7 +194,7 @@ class SiteFilesTest(unittest.TestCase):
         articles = {SITE + prefix + "handpan-101/" for prefix in ("", "zh-hant/", "zh-hans/", "ja/", "de/")
                     if os.path.isfile(os.path.join(ROOT, prefix + "handpan-101", "index.html"))}
         custom_guides = {SITE + path + "/" for path in CUSTOM_SCALE_DIRS}
-        self.assertEqual(locs, {SITE} | pages | hubs | articles | custom_guides)
+        self.assertEqual(locs, {SITE} | pages | hubs | articles | custom_guides | NOTE_DOTS_LANDINGS)
 
     def test_no_lastmod_and_nojekyll_is_empty(self):
         self.assertEqual(list(sitemap_tree().iter(NS + "lastmod")), [])

@@ -423,4 +423,28 @@
     <xhtml:link rel="alternate" hreflang="it" href="https://handpantheory.com/it/scales/e-romanian-hijaz-21/" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://handpantheory.com/scales/e-romanian-hijaz-21/" />
   </url>
+  <url>
+    <loc>https://handpantheory.com/dots/</loc>
+  </url>
+  <url>
+    <loc>https://handpantheory.com/de/dots/</loc>
+  </url>
+  <url>
+    <loc>https://handpantheory.com/es/dots/</loc>
+  </url>
+  <url>
+    <loc>https://handpantheory.com/fr/dots/</loc>
+  </url>
+  <url>
+    <loc>https://handpantheory.com/it/dots/</loc>
+  </url>
+  <url>
+    <loc>https://handpantheory.com/ja/dots/</loc>
+  </url>
+  <url>
+    <loc>https://handpantheory.com/zh-hans/dots/</loc>
+  </url>
+  <url>
+    <loc>https://handpantheory.com/zh-hant/dots/</loc>
+  </url>
 </urlset>
