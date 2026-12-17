@@ -503,5 +503,13 @@
   "note_dots.retry": "再試一次",
   "note_dots.read_failed": "無法載入已儲存的選項。請再試一次。",
   "note_dots.two_sizes": "{0} 和 {1}",
-  "note_dots.landing_hint": "練習時，用可移除的磁吸圓點標記和弦的音符。"
+  "note_dots.landing_hint": "練習時，用可移除的磁吸圓點標記和弦的音符。",
+  "note_dots.country": "國家或地區",
+  "note_dots.country_blank": "選擇國家或地區",
+  "note_dots.country_join_required": "請選擇國家或地區以完成登記。",
+  "note_dots.country_edit_required": "請選擇國家或地區以儲存這些變更。",
+  "note_dots.country_unchanged": "您已儲存的選項沒有變更。",
+  "note_dots.country_verified": "您的電子郵件地址已驗證。",
+  "note_dots.country_reselect": "請從清單中選擇國家或地區，然後重新儲存。",
+  "note_dots.country_update": "請重新載入此頁面，再更新候補名單選項。"
 }

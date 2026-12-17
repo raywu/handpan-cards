@@ -511,5 +511,13 @@
   "note_dots.retry": "Try again",
   "note_dots.read_failed": "Couldn't load your saved choices. Try again.",
   "note_dots.two_sizes": "{0} and {1}",
-  "note_dots.landing_hint": "Use removable magnetic dots to mark the notes of a chord as you practice."
+  "note_dots.landing_hint": "Use removable magnetic dots to mark the notes of a chord as you practice.",
+  "note_dots.country": "Country",
+  "note_dots.country_blank": "Select a country",
+  "note_dots.country_join_required": "Choose a country to finish joining.",
+  "note_dots.country_edit_required": "Choose a country to save these changes.",
+  "note_dots.country_unchanged": "Your saved choices haven’t changed.",
+  "note_dots.country_verified": "Your email is verified.",
+  "note_dots.country_reselect": "Choose a country from the list and save again.",
+  "note_dots.country_update": "Reload this page to update your waitlist choices."
 }

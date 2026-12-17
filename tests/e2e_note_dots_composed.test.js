@@ -6,11 +6,12 @@ const {readFileSync} = require("node:fs");
 const http = require("node:http");
 const path = require("node:path");
 const {test} = require("node:test");
-const {assertNoUncaught, findBrowser, launch} = require("./helpers/cdp.js");
+const {APP_READY_EXPR, assertNoUncaught, findBrowser, launch} = require("./helpers/cdp.js");
 
 const root = process.env.NOTE_DOTS_PUBLISHED_ROOT || path.join(__dirname, "..");
 const email = "waitlist-owner@example.test";
 const version = "note-dots-v5";
+const countryRevision = "note-dots-country-v1";
 const access = "isolated-waitlist-access";
 const sizes = ['compact-24', 'large-72'];
 const compact = 'input[name="size"][value="compact-24"]';
@@ -20,6 +21,14 @@ async function input(browser, selector, value) {
     const input = document.querySelector(${JSON.stringify(selector)});
     input.value = ${JSON.stringify(value)};
     input.dispatchEvent(new Event('input', {bubbles: true}));
+  `);
+}
+
+async function chooseCountry(browser, code) {
+  await browser.eval(`
+    const country = document.querySelector("#waitlist-country");
+    country.value = ${JSON.stringify(code)};
+    country.dispatchEvent(new Event("change", {bubbles:true}));
   `);
 }
 
@@ -91,30 +100,31 @@ test("Note Dots composed Account joins, clears and rejoins through exact operati
         assert.equal(request.method, "POST");
         assert.equal(request.headers.authorization, "Bearer " + access);
         const data = await requestBody(request);
-        if (pathname.endsWith("_enrollment")) {
+        if (pathname.endsWith("_enrollment_country")) {
           assert.deepEqual(data, {});
-          return json(response, {kind: "ready", row, open: true, consentRevision: version});
+          return json(response, {kind: "ready", row, open: true, consentRevision: version, countryRequired: true, countryDisclosureRevision: countryRevision});
         }
-        if (pathname.endsWith("_issue")) {
+        if (pathname.endsWith("_issue_country")) {
           const operationId = "00000000-0000-4000-8000-" + String(tickets.size + 1).padStart(12, "0");
           tickets.set(operationId, data.request);
           return json(response, {kind: "issued", operationId});
         }
-        if (pathname.endsWith("_receipt")) {
+        if (pathname.endsWith("_receipt_country")) {
           receiptReads.push(data.operation_id);
           return json(response, {kind: "saved", row: receipts.get(data.operation_id)});
         }
-        assert.ok(pathname.endsWith("_apply"), "no unexpected RPC");
+        assert.ok(pathname.endsWith("_apply_country"), "no unexpected RPC");
         assert.deepEqual(data.request, tickets.get(data.operation_id));
         assert.equal(data.request.consentRevision, version);
         assert.equal(data.request.expectedVersion, row?.version ?? null);
         operations.push(data.request);
-        row = {sizes: data.request.sizes, version: (row?.version ?? 0) + 1, consentRevision: version};
+        row = {sizes: data.request.sizes, version: (row?.version ?? 0) + 1, consentRevision: version,
+          countryCode: data.request.countryCode, countryDisclosureRevision: data.request.countryDisclosureRevision};
         receipts.set(data.operation_id, row);
         if (operations.length === 1) return response.writeHead(503).end();
         return json(response, {kind: "saved", row});
       }
-      const match = /^(?:\/dots\/(?:(?:language|waitlist)\.js|[\w-]+\.css|assets\/[\w.-]+)|\/brand\/[\w.-]+|\/fonts\/[\w.-]+)$/.test(pathname);
+      const match = /^(?:\/dots\/(?:(?:language|waitlist(?:-country-[0-9a-f]{64})?)\.js|[\w-]+\.css|assets\/[\w.-]+)|\/brand\/[\w.-]+|\/fonts\/[\w.-]+)$/.test(pathname);
       if (!match) return response.writeHead(404).end();
       const type = {".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".webp": "image/webp"};
       return response.writeHead(200, {"content-type": type[path.extname(pathname)] || "application/octet-stream"})
@@ -156,7 +166,7 @@ test("Note Dots composed Account joins, clears and rejoins through exact operati
     await browser.waitFor('!document.querySelector("#inline-sign-in").hidden', { label: "signed-out form after Retry" });
     assert.deepEqual(auth, []);
     await browser.send("Page.navigate", {url: origin + "/"});
-    await browser.waitFor('document.readyState === "complete" && !!document.querySelector("#settings-trigger")');
+    await browser.waitFor(`(${APP_READY_EXPR}) && !!document.querySelector("#settings-trigger")`, {label: "ready Practice entry"});
     if (await browser.eval('return !!document.querySelector("#ftue-skip")?.getClientRects().length;')) {
       await click(browser, "#ftue-skip");
     }
@@ -176,6 +186,10 @@ test("Note Dots composed Account joins, clears and rejoins through exact operati
     assert.equal(await browser.eval('return document.querySelector("#inline-code-step").hidden;'), false);
     await input(browser, "#inline-code", "123456");
     await click(browser, "#inline-submit");
+    await browser.waitFor('document.querySelector("#choice-status").textContent === "Your email is verified."');
+    assert.equal(tickets.size, 0);
+    await chooseCountry(browser, "CA");
+    await click(browser, "#join");
     await browser.waitFor('document.querySelector("#choice-status").textContent.includes("joined the waitlist")');
     await browser.eval(`
       window.composedNoteDotsRestored = null;
@@ -196,13 +210,14 @@ test("Note Dots composed Account joins, clears and rejoins through exact operati
     await click(browser, "#join");
     await browser.waitFor('document.querySelector("#choice-status").textContent.includes("no longer")');
     await click(browser, compact);
+    await chooseCountry(browser, "FR");
     await click(browser, "#join");
     await browser.waitFor('document.querySelector("#choice-status").textContent.includes("joined the waitlist")');
     assert.deepEqual(auth, ["/auth/v1/otp", "/auth/v1/otp", "/auth/v1/verify"]);
     assert.deepEqual(operations, [
-      {action: "join", sizes: sizes.slice(0, 1), consentRevision: version, expectedVersion: null},
-      {action: "edit", sizes: [], consentRevision: version, expectedVersion: 1},
-      {action: "join", sizes: sizes.slice(0, 1), consentRevision: version, expectedVersion: 2},
+      {action: "join", sizes: sizes.slice(0, 1), consentRevision: version, expectedVersion: null, countryCode: "CA", countryDisclosureRevision: countryRevision},
+      {action: "edit", sizes: [], consentRevision: version, expectedVersion: 1, countryCode: null, countryDisclosureRevision: null},
+      {action: "join", sizes: sizes.slice(0, 1), consentRevision: version, expectedVersion: 2, countryCode: "FR", countryDisclosureRevision: countryRevision},
     ]);
     await browser.waitFor('document.querySelector("#practice-return")?.hidden === false', {label: "joined action"});
     await click(browser, "#practice-return");

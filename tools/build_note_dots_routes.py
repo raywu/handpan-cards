@@ -2,6 +2,7 @@
 """Regenerate the eight Note Dots waitlist shells from the shared template."""
 
 import argparse
+import hashlib
 from html import escape
 import json
 from pathlib import Path
@@ -24,14 +25,41 @@ def main():
         except (ImportError, OSError) as error:
             parser.exit(1, f"Canonical Note Dots Account source is unavailable: {error}\n")
     template = Template((ROOT / "src/note-dots/waitlist.html").read_text(encoding="utf-8"))
+    source_dir = ROOT / "src/note-dots"
+    countries = json.loads((source_dir / "countries.json").read_text(encoding="utf-8"))
+    expected_codes = set(countries["en"])
+    if len(expected_codes) != 249 or set(countries) != set(LOCALES) or any(
+        set(labels) != expected_codes or any(not name for name in labels.values()) for labels in countries.values()
+    ):
+        parser.exit(1, "Country option sets must match the pinned assigned codes across all locales.\n")
+    controller = (source_dir / "waitlist-country.js").read_bytes()
+    controller_path = f"dots/waitlist-country-{hashlib.sha256(controller).hexdigest()}.js"
+    manifest = ROOT / "dots/waitlist-country-assets.json"
+    previous = json.loads(manifest.read_text(encoding="utf-8")) if manifest.exists() else []
+    assets = sorted(set(previous) | {controller_path})
     drift = []
+    for relative, content in (
+        (controller_path, controller),
+        (manifest.relative_to(ROOT).as_posix(), (json.dumps(assets, indent=2) + "\n").encode("utf-8")),
+    ):
+        path = ROOT / relative
+        if args.check:
+            if not path.is_file() or path.read_bytes() != content:
+                drift.append(path.relative_to(ROOT))
+        else:
+            path.write_bytes(content)
     for locale in LOCALES:
         locale_data = json.loads((ROOT / f"data/i18n/{locale}.json").read_text(encoding="utf-8"))
         copy = {key.removeprefix("note_dots."): value for key, value in locale_data.items()
                 if key.startswith("note_dots.")}
         prefix = "" if locale == "en" else f"/{locale.lower()}"
         values = {key: escape(value, quote=True) for key, value in copy.items()}
+        options = sorted(countries[locale].items(), key=lambda entry: (entry[1].casefold(), entry[0]))
         values.update(
+            country_controller=controller_path,
+            country_options="\n".join(
+                f'      <option value="{escape(code, quote=True)}">{escape(label)}</option>' for code, label in options
+            ),
             lang=locale,
             product=f"{prefix}/dots",
             app=f"/?lang={locale}" if prefix else "/",

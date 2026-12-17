@@ -8,6 +8,7 @@ const test = require("node:test");
 const compact = "compact-24";
 const large = "large-72";
 const revision = "note-dots-v5";
+const countryRevision = "note-dots-country-v1";
 const email = "visitor@example.test";
 const signedOut = {kind: "signed-out"};
 const eligible = (address = email) => ({kind: "ready", email: address, scope: {}});
@@ -23,13 +24,13 @@ function barrier() {
 }
 
 function harness(options = {}) {
-  const {mountWaitlist} = require("../dots/waitlist.js");
+  const {mountWaitlist} = options.countryAware ? require("../src/note-dots/waitlist-country.js") : require("../dots/waitlist.js");
   const locale = JSON.parse(fs.readFileSync(dataPath("data/i18n/en.json"), "utf8"));
   const dynamic = Object.fromEntries(Object.entries(locale).filter(([key]) => key.startsWith("note_dots."))
     .map(([key, value]) => [key.slice("note_dots.".length), value]));
   const calls = [];
   let session = options.session ?? signedOut;
-  let enrollment = options.enrollment ?? read();
+  let enrollment = options.enrollment ?? read(null, options.countryAware ? {countryDisclosureRevision: countryRevision} : {});
   let listener;
   const account = {
     async session() { calls.push(["session"]); return session; },
@@ -47,7 +48,12 @@ function harness(options = {}) {
     },
     async saveEnrollment(scope, request, current) {
       calls.push(["save", scope, request]);
-      return options.save ? options.save(request, current) : saved(request.sizes, (request.expectedVersion ?? 0) + 1);
+      if (options.save) return options.save(request, current);
+      const result = saved(request.sizes, (request.expectedVersion ?? 0) + 1);
+      if (options.countryAware) Object.assign(result.row, {
+        countryCode: request.countryCode, countryDisclosureRevision: request.countryDisclosureRevision,
+      });
+      return result;
     },
     subscribe(callback) {
       listener = callback;
@@ -59,9 +65,13 @@ function harness(options = {}) {
   let focused;
   function element(id, value = "") {
     const handlers = new Map();
+    const attrs = new Map();
     return {
       id, value, checked: false, disabled: false, hidden: false, required: false, textContent: "", dataset: {},
       focus() { focused = id; },
+      getAttribute(name) { return attrs.get(name) ?? null; },
+      setAttribute(name, value) { attrs.set(name, value); },
+      removeAttribute(name) { attrs.delete(name); },
       addEventListener(type, callback) { handlers.set(type, callback); },
       dispatch(type) { return handlers.get(type)?.({preventDefault() {}}); },
       checkValidity() { return this.value.includes("@"); },
@@ -75,9 +85,15 @@ function harness(options = {}) {
     "inline-code-step", "inline-code", "inline-intent", "inline-status", "inline-submit",
     "inline-resend", "inline-change-email", "waitlist-disclosure", "waitlist-retry", "waitlist-copy",
   ];
+  if (options.countryAware) ids.push("waitlist-country", "waitlist-country-error", "waitlist-update");
   const elements = Object.fromEntries(ids.map(id => [id, element(id)]));
   elements["choice-form"].querySelectorAll = () => boxes;
   elements["choice-form"].dataset.consentRevision = revision;
+  if (options.countryAware) {
+    elements["country-choice-form"] = elements["choice-form"];
+    elements["choice-form"].dataset.countryDisclosureRevision = countryRevision;
+    elements["waitlist-country"].options = ["", "CA", "FR", "US"].map(value => ({value}));
+  }
   elements["waitlist-copy"].textContent = JSON.stringify(dynamic);
   const document = {getElementById: id => elements[id] ?? null};
   mountWaitlist({window, document, account});
@@ -428,8 +444,8 @@ test("all 32 product routes keep their locale navigation and isolate the interac
       assert.doesNotMatch(html, /waitlist-mock|preview-name|example\.test|\.chatgpt\.site|waitlist-dialog/, route);
       if (tail === "waitlist/") {
         assert.doesNotMatch(html, /<meta name="robots"/i, route);
-        assert.match(html, /<html[^>]* data-note-dots-account>/, route);
-        assert.match(html, /(?:<!-- NOTE_DOTS_ACCOUNT_RUNTIME -->|<script data-note-dots-account-sha256="[a-f0-9]{64}">)[\s\S]*?<script defer src="\/dots\/waitlist\.js">/, route);
+        assert.match(html, /<html[^>]* data-note-dots-account data-note-dots-country>/, route);
+        assert.match(html, /(?:<!-- NOTE_DOTS_ACCOUNT_RUNTIME -->|<script data-note-dots-account-sha256="[a-f0-9]{64}">)[\s\S]*?<script defer src="\/dots\/waitlist-country-[a-f0-9]{64}\.js">/, route);
         assert.match(html, /id="inline-code"[^>]*autocomplete="one-time-code"/, route);
         assert.match(html, /id="choice-status" role="status" tabindex="-1"/, route);
         assert.match(html, /id="practice-return" href="\/" hidden/, route);
@@ -442,7 +458,7 @@ test("all 32 product routes keep their locale navigation and isolate the interac
         removals.add(copy.removed);
       } else {
         assert.match(html, /<meta name="robots" content="noindex">/, route);
-        assert.doesNotMatch(html, /data-note-dots-account|\/dots\/waitlist\.js|guide-languages/, route);
+        assert.doesNotMatch(html, /data-note-dots-account|\/dots\/waitlist(?:-country-[a-f0-9]{64})?\.js|guide-languages/, route);
         const picker = html.match(/<details id="dots-language-picker"[\s\S]*?<\/details>/)?.[0];
         assert.ok(picker, route + " has a native language disclosure");
         assert.equal([...picker.matchAll(/hreflang=/g)].length, 8, route);
@@ -492,4 +508,131 @@ test("a stale verification shows recovery with no enrollment request", async () 
   assert.equal(page.at("account-status").textContent, "");
   assert.equal(page.focus(), "waitlist-retry");
   assert.deepEqual(page.calls.map(([name]) => name), ["session", "send", "verify"]);
+});
+
+
+function countryHarness(options = {}) {
+  return harness({countryAware: true, ...options});
+}
+
+function countryRead(sizes, code, version = 1) {
+  return read({...row(sizes, version), countryCode: code,
+    countryDisclosureRevision: code === null ? null : countryRevision}, {countryDisclosureRevision: countryRevision});
+}
+
+async function chooseCountry(page, value) {
+  const field = page.at("waitlist-country");
+  field.value = value;
+  await field.dispatch("change");
+}
+
+test("Country save after Verify retains the verified account and blank selection without writing", async () => {
+  const page = countryHarness({query: "?size=compact-24"});
+  await settle();
+  await page.send();
+  await page.verify();
+  assert.equal(page.saveCalls().length, 0);
+  assert.equal(page.at("choice-status").textContent, "Your email is verified.");
+  assert.equal(page.at("waitlist-country-error").textContent, "Choose a country to finish joining.");
+  assert.equal(page.at("waitlist-country").getAttribute("aria-invalid"), "true");
+  assert.equal(page.focus(), "waitlist-country");
+  await chooseCountry(page, "CA");
+  assert.equal(page.at("waitlist-country").getAttribute("aria-invalid"), null);
+  assert.equal(page.saveCalls().length, 0);
+  await page.join();
+  assert.deepEqual(page.saveCalls().map(([, request]) => request), [{
+    action: "join", sizes: [compact], consentRevision: revision, expectedVersion: null,
+    countryCode: "CA", countryDisclosureRevision: countryRevision,
+  }]);
+  assert.equal(page.calls.filter(([name]) => name === "send").length, 1);
+});
+
+test("Country blank edits preserve the confirmed signup and Cancel restores its country and sizes", async () => {
+  const page = countryHarness({session: eligible(), enrollment: countryRead([compact], "CA")});
+  await settle();
+  await page.join();
+  assert.equal(page.at("waitlist-country").value, "CA");
+  await chooseCountry(page, "");
+  assert.equal(page.at("join").disabled, false);
+  await page.select(1, true);
+  await page.join();
+  assert.deepEqual(page.saveCalls(), []);
+  assert.equal(page.at("choice-status").textContent, "Your saved choices haven’t changed.");
+  assert.deepEqual(page.sizes(), [compact, large]);
+  await page.at("cancel-choices").dispatch("click");
+  assert.deepEqual(page.sizes(), [compact]);
+  assert.equal(page.at("waitlist-country").value, "CA");
+  assert.equal(page.focus(), "join");
+});
+
+test("Country alone can change and leaving explicitly clears country and its disclosure", async () => {
+  const page = countryHarness({session: eligible(), enrollment: countryRead([compact], "CA")});
+  await settle();
+  await page.join();
+  await chooseCountry(page, "FR");
+  assert.equal(page.at("join").disabled, false);
+  await page.join();
+  await page.join();
+  await page.select(0, false);
+  await page.join();
+  assert.deepEqual(page.saveCalls().map(([, request]) =>
+    [request.expectedVersion, request.countryCode, request.countryDisclosureRevision, request.sizes]), [
+    [1, "FR", countryRevision, [compact]],
+    [2, null, null, []],
+  ]);
+});
+
+test("Country legacy null blocks a remaining-sheet save but can leave", async () => {
+  const page = countryHarness({session: eligible(), enrollment: countryRead([compact], null)});
+  await settle();
+  await page.join();
+  await page.select(1, true);
+  await page.join();
+  assert.equal(page.saveCalls().length, 0);
+  assert.equal(page.focus(), "waitlist-country");
+  await page.select(0, false);
+  await page.select(1, false);
+  await page.join();
+  assert.deepEqual(page.saveCalls().map(([, request]) => [request.sizes, request.countryCode]), [[[], null]]);
+});
+
+test("Country server rejection preserves the draft and waits for an explicit corrected Save", async () => {
+  const page = countryHarness({session: eligible(), enrollment: countryRead([compact], "CA"),
+    save: request => request.countryCode === "FR" ? {kind: "invalid-country"} :
+      {kind: "saved", row: countryRead(request.sizes, request.countryCode, 2).row}});
+  await settle();
+  await page.join();
+  await page.select(1, true);
+  await chooseCountry(page, "FR");
+  await page.join();
+  assert.equal(page.focus(), "waitlist-country");
+  assert.equal(page.at("waitlist-country").getAttribute("aria-invalid"), "true");
+  assert.deepEqual(page.sizes(), [compact, large]);
+  assert.equal(page.saveCalls().length, 1);
+  await chooseCountry(page, "US");
+  assert.equal(page.saveCalls().length, 1);
+  await page.join();
+  assert.equal(page.saveCalls().length, 2);
+});
+
+test("Country mixed capabilities enter reload recovery before enrollment mutation", async () => {
+  const page = countryHarness({session: eligible(), enrollment: read(), query: "?size=compact-24"});
+  await settle();
+  await chooseCountry(page, "CA");
+  await page.join();
+  assert.deepEqual(page.saveCalls(), []);
+  assert.equal(page.at("waitlist-update").hidden, false);
+});
+
+
+test("Country acknowledgment must match the submitted code before showing success", async () => {
+  const page = countryHarness({session: eligible(), enrollment: countryRead([compact], "CA"),
+    save: request => ({kind: "saved", row: countryRead(request.sizes, "CA", 2).row})});
+  await settle();
+  await page.join();
+  await chooseCountry(page, "FR");
+  await page.join();
+  assert.equal(page.at("choice-status").textContent, "Couldn't confirm your waitlist changes. Try again.");
+  assert.equal(page.at("practice-return").hidden, true);
+  assert.equal(page.at("waitlist-country").value, "FR");
 });

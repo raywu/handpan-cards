@@ -1,0 +1,10 @@
+# kills: Country save after Verify retains the verified account and blank selection without writing
+# suite: node --test --test-name-pattern=Country.save.after.Verify.retains.the.verified.account.and.blank.selection.without.writing tests/note-dots-waitlist.test.js
+diff --git a/src/note-dots/waitlist-country.js b/src/note-dots/waitlist-country.js
+--- a/src/note-dots/waitlist-country.js
++++ b/src/note-dots/waitlist-country.js
+@@ -290,3 +290,3 @@
+   async function save(request, current, verified = false) {
+-    if (request.sizes.length && !countryCodes.has(country.value)) {
++    if (false) {
+       showCountryError(editing ? "country_edit_required" : "country_join_required", verified);
