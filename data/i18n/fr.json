@@ -513,6 +513,8 @@
   "note_dots.two_sizes": "{0} et {1}",
   "note_dots.landing_hint": "Marquez les notes d’un accord pendant vos exercices avec des pastilles magnétiques amovibles.",
   "note_dots.country": "Pays",
+  "note_dots.country_featured": "Pays mis en avant",
+  "note_dots.country_more": "Autres pays",
   "note_dots.country_blank": "Sélectionner un pays",
   "note_dots.country_join_required": "Choisissez un pays pour terminer votre inscription.",
   "note_dots.country_edit_required": "Choisissez un pays pour enregistrer ces modifications.",

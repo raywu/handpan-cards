@@ -505,6 +505,8 @@
   "note_dots.two_sizes": "{0} と {1}",
   "note_dots.landing_hint": "取り外せるマグネットでコードの音に印を付けながら練習できます。",
   "note_dots.country": "国・地域",
+  "note_dots.country_featured": "注目の国・地域",
+  "note_dots.country_more": "その他の国・地域",
   "note_dots.country_blank": "国・地域を選択",
   "note_dots.country_join_required": "登録を完了するには、国・地域を選択してください。",
   "note_dots.country_edit_required": "変更を保存するには、国・地域を選択してください。",

@@ -513,6 +513,8 @@
   "note_dots.two_sizes": "{0} e {1}",
   "note_dots.landing_hint": "Mentre ti eserciti, usa i punti magnetici rimovibili per segnare le note di un accordo.",
   "note_dots.country": "Paese",
+  "note_dots.country_featured": "Paesi in evidenza",
+  "note_dots.country_more": "Altri paesi",
   "note_dots.country_blank": "Seleziona un paese",
   "note_dots.country_join_required": "Scegli un paese per completare l’iscrizione.",
   "note_dots.country_edit_required": "Scegli un paese per salvare queste modifiche.",

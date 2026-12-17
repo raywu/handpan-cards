@@ -11,6 +11,7 @@ from string import Template
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCALES = ("en", "de", "es", "fr", "it", "ja", "zh-Hans", "zh-Hant")
+FEATURED_COUNTRIES = frozenset("AU CA CN DE ES FR GB HK IN IT JP NL SG TW US VN".split())
 
 
 def main():
@@ -32,6 +33,16 @@ def main():
         set(labels) != expected_codes or any(not name for name in labels.values()) for labels in countries.values()
     ):
         parser.exit(1, "Country option sets must match the pinned assigned codes across all locales.\n")
+    if len(FEATURED_COUNTRIES) != 16 or not FEATURED_COUNTRIES <= expected_codes:
+        parser.exit(1, "Featured countries must be 16 distinct assigned ISO codes.\n")
+    messages = {}
+    for locale in LOCALES:
+        locale_data = json.loads((ROOT / f"data/i18n/{locale}.json").read_text(encoding="utf-8"))
+        copy = {key.removeprefix("note_dots."): value for key, value in locale_data.items()
+                if key.startswith("note_dots.")}
+        if not all(copy.get(key, "").strip() for key in ("country_featured", "country_more")):
+            parser.exit(1, f"Country option groups require localized labels for {locale}.\n")
+        messages[locale] = copy
     controller = (source_dir / "waitlist-country.js").read_bytes()
     controller_path = f"dots/waitlist-country-{hashlib.sha256(controller).hexdigest()}.js"
     manifest = ROOT / "dots/waitlist-country-assets.json"
@@ -49,17 +60,25 @@ def main():
         else:
             path.write_bytes(content)
     for locale in LOCALES:
-        locale_data = json.loads((ROOT / f"data/i18n/{locale}.json").read_text(encoding="utf-8"))
-        copy = {key.removeprefix("note_dots."): value for key, value in locale_data.items()
-                if key.startswith("note_dots.")}
+        copy = messages[locale]
         prefix = "" if locale == "en" else f"/{locale.lower()}"
         values = {key: escape(value, quote=True) for key, value in copy.items()}
-        options = countries[locale].items()
+        featured = []
+        remaining = []
+        for code, label in countries[locale].items():
+            option = f'      <option value="{escape(code, quote=True)}">{escape(label)}</option>'
+            (featured if code in FEATURED_COUNTRIES else remaining).append(option)
+        country_options = [
+            f'      <optgroup label="{values["country_featured"]}">',
+            *featured,
+            '      </optgroup>',
+            f'      <optgroup label="{values["country_more"]}">',
+            *remaining,
+            '      </optgroup>',
+        ]
         values.update(
             country_controller=controller_path,
-            country_options="\n".join(
-                f'      <option value="{escape(code, quote=True)}">{escape(label)}</option>' for code, label in options
-            ),
+            country_options="\n".join(country_options),
             lang=locale,
             product=f"{prefix}/dots",
             app=f"/?lang={locale}" if prefix else "/",

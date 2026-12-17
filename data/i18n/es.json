@@ -513,6 +513,8 @@
   "note_dots.two_sizes": "{0} y {1}",
   "note_dots.landing_hint": "Marca las notas de un acorde con puntos magnéticos extraíbles mientras practicas.",
   "note_dots.country": "País",
+  "note_dots.country_featured": "Países destacados",
+  "note_dots.country_more": "Más países",
   "note_dots.country_blank": "Selecciona un país",
   "note_dots.country_join_required": "Elige un país para terminar de inscribirte.",
   "note_dots.country_edit_required": "Elige un país para guardar estos cambios.",

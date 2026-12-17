@@ -513,6 +513,8 @@
   "note_dots.two_sizes": "{0} und {1}",
   "note_dots.landing_hint": "Markiere beim Üben die Noten eines Akkords mit abnehmbaren Magnetpunkten.",
   "note_dots.country": "Land",
+  "note_dots.country_featured": "Ausgewählte Länder",
+  "note_dots.country_more": "Weitere Länder",
   "note_dots.country_blank": "Land auswählen",
   "note_dots.country_join_required": "Wähle ein Land aus, um dich einzutragen.",
   "note_dots.country_edit_required": "Wähle ein Land aus, um diese Änderungen zu speichern.",
