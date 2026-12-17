@@ -519,7 +519,11 @@ function mountWaitlist({window, document, account}) {
   }
 
   country.addEventListener("change", () => {
-    if (countryCodes.has(country.value) && country.value !== rejectedCountry) clearCountryError();
+    if (country.value === rejectedCountry && selected().length) {
+      showCountryError("country_reselect");
+      return;
+    }
+    if (countryCodes.has(country.value)) clearCountryError();
     render();
   });
 

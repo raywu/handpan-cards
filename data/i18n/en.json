@@ -518,6 +518,6 @@
   "note_dots.country_edit_required": "Choose a country to save these changes.",
   "note_dots.country_unchanged": "Your saved choices haven’t changed.",
   "note_dots.country_verified": "Your email is verified.",
-  "note_dots.country_reselect": "Choose a country from the list and save again.",
+  "note_dots.country_reselect": "This country could not be saved. Choose a different country from the list.",
   "note_dots.country_update": "Reload this page to update your waitlist choices."
 }

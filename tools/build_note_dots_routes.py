@@ -54,7 +54,7 @@ def main():
                 if key.startswith("note_dots.")}
         prefix = "" if locale == "en" else f"/{locale.lower()}"
         values = {key: escape(value, quote=True) for key, value in copy.items()}
-        options = sorted(countries[locale].items(), key=lambda entry: (entry[1].casefold(), entry[0]))
+        options = countries[locale].items()
         values.update(
             country_controller=controller_path,
             country_options="\n".join(

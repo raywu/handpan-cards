@@ -357,7 +357,7 @@ if (!findBrowser()) {
     await browser.eval('noteDotsBrowserTest.nextSave = {kind:"invalid-country"};');
     await click("#join");
     await status("Your saved choices haven’t changed.");
-    assert.equal(await value("#waitlist-country-error", ".textContent"), "Choose a country from the list and save again.");
+    assert.equal(await value("#waitlist-country-error", ".textContent"), "This country could not be saved. Choose a different country from the list.");
     assert.ok(await isFocused("#waitlist-country"));
     assert.equal(await value(large, ".checked"), true);
     assert.deepEqual(await reads(), ["session", "read", ["edit", ["compact-24", "large-72"], 1]]);

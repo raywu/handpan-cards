@@ -518,6 +518,6 @@
   "note_dots.country_edit_required": "Elige un país para guardar estos cambios.",
   "note_dots.country_unchanged": "Tus opciones guardadas no han cambiado.",
   "note_dots.country_verified": "Tu correo electrónico está verificado.",
-  "note_dots.country_reselect": "Elige un país de la lista y vuelve a guardar.",
+  "note_dots.country_reselect": "No se pudo guardar este país. Elige otro país de la lista.",
   "note_dots.country_update": "Vuelve a cargar esta página para actualizar tus opciones de la lista de espera."
 }

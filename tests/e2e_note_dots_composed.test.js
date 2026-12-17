@@ -195,7 +195,7 @@ test("Note Dots composed Account joins, clears and rejoins through exact operati
     assert.equal(tickets.size, 0);
     await chooseCountry(browser, "FR");
     await click(browser, "#join");
-    await browser.waitFor('document.querySelector("#waitlist-country-error").textContent === "Choose a country from the list and save again."',
+    await browser.waitFor('document.querySelector("#waitlist-country-error").textContent === "This country could not be saved. Choose a different country from the list."',
       {label: "typed RPC rejection is shown on the country picker"});
     assert.deepEqual(invalidCountryReads, ["FR"]);
     assert.equal(tickets.size, 0);

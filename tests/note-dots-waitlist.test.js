@@ -614,6 +614,11 @@ test("Country server rejection preserves the draft and waits for an explicit cor
   assert.equal(page.saveCalls().length, 1);
   await chooseCountry(page, "US");
   assert.equal(page.at("join").disabled, false);
+  await chooseCountry(page, "FR");
+  assert.equal(page.at("join").disabled, true);
+  assert.equal(page.at("waitlist-country").getAttribute("aria-invalid"), "true");
+  await chooseCountry(page, "US");
+  assert.equal(page.at("waitlist-country").getAttribute("aria-invalid"), null);
   assert.equal(page.saveCalls().length, 1);
   await page.join();
   assert.equal(page.saveCalls().length, 2);
