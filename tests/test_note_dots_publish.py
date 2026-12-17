@@ -213,3 +213,13 @@ class NoteDotsPublishTest(unittest.TestCase):
                 controller = re.search(r'<script defer src="/(dots/waitlist-country-[a-f0-9]{64}\.js)">', html)
                 self.assertIsNotNone(controller)
                 self.assertIn(controller[1], manifest)
+
+    def test_waitlist_form_destinations_match_the_clean_local_route(self):
+        for relative in (p for p in PAGES if "/waitlist/" in p):
+            with self.subTest(route=relative):
+                html = (Path(ROOT) / relative).read_text(encoding="utf-8")
+                route = "/" + relative.removesuffix("index.html")
+                forms = re.findall(r'<form\s[^>]*>', html)
+                self.assertEqual(len(forms), 2)
+                for form in forms:
+                    self.assertEqual(re.findall(r'\baction="([^"]*)"', form), [route])

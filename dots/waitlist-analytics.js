@@ -8,6 +8,11 @@ function startWaitlistAnalytics({window, document}) {
     return;
   }
 
+  // Enhanced Measurement can read the browser URL independently of the event payload.
+  if (location.hash || (location.search && !/^\?size=(?:compact-24|large-72)$/.test(location.search))) {
+    return;
+  }
+
   let referrer = "";
   if (document.referrer) {
     try {
