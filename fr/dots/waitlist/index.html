@@ -6396,6 +6396,7 @@ function noteDotsAccountBoot() {
 noteDotsAccountBoot();
 })();
 </script>
+<script defer src="/dots/waitlist-analytics.js"></script>
 <script defer src="/dots/waitlist.js"></script>
 </head>
 <body class="inline-waitlist">
@@ -6406,7 +6407,7 @@ noteDotsAccountBoot();
   <h1>S’inscrire sur la liste d’attente Note Dots</h1>
   <p class="inline-purpose">Associez les notes de votre carte d’accord aux notes que vous jouez.</p>
   <p class="inline-subtle">Nous vous enverrons un e-mail dès l’ouverture des commandes. L’inscription sur la liste d’attente ne vous engage à aucun achat. Si vous passez commande, vous pourrez choisir le nombre de planches à acheter.</p>
-  <form id="choice-form" data-consent-revision="note-dots-v5">
+  <form id="choice-form" action="/fr/dots/waitlist/" data-consent-revision="note-dots-v5">
     <fieldset>
       <legend id="choice-legend">Choisissez une planche ou les deux</legend>
       <div class="inline-sheet">
@@ -6432,7 +6433,7 @@ noteDotsAccountBoot();
       </div>
     </div>
   </form>
-  <form id="inline-sign-in" hidden>
+  <form id="inline-sign-in" action="/fr/dots/waitlist/" hidden>
     <h2>Connectez-vous pour vous inscrire</h2>
     <p class="inline-account-note">Vérifiez votre e-mail avec Handpan Theory. Si vous n’avez pas encore de compte, un compte Handpan Theory sera créé.</p>
     <label id="inline-email-step">Adresse e-mail

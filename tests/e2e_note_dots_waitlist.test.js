@@ -90,7 +90,7 @@ if (!findBrowser()) {
       const allowed = /^\/(?:(?:de|es|fr|it|ja|zh-hans|zh-hant)\/)?dots\/(?:waitlist\/|compact-24\/|large-72\/)?$/;
       let rel;
       if (allowed.test(url.pathname)) rel = url.pathname + "index.html";
-      if (/^\/(?:fonts\/[^/]+|dots\/assets\/[^/]+|dots\/(?:style\.css|waitlist\.css|waitlist\.js|language\.js)|brand\/horizontal-mono-light\.svg)$/.test(url.pathname)) {
+      if (/^\/(?:fonts\/[^/]+|dots\/assets\/[^/]+|dots\/(?:style\.css|waitlist\.css|waitlist(?:-analytics)?\.js|language\.js)|brand\/horizontal-mono-light\.svg)$/.test(url.pathname)) {
         rel = url.pathname;
       }
       if (!rel) return response.writeHead(404).end();

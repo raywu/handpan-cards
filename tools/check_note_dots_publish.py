@@ -16,7 +16,7 @@ ASSETS = {
     "dots/assets/compact-24.webp", "dots/assets/large-72.webp",
     "dots/assets/note-dot.svg", "dots/assets/note-dot.png", "dots/assets/octave-card.png",
 }
-WAITLIST_ASSETS = {"dots/waitlist.css", "dots/waitlist.js"}
+WAITLIST_ASSETS = {"dots/waitlist.css", "dots/waitlist.js", "dots/waitlist-analytics.js"}
 WAITLIST_LINK = re.compile(r"""(?:^|[/="'\s])waitlist(?:[/?#"'\s<]|$)""", re.I)
 EXTERNAL_WAITLIST_LINK = re.compile(r"""(?:^|/)dots/waitlist(?:[/?#"'\s<]|$)""", re.I)
 DISCOVERY = ("sitemap.xml", "llms.txt", "_headers", "_redirects", "index.html")

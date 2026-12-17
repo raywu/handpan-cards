@@ -6396,6 +6396,7 @@ function noteDotsAccountBoot() {
 noteDotsAccountBoot();
 })();
 </script>
+<script defer src="/dots/waitlist-analytics.js"></script>
 <script defer src="/dots/waitlist.js"></script>
 </head>
 <body class="inline-waitlist">
@@ -6406,7 +6407,7 @@ noteDotsAccountBoot();
   <h1>加入 Note Dots 候補名單</h1>
   <p class="inline-purpose">把和弦卡上的音符與演奏的音符對應起來。</p>
   <p class="inline-subtle">開放訂購時，我們會寄電子郵件通知你。加入候補名單不代表承諾購買。如果你決定下單，可以在訂購時選擇要買幾張。</p>
-  <form id="choice-form" data-consent-revision="note-dots-v5">
+  <form id="choice-form" action="/zh-hant/dots/waitlist/" data-consent-revision="note-dots-v5">
     <fieldset>
       <legend id="choice-legend">選擇一種或兩種磁吸片</legend>
       <div class="inline-sheet">
@@ -6432,7 +6433,7 @@ noteDotsAccountBoot();
       </div>
     </div>
   </form>
-  <form id="inline-sign-in" hidden>
+  <form id="inline-sign-in" action="/zh-hant/dots/waitlist/" hidden>
     <h2>登入後加入候補名單</h2>
     <p class="inline-account-note">請透過 Handpan Theory 驗證電子郵件。若你尚未註冊，系統會建立 Handpan Theory 帳戶。</p>
     <label id="inline-email-step">電子郵件地址
