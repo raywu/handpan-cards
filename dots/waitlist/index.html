@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="/fonts/fonts.css">
 <link rel="stylesheet" href="/dots/style.css">
 <link rel="stylesheet" href="/dots/waitlist.css">
-<script type="application/json" id="waitlist-copy">{"back":"Back to Note Dots","title":"Join the Note Dots waitlist","availability":"We’ll email you when ordering opens. Joining the waitlist doesn’t commit you to buying. If you decide to order, you can choose how many sheets to buy.","account_creation":"If you're new, verifying your email creates a Handpan Theory account.","email":"Email address","code":"Six-digit code","cancel":"Cancel","join":"Join waitlist","save":"Save choices","saving":"Saving choices…","resend":"Resend code","conflict":"Your choices changed elsewhere. Review the saved choices and try again.","resend_later":"Please wait before requesting another code.","signed_in":"Signed in as {0}","joined":"You've joined the waitlist for {0}.","purpose":"Match the notes on your chord card to the notes you play.","compact_description":"For chords and selected notes on one handpan.","large_description":"For extended layouts or two handpans.","compact_details":"See Compact 24 Note Dots details","large_details":"See Large 72 Note Dots details","choose":"Choose one or both sheets","sign_in":"Sign in to join","disclosure":"Enter the code to join for your selected sheets and get an availability email.","saved_legend":"Your sheet choices","edit_legend":"Update your sheet choices","clear_note":"Saving with no sheets selected removes you from the waitlist.","modify":"Modify choices","joining":"Joining waitlist…","removed":"You're no longer on the waitlist.","send":"Send code to join","verify":"Verify code","change_email":"Change email","code_sent":"Check your email for a six-digit code.","verifying":"Verifying code…","code_expired":"This code expired. Request a new code.","code_format":"Enter the six-digit code from your email.","wrong_code":"That code didn't match. Try again.","selection_changed":"Your selection changed. Request a new code to join.","send_failed":"Couldn't send a code. Try again.","code_intent":"If you're new, entering the code joins the waitlist for {0}. Returning members see their saved choices.","save_failed":"Couldn't confirm your waitlist changes. Try again.","closed":"The Note Dots waitlist is closed.","new_terms":"The waitlist terms changed. Reload this page to review them.","review_terms":"The waitlist terms changed. Review them and confirm your choices again.","unavailable":"Account access is unavailable. Open Handpan Theory to recover your saved collection, then try again.","recover":"Open Handpan Theory","return_practice":"Back to practice","retry":"Try again","read_failed":"Couldn't load your saved choices. Try again.","two_sizes":"{0} and {1}","landing_hint":"Use removable magnetic dots to mark the notes of a chord as you practice.","country":"Country","country_blank":"Select a country","country_join_required":"Choose a country to finish joining.","country_edit_required":"Choose a country to save these changes.","country_unchanged":"Your saved choices haven’t changed.","country_verified":"Your email is verified.","country_reselect":"This country could not be saved. Choose a different country from the list.","country_update":"Reload this page to update your waitlist choices."}</script>
+<script type="application/json" id="waitlist-copy">{"back":"Back to Note Dots","title":"Join the Note Dots waitlist","availability":"We’ll email you when ordering opens. Joining the waitlist doesn’t commit you to buying. If you decide to order, you can choose how many sheets to buy.","account_creation":"If you're new, verifying your email creates a Handpan Theory account.","email":"Email address","code":"Six-digit code","cancel":"Cancel","join":"Join waitlist","save":"Save choices","saving":"Saving choices…","resend":"Resend code","conflict":"Your choices changed elsewhere. Review the saved choices and try again.","resend_later":"Please wait before requesting another code.","signed_in":"Signed in as {0}","joined":"You've joined the waitlist for {0}.","purpose":"Match the notes on your chord card to the notes you play.","compact_description":"For chords and selected notes on one handpan.","large_description":"For extended layouts or two handpans.","compact_details":"See Compact 24 Note Dots details","large_details":"See Large 72 Note Dots details","choose":"Choose one or both sheets","sign_in":"Sign in to join","disclosure":"Enter the code to join for your selected sheets and get an availability email.","saved_legend":"Your sheet choices","edit_legend":"Update your sheet choices","clear_note":"Saving with no sheets selected removes you from the waitlist.","modify":"Modify choices","joining":"Joining waitlist…","removed":"You're no longer on the waitlist.","send":"Send code to join","verify":"Verify code","change_email":"Change email","code_sent":"Check your email for a six-digit code.","verifying":"Verifying code…","code_expired":"This code expired. Request a new code.","code_format":"Enter the six-digit code from your email.","wrong_code":"That code didn't match. Try again.","selection_changed":"Your selection changed. Request a new code to join.","send_failed":"Couldn't send a code. Try again.","code_intent":"If you're new, entering the code joins the waitlist for {0}. Returning members see their saved choices.","save_failed":"Couldn't confirm your waitlist changes. Try again.","closed":"The Note Dots waitlist is closed.","new_terms":"The waitlist terms changed. Reload this page to review them.","review_terms":"The waitlist terms changed. Review them and confirm your choices again.","unavailable":"Account access is unavailable. Open Handpan Theory to recover your saved collection, then try again.","recover":"Open Handpan Theory","return_practice":"Back to practice","retry":"Try again","read_failed":"Couldn't load your saved choices. Try again.","two_sizes":"{0} and {1}","landing_hint":"Use removable magnetic dots to mark the notes of a chord as you practice.","country":"Country","country_featured":"Featured countries","country_more":"More countries","country_blank":"Select a country","country_join_required":"Choose a country to finish joining.","country_edit_required":"Choose a country to save these changes.","country_unchanged":"Your saved choices haven’t changed.","country_verified":"Your email is verified.","country_reselect":"This country could not be saved. Choose a different country from the list.","country_update":"Reload this page to update your waitlist choices."}</script>
 <script data-note-dots-account-sha256="89f2a0211969f110f130fcd5e6dcb4370181caa6dd3f4dce9ae007165e75b163">
 (() => {
 /* HPE.core - the D13 seed parser shared by every engine lane and by the app.
@@ -6447,6 +6447,25 @@ noteDotsAccountBoot();
     <label class="inline-country" for="waitlist-country">Country</label>
     <select id="waitlist-country" name="country" aria-describedby="waitlist-country-error" disabled>
       <option value="">Select a country</option>
+      <optgroup label="Featured countries">
+      <option value="AU">Australia</option>
+      <option value="CA">Canada</option>
+      <option value="CN">China</option>
+      <option value="FR">France</option>
+      <option value="DE">Germany</option>
+      <option value="HK">Hong Kong SAR China</option>
+      <option value="IN">India</option>
+      <option value="IT">Italy</option>
+      <option value="JP">Japan</option>
+      <option value="NL">Netherlands</option>
+      <option value="SG">Singapore</option>
+      <option value="ES">Spain</option>
+      <option value="TW">Taiwan</option>
+      <option value="GB">United Kingdom</option>
+      <option value="US">United States</option>
+      <option value="VN">Vietnam</option>
+      </optgroup>
+      <optgroup label="More countries">
       <option value="AF">Afghanistan</option>
       <option value="AX">Åland Islands</option>
       <option value="AL">Albania</option>
@@ -6460,7 +6479,6 @@ noteDotsAccountBoot();
       <option value="AR">Argentina</option>
       <option value="AM">Armenia</option>
       <option value="AW">Aruba</option>
-      <option value="AU">Australia</option>
       <option value="AT">Austria</option>
       <option value="AZ">Azerbaijan</option>
       <option value="BS">Bahamas</option>
@@ -6486,14 +6504,12 @@ noteDotsAccountBoot();
       <option value="BI">Burundi</option>
       <option value="KH">Cambodia</option>
       <option value="CM">Cameroon</option>
-      <option value="CA">Canada</option>
       <option value="CV">Cape Verde</option>
       <option value="BQ">Caribbean Netherlands</option>
       <option value="KY">Cayman Islands</option>
       <option value="CF">Central African Republic</option>
       <option value="TD">Chad</option>
       <option value="CL">Chile</option>
-      <option value="CN">China</option>
       <option value="CX">Christmas Island</option>
       <option value="CC">Cocos (Keeling) Islands</option>
       <option value="CO">Colombia</option>
@@ -6524,14 +6540,12 @@ noteDotsAccountBoot();
       <option value="FO">Faroe Islands</option>
       <option value="FJ">Fiji</option>
       <option value="FI">Finland</option>
-      <option value="FR">France</option>
       <option value="GF">French Guiana</option>
       <option value="PF">French Polynesia</option>
       <option value="TF">French Southern Territories</option>
       <option value="GA">Gabon</option>
       <option value="GM">Gambia</option>
       <option value="GE">Georgia</option>
-      <option value="DE">Germany</option>
       <option value="GH">Ghana</option>
       <option value="GI">Gibraltar</option>
       <option value="GR">Greece</option>
@@ -6547,19 +6561,15 @@ noteDotsAccountBoot();
       <option value="HT">Haiti</option>
       <option value="HM">Heard &amp; McDonald Islands</option>
       <option value="HN">Honduras</option>
-      <option value="HK">Hong Kong SAR China</option>
       <option value="HU">Hungary</option>
       <option value="IS">Iceland</option>
-      <option value="IN">India</option>
       <option value="ID">Indonesia</option>
       <option value="IR">Iran</option>
       <option value="IQ">Iraq</option>
       <option value="IE">Ireland</option>
       <option value="IM">Isle of Man</option>
       <option value="IL">Israel</option>
-      <option value="IT">Italy</option>
       <option value="JM">Jamaica</option>
-      <option value="JP">Japan</option>
       <option value="JE">Jersey</option>
       <option value="JO">Jordan</option>
       <option value="KZ">Kazakhstan</option>
@@ -6601,7 +6611,6 @@ noteDotsAccountBoot();
       <option value="NA">Namibia</option>
       <option value="NR">Nauru</option>
       <option value="NP">Nepal</option>
-      <option value="NL">Netherlands</option>
       <option value="NC">New Caledonia</option>
       <option value="NZ">New Zealand</option>
       <option value="NI">Nicaragua</option>
@@ -6639,7 +6648,6 @@ noteDotsAccountBoot();
       <option value="RS">Serbia</option>
       <option value="SC">Seychelles</option>
       <option value="SL">Sierra Leone</option>
-      <option value="SG">Singapore</option>
       <option value="SX">Sint Maarten</option>
       <option value="SK">Slovakia</option>
       <option value="SI">Slovenia</option>
@@ -6649,7 +6657,6 @@ noteDotsAccountBoot();
       <option value="GS">South Georgia &amp; South Sandwich Islands</option>
       <option value="KR">South Korea</option>
       <option value="SS">South Sudan</option>
-      <option value="ES">Spain</option>
       <option value="LK">Sri Lanka</option>
       <option value="BL">St. Barthélemy</option>
       <option value="SH">St. Helena</option>
@@ -6664,7 +6671,6 @@ noteDotsAccountBoot();
       <option value="SE">Sweden</option>
       <option value="CH">Switzerland</option>
       <option value="SY">Syria</option>
-      <option value="TW">Taiwan</option>
       <option value="TJ">Tajikistan</option>
       <option value="TZ">Tanzania</option>
       <option value="TH">Thailand</option>
@@ -6683,19 +6689,17 @@ noteDotsAccountBoot();
       <option value="UG">Uganda</option>
       <option value="UA">Ukraine</option>
       <option value="AE">United Arab Emirates</option>
-      <option value="GB">United Kingdom</option>
-      <option value="US">United States</option>
       <option value="UY">Uruguay</option>
       <option value="UZ">Uzbekistan</option>
       <option value="VU">Vanuatu</option>
       <option value="VA">Vatican City</option>
       <option value="VE">Venezuela</option>
-      <option value="VN">Vietnam</option>
       <option value="WF">Wallis &amp; Futuna</option>
       <option value="EH">Western Sahara</option>
       <option value="YE">Yemen</option>
       <option value="ZM">Zambia</option>
       <option value="ZW">Zimbabwe</option>
+      </optgroup>
     </select>
     <p id="waitlist-country-error" class="inline-subtle" role="alert" hidden></p>
     <p id="choice-status" role="status" tabindex="-1"></p>

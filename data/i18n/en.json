@@ -513,6 +513,8 @@
   "note_dots.two_sizes": "{0} and {1}",
   "note_dots.landing_hint": "Use removable magnetic dots to mark the notes of a chord as you practice.",
   "note_dots.country": "Country",
+  "note_dots.country_featured": "Featured countries",
+  "note_dots.country_more": "More countries",
   "note_dots.country_blank": "Select a country",
   "note_dots.country_join_required": "Choose a country to finish joining.",
   "note_dots.country_edit_required": "Choose a country to save these changes.",

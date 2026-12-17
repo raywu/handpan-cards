@@ -505,6 +505,8 @@
   "note_dots.two_sizes": "{0} 和 {1}",
   "note_dots.landing_hint": "練習時，用可移除的磁吸圓點標記和弦的音符。",
   "note_dots.country": "國家或地區",
+  "note_dots.country_featured": "推薦國家及地區",
+  "note_dots.country_more": "更多國家及地區",
   "note_dots.country_blank": "選擇國家或地區",
   "note_dots.country_join_required": "請選擇國家或地區以完成登記。",
   "note_dots.country_edit_required": "請選擇國家或地區以儲存這些變更。",

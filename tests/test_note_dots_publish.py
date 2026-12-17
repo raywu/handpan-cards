@@ -1,5 +1,6 @@
 """Run the real publisher against the approved Note Dots route inventory."""
 import hashlib
+from html import unescape
 import json
 import os
 import re
@@ -193,7 +194,19 @@ class NoteDotsPublishTest(unittest.TestCase):
                 self.assertEqual(re.findall(r'<option value="([^"]*)">', picker[1]).count(''), 1)
                 prefix = path.split('/')[0]
                 locale = {'zh-hans': 'zh-Hans', 'zh-hant': 'zh-Hant', 'dots': 'en'}.get(prefix, prefix)
-                self.assertEqual(re.findall(r'<option value="([A-Z]{2})">', picker[1]), list(labels[locale]))
+                featured = set('AU CA CN DE ES FR GB HK IN IT JP NL SG TW US VN'.split())
+                groups = re.findall(r'<optgroup label="([^"]+)">(.*?)</optgroup>', picker[1], re.S)
+                messages = json.loads((Path(ROOT) / 'data/i18n' / f'{locale}.json').read_text(encoding='utf-8'))
+                self.assertEqual([unescape(label) for label, _ in groups],
+                                 [messages.get('note_dots.country_featured'), messages.get('note_dots.country_more')])
+                self.assertEqual(len(groups), 2)
+                self.assertRegex(picker[1], r'^\s*<option value="">[^<]+</option>\s*<optgroup')
+                self.assertNotRegex(picker[1], r'<option[^>]*\sselected(?:\s|=|>)')
+                self.assertEqual(re.findall(r'<option value="([A-Z]{2})">', groups[0][1]),
+                                 [code for code in labels[locale] if code in featured])
+                self.assertEqual(re.findall(r'<option value="([A-Z]{2})">', groups[1][1]),
+                                 [code for code in labels[locale] if code not in featured])
+                self.assertEqual(sorted(re.findall(r'<option value="([A-Z]{2})">', picker[1])), codes)
                 self.assertEqual(sorted(labels[locale]), codes)
                 controller = re.search(r'<script defer src="/(dots/waitlist-country-[a-f0-9]{64}\.js)">', html)
                 self.assertIsNotNone(controller)
