@@ -457,7 +457,12 @@ test("all 32 product routes keep their locale navigation and isolate the interac
         names.add(copy.send);
         removals.add(copy.removed);
       } else {
-        assert.match(html, /<meta name="robots" content="noindex">/, route);
+        const noindex = /<meta name="robots" content="noindex">/;
+        if (tail) {
+          assert.match(html, noindex, route);
+        } else {
+          assert.doesNotMatch(html, noindex, route);
+        }
         assert.doesNotMatch(html, /data-note-dots-account|\/dots\/waitlist(?:-country-[a-f0-9]{64})?\.js|guide-languages/, route);
         const picker = html.match(/<details id="dots-language-picker"[\s\S]*?<\/details>/)?.[0];
         assert.ok(picker, route + " has a native language disclosure");

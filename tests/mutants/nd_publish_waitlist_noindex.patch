@@ -3,9 +3,9 @@
 diff --git a/tools/check_note_dots_publish.py b/tools/check_note_dots_publish.py
 --- a/tools/check_note_dots_publish.py
 +++ b/tools/check_note_dots_publish.py
-@@ -149,8 +149,7 @@ def inventory(site):
-         raise ValueError(f"unapproved files: {', '.join(sorted(files.keys() - expected))}")
-     for name, content in html.items():
+@@ -249,8 +249,7 @@ def inventory(site):
+             require_search_head(name, parse_head(content), *LANDINGS[name])
+             continue
          if name in waitlist_pages:
 -            if any({"noindex", "none"} & values for values in robots_directives(content)):
 -                raise ValueError(f"unexpected noindex robots directive in {name}")

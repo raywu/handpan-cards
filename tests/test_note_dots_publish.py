@@ -24,6 +24,80 @@ STATIC_ASSETS = (
 WAITLIST_ASSETS = ('dots/waitlist.js', 'dots/waitlist.css', 'dots/waitlist-analytics.js')
 INDEXABLE = '<!doctype html><html><head></head><body></body></html>'
 NOINDEX = INDEXABLE.replace('</head>', '<meta name="robots" content="noindex"></head>')
+SHARE_IMAGE = 'dots/assets/note-dots-og-v1.png'
+LANDINGS = {
+    'en': ('/dots/', 'en_US'), 'de': ('/de/dots/', 'de_DE'),
+    'es': ('/es/dots/', 'es_ES'), 'fr': ('/fr/dots/', 'fr_FR'),
+    'it': ('/it/dots/', 'it_IT'), 'ja': ('/ja/dots/', 'ja_JP'),
+    'zh-Hans': ('/zh-hans/dots/', 'zh_CN'), 'zh-Hant': ('/zh-hant/dots/', 'zh_TW'),
+}
+SHARE_DEFECTS = {
+    'missing-image': f'incomplete cohort; missing {SHARE_IMAGE}',
+    'wrong-dimensions': '1200 × 630 PNG',
+    'truncated-image': 'incorrect SHA-256 for Note Dots share image',
+    'inert-image': 'incorrect og:image in dots/index.html',
+    'stale-image-url': 'incorrect og:image in dots/index.html',
+    'missing-landing': 'incomplete cohort; missing dots/index.html',
+    'wrong-canonical': 'incorrect canonical',
+    'missing-alternate': 'incorrect hreflang set',
+    'landing-noindex': 'unexpected noindex robots directive',
+    'sheet-indexable': 'expected one real noindex robots directive in dots/compact-24/index.html',
+    'missing-llms': 'incorrect Note Dots landing URLs in llms.txt',
+    'duplicate-sitemap': 'incorrect Note Dots landing URLs in sitemap.xml',
+    'extra-sheet-url': 'incorrect Note Dots landing URLs in sitemap.xml',
+}
+
+
+def add_search_fixture(source, defect):
+    if defect != 'missing-image':
+        image = (Path(ROOT) / SHARE_IMAGE).read_bytes()
+        if defect == 'wrong-dimensions':
+            image = image[:16] + (1199).to_bytes(4, 'big') + image[20:]
+        if defect == 'truncated-image':
+            image = image[:24]
+        (source / SHARE_IMAGE).write_bytes(image)
+    alternates = {language: route for language, (route, _) in LANDINGS.items()}
+    alternates['x-default'] = '/dots/'
+    for language, (route, locale) in LANDINGS.items():
+        tags = {
+            'type': 'website', 'url': test_site_files.SITE.rstrip('/') + route, 'locale': locale,
+            'title': f'Note Dots {language}', 'description': f'Waitlist {language}',
+            'image': test_site_files.SITE + SHARE_IMAGE, 'image:type': 'image/png',
+            'image:width': '1200', 'image:height': '630', 'image:alt': f'Magnetic sheets {language}',
+        }
+        primary = language == 'en'
+        if primary and defect == 'stale-image-url':
+            tags['image'] = test_site_files.SITE + 'dots/assets/note-dots-og-old.png'
+        head = [f'<title>{tags["title"]}</title>',
+                f'<meta name="description" content="{tags["description"]}">']
+        canonical = '/de/dots/' if primary and defect == 'wrong-canonical' else route
+        head.append(f'<link rel="canonical" href="{test_site_files.SITE.rstrip("/")}{canonical}">')
+        head.extend(f'<link rel="alternate" hreflang="{key}" href="{test_site_files.SITE.rstrip("/")}{path}">'
+                    for key, path in alternates.items()
+                    if not (primary and defect == 'missing-alternate' and key == 'de'))
+        for key, value in tags.items():
+            tag = f'<meta property="og:{key}" content="{value}">'
+            head.append(f'<template>{tag}</template>' if primary and defect == 'inert-image' and key == 'image' else tag)
+        if primary and defect == 'landing-noindex':
+            head.append('<meta name="robots" content="noindex">')
+        page = source / route.strip('/') / 'index.html'
+        if primary and defect == 'missing-landing':
+            page.unlink()
+        else:
+            page.write_text(INDEXABLE.replace('</head>', ''.join(head) + '</head>'))
+    if defect == 'sheet-indexable':
+        (source / 'dots/compact-24/index.html').write_text(INDEXABLE)
+    urls = [test_site_files.SITE.rstrip('/') + route for route, _ in LANDINGS.values()]
+    sitemap_urls = urls + ([urls[0]] if defect == 'duplicate-sitemap' else [])
+    if defect == 'extra-sheet-url':
+        sitemap_urls.append(test_site_files.SITE + 'dots/compact-24/')
+    (source / 'sitemap.xml').write_text(
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+        + ''.join(f'<url><loc>{url}</loc></url>' for url in sitemap_urls) + '</urlset>'
+    )
+    (source / 'llms.txt').write_text('\n'.join(
+        f'- [Note Dots]({url})' for url in (urls[1:] if defect == 'missing-llms' else urls)
+    ))
 
 
 class NoteDotsPublishTest(unittest.TestCase):
@@ -38,7 +112,7 @@ class NoteDotsPublishTest(unittest.TestCase):
             helper = Path(ROOT) / 'tools/check_note_dots_publish.py'
             if helper.is_file():
                 shutil.copy(helper, source / 'tools')
-            if mode in ('waitlist', 'country', 'country-rollback'):
+            if mode in ('waitlist', 'country', 'country-rollback', 'search'):
                 (source / 'tools/build_note_dots_routes.py').write_text(
                     "import sys\n"
                     "assert sys.argv[1:] == ['--with-account', '--check']\n"
@@ -66,6 +140,9 @@ class NoteDotsPublishTest(unittest.TestCase):
                     target.write_bytes(pdf)
                 else:
                     target.write_text(content if relative in routes else relative)
+            if mode == 'search':
+                add_search_fixture(source, defect)
+                assets += (SHARE_IMAGE,)
             if mode.startswith('country'):
                 payload = b'// synthetic immutable controller fixture\n'
                 fingerprint = hashlib.sha256(payload).hexdigest()
@@ -124,6 +201,8 @@ class NoteDotsPublishTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertFalse(output.exists(), result.stdout + result.stderr)
                 self.assertIn('Note Dots', result.stderr)
+                if mode == 'search':
+                    self.assertIn(SHARE_DEFECTS[defect], result.stderr)
                 return
 
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -157,6 +236,12 @@ class NoteDotsPublishTest(unittest.TestCase):
                 for mode in ('static', 'waitlist'):
                     with self.subTest(branch=branch, guides=guides, mode=mode):
                         self.check_publish(branch, guides, mode)
+
+    def test_search_cohort_publishes_only_with_complete_metadata_and_discovery(self):
+        for branch in ('main', 'dev'):
+            for defect in (None, *SHARE_DEFECTS):
+                with self.subTest(branch=branch, defect=defect):
+                    self.check_publish(branch, False, 'search', defect)
 
     def test_incomplete_or_unapproved_dots_refused_before_output(self):
         for branch in ('main', 'dev'):

@@ -55,7 +55,7 @@ FLOORS = {
     "tests/test_ci_scope.py": 36,
     "tests/test_web_fonts.py": 10,
     "tests/test_zh_scale_pages.py": 39,
-    "tests/test_note_dots_publish.py": 5,
+    "tests/test_note_dots_publish.py": 6,
     "tests/test_romanian_hijaz_21.py": 11,
     # node
     "tests/app.test.js": 849,
