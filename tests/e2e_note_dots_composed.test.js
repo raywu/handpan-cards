@@ -49,6 +49,7 @@ test("Note Dots composed Account joins, clears and rejoins through exact operati
   const tickets = new Map();
   const receipts = new Map();
   const receiptReads = [];
+  const invalidCountryReads = [];
   const errors = [];
   let row = null;
   let origin;
@@ -105,6 +106,10 @@ test("Note Dots composed Account joins, clears and rejoins through exact operati
           return json(response, {kind: "ready", row, open: true, consentRevision: version, countryRequired: true, countryDisclosureRevision: countryRevision});
         }
         if (pathname.endsWith("_issue_country")) {
+          if (data.request.countryCode === "FR" && !row) {
+            invalidCountryReads.push(data.request.countryCode);
+            return json(response, {kind: "invalid-country"});
+          }
           const operationId = "00000000-0000-4000-8000-" + String(tickets.size + 1).padStart(12, "0");
           tickets.set(operationId, data.request);
           return json(response, {kind: "issued", operationId});
@@ -188,6 +193,15 @@ test("Note Dots composed Account joins, clears and rejoins through exact operati
     await click(browser, "#inline-submit");
     await browser.waitFor('document.querySelector("#choice-status").textContent === "Your email is verified."');
     assert.equal(tickets.size, 0);
+    await chooseCountry(browser, "FR");
+    await click(browser, "#join");
+    await browser.waitFor('document.querySelector("#waitlist-country-error").textContent === "Choose a country from the list and save again."',
+      {label: "typed RPC rejection is shown on the country picker"});
+    assert.deepEqual(invalidCountryReads, ["FR"]);
+    assert.equal(tickets.size, 0);
+    assert.equal(operations.length, 0);
+    assert.equal(await browser.eval('return document.activeElement.id;'), "waitlist-country");
+    assert.equal(await browser.eval('return document.querySelector("#join").disabled;'), true);
     await chooseCountry(browser, "CA");
     await click(browser, "#join");
     await browser.waitFor('document.querySelector("#choice-status").textContent.includes("joined the waitlist")');
