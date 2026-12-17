@@ -547,12 +547,16 @@ test("waitlist analytics uses only the canonical safe route and Practice consent
     ["https://localhost/dots/waitlist/", false],
     ["https://handpantheory.com/dots/waitlist/", true],
     ["https://handpantheory.com/account/email@example.test", false],
+    ["https://handpantheory.com/dots/waitlist/?q=synthetic-canary", false],
+    ["https://handpantheory.com/dots/waitlist/#synthetic-canary", false],
+    ["https://handpantheory.com/dots/waitlist/?size=unknown", false],
+    ["https://handpantheory.com/dots/waitlist/?size=compact-24&size=large-72", false],
   ]) {
     const window = {location: new URL(url), navigator: {webdriver}};
     assert.equal(startWaitlistAnalytics({window, document: {}}), undefined);
     assert.equal(window.dataLayer, undefined);
   }
-  const window = {location: new URL("https://handpantheory.com/fr/dots/waitlist/?private=example#token"),
+  const window = {location: new URL("https://handpantheory.com/fr/dots/waitlist/?size=compact-24"),
     navigator: {webdriver: false}};
   const scripts = [];
   const document = {referrer: "https://example.net/email@example.test?secret=code", createElement: () => ({}),

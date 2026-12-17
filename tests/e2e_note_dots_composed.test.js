@@ -150,12 +150,19 @@ test("Note Dots composed Account joins, clears and rejoins through exact operati
       'return (window.dataLayer || []).filter(entry => entry[0] === "event").map(entry => [entry[1], entry[2]])'
     );
     const measuredPage = {page_location: origin + "/dots/waitlist/", page_referrer: origin};
-    await browser.send("Page.navigate", {url: origin + "/dots/waitlist/?size=compact-24"});
+    await browser.send("Page.navigate", {url: origin + "/dots/waitlist/?size=compact-24&q=synthetic-canary#fixture-fragment"});
     await browser.waitFor('location.pathname === "/dots/waitlist/" && document.readyState === "complete" && document.querySelector("#inline-sign-in")?.hidden === false',
       {label: "fresh signed-out waitlist"});
+    assert.deepEqual(await measurementEvents(), [], "unrecognized browser query and hash never load the tag");
+    assert.deepEqual(measurementRequests, []);
+    const currentDestinations = await browser.eval('return [...document.forms].map(form => form.action)');
+    assert.deepEqual(currentDestinations, [measuredPage.page_location, measuredPage.page_location]);
+
     assert.deepEqual(await browser.eval("return indexedDB.databases();"), [], "opening waitlist does not create a durable collection");
     assert.deepEqual(auth, []);
-    assert.deepEqual(await measurementEvents(), [["page_view", {...measuredPage, page_referrer: ""}]]);
+    const destinations = await browser.eval('return [...document.forms].map(form => form.action)');
+    assert.deepEqual(destinations, [measuredPage.page_location, measuredPage.page_location],
+      "enhanced form collection cannot read query or fragment from either form destination");
     await browser.eval(`
       navigator.locks.request("handpan-cards:saved-scales:v1", () => new Promise(resolve => {
         window.releaseSavedTestLock = resolve;

@@ -6407,7 +6407,7 @@ noteDotsAccountBoot();
   <h1>Note Dots の入荷通知に登録</h1>
   <p class="inline-purpose">コードカードの音と、演奏する音を対応させましょう。</p>
   <p class="inline-subtle">注文の受付が始まったらメールでお知らせします。入荷通知に登録しても、購入する必要はありません。注文する場合は、購入するシートの枚数を選べます。</p>
-  <form id="choice-form" data-consent-revision="note-dots-v5">
+  <form id="choice-form" action="/ja/dots/waitlist/" data-consent-revision="note-dots-v5">
     <fieldset>
       <legend id="choice-legend">シートを 1 種類または 2 種類選択</legend>
       <div class="inline-sheet">
@@ -6433,7 +6433,7 @@ noteDotsAccountBoot();
       </div>
     </div>
   </form>
-  <form id="inline-sign-in" hidden>
+  <form id="inline-sign-in" action="/ja/dots/waitlist/" hidden>
     <h2>ログインして登録</h2>
     <p class="inline-account-note">Handpan Theory でメールアドレスを確認します。初めての方は Handpan Theory アカウントが作成されます。</p>
     <label id="inline-email-step">メールアドレス

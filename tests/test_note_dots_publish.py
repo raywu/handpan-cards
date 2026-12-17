@@ -145,3 +145,13 @@ class NoteDotsPublishTest(unittest.TestCase):
                         self.check_publish(branch, guides, 'waitlist', defect)
                 with self.subTest(branch=branch, guides=guides, defect='advertised-extensionless'):
                     self.check_publish(branch, guides, 'static', 'advertised-extensionless')
+
+    def test_waitlist_form_destinations_match_the_clean_local_route(self):
+        for relative in (p for p in PAGES if "/waitlist/" in p):
+            with self.subTest(route=relative):
+                html = (Path(ROOT) / relative).read_text(encoding="utf-8")
+                route = "/" + relative.removesuffix("index.html")
+                forms = re.findall(r'<form\s[^>]*>', html)
+                self.assertEqual(len(forms), 2)
+                for form in forms:
+                    self.assertEqual(re.findall(r'\baction="([^"]*)"', form), [route])
