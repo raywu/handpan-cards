@@ -28,6 +28,7 @@ EXTERNAL_WAITLIST_LINK = re.compile(r"""(?:^|/)dots/waitlist(?:[/?#"'\s<]|$)""",
 DISCOVERY = ("sitemap.xml", "llms.txt", "_headers", "_redirects", "index.html")
 ORIGIN = "https://handpantheory.com"
 SHARE_IMAGE = "dots/assets/note-dots-og-v1.png"
+SHARE_IMAGE_SHA256 = "dae74fce4b9f6b61ab6bc37aeaf61e3ac7e332f687aa2be75f56265f18e399da"
 SEARCH_LOCALES = {
     "": ("en", "en_US"), "de/": ("de", "de_DE"), "es/": ("es", "es_ES"),
     "fr/": ("fr", "fr_FR"), "it/": ("it", "it_IT"), "ja/": ("ja", "ja_JP"),
@@ -111,8 +112,12 @@ def parse_head(content):
     return meta
 
 
+def robots_directives(content):
+    return parse_head(content).directives
+
+
 def require_noindex(path, content):
-    directives = parse_head(content).directives
+    directives = robots_directives(content)
     if (len(directives) != 1 or "noindex" not in directives[0]
             or "index" in directives[0]):
         raise ValueError(f"expected one real noindex robots directive in {path}")
@@ -175,6 +180,8 @@ def require_search_discovery(site, sitemap, llms):
     if (image[:16] != b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
             or image[16:24] != b"\x00\x00\x04\xb0\x00\x00\x02\x76" or len(image) > 300_000):
         raise ValueError("expected a 1200 × 630 PNG share image within 300 KB")
+    if hashlib.sha256(image).hexdigest() != SHARE_IMAGE_SHA256:
+        raise ValueError("incorrect SHA-256 for Note Dots share image")
 
 
 def inventory(site):
@@ -238,11 +245,12 @@ def inventory(site):
     if search_enabled:
         require_search_discovery(site, sitemap, llms)
     for name, content in html.items():
-        if name in waitlist_pages:
-            if any({"noindex", "none"} & values for values in parse_head(content).directives):
-                raise ValueError(f"unexpected noindex robots directive in {name}")
-        elif search_enabled and name in LANDINGS:
+        if search_enabled and name in LANDINGS:
             require_search_head(name, parse_head(content), *LANDINGS[name])
+            continue
+        if name in waitlist_pages:
+            if any({"noindex", "none"} & values for values in robots_directives(content)):
+                raise ValueError(f"unexpected noindex robots directive in {name}")
         else:
             require_noindex(name, content)
     return sorted(expected)

@@ -9,7 +9,6 @@ import shutil
 import subprocess
 import tempfile
 import unittest
-import zlib
 
 from tests import test_site_files
 from tests.test_site_files import ROOT, fake_site
@@ -35,6 +34,7 @@ LANDINGS = {
 SHARE_DEFECTS = {
     'missing-image': f'incomplete cohort; missing {SHARE_IMAGE}',
     'wrong-dimensions': '1200 × 630 PNG',
+    'truncated-image': 'incorrect SHA-256 for Note Dots share image',
     'inert-image': 'incorrect og:image in dots/index.html',
     'stale-image-url': 'incorrect og:image in dots/index.html',
     'missing-landing': 'incomplete cohort; missing dots/index.html',
@@ -49,17 +49,13 @@ SHARE_DEFECTS = {
 
 
 def add_search_fixture(source, defect):
-    def chunk(kind, data):
-        return (len(data).to_bytes(4, 'big') + kind + data
-                + zlib.crc32(kind + data).to_bytes(4, 'big'))
-
-    width = 1199 if defect == 'wrong-dimensions' else 1200
-    header = width.to_bytes(4, 'big') + (630).to_bytes(4, 'big') + b'\x08\x00\x00\x00\x00'
     if defect != 'missing-image':
-        (source / SHARE_IMAGE).write_bytes(
-            b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', header)
-            + chunk(b'IDAT', zlib.compress(bytes((width + 1) * 630))) + chunk(b'IEND', b'')
-        )
+        image = (Path(ROOT) / SHARE_IMAGE).read_bytes()
+        if defect == 'wrong-dimensions':
+            image = image[:16] + (1199).to_bytes(4, 'big') + image[20:]
+        if defect == 'truncated-image':
+            image = image[:24]
+        (source / SHARE_IMAGE).write_bytes(image)
     alternates = {language: route for language, (route, _) in LANDINGS.items()}
     alternates['x-default'] = '/dots/'
     for language, (route, locale) in LANDINGS.items():
