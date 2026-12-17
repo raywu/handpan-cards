@@ -1,4 +1,5 @@
 import glob
+import hashlib
 import json
 from pathlib import Path
 from html.parser import HTMLParser
@@ -75,11 +76,18 @@ SELF = {"tests/test_site_files.py", "tests/mutants/g_provenance_guard_blind.patc
 NAME_FILES = ["tools/decks.py", "tests/paths.py", "tests/test_pdf_build.py",
               "tests/mutants/pm_decks_main_writes_full.patch"]
 ALLOW = {f: list(FILENAMES) for f in NAME_FILES}
+# CLDR's name for territory MS is independent of the retired font.
+COUNTRY_LABELS = "src/note-dots/countries.json"
+COUNTRY_WAITLISTS = {f"{prefix}dots/waitlist/index.html"
+                     for prefix in ("", "de/", "es/", "fr/", "it/", "ja/", "zh-hans/", "zh-hant/")}
 
 
 def line_hits(path, text):
     out = []
     for n, line in enumerate(text.splitlines(), 1):
+        if ((path == COUNTRY_LABELS and line.strip() == '"MS": "Montserrat",')
+                or (path in COUNTRY_WAITLISTS and line.strip() == '<option value="MS">Montserrat</option>')):
+            continue
         line = BASE64_RUN.sub("", line)
         for token in ALLOW.get(path, []):
             line = re.sub(token, "", line, flags=re.I)
@@ -127,6 +135,10 @@ class ProvenanceGuardTest(unittest.TestCase):
             self.assertEqual(len(line_hits("probe.txt", name)), 1, name)
             self.assertEqual(line_hits("tests/paths.py", name), [])
         self.assertEqual(line_hits("probe.txt", "x" + "A1b2" * 75 + "montserrat"), [])
+        self.assertEqual(line_hits(COUNTRY_LABELS, '"MS": "Montserrat",'), [])
+        self.assertEqual(line_hits("dots/waitlist/index.html", '<option value="MS">Montserrat</option>'), [])
+        self.assertEqual(len(line_hits(COUNTRY_LABELS, '"CA": "Montserrat",')), 1)
+        self.assertEqual(len(line_hits("dots/waitlist/index.html", "font-family: Montserrat")), 1)
 
 
 class GuideHTML(HTMLParser):
@@ -265,6 +277,17 @@ class SiteFilesTest(unittest.TestCase):
                 expected |= NOTE_DOTS_ASSETS
                 if (Path(ROOT) / "dots/waitlist/index.html").is_file():
                     expected |= dots_routes | {"dots/language.js", "dots/waitlist.js", "dots/waitlist.css"}
+                    expected.add("dots/waitlist-analytics.js")
+                    controller = Path(ROOT) / "src/note-dots/waitlist-country.js"
+                    if controller.is_file():
+                        fingerprint = hashlib.sha256(controller.read_bytes()).hexdigest()
+                        manifest = "dots/waitlist-country-assets.json"
+                        declared = json.loads(read(manifest))
+                        self.assertIn(f"dots/waitlist-country-{fingerprint}.js", declared)
+                        for rel in declared:
+                            digest = hashlib.sha256((Path(ROOT) / rel).read_bytes()).hexdigest()
+                            self.assertEqual(rel, f"dots/waitlist-country-{digest}.js")
+                        expected |= {manifest, *declared}
                 else:
                     expected |= {route for route in dots_routes if "/waitlist/" not in route}
             self.assertEqual(built, expected)

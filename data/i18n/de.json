@@ -511,5 +511,15 @@
   "note_dots.retry": "Erneut versuchen",
   "note_dots.read_failed": "Deine gespeicherte Auswahl konnte nicht geladen werden. Versuche es erneut.",
   "note_dots.two_sizes": "{0} und {1}",
-  "note_dots.landing_hint": "Markiere beim Üben die Noten eines Akkords mit abnehmbaren Magnetpunkten."
+  "note_dots.landing_hint": "Markiere beim Üben die Noten eines Akkords mit abnehmbaren Magnetpunkten.",
+  "note_dots.country": "Land",
+  "note_dots.country_featured": "Ausgewählte Länder",
+  "note_dots.country_more": "Weitere Länder",
+  "note_dots.country_blank": "Land auswählen",
+  "note_dots.country_join_required": "Wähle ein Land aus, um dich einzutragen.",
+  "note_dots.country_edit_required": "Wähle ein Land aus, um diese Änderungen zu speichern.",
+  "note_dots.country_unchanged": "Deine gespeicherte Auswahl wurde nicht geändert.",
+  "note_dots.country_verified": "Deine E-Mail-Adresse wurde bestätigt.",
+  "note_dots.country_reselect": "Dieses Land konnte nicht gespeichert werden. Wähle ein anderes Land aus der Liste.",
+  "note_dots.country_update": "Lade diese Seite neu, um deine Auswahl für die Warteliste zu ändern."
 }

@@ -511,5 +511,15 @@
   "note_dots.retry": "Intentar de nuevo",
   "note_dots.read_failed": "No pudimos cargar tu selección guardada. Inténtalo de nuevo.",
   "note_dots.two_sizes": "{0} y {1}",
-  "note_dots.landing_hint": "Marca las notas de un acorde con puntos magnéticos extraíbles mientras practicas."
+  "note_dots.landing_hint": "Marca las notas de un acorde con puntos magnéticos extraíbles mientras practicas.",
+  "note_dots.country": "País",
+  "note_dots.country_featured": "Países destacados",
+  "note_dots.country_more": "Más países",
+  "note_dots.country_blank": "Selecciona un país",
+  "note_dots.country_join_required": "Elige un país para terminar de inscribirte.",
+  "note_dots.country_edit_required": "Elige un país para guardar estos cambios.",
+  "note_dots.country_unchanged": "Tus opciones guardadas no han cambiado.",
+  "note_dots.country_verified": "Tu correo electrónico está verificado.",
+  "note_dots.country_reselect": "No se pudo guardar este país. Elige otro país de la lista.",
+  "note_dots.country_update": "Vuelve a cargar esta página para actualizar tus opciones de la lista de espera."
 }

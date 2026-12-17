@@ -1,0 +1,9 @@
+# kills: Country uncertain save retries only after reading the current version
+# suite: node --test --test-name-pattern=Country.uncertain.save.retries.only.after.reading.the.current.version tests/note-dots-waitlist.test.js
+diff --git a/src/note-dots/waitlist-country.js b/src/note-dots/waitlist-country.js
+--- a/src/note-dots/waitlist-country.js
++++ b/src/note-dots/waitlist-country.js
+@@ -354,3 +354,2 @@
+     render();
+-    if (readBeforeSave && !await confirmBeforeRetry(request, current)) return;
+     const result = await invoke(() => account.saveEnrollment(accountScope, request, current));

@@ -24,11 +24,12 @@ const statuses = [
 
 function fakeAccount(config) {
   const revision = "note-dots-v5";
+  const countryRevision = "note-dots-country-v1";
   const scope = {};
   const savedKey = "e2e-note-dots-row-" + config.fixture;
   const signedIn = config.mode !== "signed-out" && config.mode !== "delay-verify";
   let row = JSON.parse(sessionStorage.getItem(savedKey)) ??
-    (config.mode === "no-row" || !signedIn ? null : {sizes: ["compact-24"], version: 1, consentRevision: revision});
+    (config.mode === "no-row" || !signedIn ? null : {sizes: ["compact-24"], version: 1, consentRevision: revision, countryCode: "CA", countryDisclosureRevision: countryRevision});
   let active = signedIn;
   let verifyCurrent;
   const state = {
@@ -57,7 +58,7 @@ function fakeAccount(config) {
     async readEnrollment(currentScope) {
       if (scope !== currentScope) throw new Error("wrong Account scope");
       state.calls.push("read");
-      return {kind: "ready", row, consentRevision: revision, open: true};
+      return {kind: "ready", row, consentRevision: revision, countryDisclosureRevision: countryRevision, open: true};
     },
     async saveEnrollment(currentScope, request) {
       if (scope !== currentScope) throw new Error("wrong Account scope");
@@ -67,7 +68,8 @@ function fakeAccount(config) {
         state.nextSave = null;
         return result;
       }
-      row = {sizes: request.sizes, version: (row?.version ?? 0) + 1, consentRevision: request.consentRevision};
+      row = {sizes: request.sizes, version: (row?.version ?? 0) + 1, consentRevision: request.consentRevision,
+        countryCode: request.countryCode, countryDisclosureRevision: request.countryDisclosureRevision};
       sessionStorage.setItem(savedKey, JSON.stringify(row));
       return {kind: "saved", row};
     },
@@ -90,7 +92,7 @@ if (!findBrowser()) {
       const allowed = /^\/(?:(?:de|es|fr|it|ja|zh-hans|zh-hant)\/)?dots\/(?:waitlist\/|compact-24\/|large-72\/)?$/;
       let rel;
       if (allowed.test(url.pathname)) rel = url.pathname + "index.html";
-      if (/^\/(?:fonts\/[^/]+|dots\/assets\/[^/]+|dots\/(?:style\.css|waitlist\.css|waitlist\.js|language\.js)|brand\/horizontal-mono-light\.svg)$/.test(url.pathname)) {
+      if (/^\/(?:fonts\/[^/]+|dots\/assets\/[^/]+|dots\/(?:style\.css|waitlist\.css|waitlist(?:-country-[0-9a-f]{64}|-analytics)?\.js|language\.js)|brand\/horizontal-mono-light\.svg)$/.test(url.pathname)) {
         rel = url.pathname;
       }
       if (!rel) return response.writeHead(404).end();
@@ -106,6 +108,11 @@ if (!findBrowser()) {
           .replace(/</g, "\\u003c");
         const account = /<!-- NOTE_DOTS_ACCOUNT_RUNTIME -->|<script data-note-dots-account-sha256="[a-f0-9]{64}">[\s\S]*?<\/script>/;
         body = body.toString().replace(account, () => "<script>(" + fakeAccount + ")(" + config + ")</script>");
+        const countryScript = /<script defer src="\/dots\/waitlist-country-[0-9a-f]{64}\.js"><\/script>/;
+        if (url.searchParams.get("mode") === "missing-controller") body = body.replace(countryScript, "");
+        if (url.searchParams.get("mode") === "old-controller") {
+          body = body.replace(countryScript, '<script defer src="/dots/waitlist.js"></script>');
+        }
       }
       response.writeHead(200, {"Content-Type": type}).end(body);
     });
@@ -152,6 +159,14 @@ if (!findBrowser()) {
     await wait("location.href === " + JSON.stringify(url) + " && document.readyState === 'complete' && window.noteDotsBrowserTest?.pageShow === false", "fresh waitlist document");
     await browser.settle();
     return url;
+  }
+
+  async function chooseCountry(code) {
+    await browser.eval(`
+      const country = document.querySelector("#waitlist-country");
+      country.value = ${JSON.stringify(code)};
+      country.dispatchEvent(new Event("change", {bubbles:true}));
+    `);
   }
 
   async function send() {
@@ -225,7 +240,7 @@ if (!findBrowser()) {
     }
   });
 
-  for (const width of [320, 380, 1360]) {
+  for (const width of [320, 380, 1280]) {
     test("waitlist fresh signup, keyboard and product links at " + width + " CSS px", async () => {
       await open({width, mode: "signed-out", size: "large-72"});
       assert.equal(await browser.eval("return document.documentElement.clientWidth"), width);
@@ -255,6 +270,16 @@ if (!findBrowser()) {
       await send();
       await type("#inline-code", "123456");
       await click("#inline-submit");
+      await status("Your email is verified.");
+      const field = "#waitlist-country";
+      assert.ok(await isFocused(field));
+      assert.equal(await value(field, ".getAttribute('aria-invalid')"), "true");
+      assert.equal(await value(field, ".getBoundingClientRect().height") >= 44, true);
+      assert.equal(await value(field, " && getComputedStyle(document.querySelector('#waitlist-country')).backgroundPositionX"), "calc(100% - 16px)");
+      assert.ok((await reads()).every(entry => !Array.isArray(entry)), "blank Verify does not write");
+      await chooseCountry("FR");
+      assert.equal(await value(field, ".getAttribute('aria-invalid')"), null);
+      await click("#join");
       await status("You've joined the waitlist for Compact 24 and Large 72.");
       assert.equal(await isFocused("#choice-status"), true);
       assert.equal(await value("#practice-return", ".getAttribute('href')"), "/");
@@ -301,21 +326,59 @@ if (!findBrowser()) {
       await status(removed);
       assert.equal(await value(compact, ".checked"), false);
       await click(compact);
+      await chooseCountry("CA");
       await click("#join");
       await status(enrolled);
       assert.deepEqual(await reads(), ["session", "read", ["join", ["compact-24"], 2]]);
     });
   }
 
+  test("waitlist blank edit preserves the saved country and can restore it on Cancel", async () => {
+    await open();
+    await click("#join");
+    assert.equal(await value("#waitlist-country", ".value"), "CA");
+    assert.equal(await value("#waitlist-country", ".options[0].disabled"), false);
+    await chooseCountry("");
+    await click("#join");
+    await status("Your saved choices haven’t changed.");
+    assert.ok(await isFocused("#waitlist-country"));
+    assert.deepEqual(await reads(), ["session", "read"]);
+    await click("#cancel-choices");
+    assert.equal(await value("#waitlist-country", ".value"), "CA");
+    assert.ok(await isFocused("#join"));
+    await status("You've joined the waitlist for Compact 24.");
+  });
+
+  test("waitlist Country server rejection preserves the draft and requires an explicit corrected save", async () => {
+    await open();
+    await click("#join");
+    await click(large);
+    await chooseCountry("FR");
+    await browser.eval('noteDotsBrowserTest.nextSave = {kind:"invalid-country"};');
+    await click("#join");
+    await status("Your saved choices haven’t changed.");
+    assert.equal(await value("#waitlist-country-error", ".textContent"), "This country could not be saved. Choose a different country from the list.");
+    assert.ok(await isFocused("#waitlist-country"));
+    assert.equal(await value(large, ".checked"), true);
+    assert.deepEqual(await reads(), ["session", "read", ["edit", ["compact-24", "large-72"], 1]]);
+    await chooseCountry("US");
+    assert.equal(await value("#waitlist-country-error", ".hidden"), true);
+    assert.equal((await reads()).length, 3);
+    await click("#join");
+    await status("You've joined the waitlist for Compact 24 and Large 72.");
+    assert.equal((await reads()).length, 4);
+  });
+
   test("waitlist stale consent disables actions and moves focus to disclosure", async () => {
     await open({mode: "no-row", size: "compact-24"});
+    await chooseCountry("CA");
     await browser.eval(`noteDotsBrowserTest.nextSave = {kind:"stale-consent", consentRevision:"note-dots-v6"};`);
     await click("#join");
     await status("The waitlist terms changed. Reload this page to review them.");
     assert.equal(await isFocused("#waitlist-disclosure"), true);
     assert.equal(await value("#join", ".disabled"), true);
     assert.deepEqual(await reads(), ["session", "read", ["join", ["compact-24"], null]]);
-    assert.equal(consentRevision, await value("#choice-form", ".dataset.consentRevision"));
+    assert.equal(consentRevision, await value("#country-choice-form", ".dataset.consentRevision"));
   });
 
   test("waitlist failed removal retains the confirmed enrollment and focuses retry", async () => {
@@ -332,6 +395,16 @@ if (!findBrowser()) {
     assert.equal(await value(compact, ".checked"), true);
     assert.equal(await value("#practice-return", ".hidden"), true);
     assert.deepEqual(await reads(), ["session", "read", ["edit", [], 1]]);
+  });
+
+  test("waitlist incompatible or missing Country controller exposes refresh without writes", async () => {
+    for (const mode of ["missing-controller", "old-controller"]) {
+      await open({mode, size: "compact-24"});
+      assert.equal(await value("#waitlist-update", ".hidden"), false);
+      assert.equal(await value("#waitlist-update a", ".textContent"), "Reload this page to update your waitlist choices.");
+      assert.equal(await value("#join", ".disabled"), true);
+      assert.deepEqual(await reads(), []);
+    }
   });
 
   test("waitlist actual Back Forward Cache rejects delayed verification", async () => {
