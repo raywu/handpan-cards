@@ -1,6 +1,6 @@
 "use strict";
 
-function mountWaitlist({window, document, account}) {
+function mountWaitlist({window, document, account, analytics}) {
   const element = id => document.getElementById(id);
   const choices = element("country-choice-form");
   const country = element("waitlist-country");
@@ -345,6 +345,7 @@ function mountWaitlist({window, document, account}) {
       showCountryError(editing ? "country_edit_required" : "country_join_required", verified);
       return;
     }
+    const joining = request.action === "join" && !confirmed?.sizes.length && request.sizes.length > 0;
     request.countryCode = request.sizes.length ? country.value : null;
     request.countryDisclosureRevision = request.sizes.length ? countryRevision : null;
     clearCountryError();
@@ -366,6 +367,13 @@ function mountWaitlist({window, document, account}) {
       confirmedForReturn = true;
       render();
       choiceStatus.focus();
+      if (joining) {
+        try {
+          analytics?.joined();
+        } catch {
+          // Signup confirmation must survive unavailable measurement.
+        }
+      }
     } else if (result?.kind === "conflict" && validRow(result.row)) {
       showRow(result.row);
       if (request.expectedVersion !== null) {
@@ -567,4 +575,5 @@ function mountWaitlist({window, document, account}) {
 }
 
 if (typeof module === "object" && module.exports) module.exports = {mountWaitlist};
-else mountWaitlist({window, document, account: globalThis.HandpanNoteDotsAccount});
+else mountWaitlist({window, document, account: globalThis.HandpanNoteDotsAccount,
+  analytics: globalThis.HandpanNoteDotsAnalytics});

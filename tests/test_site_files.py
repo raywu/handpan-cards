@@ -277,6 +277,7 @@ class SiteFilesTest(unittest.TestCase):
                 expected |= NOTE_DOTS_ASSETS
                 if (Path(ROOT) / "dots/waitlist/index.html").is_file():
                     expected |= dots_routes | {"dots/language.js", "dots/waitlist.js", "dots/waitlist.css"}
+                    expected.add("dots/waitlist-analytics.js")
                     controller = Path(ROOT) / "src/note-dots/waitlist-country.js"
                     if controller.is_file():
                         fingerprint = hashlib.sha256(controller.read_bytes()).hexdigest()

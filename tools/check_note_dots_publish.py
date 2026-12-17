@@ -18,7 +18,7 @@ ASSETS = {
     "dots/assets/compact-24.webp", "dots/assets/large-72.webp",
     "dots/assets/note-dot.svg", "dots/assets/note-dot.png", "dots/assets/octave-card.png",
 }
-WAITLIST_ASSETS = {"dots/waitlist.css", "dots/waitlist.js"}
+WAITLIST_ASSETS = {"dots/waitlist.css", "dots/waitlist.js", "dots/waitlist-analytics.js"}
 COUNTRY_MANIFEST = "dots/waitlist-country-assets.json"
 COUNTRY_CONTROLLER = re.compile(r"dots/waitlist-country-([0-9a-f]{64})\.js")
 COUNTRY_SCRIPT = re.compile(r'<script defer src="/(dots/waitlist-country-[0-9a-f]{64}\.js)"></script>')
