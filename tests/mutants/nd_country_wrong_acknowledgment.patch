@@ -3,11 +3,7 @@
 diff --git a/src/note-dots/waitlist-country.js b/src/note-dots/waitlist-country.js
 --- a/src/note-dots/waitlist-country.js
 +++ b/src/note-dots/waitlist-country.js
-@@ -304,7 +304,6 @@
-     busy = "";
-     if (result?.kind === "saved" && validRow(result.row)
+@@ -360,3 +360,2 @@
          && result.row.consentRevision === request.consentRevision
 -        && result.row.countryCode === request.countryCode
          && result.row.countryDisclosureRevision === request.countryDisclosureRevision
-         && result.row.version === (request.expectedVersion ?? 0) + 1
-         && sameSizes(result.row.sizes, request.sizes)) {

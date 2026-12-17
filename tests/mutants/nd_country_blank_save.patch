@@ -3,8 +3,8 @@
 diff --git a/src/note-dots/waitlist-country.js b/src/note-dots/waitlist-country.js
 --- a/src/note-dots/waitlist-country.js
 +++ b/src/note-dots/waitlist-country.js
-@@ -290,3 +290,3 @@
-   async function save(request, current, verified = false) {
+@@ -343,3 +343,3 @@
+     }
 -    if (request.sizes.length && !countryCodes.has(country.value)) {
 +    if (false) {
        showCountryError(editing ? "country_edit_required" : "country_join_required", verified);

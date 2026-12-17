@@ -58,6 +58,8 @@ function mountWaitlist({window, document, account}) {
   let confirmed = null;
   let challenge;
   let pendingJoin;
+  let rejectedCountry;
+  let readBeforeSave = false;
   let displayedRevision = currentRevision;
 
   const stillCurrent = () => {
@@ -89,7 +91,8 @@ function mountWaitlist({window, document, account}) {
     join.textContent = text(editing ? "save" : active ? "modify" : "join");
     const unchanged = editing && sameSizes(draft, confirmed.sizes) && country.value === (confirmed.countryCode ?? "")
       && (!draft.length || confirmed.countryCode === null || confirmed.countryDisclosureRevision === countryRevision);
-    join.disabled = !!blocked || !!busy || (editing ? unchanged : !active && !draft.length);
+    const rejected = draft.length && country.value === rejectedCountry;
+    join.disabled = !!blocked || !!busy || !!rejected || (editing ? unchanged : !active && !draft.length);
     country.disabled = phase === "checking" || !!blocked || busy === "save" || (active && !editing);
     update.hidden = blocked !== "update";
     cancel.hidden = !editing;
@@ -142,6 +145,7 @@ function mountWaitlist({window, document, account}) {
   function showRow(row) {
     confirmed = row;
     editing = false;
+    rejectedCountry = undefined;
     if (row) {
       select(row.sizes);
       country.value = row.countryCode ?? "";
@@ -214,6 +218,7 @@ function mountWaitlist({window, document, account}) {
       if (intent) retry.focus();
       return;
     }
+    readBeforeSave = false;
     showRow(result.row);
     if (!result.open) {
       blocked = "closed";
@@ -271,6 +276,8 @@ function mountWaitlist({window, document, account}) {
     confirmed = null;
     confirmedForReturn = false;
     pendingJoin = undefined;
+    readBeforeSave = false;
+    rejectedCountry = undefined;
     accountScope = undefined;
     email.value = "";
     clearCode();
@@ -287,7 +294,53 @@ function mountWaitlist({window, document, account}) {
     if (present) return refresh();
   }
 
+  async function confirmBeforeRetry(request, current) {
+    const result = await invoke(() => account.readEnrollment(accountScope, current));
+    if (!current()) return false;
+    if (result?.kind === "stale") {
+      recoverAfterScopeLoss();
+      return false;
+    }
+    if (result?.kind === "update" || (result?.kind === "ready" && result.countryDisclosureRevision !== countryRevision)) {
+      showUpdate(true);
+      return false;
+    }
+    if (result?.kind !== "ready" || !(result.row === null || validRow(result.row))
+        || typeof result.open !== "boolean" || typeof result.consentRevision !== "string") {
+      busy = "";
+      choiceStatus.textContent = text("save_failed");
+      render();
+      join.focus();
+      return false;
+    }
+    if (!result.open || (result.row?.version ?? null) !== request.expectedVersion) {
+      busy = "";
+      readBeforeSave = false;
+      showRow(result.row);
+      if (!result.open) {
+        blocked = "closed";
+        choiceStatus.textContent = text("closed");
+      } else {
+        choiceStatus.textContent = [choiceStatus.textContent, text("conflict")].filter(Boolean).join(" ");
+      }
+      render();
+      choiceStatus.focus();
+      return false;
+    }
+    if (result.consentRevision !== request.consentRevision) {
+      busy = "";
+      showConsent(result.consentRevision, true);
+      return false;
+    }
+    readBeforeSave = false;
+    return true;
+  }
+
   async function save(request, current, verified = false) {
+    if (request.sizes.length && country.value === rejectedCountry) {
+      showCountryError("country_reselect", verified);
+      return;
+    }
     if (request.sizes.length && !countryCodes.has(country.value)) {
       showCountryError(editing ? "country_edit_required" : "country_join_required", verified);
       return;
@@ -299,6 +352,7 @@ function mountWaitlist({window, document, account}) {
     confirmedForReturn = false;
     choiceStatus.textContent = text(request.action === "edit" ? "saving" : "joining");
     render();
+    if (readBeforeSave && !await confirmBeforeRetry(request, current)) return;
     const result = await invoke(() => account.saveEnrollment(accountScope, request, current));
     if (!current()) return;
     busy = "";
@@ -320,6 +374,7 @@ function mountWaitlist({window, document, account}) {
       render();
       choiceStatus.focus();
     } else if (result?.kind === "invalid-country") {
+      rejectedCountry = request.countryCode;
       showCountryError("country_reselect", verified);
     } else if (result?.kind === "update" || result?.kind === "stale-country-disclosure") {
       showUpdate(true);
@@ -334,6 +389,7 @@ function mountWaitlist({window, document, account}) {
     } else if (result?.kind === "stale-consent" && !showConsent(result.consentRevision, true)) {
       return;
     } else {
+      readBeforeSave = true;
       choiceStatus.textContent = text("save_failed");
       render();
       join.focus();
@@ -463,7 +519,7 @@ function mountWaitlist({window, document, account}) {
   }
 
   country.addEventListener("change", () => {
-    if (countryCodes.has(country.value)) clearCountryError();
+    if (countryCodes.has(country.value) && country.value !== rejectedCountry) clearCountryError();
     render();
   });
 

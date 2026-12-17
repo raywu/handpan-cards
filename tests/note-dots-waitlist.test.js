@@ -609,7 +609,11 @@ test("Country server rejection preserves the draft and waits for an explicit cor
   assert.equal(page.at("waitlist-country").getAttribute("aria-invalid"), "true");
   assert.deepEqual(page.sizes(), [compact, large]);
   assert.equal(page.saveCalls().length, 1);
+  assert.equal(page.at("join").disabled, true, "a rejected value cannot be submitted again");
+  await page.join();
+  assert.equal(page.saveCalls().length, 1);
   await chooseCountry(page, "US");
+  assert.equal(page.at("join").disabled, false);
   assert.equal(page.saveCalls().length, 1);
   await page.join();
   assert.equal(page.saveCalls().length, 2);
@@ -635,4 +639,27 @@ test("Country acknowledgment must match the submitted code before showing succes
   assert.equal(page.at("choice-status").textContent, "Couldn't confirm your waitlist changes. Try again.");
   assert.equal(page.at("practice-return").hidden, true);
   assert.equal(page.at("waitlist-country").value, "FR");
+});
+
+
+test("Country uncertain save retries only after reading the current version", async () => {
+  for (const changed of [false, true]) {
+    const starting = countryRead([compact], "CA");
+    const winner = countryRead([large], "US", 2);
+    let reads = 0;
+    let writes = 0;
+    const page = countryHarness({session: eligible(),
+      read: () => (++reads > 1 && changed ? winner : starting),
+      save: request => ++writes === 1 ? {kind: "uncertain"}
+        : {kind: "saved", row: countryRead(request.sizes, request.countryCode, 2).row}});
+    await settle();
+    await page.join();
+    await chooseCountry(page, "FR");
+    await page.join();
+    await page.join();
+    assert.deepEqual(page.calls.map(([name]) => name),
+      changed ? ["session", "read", "save", "read"] : ["session", "read", "save", "read", "save"]);
+    assert.equal(page.at("waitlist-country").value, changed ? "US" : "FR");
+    assert.deepEqual(page.sizes(), [changed ? large : compact]);
+  }
 });

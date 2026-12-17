@@ -280,7 +280,13 @@ class SiteFilesTest(unittest.TestCase):
                     controller = Path(ROOT) / "src/note-dots/waitlist-country.js"
                     if controller.is_file():
                         fingerprint = hashlib.sha256(controller.read_bytes()).hexdigest()
-                        expected |= {"dots/waitlist-country-assets.json", f"dots/waitlist-country-{fingerprint}.js"}
+                        manifest = "dots/waitlist-country-assets.json"
+                        declared = json.loads(read(manifest))
+                        self.assertIn(f"dots/waitlist-country-{fingerprint}.js", declared)
+                        for rel in declared:
+                            digest = hashlib.sha256((Path(ROOT) / rel).read_bytes()).hexdigest()
+                            self.assertEqual(rel, f"dots/waitlist-country-{digest}.js")
+                        expected |= {manifest, *declared}
                 else:
                     expected |= {route for route in dots_routes if "/waitlist/" not in route}
             self.assertEqual(built, expected)
