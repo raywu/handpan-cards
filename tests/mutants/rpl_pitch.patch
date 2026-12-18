@@ -1,5 +1,5 @@
-# kills: RPL-U1|RPL-B1
-# suite: node --test --test-name-pattern RPL-U1|RPL-B1 tests/app.test.js tests/e2e.test.js
+# kills: RPL-U1 exact canonical replay, frozen inventory and pure conversion
+# suite: node --test --test-name-pattern ^RPL-U1. tests/app.test.js
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html

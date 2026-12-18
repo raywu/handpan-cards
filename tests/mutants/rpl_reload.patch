@@ -1,5 +1,5 @@
-# kills: RPL-U5|RPL-B5
-# suite: node --test --test-name-pattern RPL-U5|RPL-B5 tests/app.test.js tests/e2e.test.js
+# kills: RPL-U5 eligible analytics sees only a sanitized page and one new share
+# suite: node --test --test-name-pattern ^RPL-U5. tests/app.test.js
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html

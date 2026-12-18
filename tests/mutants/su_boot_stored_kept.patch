@@ -5,10 +5,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -22749,5 +22749,5 @@
+@@ -23936,7 +23936,7 @@ function finishSavedBoot() {
          (wanted.indexOf("custom:")===0 || savedState?.hidden.includes(wanted)))
        say(t("boot.gone",{name:deck().name}),"warn");
+     if (bootRoute.startsWith(PLAY_PREFIX) && !announce.textContent) say(t("share.invalidReadable"), "err");
 -    booted=true;bootStored=null;
 +    booted=true;
      paintScaleEmbed();
      if(incomingAdd && savedMode!=="protected")openScaleSheet(desktopMQ.matches ? addChip : settingsTrigger, "link");
+     else if(incomingExport)routedSubpage("export");

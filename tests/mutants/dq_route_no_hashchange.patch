@@ -5,11 +5,13 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -22237,6 +22237,5 @@
+@@ -22344,8 +22344,7 @@ function routeToDeck(routed) {
+   if(savedState?.hidden.includes(routed) && !savedState.slots[routed])say(t("boot.gone",{name:deck().name}),"warn");
    track("deck_route",{deck_id:routed});return deck().id;
  }
 -
 -window.addEventListener("hashchange", async event => {
 +window.addEventListener("hashchange_off", async event => {
-   observeLinkRoute();
-   const changedHash = event?.newURL ? new URL(event.newURL, location.href).hash : location.hash;
+   let changedHash = event?.newURL ? new URL(event.newURL, location.href).hash : location.hash;
+   const readable = changedHash.startsWith(PLAY_PREFIX);
+   if ((readable || location.hash.startsWith(PLAY_PREFIX)) && changedHash !== location.hash) return;

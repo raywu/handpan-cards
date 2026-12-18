@@ -1,5 +1,5 @@
-# kills: RPL-U6|RPL-B4
-# suite: node --test --test-name-pattern RPL-U6|RPL-B4 tests/app.test.js tests/e2e.test.js
+# kills: RPL-U6 pending snapshot and image cannot overtake queued destinations
+# suite: node --test --test-name-pattern ^RPL-U6. tests/app.test.js
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html

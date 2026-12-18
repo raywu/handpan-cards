@@ -1,5 +1,5 @@
-# kills: RPL-U4|RPL-B3
-# suite: node --test --test-name-pattern RPL-U4|RPL-B3 tests/app.test.js tests/e2e.test.js
+# kills: RPL-U4 protected import belongs only to the latest destination
+# suite: node --test --test-name-pattern ^RPL-U4. tests/app.test.js
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html

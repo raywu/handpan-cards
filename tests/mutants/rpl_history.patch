@@ -1,5 +1,5 @@
-# kills: RPL-U3|RPL-B6
-# suite: node --test --test-name-pattern RPL-U3|RPL-B6 tests/app.test.js tests/e2e.test.js
+# kills: RPL-U3 early classification preserves path, locale, state and warning priority
+# suite: node --test --test-name-pattern ^RPL-U3. tests/app.test.js
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html

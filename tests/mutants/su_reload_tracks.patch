@@ -5,7 +5,7 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -13674,7 +13674,7 @@ function openShare(text, route) {
+@@ -13651,7 +13651,7 @@ function openShare(text, route) {
        return built;
      }
      selectDeck({kind:"saved",id:built.instanceId}, false);
@@ -14,10 +14,10 @@ diff --git a/index.html b/index.html
      return built;
    };
    const built = generateDeck(HPE.core.formatSeed(res.value.fields),res.value.options);
-@@ -23255,7 +23255,7 @@ function finishSavedBoot() {
-   const wanted=routed || storedAtBoot;
+@@ -23930,7 +23930,7 @@ function finishSavedBoot() {
    const finish=(imported)=>{
-     setOrder();applyLang();paintLangSelect();setMode(mode,false);updateSavedStatus();syncRoute();
+     setOrder();applyLang();paintLangSelect();setMode(mode,false);updateSavedStatus();
+     if (location.hash === bootRoute) syncRoute();
 -    if(routed && routed!==storedAtBoot)track("deck_route",{deck_id:routed});
 +    if(routed)track("deck_route",{deck_id:routed});
      if(savedState && !incomingShare && wanted && wanted!==deck().id &&
