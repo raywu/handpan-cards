@@ -604,25 +604,57 @@ function run() {
         "tier-intermediate", "tier-advanced", "menu-support"].filter(id => !hit(id));
       const display = section.style.display;
       let suppressed;
-      let suppressedScrolls;
+      let suppressedScrolls, original, originalScrolls;
+      const row = document.getElementById("res-note-dots").parentElement;
+      const practice = document.getElementById("panel-practice-group");
+      const handpan = document.getElementById("res-handpan-101").parentElement;
+      const promoted = panel.querySelectorAll("#res-note-dots").length === 1 &&
+        row.previousElementSibling?.id === "panel-add-row" && row.nextElementSibling === practice &&
+        handpan.nextElementSibling?.querySelector("#about-open") != null;
+      const rowHeight = box(row).height + parseFloat(getComputedStyle(row.parentElement).rowGap);
       try {
         section.style.display = "none";
         suppressed = positions();
         suppressedScrolls = panel.scrollHeight - panel.clientHeight > 1;
+        // Isolate the relocation from Practice display and all other layout changes.
+        if (promoted) {
+          try {
+            handpan.after(row);
+            original = positions();
+            originalScrolls = panel.scrollHeight - panel.clientHeight > 1;
+          } finally {
+            practice.before(row);
+          }
+        }
       } finally {
         section.style.display = display;
         panel.scrollTop = 0;
       }
-      return { actual, suppressed, suppressedScrolls, footprint, first, width: innerWidth, height: innerHeight };
+      return { actual, original, originalScrolls, rowHeight, suppressed, suppressedScrolls, footprint, first, width: innerWidth, height: innerHeight };
     `);
     assert.deepStrictEqual(m.first, [], `${label}: first-open Add, Close, Coffee and modes stay tappable`);
     assert.ok(m.footprint > 0 && m.footprint <= PRACTICE_DISPLAY_MAX,
       `${label}: Practice display footprint ${m.footprint}px exceeds the approved cap`);
     const offscreen = r => r.left < 0 || r.top < 0 || r.right > m.width + 0.5 || r.bottom > m.height + 0.5;
     const mustFit = id => !originallyAllowed(id, m.suppressedScrolls);
-    assert.deepStrictEqual(Object.entries(m.suppressed)
-      .filter(([id, rect]) => mustFit(id) && offscreen(rect)).map(([id]) => id), [],
-    `${label}: an original first-open control moved offscreen independently of Practice display`);
+    assert.ok(m.original && m.rowHeight > 0 && m.rowHeight <= 56, label + ": single promoted row within measured cap");
+    assert.deepStrictEqual(Object.entries(m.original)
+      .filter(([id, rect]) => !originallyAllowed(id, m.originalScrolls) && offscreen(rect)).map(([id]) => id), [],
+    `${label}: an original control moved offscreen without Note Dots promotion or Practice display`);
+    for (const [id, rect] of Object.entries(m.suppressed)) {
+      if (!mustFit(id) || !offscreen(rect)) continue;
+      const before = m.original[id];
+      const shift = rect.bottom - before.bottom;
+      // At 320px portrait the print row follows Scales in the same column.
+      const follows = id === "listing-image-download" ||
+        (m.width <= 426 && (id === "print-download" || id === "print-paper"));
+      assert.ok(follows && !offscreen(before) && rect.top >= 0 && rect.left >= 0 &&
+        rect.right <= m.width + 0.5 && rect.bottom > m.height + 0.5 &&
+        shift > 0 && shift <= m.rowHeight + 0.5 &&
+        Math.abs(rect.top - before.top - shift) <= 0.5 &&
+        Math.abs(rect.left - before.left) <= 0.5 && Math.abs(rect.width - before.width) <= 0.5,
+      `${label}: #${id} moved beyond the measured Note Dots row`);
+    }
     const displaced = Object.entries(m.actual).filter(([id, rect]) => mustFit(id) && offscreen(rect));
     for (const [id, actual] of displaced) {
       const without = m.suppressed[id];
@@ -9210,7 +9242,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         const lines = (el) => { const r = document.createRange(); r.selectNodeContents(el);
           return new Set([...r.getClientRects()].map((k) => Math.round(k.top))).size; };
         const second = document.getElementById("panel-prog-heading");
-        const modebar = document.querySelector("#settings-panel .modebar"), tierbar = document.querySelector("#settings-panel .tierbar");
+        const modebar = document.querySelector("#panel-practice-group > .modebar"), tierbar = document.querySelector("#settings-panel .tierbar");
         return {
           texts: hs.map((h) => h.textContent.trim()), tags: hs.map((h) => h.tagName),
           lines: hs.map(lines), same: hs.map((h) => style(h) === style(scales)),
