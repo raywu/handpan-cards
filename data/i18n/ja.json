@@ -93,6 +93,7 @@
   "panel.res_101.aria": "ハンドパン入門",
   "panel.about": "アプリについて",
   "panel.explore": "スケールを探す",
+  "share.invalidReadable": "共有された音階を開けません。リンクを確認してください。",
   "share.copied": "リンクをコピーしました",
   "share.shared": "リンクを共有しました",
   "share.select": "リンクを選択してコピーしてください",

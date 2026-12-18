@@ -93,6 +93,7 @@
   "panel.res_101.aria": "Handpan 101",
   "panel.about": "Acerca de",
   "panel.explore": "Explorar escalas",
+  "share.invalidReadable": "No se pudo abrir la escala compartida. Revisa el enlace.",
   "share.copied": "ENLACE COPIADO",
   "share.shared": "ENLACE COMPARTIDO",
   "share.select": "SELECCIONA EL ENLACE Y CÓPIALO",

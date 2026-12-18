@@ -93,6 +93,7 @@
   "panel.res_101.aria": "Handpan 101",
   "panel.about": "Info",
   "panel.explore": "Skalen erkunden",
+  "share.invalidReadable": "Geteilte Skala konnte nicht geöffnet werden. Prüfe den Link.",
   "share.copied": "LINK KOPIERT",
   "share.shared": "LINK GETEILT",
   "share.select": "LINK MARKIEREN UND KOPIEREN",

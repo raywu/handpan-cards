@@ -1,0 +1,14 @@
+# kills: RPL-U5|RPL-B5
+# suite: node --test --test-name-pattern RPL-U5|RPL-B5 tests/app.test.js tests/e2e.test.js
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22133,7 +22133,7 @@ function consumeWidgetCampaign() {
+   arrival.hash = originalEntryHash;
+   const campaign = widgetCampaign(arrival);
+   // Only the original arrival can earn attribution, including D Kurd.
+-  if (!campaign && !(originalEntryHash.startsWith(PLAY_PREFIX) && readableCampaign(entryUrl))) return null;
++  if (!campaign) return null;
+   clearWidgetCampaign(entryUrl);
+   history.replaceState(history.state, "", entryUrl.pathname + entryUrl.search + entryUrl.hash);
+   return campaign;

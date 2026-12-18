@@ -1,0 +1,14 @@
+# kills: RPL-U5|RPL-B5
+# suite: node --test --test-name-pattern RPL-U5|RPL-B5 tests/app.test.js tests/e2e.test.js
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22162,7 +22162,7 @@ function loadAnalytics(widgetArrival) {
+   el.src = "https://www.googletagmanager.com/gtag/js?id=" + GA_MEASUREMENT_ID;
+   document.head.appendChild(el);
+   gtag("config", GA_MEASUREMENT_ID, {
+-    page_location: location.origin + location.pathname,
++    page_location: location.href,
+     ui_lang: uiLang(),
+     ...widgetGuideReferrer(),
+     ...widgetArrival,

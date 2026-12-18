@@ -2306,6 +2306,267 @@ function run() {
     }
   });
 
+  describe("Readable Practice links",()=>{
+    const [first,sharp]=require("./fixtures/readable_play_links.json").cases;
+    const raw=c=>"#play="+c.query;
+    const canonical=c=>new globalThis.URL(c.location).hash;
+    const root=()=>new globalThis.URL("/",URL).href;
+    const search="?keep=one&lang=de&entry=custom-scale-guide";
+    const invalid="Could not open this shared scale. Check its link.";
+    const complete=(name,n,expected)=>{
+      assert.equal(n,expected);
+      console.log(name,"subcases",n);
+    };
+    async function mobile(){
+      await resetPracticeProfile({walkthroughShown:true});
+      await b.setViewport(380,780,true);
+    }
+    const state=()=>b.eval(`return [location.hash,selection.id,savedState.entries.length]`);
+    async function go(target){
+      const loaded=onceEvent("Page.loadEventFired",20000);
+      await b.send("Page.navigate",{url:target});
+      await loaded;
+    }
+    async function change(hash){
+      await b.eval(`return new Promise(resolve=>{
+        addEventListener("hashchange",()=>resolve(true),{once:true});
+        location.hash=${JSON.stringify(hash)};
+      })`);
+      await b.waitFor("!listingShareImport");
+    }
+    test("RPL-B1 recipient click opens the frozen scale and preserves Back and Forward",async()=>{
+      let count=0;
+      for(const c of [first,sharp]){
+        await mobile();
+        const recipient=root()+"scales/";
+        await go(recipient);
+        const target=root()+search+raw(c);
+        assert.equal(await b.eval(`const a=document.createElement("a");a.id="recipient";
+          a.href=${JSON.stringify(target)};a.textContent="Practice";
+          document.body.replaceChildren(a);return a.href`),target);
+        const loaded=onceEvent("Page.loadEventFired",20000);
+        await b.click("#recipient");
+        await loaded;
+        await b.waitFor("booted");
+        const deck=await b.eval(`const d=selectedDeck(),copy=document.querySelector("#share-copy"),
+          box=copy.getBoundingClientRect(),card=document.querySelector(".card").getBoundingClientRect();
+          return {href:location.href,lang:uiLang(),fields:Object.values(d.fields).map(([n,o,m,z,a])=>[n+o,m,z,a]),
+            cards:d.chords.map(x=>[x.main,x.sup,x.fields,x.roots]),visible:card.width>0&&card.height>0,
+            live:!copy.disabled&&copy.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2))}`);
+        assert.equal(deck.href,root()+search+canonical(c));
+        assert.equal(deck.lang,"de");
+        assert.deepStrictEqual(deck.fields,c.fields);
+        assert.equal(deck.cards.length,c.count);
+        assert.equal(require("node:crypto").createHash("sha256").update(JSON.stringify(deck.cards)).digest("hex"),
+          ["de75d795ad0d97fd0b10e479299380b8c0d04e1b0cbe0b9dc57ba9dc25a784b8",
+           "df1128b7b092b1f724b7228fc713dc2e7fcbba84c3bbf503eeb90422310fded3"][count]);
+        assert.ok(deck.visible&&deck.live);
+        const selected=await state();
+        assert.equal(selected[2],1);
+        await b.eval("history.back();return true");
+        await b.waitFor('location.pathname==="/scales/" && document.readyState==="complete"');
+        await b.eval("history.forward();return true");
+        await b.waitFor('location.pathname==="/" && typeof booted!=="undefined" && booted');
+        assert.deepStrictEqual(await state(),selected);
+        const reload=onceEvent("Page.loadEventFired",20000);
+        await b.send("Page.reload",{ignoreCache:true});
+        await reload;
+        await b.waitFor("booted");
+        assert.deepStrictEqual(await state(),selected);
+        await navigate(URL+"?legacy=1"+canonical(c));
+        assert.deepStrictEqual(await state(),selected);
+        count++;
+      }
+      complete("RPL-B1",count,2);
+    });
+
+    test("RPL-B2 snapshot, queued navigation and held durable import respect the latest link",async()=>{
+      let count=0;
+      await freshLoad({target:URL+"?bad=1#play=SECRET"});
+      assert.equal(await b.eval("return announce.textContent"),invalid);
+      const before=await nativeSavedEnvelope(b);
+      assert.equal(before.entries.length,0);
+      await change("#play=bad");
+      assert.deepStrictEqual(await nativeSavedEnvelope(b),before);
+      count++;
+      const pending=await b.eval(`const commit=commitSaved;window.calls=[];
+        commitSaved=(cmd,opt)=>{
+          if(cmd.type!=="import")return commit(cmd,opt);
+          calls.push(location.hash);
+          if(calls.length>1)return commit(cmd,opt);
+          return new Promise(resolve=>window.finishImport=()=>resolve(commit(cmd,opt)));
+        };
+        location.hash=${JSON.stringify(raw(first))};
+        savedSnapshotListener({previous:savedState});return location.hash`);
+      assert.equal(pending,raw(first));
+      count++;
+      await b.waitFor("typeof finishImport==='function'");
+      await change(raw(sharp));
+      await b.eval("finishImport();return true");
+      await b.waitFor("savedState.entries.length===2");
+      assert.equal((await state())[0],canonical(sharp));
+      assert.deepStrictEqual(await b.eval("return calls"),[canonical(first),canonical(sharp)]);
+      assert.equal((await nativeSavedEnvelope(b)).entries.length,2);
+      count++;
+      complete("RPL-B2",count,3);
+    });
+
+    test("RPL-B3 protected mobile recovery opens only the current scale",async()=>{
+      let count=0;
+      for(const depart of [false,true]){
+        await mobile();
+        await b.eval('localStorage.setItem("hpfc.saved-scales.v1","{malformed");return true');
+        await navigate(URL+"?protected="+count+raw(first));
+        assert.equal(await b.eval("return location.hash"),canonical(first));
+        assert.equal(await b.eval("return savedMode"),"protected");
+        await change(raw(sharp));
+        assert.equal(await b.eval("return pendingRecoveryShare"),canonical(sharp).slice(3));
+        if(depart)await change("#deck=f-low-pygmy-18");
+        await b.click("#saved-temporary-use");
+        assert.equal((await state())[0],depart?"#deck=f-low-pygmy-18":canonical(sharp));
+        assert.equal((await state())[2],depart?0:1);
+        assert.equal(await b.eval('return localStorage.getItem("hpfc.saved-scales.v1")'),"{malformed");
+        assert.equal(await b.eval('return document.querySelector(".announce").getAttribute("aria-live")'),"polite");
+        count++;
+      }
+      complete("RPL-B3",count,2);
+    });
+
+    test("RPL-B4 raw readable navigation prevents a stale listing image handoff",async()=>{
+      let count=0;
+      await freshLoad();
+      await b.setViewport(1440,900,false);
+      await b.eval(`window.listingHandoffs=[];window.finishes=[];
+        composeListingImage=()=>new Promise(resolve=>finishes.push(resolve));
+        HTMLAnchorElement.prototype.click=function(){listingHandoffs.push(this.download)};
+        const commit=commitSaved;
+        commitSaved=(cmd,opt)=>cmd.type!=="import"?commit(cmd,opt):
+          new Promise(resolve=>window.finishImport=()=>resolve(commit(cmd,opt)));
+        document.querySelector("#listing-image-download").scrollIntoView();return true`);
+      await b.click("#listing-image-download");
+      await b.waitFor("finishes.length===1");
+      assert.deepStrictEqual(await b.eval(`location.hash=${JSON.stringify(raw(first))};
+        const evidence=[listingRoutePending(),ownsListingImage(listingImageState)];
+        finishes[0](new Blob([]));return evidence`),[true,false]);
+      await b.waitFor("typeof finishImport==='function'");
+      assert.deepStrictEqual(await b.eval("return listingHandoffs"),[]);
+      count++;
+      await b.eval("finishImport();return true");
+      await b.waitFor("!listingShareImport");
+      assert.equal((await state())[0],canonical(first));
+      await b.click("#listing-image-download");
+      await b.waitFor("finishes.length===2");
+      await b.eval("finishes[1](new Blob([]));return true");
+      await b.waitFor("listingHandoffs.length===1");
+      count++;
+      // Native fragment navigation sends popstate first and hides About.
+      // Deliver each hashchange while the modal is still open to isolate its guard.
+      for(const hash of [canonical(sharp),raw(sharp)]){
+        assert.deepStrictEqual(await b.eval(`if(!aboutOpen)openAbout();
+          const oldURL=location.href;
+          history.replaceState(history.state,"",${JSON.stringify(hash)});
+          dispatchEvent(new HashChangeEvent("hashchange",{oldURL,newURL:location.href}));
+          return [aboutOpen,!!listingShareImport,savedState.entries.length]`),[true,false,1]);
+        count++;
+      }
+      complete("RPL-B4",count,4);
+    });
+
+    test("RPL-B5 intercepted analytics excludes both incoming and canonical fragments",async()=>{
+      const origin="https://widget-app.example";
+      const tag="https://www.googletagmanager.com/gtag/js";
+      const collect="https://www.google-analytics.com/g/collect";
+      const tags="?utm_source=maker.example&utm_content=custom-layout&utm_campaign=embed_widget";
+      const app=fs.readFileSync(path.join(REPO,"index.html"),"utf8").replace("<head>",
+        '<head><script>Object.defineProperty(navigator,"webdriver",{value:false})</script>');
+      const fake=`savedReady.then(()=>{
+        const rows=Array.from(dataLayer,row=>Array.from(row)),cfg=rows.find(row=>row[0]==="config")[2];
+        fetch("${collect}?"+new URLSearchParams({dl:cfg.page_location,dr:cfg.page_referrer??document.referrer,
+          events:JSON.stringify(rows.filter(row=>row[0]==="event"))}),{mode:"no-cors"});
+      })`;
+      const traffic=[],errors=[],receipts=[];
+      let loads=0;
+      const paused=({requestId,request})=>{
+        const url=new globalThis.URL(request.url);
+        let body="",type="text/plain";
+        if(url.origin===origin&&url.pathname==="/"){body=app;type="text/html; charset=utf-8";}
+        else if(request.url.startsWith(tag+"?")){body=fake;type="application/javascript";loads++;traffic.push(request);}
+        else if(request.url.startsWith(collect+"?")){receipts.push(Object.fromEntries(url.searchParams));traffic.push(request);}
+        else if(url.origin===origin&&url.pathname==="/brand/mark.svg"){body=fs.readFileSync(path.join(REPO,"brand/mark.svg"),"utf8");type="image/svg+xml";}
+        else if(url.origin!==origin||url.pathname!=="/favicon.ico")errors.push(request.url);
+        return b.send("Fetch.fulfillRequest",{requestId,responseCode:200,responseHeaders:[{name:"Content-Type",value:type}],
+          body:Buffer.from(body).toString("base64")}).catch(e=>errors.push(String(e)));
+      };
+      try{
+        await b.send("Storage.clearDataForOrigin",{origin,storageTypes:"indexeddb,local_storage"});
+        b.on("Fetch.requestPaused",paused);
+        await b.send("Fetch.enable",{patterns:[{urlPattern:"*"}]});
+        await b.send("Network.setBlockedURLs",{urls:b.blockedUrls.filter(u=>!/googletagmanager|google-analytics/.test(u))});
+        let n=0;
+        for(const [hash,opens,campaign] of [[raw(sharp),1,false],[canonical(sharp),0,false],
+          ["#play=SECRET",0,false],[canonical(sharp),0,false],[canonical(first),1,true],["#deck=d-kurd-10",0,true]]){
+          if(n===1||n===3){
+            const reload=onceEvent("Page.loadEventFired",20000);
+            await b.send("Page.reload",{ignoreCache:true});
+            await reload;
+          }else{
+            const query=tags.replace("custom-layout",n===5?"D+Kurd+10":"custom-layout")+"&n="+n;
+            await go(origin+"/"+query+hash);
+          }
+          await b.waitFor("booted");
+          for(let i=0;i<80&&receipts.length<=n;i++)await sleep(50);
+          assert.deepStrictEqual(errors,[]);
+          assert.equal(loads,n+1);
+          assert.equal(receipts.length,n+1);
+          const rows=await b.eval("return Array.from(dataLayer,row=>Array.from(row))");
+          const config=rows.find(r=>r[0]==="config")[2];
+          assert.equal(config.page_location,origin+"/");
+          assert.equal(config.campaign_name,campaign?"embed_widget":undefined);
+          if(n===1||n===3)assert.equal(await b.eval("return location.href"),origin+"/?n="+(n-1)+canonical(sharp));
+          assert.equal(receipts[n].dl,origin+"/");
+          assert.equal(receipts[n].dr,"");
+          const events=JSON.parse(receipts[n].events);
+          assert.deepStrictEqual(events,rows.filter(row=>row[0]==="event"));
+          assert.deepStrictEqual(events.filter(r=>r[1]==="share_open").map(r=>r[2]),Array(opens).fill({}));
+          assert.doesNotMatch(JSON.stringify([rows,traffic.map(r=>[r.url,r.postData,r.headers.Referer])]),
+            /#play|%23play|#s=|%23s%3D|ding=|D3|Cs4|SECRET|IONIAN|9c00f3|custom:/i);
+          n++;
+        }
+        complete("RPL-B5",n,6);
+      }finally{
+        await b.send("Network.setBlockedURLs",{urls:b.blockedUrls});
+        await b.send("Fetch.disable");
+        b.off("Fetch.requestPaused",paused);
+        await go(URL);
+      }
+    });
+
+    test("RPL-B6 localized error fits and guide hints preserve existing route semantics",async()=>{
+      await mobile();
+      await navigate(root()+search+raw(first));
+      assert.deepStrictEqual(await b.eval("return [uiLang(),location.search,ftueEntryHash]"),["de",search,canonical(first)]);
+      await b.eval('setLang("fr");return true');
+      await navigate(root()+search+"&visit=2"+canonical(first));
+      assert.equal(await b.eval("return uiLang()"),"fr");
+      await navigate(root()+search+"&lang=es"+raw(first));
+      assert.equal(await b.eval("return visitLang"),null);
+      await change("#deck=d-kurd-10");
+      assert.deepStrictEqual((await state()).slice(0,2),["#deck=d-kurd-10","kurd"]);
+      let n=0;
+      for(const lang of ["en","de","es","fr","it","ja","zh-Hans","zh-Hant"]){
+        await b.eval(`setLang("${lang}");return true`);
+        await change("#play=SECRET");
+        const expected=require("../data/i18n/"+lang+".json")["share.invalidReadable"];
+        assert.ok(expected);
+        assert.deepStrictEqual(await b.eval(`const el=document.querySelector(".announce"),r=el.getBoundingClientRect();
+          return [el.textContent,r.width>0&&r.height>0&&r.left>=0&&r.right<=380&&r.bottom<=780&&r.top>=0,
+            el.scrollWidth<=el.clientWidth+1,el.scrollHeight<=el.clientHeight+1]`),[expected,true,true,true],lang);
+        n++;
+      }
+      complete("RPL-B6",n,8);
+    });
+  });
+
   test("Marketplace: a held incoming share prevents stale and new exports until its deck opens", async () => {
     const prepare = async () => {
       await freshLoad();
