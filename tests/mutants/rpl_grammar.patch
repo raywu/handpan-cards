@@ -1,0 +1,14 @@
+# kills: RPL-U2
+# suite: node --test --test-name-pattern RPL-U2 tests/app.test.js
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -13193,7 +13193,7 @@ function readableShare(hash) {
+     if (parts.length !== 2) return null;
+     let key, value;
+     try { [key, value] = parts.map(decodeURIComponent); } catch { return null; }
+-    if (!["ding","rim","layout"].includes(key) || key in input || !value) return null;
++    if (!["ding","rim","layout"].includes(key) || !value) return null;
+     input[key] = value;
+   }
+   if (!input.ding || !input.rim || input.layout !== "standard") return null;

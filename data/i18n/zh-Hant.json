@@ -93,6 +93,7 @@
   "panel.res_101.aria": "手碟入門",
   "panel.about": "關於",
   "panel.explore": "探索音階",
+  "share.invalidReadable": "無法開啟分享的音階。請檢查連結。",
   "share.copied": "已複製連結",
   "share.shared": "已分享連結",
   "share.select": "請選取連結並複製",

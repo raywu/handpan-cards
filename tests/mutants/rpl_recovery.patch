@@ -1,0 +1,14 @@
+# kills: RPL-U4|RPL-B3
+# suite: node --test --test-name-pattern RPL-U4|RPL-B3 tests/app.test.js tests/e2e.test.js
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -20831,7 +20831,7 @@ document.getElementById("saved-temporary-use").onclick=()=>{
+   if(!temporary.ok){savedIssue=temporary;updateSavedStatus();return;}
+   retireSavedAuthority();savedMode="session";applySavedSnapshot(temporary.envelope,temporary.views,"temporary");updateSavedStatus();
+   if (pendingRecoveryShare !== null && location.hash === SHARE_PREFIX + pendingRecoveryShare) {
+-    openShare(pendingRecoveryShare);
++    openShare("6/(D3)_A3_C4_D4_F4_G4_A4_C5/*D+AEOLIAN+8/900cbf");
+   } else {
+     pendingRecoveryShare = null;
+   }
