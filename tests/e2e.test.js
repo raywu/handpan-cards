@@ -576,7 +576,7 @@ function run() {
   };
   const PRACTICE_DISPLAY_MAX = 166;
   const PRACTICE_DISPLAY_FOLLOWS = new Set(["deck-restore", "scale-embed", "backup-open", "listing-image-download",
-    "print-download", "print-paper", "res-explore", "res-handpan-101", "res-note-dots", "about-open", "lang-select", "ftue-replay"]);
+    "print-download", "print-paper", "res-explore", "res-handpan-101", "about-open", "lang-select", "ftue-replay"]);
   async function checkCompactPracticeFold(label, originallyAllowed) {
     const m = await b.eval(`
       const panel = document.getElementById("settings-panel");
@@ -600,29 +600,61 @@ function run() {
         return fullyInPanel && r.width >= 44 && r.height >= 44 &&
           e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
       };
-      const first = ["settings-trigger", "deck-add", "modeA", "modeB", "tier-basic",
+      const first = ["settings-trigger", "deck-add", "res-note-dots", "modeA", "modeB", "tier-basic",
         "tier-intermediate", "tier-advanced", "menu-support"].filter(id => !hit(id));
       const display = section.style.display;
       let suppressed;
-      let suppressedScrolls;
+      let suppressedScrolls, original, originalScrolls;
+      const row = document.getElementById("res-note-dots").parentElement;
+      const practice = document.getElementById("panel-practice-group");
+      const handpan = document.getElementById("res-handpan-101").parentElement;
+      const promoted = panel.querySelectorAll("#res-note-dots").length === 1 &&
+        row.previousElementSibling?.id === "panel-add-row" && row.nextElementSibling === practice &&
+        handpan.nextElementSibling?.querySelector("#about-open") != null;
+      const rowHeight = box(row).height + parseFloat(getComputedStyle(row.parentElement).rowGap);
       try {
         section.style.display = "none";
         suppressed = positions();
         suppressedScrolls = panel.scrollHeight - panel.clientHeight > 1;
+        // Isolate the relocation from Practice display and all other layout changes.
+        if (promoted) {
+          try {
+            handpan.after(row);
+            original = positions();
+            originalScrolls = panel.scrollHeight - panel.clientHeight > 1;
+          } finally {
+            practice.before(row);
+          }
+        }
       } finally {
         section.style.display = display;
         panel.scrollTop = 0;
       }
-      return { actual, suppressed, suppressedScrolls, footprint, first, width: innerWidth, height: innerHeight };
+      return { actual, original, originalScrolls, rowHeight, suppressed, suppressedScrolls, footprint, first, width: innerWidth, height: innerHeight };
     `);
     assert.deepStrictEqual(m.first, [], `${label}: first-open Add, Close, Coffee and modes stay tappable`);
     assert.ok(m.footprint > 0 && m.footprint <= PRACTICE_DISPLAY_MAX,
       `${label}: Practice display footprint ${m.footprint}px exceeds the approved cap`);
     const offscreen = r => r.left < 0 || r.top < 0 || r.right > m.width + 0.5 || r.bottom > m.height + 0.5;
     const mustFit = id => !originallyAllowed(id, m.suppressedScrolls);
-    assert.deepStrictEqual(Object.entries(m.suppressed)
-      .filter(([id, rect]) => mustFit(id) && offscreen(rect)).map(([id]) => id), [],
-    `${label}: an original first-open control moved offscreen independently of Practice display`);
+    assert.ok(m.original && m.rowHeight > 0 && m.rowHeight <= 56, label + ": single promoted row within measured cap");
+    assert.deepStrictEqual(Object.entries(m.original)
+      .filter(([id, rect]) => !originallyAllowed(id, m.originalScrolls) && offscreen(rect)).map(([id]) => id), [],
+    `${label}: an original control moved offscreen without Note Dots promotion or Practice display`);
+    for (const [id, rect] of Object.entries(m.suppressed)) {
+      if (!mustFit(id) || !offscreen(rect)) continue;
+      const before = m.original[id];
+      const shift = rect.bottom - before.bottom;
+      // At 320px portrait the print row follows Scales in the same column.
+      const follows = id === "listing-image-download" ||
+        (m.width <= 426 && (id === "print-download" || id === "print-paper"));
+      assert.ok(follows && !offscreen(before) && rect.top >= 0 && rect.left >= 0 &&
+        rect.right <= m.width + 0.5 && rect.bottom > m.height + 0.5 &&
+        shift > 0 && shift <= m.rowHeight + 0.5 &&
+        Math.abs(rect.top - before.top - shift) <= 0.5 &&
+        Math.abs(rect.left - before.left) <= 0.5 && Math.abs(rect.width - before.width) <= 0.5,
+      `${label}: #${id} moved beyond the measured Note Dots row`);
+    }
     const displaced = Object.entries(m.actual).filter(([id, rect]) => mustFit(id) && offscreen(rect));
     for (const [id, actual] of displaced) {
       const without = m.suppressed[id];
@@ -2749,9 +2781,11 @@ function run() {
     { id: "res-explore", href: "/scales/", label: "Explore scales", row: 0, sameTab: true },
     { id: "res-handpan-101", href: "/handpan-101/", label: "Handpan 101", row: 1,
       aria: "Handpan 101", sameTab: true },
-    { id: "res-note-dots", href: "/dots/", label: "Note Dots", row: 2, sameTab: true },
   ];
-  const RES_IDS = RESOURCES.map((r) => r.id);
+  const NOTE_DOTS = { id: "res-note-dots", href: "/dots/", label: "Note Dots", sameTab: true };
+  const MENU_LINKS = [NOTE_DOTS, ...RESOURCES];
+  const RES_IDS = MENU_LINKS.map((r) => r.id);
+  const RESOURCE_IDS = RESOURCES.map((r) => r.id);
   const RES_IDS_JS = JSON.stringify(RES_IDS);
 
   async function assertDesktopPracticeOverflow(browser, label, exactFitWithoutDisplay) {
@@ -2832,7 +2866,7 @@ function run() {
 
   async function assertSettingsControlDesign() {
     try {
-      for (const [width, height] of [[320, 568], [740, 360], [1366, 900]]) {
+      for (const [width, height] of [[320, 568], [380, 844], [740, 360], [1366, 900]]) {
         await b.setViewport(width, height, width < 1024);
         await freshLoad();
         await openSettingsPanel();
@@ -2840,6 +2874,14 @@ function run() {
           const panel = document.querySelector("#settings-panel");
           const get = id => document.getElementById(id);
           const ids = ["deck-add", "modeA", "modeB"];
+          const dots = get("res-note-dots");
+          const row = dots.parentElement;
+          const rect = dots.getBoundingClientRect();
+          const adjacent = row.previousElementSibling.id === "panel-add-row" && row.nextElementSibling.id === "panel-practice-group";
+          const practiceRow = get("modeA").parentElement.getBoundingClientRect();
+          const promoted = adjacent && rect.width >= 44 && rect.height >= 44 &&
+            Math.abs(rect.width - practiceRow.width) <= 1 && Math.abs(rect.left - practiceRow.left) <= 1 &&
+            dots.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
           const commands = ["listing-image-download", ...${RES_IDS_JS}, "about-open"];
           const look = node => {
             const style = getComputedStyle(node);
@@ -2852,7 +2894,7 @@ function run() {
           });
           const direct = commands.every(id => get(id).getClientRects().length);
           return {
-            aboveFold, direct,
+            aboveFold, direct, promoted,
             order: ["pitch-color-toggle", "listing-image-download", "print-download", "res-explore", "lang-select"].map(id =>
               [...panel.querySelectorAll("button, a, select")].indexOf(get(id))),
             titles: [...ids, ...commands].map(id => get(id).textContent.trim()),
@@ -2863,9 +2905,10 @@ function run() {
         `);
         const size = `${width}x${height}`;
         assert.ok(view.aboveFold, `${size}: Add and Practice modes are reachable without scrolling`);
+        assert.ok(view.promoted, `${size}: Note Dots is the full-width reachable row between Add and Practice`);
         assert.ok(view.direct, `${size}: secondary tools remain directly visible`);
         assert.deepStrictEqual(view.titles, ["+ Add a scale", "Name → notes", "Notes → name",
-          "Download image", "Explore scales", "Handpan 101", "Note Dots", "About"], size);
+          "Download image", "Note Dots", "Explore scales", "Handpan 101", "About"], size);
         assert.deepStrictEqual(view.roles, ["BUTTON", "A", "A", "A", "BUTTON"], size);
         assert.deepStrictEqual(view.styles, [view.styles[0], view.styles[0], view.styles[0], view.styles[0]], size);
         assert.strictEqual(view.imageTransform, "none", size);
@@ -2920,8 +2963,9 @@ function run() {
       assert.ok(ids.includes("modeB"), `Tab never reached #modeB: ${JSON.stringify(seen)}`);
       assert.ok(ids.includes("deck-add"),
         `Tab never reached + ADD A SCALE: ${JSON.stringify(seen)}`);
-      // Eng review amendment 1: the Resources links join panelStops()
-      // after the print controls, so a forward Tab cycle must reach all five.
+      assert.deepStrictEqual(ids.slice(ids.indexOf("deck-add"), ids.indexOf("deck-add") + 4),
+        ["deck-add", "res-note-dots", "modeA", "modeB"], "Tab follows the promoted Note Dots row");
+      // Every menu link must remain reachable.
       for (const id of RES_IDS) {
         assert.ok(ids.includes(id), `Tab never reached #${id}: ${JSON.stringify(seen)}`);
       }
@@ -3370,7 +3414,7 @@ function run() {
    * amendments 1-7)
    * ---------------------------------------------------------------- */
 
-  test("the settings panel has exactly one Resources group with its three same-tab links and ABOUT, each alone in a row", async () => {
+  test("the settings panel has exactly one Resources group with its two same-tab links and ABOUT, each alone in a row", async () => {
     await freshLoad();
     await openSettingsPanel();
     const m = await b.eval(`
@@ -3393,7 +3437,7 @@ function run() {
       };
     `);
     assert.strictEqual(m.headingCount, 1, "expected exactly one Resources heading");
-    assert.deepStrictEqual(m.rowSizes, [1, 1, 1, 0], "three link rows, then the ABOUT row");
+    assert.deepStrictEqual(m.rowSizes, [1, 1, 0], "two link rows, then the ABOUT row");
     assert.strictEqual(m.links.length, RESOURCES.length, `unexpected Resources inventory: ${JSON.stringify(m.links)}`);
     m.links.forEach((link, i) => {
       const expected = RESOURCES[i];
@@ -3617,7 +3661,7 @@ function run() {
           front: document.getElementById("front").textContent,
         };`);
 
-        for (const r of RESOURCES) {
+        for (const r of MENU_LINKS) {
           await b.eval(`document.getElementById(${JSON.stringify(r.id)}).scrollIntoView({block:"nearest", inline:"nearest"});
             window.__resActivations = []; return true;`);
           await b.click(`#${r.id}`);
@@ -8645,8 +8689,8 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
             await rb.waitFor(`document.getElementById("settings-panel").hidden === true`, { label: `close at ${w}x${h}` });
             return ids;
           };
-          const shape = (ids) => ids.map((id) => (id.startsWith("res-") ? "res" : id)).filter((id, i, a) => id !== "res" || a[i - 1] !== "res");
-          const head = ["settings-trigger", "deck-add", "modeA", "modeB", "tier-basic", "tier-intermediate", "tier-advanced", "seq-source-link", "pitch-color-toggle"];
+          const shape = (ids) => ids.map((id) => (RESOURCE_IDS.includes(id) ? "res" : id)).filter((id, i, a) => id !== "res" || a[i - 1] !== "res");
+          const head = ["settings-trigger", "deck-add", "res-note-dots", "modeA", "modeB", "tier-basic", "tier-intermediate", "tier-advanced", "seq-source-link", "pitch-color-toggle"];
           for (const [w, h] of [[844, 390], [800, 340]]) {
             const ids = await stopsAt(w, h);
             assert.deepStrictEqual(shape(ids), [...head, "deck-restore", "scale-embed", "backup-open", "listing-image-download", "print-download", "print-paper", "res", "about-open", "ftue-replay", "lang-select", "menu-support"], `${w}x${h}: ${JSON.stringify(ids)}`);
@@ -8964,10 +9008,10 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
 
     // D2 re-plan step 4 (owner's five-button design, §4.2a): five mutually
     // exclusive practice buttons. There is no #modeS and no disabled state.
-    const FLASH_STOPS = ["settings-trigger", "deck-add", "modeA", "modeB", "tier-basic", "tier-intermediate",
-      "tier-advanced", "pitch-color-toggle", "scale-embed", "backup-open", "listing-image-download", "print-download", "print-paper", ...RES_IDS,
+    const FLASH_STOPS = ["settings-trigger", "deck-add", "res-note-dots", "modeA", "modeB", "tier-basic", "tier-intermediate",
+      "tier-advanced", "pitch-color-toggle", "scale-embed", "backup-open", "listing-image-download", "print-download", "print-paper", ...RESOURCE_IDS,
       "about-open", "ftue-replay", "lang-select", "menu-support"];
-    const PROG_STOPS = [...FLASH_STOPS.slice(0, 7), "seq-source-link", ...FLASH_STOPS.slice(7)];
+    const PROG_STOPS = [...FLASH_STOPS.slice(0, 8), "seq-source-link", ...FLASH_STOPS.slice(8)];
     const MODAL_VIEWPORTS = [[320, 568, true], [768, 1024, true], [568, 320, true], [683, 330, true], [844, 390, true]];
     const pressedFive = () => b.eval(`return ["modeA", "modeB", "tier-basic", "tier-intermediate", "tier-advanced"]
       .map(id => { const el = document.getElementById(id);
@@ -9198,7 +9242,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
         const lines = (el) => { const r = document.createRange(); r.selectNodeContents(el);
           return new Set([...r.getClientRects()].map((k) => Math.round(k.top))).size; };
         const second = document.getElementById("panel-prog-heading");
-        const modebar = document.querySelector("#settings-panel .modebar"), tierbar = document.querySelector("#settings-panel .tierbar");
+        const modebar = document.querySelector("#panel-practice-group > .modebar"), tierbar = document.querySelector("#settings-panel .tierbar");
         return {
           texts: hs.map((h) => h.textContent.trim()), tags: hs.map((h) => h.tagName),
           lines: hs.map(lines), same: hs.map((h) => style(h) === style(scales)),
@@ -12922,11 +12966,11 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
 
           const scales = [...(reset ? ["deck-restore"] : []), "scale-embed", "backup-open", "listing-image-download"];
           const print = ["print-download", "print-paper"];
-          const order = ["settings-trigger", ...(account ? ["sync-open"] : []), "deck-add",
+          const order = ["settings-trigger", ...(account ? ["sync-open"] : []), "deck-add", "res-note-dots",
             "modeA", "modeB", "tier-basic", "tier-intermediate", "tier-advanced",
             ...(mode === "S" ? ["seq-source-link"] : []), "pitch-color-toggle",
             ...scales, ...print,
-            ...RES_IDS, "about-open", "ftue-replay", "lang-select", "menu-support"];
+            ...RESOURCE_IDS, "about-open", "ftue-replay", "lang-select", "menu-support"];
           const directions = [[false, [...order.slice(1), order[0]]], [true, [...order.slice(1).reverse(), order[0]]]];
           let scrolled = false;
           for (const [reverse, stops] of directions) {
