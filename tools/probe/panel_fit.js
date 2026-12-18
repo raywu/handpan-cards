@@ -132,6 +132,22 @@ function lsAllowance(w, h, m) {
   return m === "S" && w >= 740 && h >= 300 && h < 360 ? LS_S_ALLOWANCE_PX : 0;
 }
 
+// The first move of the existing Note Dots row from Resources to the Practice
+// column changes available layout height. The actual row-plus-gap footprint
+// peaks at 56px (44px row + 12px sidebar gap) across both fonts and en/de edges.
+const NOTE_DOTS_RELOCATION_CAP = 56;
+function noteDotsRelocationGrowth(base, cand) {
+  const row = cand.noteDotsRow;
+  const old = base.controls["res-note-dots"];
+  const promoted = cand.controls["res-note-dots"];
+  if (base.noteDotsRow?.slot !== "resources" || row?.slot !== "promoted" ||
+      !old?.rendered || !promoted?.rendered || promoted.disabled || !row.reachable ||
+      !(row.footprint > 0 && row.footprint <= NOTE_DOTS_RELOCATION_CAP) ||
+      !(row.neededAtResources > 0 && Number.isFinite(row.neededAtResources))) return 0;
+  const growth = cand.needed - row.neededAtResources;
+  return growth > 0 && growth <= row.footprint ? growth : 0;
+}
+
 const REAL_FACES = [["Marcellus", "400"], ["Bitter", "400"], ["Bitter", "700"],
   ["Nunito Sans", "400"], ["Nunito Sans", "600"]];
 
@@ -172,7 +188,8 @@ function judgeCell({ base: b, cand: c, refRendered, od8FailBaseOverflow = OD8_FA
   const replayGrowth = replay ? Math.max(0, Math.min(c.needed - replay.neededWithout, replay.footprint)) : 0;
 
   // 1 fit
-  if (c.needed > Math.max(b.needed + allowance + footerGridAllowance + resA + aboutA + langA + backupA + pitchGrowth + listingGrowth + replayGrowth, avail) + FIT_TOL) {
+  const noteDotsGrowth = noteDotsRelocationGrowth(b, c);
+  if (c.needed > Math.max(b.needed + allowance + footerGridAllowance + resA + aboutA + langA + backupA + pitchGrowth + listingGrowth + replayGrowth + noteDotsGrowth, avail) + FIT_TOL) {
     out.rule1.fail.push(offender(id, `${c.needed.toFixed(1)} / ${b.needed.toFixed(1)} / ${avail.toFixed(1)}`));
   }
 
@@ -586,10 +603,47 @@ const MEASURE_SRC = `
         panel.scrollTop = 0;
       }
     }
+    // Measure the live row and its original slot in the *same* candidate
+    // cell. Restoring the row to Resources leaves any other candidate
+    // layout changes in place, so they cannot borrow relocation credit.
+    const measureNoteDotsRow = () => {
+      const matches = panel.querySelectorAll("#res-note-dots");
+      if (matches.length !== 1) return null;
+      const link = matches[0], row = link.parentElement;
+      const add = document.getElementById("panel-add-row");
+      const practice = document.getElementById("panel-practice-group");
+      const handpanRow = document.getElementById("res-handpan-101")?.parentElement;
+      const aboutRow = document.getElementById("about-open")?.parentElement;
+      if (!link.matches("a.mode") || row.className !== "modebar" || row.childElementCount !== 1 ||
+          !rendered(link) || !handpanRow || !aboutRow) return null;
+      if (handpanRow.nextElementSibling === row && row.nextElementSibling === aboutRow) return { slot: "resources" };
+      if (row.previousElementSibling !== add || row.nextElementSibling !== practice ||
+          handpanRow.nextElementSibling !== aboutRow) return null;
+      const style = getComputedStyle(row);
+      const footprint = row.getBoundingClientRect().height +
+        parseFloat(style.marginBlockStart) + parseFloat(style.marginBlockEnd) +
+        (parseFloat(getComputedStyle(row.parentElement).rowGap) || 0);
+      link.scrollIntoView({ block: "nearest", behavior: "instant" });
+      const r = link.getBoundingClientRect(), scrollport = panel.getBoundingClientRect();
+      const practiceRow = document.getElementById("modeA").parentElement.getBoundingClientRect();
+      const reachable = r.width >= 44 && r.height >= 44 && r.top >= scrollport.top &&
+        r.bottom <= scrollport.bottom + 0.5 && Math.abs(r.width - practiceRow.width) <= 1 &&
+        Math.abs(r.left - practiceRow.left) <= 1 &&
+        link.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      panel.scrollTop = 0;
+      try {
+        handpanRow.after(row);
+        return { slot: "promoted", footprint, reachable, neededAtResources: naturalHeight() };
+      } finally {
+        practice.before(row);
+        panel.scrollTop = 0;
+      }
+    };
+    const noteDotsRow = measureNoteDotsRow();
     const stops = panelStops().map((el) => ({ key: keyOf(el), disabled: !!el.disabled, rendered: el.getClientRects().length > 0 }));
     const de = document.documentElement;
     return {
-      needed, avail: panel.clientHeight, footerPresent: !!support, footerHeight, footerHit, footerGrid, scrollHeight: panel.scrollHeight, modal, controls, stops, pitchDisplay, listingImage, replayRow,
+      needed, avail: panel.clientHeight, footerPresent: !!support, footerHeight, footerHit, footerGrid, scrollHeight: panel.scrollHeight, modal, controls, stops, pitchDisplay, listingImage, replayRow, noteDotsRow,
       gutter: panel.offsetWidth - panel.clientWidth - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth),
       overflowX: { panel: panel.scrollWidth - panel.clientWidth, doc: de.scrollWidth - de.clientWidth },
     };
