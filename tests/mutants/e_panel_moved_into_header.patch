@@ -4,7 +4,7 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -1628,6 +1628,113 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
+@@ -1627,6 +1627,113 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
    <nav class="decks" id="decks"></nav>
    <p id="saved-status" role="status" hidden></p>
    <button type="button" id="saved-temporary-use" class="mode" hidden>USE THIS TAB TEMPORARILY</button>
@@ -15,6 +15,9 @@ diff --git a/index.html b/index.html
 +  <button class="mode" type="button" id="sync-open" aria-haspopup="dialog" hidden><span id="sync-entry-main">Sign in</span><span id="sync-entry-sub" aria-hidden="true">Save your scales</span><span id="sync-entry-err" aria-hidden="true" hidden>Not saved to account</span></button>
 +  <div class="panel-group" id="panel-add-row">
 +    <button class="mode" type="button" id="deck-add" aria-haspopup="dialog">+ Add a scale</button>
++  </div>
++  <div class="modebar">
++    <a class="mode" id="res-note-dots" href="/dots/">Note Dots</a>
 +  </div>
 +  <div class="panel-group" id="panel-practice-group">
 +    <h3 class="panel-heading">Flash cards</h3>
@@ -96,9 +99,6 @@ diff --git a/index.html b/index.html
 +         aria-label="Handpan 101">Handpan 101</a>
 +    </div>
 +    <div class="modebar">
-+      <a class="mode" id="res-note-dots" href="/dots/">Note Dots</a>
-+    </div>
-+    <div class="modebar">
 +      <button class="mode" type="button" id="about-open" aria-haspopup="dialog">About</button>
 +    </div>
 +    <button class="mode" id="ftue-replay" type="button" hidden></button>
@@ -118,7 +118,7 @@ diff --git a/index.html b/index.html
  </header>
 
  <div id="fullscreen-bar" hidden><button class="mode" type="button" id="fullscreen-exit">Exit full screen</button></div>
-@@ -1840,113 +1947,7 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
+@@ -1839,113 +1946,7 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
       below-breakpoint, modal presentation. At >=1024x700 the trigger that
       calls openPanel() is display:none, so the panel never gains them and
       the static sidebar is correctly plain, non-modal markup. -->
@@ -129,6 +129,9 @@ diff --git a/index.html b/index.html
 -  <button class="mode" type="button" id="sync-open" aria-haspopup="dialog" hidden><span id="sync-entry-main">Sign in</span><span id="sync-entry-sub" aria-hidden="true">Save your scales</span><span id="sync-entry-err" aria-hidden="true" hidden>Not saved to account</span></button>
 -  <div class="panel-group" id="panel-add-row">
 -    <button class="mode" type="button" id="deck-add" aria-haspopup="dialog">+ Add a scale</button>
+-  </div>
+-  <div class="modebar">
+-    <a class="mode" id="res-note-dots" href="/dots/">Note Dots</a>
 -  </div>
 -  <div class="panel-group" id="panel-practice-group">
 -    <h3 class="panel-heading">Flash cards</h3>
@@ -208,9 +211,6 @@ diff --git a/index.html b/index.html
 -      <a class="mode" id="res-handpan-101"
 -         href="/handpan-101/"
 -         aria-label="Handpan 101">Handpan 101</a>
--    </div>
--    <div class="modebar">
--      <a class="mode" id="res-note-dots" href="/dots/">Note Dots</a>
 -    </div>
 -    <div class="modebar">
 -      <button class="mode" type="button" id="about-open" aria-haspopup="dialog">About</button>
