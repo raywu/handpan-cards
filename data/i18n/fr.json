@@ -472,7 +472,7 @@
   "note_dots.save": "Enregistrer mes choix",
   "note_dots.saving": "Enregistrement de vos choix…",
   "note_dots.resend": "Renvoyer le code",
-  "note_dots.conflict": "Vos choix ont été modifiés dans une autre session. Vérifiez les choix enregistrés et réessayez.",
+  "note_dots.conflict": "Vos choix ont changé. Vérifiez les choix enregistrés et réessayez.",
   "note_dots.resend_later": "Patientez avant de demander un autre code.",
   "note_dots.signed_in": "Connecté avec {0}",
   "note_dots.joined": "Vous êtes sur la liste d’attente pour {0}.",
