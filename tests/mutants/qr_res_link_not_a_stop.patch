@@ -4,8 +4,8 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -21202,7 +21202,7 @@ function panelStops() {
-           document.getElementById("modeA"), document.getElementById("modeB"),
+@@ -21222,7 +21222,7 @@ function panelStops() {
+           document.getElementById("res-note-dots"), document.getElementById("modeA"), document.getElementById("modeB"),
            document.getElementById("tier-basic"), document.getElementById("tier-intermediate"),
            document.getElementById("tier-advanced"), document.getElementById("seq-source-link"), pitchColorToggle,
 -          ...scales, ...prints, ...res, ftueReplay, lang, document.getElementById("menu-support")]
