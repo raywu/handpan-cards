@@ -11,6 +11,6 @@ diff --git a/index.html b/index.html
          (wanted.indexOf("custom:")===0 || savedState?.hidden.includes(wanted)))
 -      say(t("boot.gone",{name:deck().name}),"warn");
 +      say("That deck is gone. Showing "+deck().name+".","warn");
+     if (bootRoute.startsWith(PLAY_PREFIX) && !announce.textContent) say(t("share.invalidReadable"), "err");
      booted=true;bootStored=null;
      paintScaleEmbed();
-     if(incomingAdd && savedMode!=="protected")openScaleSheet(desktopMQ.matches ? addChip : settingsTrigger, "link");

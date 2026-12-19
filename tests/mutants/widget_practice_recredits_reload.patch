@@ -3,10 +3,10 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -22041,7 +22041,6 @@ function consumeWidgetCampaign() {
-   const campaign = widgetCampaign(entryUrl);
-   if (!campaign) return null;
-   for (const key of WIDGET_CAMPAIGN_FIELDS) entryUrl.searchParams.delete(key);
+@@ -22135,7 +22135,6 @@ function consumeWidgetCampaign() {
+   // Only the original arrival can earn attribution, including D Kurd.
+   if (!campaign && !(originalEntryHash.startsWith(PLAY_PREFIX) && readableCampaign(entryUrl))) return null;
+   clearWidgetCampaign(entryUrl);
 -  history.replaceState(history.state, "", entryUrl.pathname + entryUrl.search + entryUrl.hash);
    return campaign;
  }

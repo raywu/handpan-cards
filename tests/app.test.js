@@ -9915,12 +9915,12 @@ describe("I18N", () => {
       "country_unchanged", "country_verified", "country_reselect", "country_update",
       "country_featured", "country_more",
     ].map(key => "note_dots." + key);
-    const postBaselineKeys = [...savedKeys, ...addedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys, ...embedKeys, ...listingImageKeys, ...noteDotsKeys];
+    const postBaselineKeys = [...savedKeys, ...addedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys, ...embedKeys, ...listingImageKeys, ...noteDotsKeys, "share.invalidReadable"];
     assert.strictEqual(Object.keys(en).length,
       contract.keyCount + postBaselineKeys.length - retiredKeys.length - removedLegacyKeys.length,
       "frozen base plus approved additions and restorations, less retired keys");
     for (const key of restoredFieldKeys) assert.ok(Object.hasOwn(en, key), key + " is a restored field message");
-    for (const key of [...savedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys, ...embedKeys, ...listingImageKeys, ...noteDotsKeys])
+    for (const key of [...savedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys, ...embedKeys, ...listingImageKeys, ...noteDotsKeys, "share.invalidReadable"])
       assert.strictEqual(typeof en[key], "string", key + " is a required scalar message");
     const baseKeys = Object.keys(en).filter(key => !postBaselineKeys.includes(key)).concat(retiredKeys,
       removedLegacyKeys.filter(key => !postBaselineKeys.includes(key)));
@@ -15578,5 +15578,220 @@ describe("add-scale pill: first child of the strip", () => {
     assert.ok(/#strip-add\{display:none\}/.test(printBlock.slice(0, printBlock.indexOf("</style>"))), "print hides the pill");
     assert.ok(/#strip-add \+ \*\{margin-left:auto\}/.test(printBlock.slice(0, printBlock.indexOf("</style>"))), "print compensates the hidden pill's auto margin");
     assert.ok(/:lang\(ja\)[^{]*#strip-add/.test(html) && /:lang\(zh-Hant\)[^{]*#strip-add/.test(html) && /:lang\(zh-Hans\)[^{]*#strip-add/.test(html), "CJK font rules list #strip-add");
+  });
+});
+
+describe("Readable Practice links", () => {
+  const [first, sharp] = require("./fixtures/readable_play_links.json").cases;
+  const base = "https://example.test/";
+  const raw = c => "#play=" + c.query;
+  const canonical = c => new URL(c.location).hash;
+  const invalid = "Could not open this shared scale. Check its link.";
+  const recovery = {"hpfc.saved-scales.v1":"{malformed"};
+  const complete = (name, count, expected) => {
+    assert.equal(count, expected);
+    console.log(name, "subcases", count);
+  };
+
+  test("RPL-U1 exact canonical replay, frozen inventory and pure conversion", () => {
+    // SHA256 of ordered [name, suffix, members, roots] on Main 7e3279d1, before edits.
+    const inventory = ["de75d795ad0d97fd0b10e479299380b8c0d04e1b0cbe0b9dc57ba9dc25a784b8",
+      "df1128b7b092b1f724b7228fc713dc2e7fcbba84c3bbf503eeb90422310fded3"];
+    let count = 0;
+    for (const c of [first, sharp]) {
+      const app = boot({href:base + raw(c)});
+      assert.equal(app.location.hash, canonical(c));
+      const d = app.currentDeck();
+      assert.deepStrictEqual(JSON.parse(JSON.stringify(d.chords)),
+        JSON.parse(JSON.stringify(boot({href:c.location}).currentDeck().chords)));
+      assert.deepStrictEqual(JSON.parse(JSON.stringify(Object.values(d.fields).map(
+        ([n,o,m,z,a]) => [n+o,m,z,a]))), c.fields);
+      assert.equal(d.chords.length, c.count);
+      assert.equal(require("node:crypto").createHash("sha256").update(JSON.stringify(
+        d.chords.map(x => [x.main,x.sup,x.fields,x.roots]))).digest("hex"), inventory[count]);
+      const state = () => JSON.stringify([app.store, app.location.href, app.history.calls, app.get("[selection,savedState]")]);
+      const before = state();
+      for (let i=0; i<2; i++) assert.equal(app.get("readableShare("+JSON.stringify(raw(c))+")"),canonical(c));
+      assert.equal(state(),before);
+      count++;
+    }
+    complete("RPL-U1",count,2);
+  });
+
+  test("RPL-U2 malformed or unplayable input cannot mutate a collection", async () => {
+    const q = first.query;
+    const bad = [q.split("&layout")[0], q+"&ding=D3", q+"&%64ing=D3", q+"&name=SECRET",
+      q.replace("D3",""), q+"&", q+"%", sharp.query.replace("%23","%2523"), sharp.query.replace("%23","#"),
+      q.replace("A3","A3%26"), q+"=", q.replace("standard","custom"), q.replace("D3","D33"),
+      q.replace("D3","D 3"),q.replace("D3","D%203"),q.replace("A3,C4","C4,A3"),
+      q.replace("A3","A%233,Bb3"), q.replace("A3","D3"), q+"x".repeat(512),
+      q.replace("A3","A3,".repeat(21)+"A3"), q.replace("C5","B%239"), q.replace("A3","A2"),
+      "ding=C3&rim=G3&layout=standard", ...["%0D","%0A","%09","%E2%80%A8","%E2%80%A9","+","%2F"].map(s=>q.replace("C5","C5"+s))];
+    const app = await durableBoot({href:base});
+    const before = savedRaw(app);
+    assert.ok(before);
+    let count=0;
+    for(const input of bad){
+      app.run('say("waiting")');
+      await hashChange(app,"#play="+input);
+      assert.equal(app.announcer().textContent,invalid,input);
+      assert.equal(app.location.hash,"#deck=d-kurd-10");
+      assert.equal(app.get("selection.id"),"kurd");
+      assert.equal(app.get("savedState.entries.length"),0);
+      assert.equal(savedRaw(app),before);
+      count++;
+    }
+    for(const comma of ["%2C","%2c"]){
+      await hashChange(app,raw(sharp).replaceAll(",",comma));
+      assert.equal(app.location.hash,canonical(sharp));
+      count++;
+    }
+    complete("RPL-U2",count,32);
+  });
+
+  test("RPL-U3 early classification preserves path, locale, state and warning priority", async () => {
+    const search="?keep=one&lang=de&entry=custom-scale-guide";
+    let count=0;
+    for(const [suffix,lang,stored] of [["","de"],["","fr","fr"],["&lang=it","en"],["&entry=custom-scale-guide","en"]]){
+      const app=await durableBoot({languages:["en"],href:base+search+suffix+raw(first),storage:{hpfc:JSON.stringify({lang:stored})}});
+      assert.equal(app.get("ftueEntryHash"),canonical(first));
+      assert.equal(app.get("entryUrl.href"),base+search+suffix+canonical(first));
+      assert.equal(app.get("uiLang()"),lang);
+      assert.equal(app.history.calls.filter(x=>x.type==="push").length,0);
+      app.history.state={test:7};
+      await hashChange(app,raw(sharp));
+      assert.equal(app.history.state.test,7);
+      count++;
+    }
+    const refused=await durableBoot({href:base+"#play=bad"});
+    assert.equal(refused.announcer().textContent,invalid);
+    assert.ok(!refused.get("store.walkthroughShown"));
+    count++;
+    const warned=await durableBoot({href:base+"#play=bad",storage:recovery});
+    assert.equal(warned.get("savedMode"),"protected");
+    assert.equal(warned.els["saved-status"].textContent,warned.get('t("saved.recovery")'));
+    count++;
+    const gone=await durableBoot({href:base+"#play=bad",storage:{hpfc:JSON.stringify({deck:"pygmy",hidden:["pygmy"]})}});
+    assert.match(gone.announcer().textContent,/That scale is gone/);
+    count++;
+    complete("RPL-U3",count,7);
+  });
+
+  test("RPL-U4 protected import belongs only to the latest destination",async()=>{
+    let count=0;
+    for(const depart of [false,true]){
+      const app=await durableBoot({href:base+raw(first),storage:recovery});
+      assert.equal(app.location.hash,canonical(first));
+      await hashChange(app,raw(sharp));
+      assert.equal(app.get("pendingRecoveryShare"),canonical(sharp).slice(3));
+      if(depart)await hashChange(app,"#deck=f-low-pygmy-18");
+      app.els["saved-temporary-use"].click();
+      assert.equal(app.location.hash,depart?"#deck=f-low-pygmy-18":canonical(sharp));
+      assert.equal(app.get("savedState.entries.length"),depart?0:1);
+      assert.equal(app.store["hpfc.saved-scales.v1"],"{malformed");
+      count++;
+    }
+    complete("RPL-U4",count,2);
+  });
+
+  test("RPL-U5 eligible analytics sees only a sanitized page and one new share",async()=>{
+    let count=0;
+    const options={html:withGaId("G-TEST123456"),webdriver:false};
+    const tags="?utm_campaign=embed_widget&utm_source=maker.example&utm_content=custom-layout&keep=one&keep=two";
+    const open=(hash,origin)=>durableBoot({...options,href:base+tags+hash,...(origin?{origin}:{})});
+    const check=(app,n,tagged)=>{
+      const rows=JSON.parse(JSON.stringify(Array.from(app.get("window.dataLayer"))));
+      const config=rows.find(row=>row[0]==="config")[2];
+      assert.equal(config.page_location,base);
+      assert.equal(config.campaign_name,tagged?"embed_widget":undefined);
+      assert.doesNotMatch(JSON.stringify(rows),/play=|#s=|ding=|Cs4|D3|IONIAN|SECRET|custom:|9c00f3/);
+      assert.deepStrictEqual(rows.filter(r=>r[1]==="share_open").map(r=>r[2]),Array(n).fill({}));
+      count++;
+    };
+    const app=await open(raw(sharp));
+    check(app,1,false);
+    const reload=app=>durableBoot({...options,origin:app.fixtureOrigin,href:app.location.href});
+    check(await reload(app),0,false);
+    assert.equal(app.location.search,"?keep=one&keep=two");
+    const warm=await open("#deck=d-kurd-10");
+    await hashChange(warm,raw(sharp));
+    check(await reload(warm),0,false);
+    assert.equal(warm.location.search,"?keep=one&keep=two");
+    await hashChange(app,raw(sharp));
+    await hashChange(app,"#play=SECRET");
+    check(app,1,false);
+    check(await open(raw(sharp),app.fixtureOrigin),0,false);
+    check(await open(canonical(sharp)),1,true);
+    check(await open("#play=SECRET"),0,false);
+    for(const incoming of ["#play=SECRET","#play=ding=C3&rim=G3&layout=standard"]){
+      const refused=await open(incoming,app.fixtureOrigin);
+      check(refused,0,false);
+      assert.equal(refused.location.hash,canonical(sharp));
+      check(await reload(refused),0,false);
+      assert.equal(refused.location.search,"?keep=one&keep=two");
+      // Model a stale tagged history entry in the selected scale's tab.
+      refused.run("history.replaceState(history.state,'',"+JSON.stringify(tags+canonical(sharp))+")");
+      await hashChange(refused,incoming);
+      assert.equal(refused.location.hash,canonical(sharp));
+      check(await reload(refused),0,false);
+      assert.equal(refused.location.search,"?keep=one&keep=two");
+    }
+    complete("RPL-U5",count,13);
+  });
+
+  test("RPL-U6 pending snapshot and image cannot overtake queued destinations",async()=>{
+    let count=0;
+    const app=await durableBoot();
+    app.run(`openPanel();listingImageSetting.getClientRects=()=>[{}];
+      globalThis.downloads=0;composeListingImage=()=>new Promise(r=>globalThis.finishImage=r);
+      globalThis.imports=[];const originalImport=openShare;
+      openShare=(code,...rest)=>{imports.push(code);return originalImport(code,...rest)};
+      const originalCommit=commitSaved;
+      commitSaved=(cmd,opt)=>cmd.type==="import"&&!globalThis.releaseImport?
+        new Promise(resolve=>globalThis.releaseImport=()=>resolve(originalCommit(cmd,opt))):originalCommit(cmd,opt)`);
+    app.els["listing-image-download"].dispatchEvent({type:"click",isTrusted:true});
+    assert.ok(app.get("ownsListingImage(listingImageState)"));
+    app.location.hash=raw(first);
+    assert.equal(app.get("listingRoutePending()"),true);
+    assert.equal(app.get("ownsListingImage(listingImageState)"),false);
+    app.run("finishImage(null); savedSnapshotListener({previous:savedState})");
+    assert.equal(app.location.hash,raw(first));
+    count++;
+    app.hashchange(raw(first),{force:true});
+    await app.waitFor("typeof releaseImport==='function'");
+    const pending=app.get("listingShareImport");
+    assert.ok(pending);
+    await hashChange(app,raw(sharp));
+    app.run("releaseImport()");
+    await app.waitFor("savedState.entries.length===2");
+    assert.equal(app.location.hash,canonical(sharp));
+    assert.equal(app.currentDeck().chords.length,49);
+    assert.deepStrictEqual(Array.from(app.get("imports")),[first,sharp].map(c=>canonical(c).slice(3)));
+    count++;
+    // A later destination can arrive while the original boot is still
+    // loading its database or awaiting the first durable import.
+    for(const held of [false,true]){
+      const cold=boot({href:base+raw(first),origin:require("./helpers/sandbox.js").createOrigin(),
+        indexedDB:true,broadcastChannel:true,locks:true,isSecureContext:true});
+      cold.run(`globalThis.calls=[];const commit=commitSaved;
+        commitSaved=(cmd,opt)=>{
+          if(cmd.type!=="import")return commit(cmd,opt);
+          calls.push(location.hash);
+          if(${held}&&calls.length===1)return new Promise(resolve=>globalThis.releaseBootImport=()=>resolve(commit(cmd,opt)));
+          return commit(cmd,opt);
+        }`);
+      if(held)await cold.waitFor("typeof releaseBootImport==='function'");
+      cold.hashchange(raw(sharp));
+      if(held){
+        await cold.waitFor("!listingShareImport");
+        cold.run("releaseBootImport()");
+      }
+      await cold.waitFor("booted");
+      assert.equal(cold.location.hash,canonical(sharp));
+      assert.equal(cold.currentDeck().chords.length,49);
+      assert.deepStrictEqual(Array.from(cold.get("calls")),(held?[first,sharp]:[sharp]).map(canonical));
+      count++;
+    }
+    complete("RPL-U6",count,4);
   });
 });

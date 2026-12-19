@@ -1,0 +1,14 @@
+# kills: RPL-U1 exact canonical replay, frozen inventory and pure conversion
+# suite: node --test --test-name-pattern ^RPL-U1. tests/app.test.js
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -13209,7 +13209,7 @@ function readableShare(hash) {
+   }
+   const matches = fields => Object.keys(fields).length === pitches.length &&
+     pitches.every((midi, i) => fields[i]?.[2] === midi && fields[i][3] === (i ? "rim" : "ding"));
+-  const built = HPE.select.materialize("(" + input.ding + ") " + rim.join(" "), {});
++  const built = HPE.select.materialize("(" + input.ding + ") " + rim.slice(0,-1).join(" "), {});
+   if (!built.ok) return null;
+   const {fields, options, geom, chords} = built.value;
+   if (!chords.length || geom.place || !matches(fields) ||

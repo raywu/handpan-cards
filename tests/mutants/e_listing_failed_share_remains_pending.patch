@@ -4,9 +4,9 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -15059,7 +15059,6 @@ const listingRoutePending = () => {
-   const hash = location.hash;
+@@ -15046,7 +15046,6 @@ const listingRoutePending = () => {
    if (hash === lastAcknowledgedRouteHash) return false;
+   if (hash.startsWith(PLAY_PREFIX)) return true;
    if (hash.startsWith(SHARE_PREFIX)) {
 -    if (listingSettledShareOwned() && !listingSettledShare.publication) return false;
      const current = routeFor(selectedDeck());
