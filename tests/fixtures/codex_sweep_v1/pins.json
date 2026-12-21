@@ -1,0 +1,22 @@
+{
+  "root": "c0e1cddf601e8f7ce72c9f235527a2752bf284d510739e1586d2b3fcff71003a",
+  "ledger_sha": "cdd09c1be2585e64236306fd49148deab576b1866f7f3a1ad16d6b00274341ba",
+  "snapshot_sha": "d572af2144dea0af4d6f155fa0ba2e0e553f7386bc3bab56b27d04776bd133bd",
+  "deliveries": [
+    "b5a181da86acf684a63008d4e30bc4b53e9620c32b13878ac032b59736e16da2",
+    "bcaabb5d42bdeea2ed601825cc6df3288258d99588333d97a75647538302d8cd",
+    "a40fe2c47dbb5e20bf154ab612d7bb9e6a7df0e399abf941c264dd84e223e587",
+    "551c56b9dc8bdc5898dc00a309b2dbaa5788f096576741de3c0e292fb20ee1cc",
+    "4a8f8708c04638ff320ce05e58cd30cffaec68ecb4319ecc9e0c4405ad73e43f"
+  ],
+  "action": "02488116dd977d9f04f4800dd6e3a3dc5ffbf10151dc936df05fae5d515f9eb9",
+  "retry": {
+    "repo": "raywu/handpan-cards",
+    "action": "labels",
+    "target": "sample/labels",
+    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "review": null,
+    "retry_of": "02488116dd977d9f04f4800dd6e3a3dc5ffbf10151dc936df05fae5d515f9eb9"
+  },
+  "retry_digest": "c5886fcd050c6725ec943e63df5f649effe3f7fe90a0e69093a002a221f123b7"
+}

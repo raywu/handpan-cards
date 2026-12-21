@@ -1,0 +1,419 @@
+[
+  {
+    "name": "covered",
+    "base": "snapshot",
+    "edits": [],
+    "exit": 0,
+    "due": 0
+  },
+  {
+    "name": "dispatch",
+    "base": "ready",
+    "edits": [],
+    "exit": 1,
+    "due": 0
+  },
+  {
+    "name": "missing",
+    "base": "snapshot",
+    "edits": [
+      [
+        "decisions.4"
+      ]
+    ],
+    "exit": 1,
+    "due": 1
+  },
+  {
+    "name": "interrupted",
+    "base": "snapshot",
+    "edits": [
+      [
+        "decisions.4"
+      ],
+      [
+        "decisions.3"
+      ]
+    ],
+    "exit": 1,
+    "due": 2
+  },
+  {
+    "name": "accepted_only",
+    "base": "snapshot",
+    "edits": [
+      [
+        "decisions.4.receipt",
+        null
+      ],
+      [
+        "decisions.4.attempt",
+        "uncertain"
+      ]
+    ],
+    "exit": 1,
+    "due": 0
+  },
+  {
+    "name": "lost",
+    "base": "snapshot",
+    "edits": [
+      [
+        "decisions.4.receipt",
+        null
+      ]
+    ],
+    "exit": 2,
+    "due": null
+  },
+  {
+    "name": "due",
+    "base": "snapshot",
+    "edits": [
+      [
+        "decisions.4.receipt",
+        null
+      ],
+      [
+        "decisions.4.attempt",
+        "due"
+      ]
+    ],
+    "exit": 1,
+    "due": 1
+  },
+  {
+    "name": "stale_cycle",
+    "base": "snapshot",
+    "edits": [
+      [
+        "cycle",
+        "00000000-0000-4000-8000-000000000008"
+      ]
+    ],
+    "exit": 2,
+    "due": null
+  },
+  {
+    "name": "orphan",
+    "base": "snapshot",
+    "edits": [
+      [
+        "decisions.4.key.target",
+        "other"
+      ]
+    ],
+    "exit": 2,
+    "due": null
+  },
+  {
+    "name": "corrupt",
+    "base": "snapshot",
+    "edits": [
+      [
+        "decisions.4"
+      ],
+      [
+        "decisions.0.digest",
+        "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      ]
+    ],
+    "exit": 2,
+    "due": null
+  },
+  {
+    "name": "ledger_mismatch",
+    "base": "snapshot",
+    "edits": [
+      [
+        "ledger_sha",
+        "0000000000000000000000000000000000000000000000000000000000000000"
+      ]
+    ],
+    "exit": 2,
+    "due": null
+  },
+  {
+    "name": "omitted_issue",
+    "base": "snapshot",
+    "edits": [
+      [
+        "sources.8"
+      ],
+      [
+        "inventory.readbacks.7"
+      ],
+      [
+        "lanes.8"
+      ],
+      [
+        "@access3"
+      ]
+    ],
+    "exit": 2,
+    "due": null
+  },
+  {
+    "name": "page_gap",
+    "base": "snapshot",
+    "edits": [
+      [
+        "inventory.pages.1.cursor",
+        "third"
+      ]
+    ],
+    "exit": 2,
+    "due": null
+  },
+  {
+    "name": "unfinished",
+    "base": "snapshot",
+    "edits": [
+      [
+        "inventory.pages.1.next",
+        "third"
+      ]
+    ],
+    "exit": 2,
+    "due": null
+  },
+  {
+    "name": "wrong_count",
+    "base": "snapshot",
+    "edits": [
+      [
+        "inventory.count",
+        7
+      ]
+    ],
+    "exit": 2,
+    "due": null
+  },
+  {
+    "name": "missing_inventory",
+    "base": "snapshot",
+    "edits": [
+      [
+        "inventory"
+      ]
+    ],
+    "exit": 2,
+    "due": null
+  },
+  {
+    "name": "missing_update",
+    "base": "snapshot",
+    "edits": [
+      [
+        "inventory.readbacks.0"
+      ]
+    ],
+    "exit": 2,
+    "due": null
+  },
+  {
+    "name": "no_attempt",
+    "base": "snapshot",
+    "edits": [
+      [
+        "sources.5.proof",
+        ""
+      ]
+    ],
+    "exit": 2,
+    "due": null
+  },
+  {
+    "name": "extra",
+    "base": "snapshot",
+    "edits": [
+      [
+        "authorize",
+        true
+      ]
+    ],
+    "exit": 2,
+    "due": null
+  },
+  {
+    "name": "bool",
+    "base": "snapshot",
+    "edits": [
+      [
+        "generation",
+        true
+      ]
+    ],
+    "exit": 2,
+    "due": null
+  },
+  {
+    "name": "scoped",
+    "base": "snapshot",
+    "edits": [
+      [
+        "stop",
+        [
+          "labels"
+        ]
+      ],
+      [
+        "lanes.0.ledger.state",
+        "paused"
+      ],
+      [
+        "@labels.state",
+        "paused"
+      ],
+      [
+        "lanes.0.block",
+        null
+      ],
+      [
+        "lanes.0.pause",
+        "owner/hold"
+      ],
+      [
+        "decisions.4"
+      ]
+    ],
+    "exit": 1,
+    "due": 1
+  },
+  {
+    "name": "gate_in_batch",
+    "base": "snapshot",
+    "edits": [
+      [
+        "sources.0.category",
+        "gate"
+      ]
+    ],
+    "exit": 2,
+    "due": null
+  },
+  {
+    "name": "duplicate",
+    "base": "snapshot",
+    "edits": [
+      [
+        "decisions.4",
+        {
+          "key": {
+            "issue": "TRI-125",
+            "ref": "0230",
+            "action": "print",
+            "target": "sample/print",
+            "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "payload": {
+            "topic": "Printing",
+            "question": "The café handout spans two pages. Should we keep both?",
+            "options": [
+              {
+                "label": "Keep both",
+                "consequence": "Preserves detail but uses more paper."
+              },
+              {
+                "label": "Leave pending",
+                "consequence": "Delays this change until the next check-in."
+              }
+            ]
+          },
+          "alert": "sample/3/alert",
+          "batch": "00000000-0000-4000-8000-000000000011",
+          "slot": 1,
+          "attempt": "presented",
+          "digest": "551c56b9dc8bdc5898dc00a309b2dbaa5788f096576741de3c0e292fb20ee1cc",
+          "receipt": {
+            "kind": "rendered",
+            "id": "sample/3/message",
+            "thread": "00000000-0000-4000-8000-000000000001",
+            "turn": "00000000-0000-4000-8000-000000000004",
+            "time": "2026-12-20T23:00:00Z",
+            "digest": "551c56b9dc8bdc5898dc00a309b2dbaa5788f096576741de3c0e292fb20ee1cc"
+          },
+          "answer": null
+        }
+      ]
+    ],
+    "exit": 2,
+    "due": null
+  },
+  {
+    "name": "zero",
+    "base": "snapshot",
+    "edits": [
+      [
+        "inventory",
+        {
+          "count": 0,
+          "pages": [
+            {
+              "cursor": "first",
+              "next": null,
+              "count": 0,
+              "items": []
+            }
+          ],
+          "readbacks": []
+        }
+      ],
+      [
+        "sources",
+        []
+      ],
+      [
+        "decisions",
+        []
+      ],
+      [
+        "lanes",
+        [
+          {
+            "name": "labels",
+            "ledger": {
+              "state": "complete",
+              "finish_line": "Verify labels",
+              "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "worktree": "/synthetic/labels",
+              "next_action": "Resolve labels"
+            },
+            "action": {
+              "repo": "raywu/handpan-cards",
+              "action": "labels",
+              "target": "sample/labels",
+              "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "review": null,
+              "retry_of": null
+            },
+            "prerequisites": [],
+            "authority": null,
+            "owner": "sample",
+            "capacity": "labels",
+            "lease": "labels",
+            "dispatch": null,
+            "block": null,
+            "completion": "job/success",
+            "pause": null,
+            "wait": null
+          }
+        ]
+      ],
+      [
+        "@",
+        {
+          "labels": {
+            "state": "complete",
+            "finish_line": "Verify labels",
+            "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "worktree": "/synthetic/labels",
+            "next_action": "Resolve labels"
+          }
+        }
+      ]
+    ],
+    "exit": 0,
+    "due": 0
+  }
+]

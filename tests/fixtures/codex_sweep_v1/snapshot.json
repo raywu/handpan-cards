@@ -1,0 +1,725 @@
+{
+  "version": 1,
+  "repo": "raywu/handpan-cards",
+  "root": "c0e1cddf601e8f7ce72c9f235527a2752bf284d510739e1586d2b3fcff71003a",
+  "thread": "00000000-0000-4000-8000-000000000001",
+  "turn": "00000000-0000-4000-8000-000000000002",
+  "cycle": "00000000-0000-4000-8000-000000000003",
+  "generation": 1,
+  "captured": "2026-12-20T23:00:00Z",
+  "mode": "check-in",
+  "stop": [],
+  "afk": {
+    "state": "off",
+    "proof": "sample/off"
+  },
+  "ledger_sha": "cdd09c1be2585e64236306fd49148deab576b1866f7f3a1ad16d6b00274341ba",
+  "inventory": {
+    "count": 8,
+    "pages": [
+      {
+        "cursor": "first",
+        "next": "second",
+        "count": 4,
+        "items": [
+          {
+            "issue": "TRI-99",
+            "refs": [
+              "0242"
+            ]
+          },
+          {
+            "issue": "TRI-129",
+            "refs": [
+              "0233"
+            ]
+          },
+          {
+            "issue": "TRI-125",
+            "refs": [
+              "0243",
+              "0230"
+            ]
+          },
+          {
+            "issue": "TRI-124",
+            "refs": [
+              "0230f"
+            ]
+          }
+        ]
+      },
+      {
+        "cursor": "second",
+        "next": null,
+        "count": 4,
+        "items": [
+          {
+            "issue": "TRI-200",
+            "refs": []
+          },
+          {
+            "issue": "TRI-201",
+            "refs": []
+          },
+          {
+            "issue": "TRI-202",
+            "refs": []
+          },
+          {
+            "issue": "TRI-203",
+            "refs": []
+          }
+        ]
+      }
+    ],
+    "readbacks": [
+      {
+        "issue": "TRI-99",
+        "time": "2026-12-20T23:00:00Z",
+        "event": "TRI-99/readback"
+      },
+      {
+        "issue": "TRI-129",
+        "time": "2026-12-20T23:00:00Z",
+        "event": "TRI-129/readback"
+      },
+      {
+        "issue": "TRI-125",
+        "time": "2026-12-20T23:00:00Z",
+        "event": "TRI-125/readback"
+      },
+      {
+        "issue": "TRI-124",
+        "time": "2026-12-20T23:00:00Z",
+        "event": "TRI-124/readback"
+      },
+      {
+        "issue": "TRI-200",
+        "time": "2026-12-20T23:00:00Z",
+        "event": "TRI-200/readback"
+      },
+      {
+        "issue": "TRI-201",
+        "time": "2026-12-20T23:00:00Z",
+        "event": "TRI-201/readback"
+      },
+      {
+        "issue": "TRI-202",
+        "time": "2026-12-20T23:00:00Z",
+        "event": "TRI-202/readback"
+      },
+      {
+        "issue": "TRI-203",
+        "time": "2026-12-20T23:00:00Z",
+        "event": "TRI-203/readback"
+      }
+    ]
+  },
+  "sources": [
+    {
+      "key": {
+        "issue": "TRI-99",
+        "ref": "0242",
+        "action": "labels",
+        "target": "sample/labels",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "locator": "sample/0",
+      "version": "v1",
+      "category": "decision",
+      "lane": "labels",
+      "disposition": "ask",
+      "proof": "sample/0/open"
+    },
+    {
+      "key": {
+        "issue": "TRI-129",
+        "ref": "0233",
+        "action": "notes",
+        "target": "sample/notes",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "locator": "sample/1",
+      "version": "v1",
+      "category": "decision",
+      "lane": "notes",
+      "disposition": "ask",
+      "proof": "sample/1/open"
+    },
+    {
+      "key": {
+        "issue": "TRI-125",
+        "ref": "0243",
+        "action": "tabs",
+        "target": "sample/tabs",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "locator": "sample/2",
+      "version": "v1",
+      "category": "decision",
+      "lane": "tabs",
+      "disposition": "ask",
+      "proof": "sample/2/open"
+    },
+    {
+      "key": {
+        "issue": "TRI-125",
+        "ref": "0230",
+        "action": "print",
+        "target": "sample/print",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "locator": "sample/3",
+      "version": "v1",
+      "category": "decision",
+      "lane": "print",
+      "disposition": "ask",
+      "proof": "sample/3/open"
+    },
+    {
+      "key": {
+        "issue": "TRI-124",
+        "ref": "0230f",
+        "action": "help",
+        "target": "sample/help",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "locator": "sample/4",
+      "version": "v1",
+      "category": "decision",
+      "lane": "help",
+      "disposition": "ask",
+      "proof": "sample/4/open"
+    },
+    {
+      "key": {
+        "issue": "TRI-200",
+        "ref": null,
+        "action": "access0",
+        "target": "sample/access0",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "locator": "sample/5",
+      "version": "v1",
+      "category": "access",
+      "lane": "access0",
+      "disposition": "none",
+      "proof": "sample/5/attempt"
+    },
+    {
+      "key": {
+        "issue": "TRI-201",
+        "ref": null,
+        "action": "access1",
+        "target": "sample/access1",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "locator": "sample/6",
+      "version": "v1",
+      "category": "access",
+      "lane": "access1",
+      "disposition": "none",
+      "proof": "sample/6/attempt"
+    },
+    {
+      "key": {
+        "issue": "TRI-202",
+        "ref": null,
+        "action": "access2",
+        "target": "sample/access2",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "locator": "sample/7",
+      "version": "v1",
+      "category": "access",
+      "lane": "access2",
+      "disposition": "none",
+      "proof": "sample/7/attempt"
+    },
+    {
+      "key": {
+        "issue": "TRI-203",
+        "ref": null,
+        "action": "access3",
+        "target": "sample/access3",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "locator": "sample/8",
+      "version": "v1",
+      "category": "access",
+      "lane": "access3",
+      "disposition": "none",
+      "proof": "sample/8/attempt"
+    }
+  ],
+  "decisions": [
+    {
+      "key": {
+        "issue": "TRI-99",
+        "ref": "0242",
+        "action": "labels",
+        "target": "sample/labels",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "payload": {
+        "topic": "Labels",
+        "question": "Two labels overlap. Should we shorten them?",
+        "options": [
+          {
+            "label": "Shorten labels",
+            "consequence": "Fits narrow screens at some cost to clarity."
+          },
+          {
+            "label": "Leave pending",
+            "consequence": "Delays this change until the next check-in."
+          }
+        ]
+      },
+      "alert": "sample/0/alert",
+      "batch": "00000000-0000-4000-8000-000000000010",
+      "slot": 1,
+      "attempt": "presented",
+      "digest": "b5a181da86acf684a63008d4e30bc4b53e9620c32b13878ac032b59736e16da2",
+      "receipt": {
+        "kind": "rendered",
+        "id": "sample/0/message",
+        "thread": "00000000-0000-4000-8000-000000000001",
+        "turn": "00000000-0000-4000-8000-000000000004",
+        "time": "2026-12-20T23:00:00Z",
+        "digest": "b5a181da86acf684a63008d4e30bc4b53e9620c32b13878ac032b59736e16da2"
+      },
+      "answer": null
+    },
+    {
+      "key": {
+        "issue": "TRI-129",
+        "ref": "0233",
+        "action": "notes",
+        "target": "sample/notes",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "payload": {
+        "topic": "Notes",
+        "question": "The note list is long. Should we collapse it?",
+        "options": [
+          {
+            "label": "Collapse notes",
+            "consequence": "Saves room but hides details."
+          },
+          {
+            "label": "Leave pending",
+            "consequence": "Delays this change until the next check-in."
+          }
+        ]
+      },
+      "alert": "sample/1/alert",
+      "batch": "00000000-0000-4000-8000-000000000010",
+      "slot": 2,
+      "attempt": "presented",
+      "digest": "bcaabb5d42bdeea2ed601825cc6df3288258d99588333d97a75647538302d8cd",
+      "receipt": {
+        "kind": "rendered",
+        "id": "sample/1/message",
+        "thread": "00000000-0000-4000-8000-000000000001",
+        "turn": "00000000-0000-4000-8000-000000000004",
+        "time": "2026-12-20T23:00:00Z",
+        "digest": "bcaabb5d42bdeea2ed601825cc6df3288258d99588333d97a75647538302d8cd"
+      },
+      "answer": null
+    },
+    {
+      "key": {
+        "issue": "TRI-125",
+        "ref": "0243",
+        "action": "tabs",
+        "target": "sample/tabs",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "payload": {
+        "topic": "Tabs",
+        "question": "Two tabs look alike. Should we rename one?",
+        "options": [
+          {
+            "label": "Rename one",
+            "consequence": "Clarifies purpose but changes navigation text."
+          },
+          {
+            "label": "Leave pending",
+            "consequence": "Delays this change until the next check-in."
+          }
+        ]
+      },
+      "alert": "sample/2/alert",
+      "batch": "00000000-0000-4000-8000-000000000010",
+      "slot": 3,
+      "attempt": "presented",
+      "digest": "a40fe2c47dbb5e20bf154ab612d7bb9e6a7df0e399abf941c264dd84e223e587",
+      "receipt": {
+        "kind": "rendered",
+        "id": "sample/2/message",
+        "thread": "00000000-0000-4000-8000-000000000001",
+        "turn": "00000000-0000-4000-8000-000000000004",
+        "time": "2026-12-20T23:00:00Z",
+        "digest": "a40fe2c47dbb5e20bf154ab612d7bb9e6a7df0e399abf941c264dd84e223e587"
+      },
+      "answer": null
+    },
+    {
+      "key": {
+        "issue": "TRI-125",
+        "ref": "0230",
+        "action": "print",
+        "target": "sample/print",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "payload": {
+        "topic": "Printing",
+        "question": "The café handout spans two pages. Should we keep both?",
+        "options": [
+          {
+            "label": "Keep both",
+            "consequence": "Preserves detail but uses more paper."
+          },
+          {
+            "label": "Leave pending",
+            "consequence": "Delays this change until the next check-in."
+          }
+        ]
+      },
+      "alert": "sample/3/alert",
+      "batch": "00000000-0000-4000-8000-000000000011",
+      "slot": 1,
+      "attempt": "presented",
+      "digest": "551c56b9dc8bdc5898dc00a309b2dbaa5788f096576741de3c0e292fb20ee1cc",
+      "receipt": {
+        "kind": "rendered",
+        "id": "sample/3/message",
+        "thread": "00000000-0000-4000-8000-000000000001",
+        "turn": "00000000-0000-4000-8000-000000000004",
+        "time": "2026-12-20T23:00:00Z",
+        "digest": "551c56b9dc8bdc5898dc00a309b2dbaa5788f096576741de3c0e292fb20ee1cc"
+      },
+      "answer": null
+    },
+    {
+      "key": {
+        "issue": "TRI-124",
+        "ref": "0230f",
+        "action": "help",
+        "target": "sample/help",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "payload": {
+        "topic": "Help",
+        "question": "The glossary is short. Should we expand it?",
+        "options": [
+          {
+            "label": "Expand it",
+            "consequence": "Helps beginners but adds copy review."
+          },
+          {
+            "label": "Leave pending",
+            "consequence": "Delays this change until the next check-in."
+          }
+        ]
+      },
+      "alert": "sample/4/alert",
+      "batch": "00000000-0000-4000-8000-000000000011",
+      "slot": 2,
+      "attempt": "presented",
+      "digest": "4a8f8708c04638ff320ce05e58cd30cffaec68ecb4319ecc9e0c4405ad73e43f",
+      "receipt": {
+        "kind": "rendered",
+        "id": "sample/4/message",
+        "thread": "00000000-0000-4000-8000-000000000001",
+        "turn": "00000000-0000-4000-8000-000000000004",
+        "time": "2026-12-20T23:00:00Z",
+        "digest": "4a8f8708c04638ff320ce05e58cd30cffaec68ecb4319ecc9e0c4405ad73e43f"
+      },
+      "answer": null
+    }
+  ],
+  "lanes": [
+    {
+      "name": "labels",
+      "ledger": {
+        "state": "blocked",
+        "finish_line": "Verify labels",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "worktree": "/synthetic/labels",
+        "next_action": "Resolve labels"
+      },
+      "action": {
+        "repo": "raywu/handpan-cards",
+        "action": "labels",
+        "target": "sample/labels",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "review": null,
+        "retry_of": null
+      },
+      "prerequisites": [],
+      "authority": null,
+      "owner": "sample",
+      "capacity": "labels",
+      "lease": "labels",
+      "dispatch": null,
+      "block": {
+        "kind": "owner",
+        "proof": "sample/0/open"
+      },
+      "completion": null,
+      "pause": null,
+      "wait": null
+    },
+    {
+      "name": "notes",
+      "ledger": {
+        "state": "blocked",
+        "finish_line": "Verify notes",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "worktree": "/synthetic/notes",
+        "next_action": "Resolve notes"
+      },
+      "action": {
+        "repo": "raywu/handpan-cards",
+        "action": "notes",
+        "target": "sample/notes",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "review": null,
+        "retry_of": null
+      },
+      "prerequisites": [],
+      "authority": null,
+      "owner": "sample",
+      "capacity": "notes",
+      "lease": "notes",
+      "dispatch": null,
+      "block": {
+        "kind": "owner",
+        "proof": "sample/1/open"
+      },
+      "completion": null,
+      "pause": null,
+      "wait": null
+    },
+    {
+      "name": "tabs",
+      "ledger": {
+        "state": "blocked",
+        "finish_line": "Verify tabs",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "worktree": "/synthetic/tabs",
+        "next_action": "Resolve tabs"
+      },
+      "action": {
+        "repo": "raywu/handpan-cards",
+        "action": "tabs",
+        "target": "sample/tabs",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "review": null,
+        "retry_of": null
+      },
+      "prerequisites": [],
+      "authority": null,
+      "owner": "sample",
+      "capacity": "tabs",
+      "lease": "tabs",
+      "dispatch": null,
+      "block": {
+        "kind": "owner",
+        "proof": "sample/2/open"
+      },
+      "completion": null,
+      "pause": null,
+      "wait": null
+    },
+    {
+      "name": "print",
+      "ledger": {
+        "state": "blocked",
+        "finish_line": "Verify print",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "worktree": "/synthetic/print",
+        "next_action": "Resolve print"
+      },
+      "action": {
+        "repo": "raywu/handpan-cards",
+        "action": "print",
+        "target": "sample/print",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "review": null,
+        "retry_of": null
+      },
+      "prerequisites": [],
+      "authority": null,
+      "owner": "sample",
+      "capacity": "print",
+      "lease": "print",
+      "dispatch": null,
+      "block": {
+        "kind": "owner",
+        "proof": "sample/3/open"
+      },
+      "completion": null,
+      "pause": null,
+      "wait": null
+    },
+    {
+      "name": "help",
+      "ledger": {
+        "state": "blocked",
+        "finish_line": "Verify help",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "worktree": "/synthetic/help",
+        "next_action": "Resolve help"
+      },
+      "action": {
+        "repo": "raywu/handpan-cards",
+        "action": "help",
+        "target": "sample/help",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "review": null,
+        "retry_of": null
+      },
+      "prerequisites": [],
+      "authority": null,
+      "owner": "sample",
+      "capacity": "help",
+      "lease": "help",
+      "dispatch": null,
+      "block": {
+        "kind": "owner",
+        "proof": "sample/4/open"
+      },
+      "completion": null,
+      "pause": null,
+      "wait": null
+    },
+    {
+      "name": "access0",
+      "ledger": {
+        "state": "blocked",
+        "finish_line": "Verify access0",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "worktree": "/synthetic/access0",
+        "next_action": "Resolve access0"
+      },
+      "action": {
+        "repo": "raywu/handpan-cards",
+        "action": "access0",
+        "target": "sample/access0",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "review": null,
+        "retry_of": null
+      },
+      "prerequisites": [],
+      "authority": null,
+      "owner": "sample",
+      "capacity": "access0",
+      "lease": "access0",
+      "dispatch": null,
+      "block": {
+        "kind": "access",
+        "proof": "sample/5/attempt"
+      },
+      "completion": null,
+      "pause": null,
+      "wait": null
+    },
+    {
+      "name": "access1",
+      "ledger": {
+        "state": "blocked",
+        "finish_line": "Verify access1",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "worktree": "/synthetic/access1",
+        "next_action": "Resolve access1"
+      },
+      "action": {
+        "repo": "raywu/handpan-cards",
+        "action": "access1",
+        "target": "sample/access1",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "review": null,
+        "retry_of": null
+      },
+      "prerequisites": [],
+      "authority": null,
+      "owner": "sample",
+      "capacity": "access1",
+      "lease": "access1",
+      "dispatch": null,
+      "block": {
+        "kind": "access",
+        "proof": "sample/6/attempt"
+      },
+      "completion": null,
+      "pause": null,
+      "wait": null
+    },
+    {
+      "name": "access2",
+      "ledger": {
+        "state": "blocked",
+        "finish_line": "Verify access2",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "worktree": "/synthetic/access2",
+        "next_action": "Resolve access2"
+      },
+      "action": {
+        "repo": "raywu/handpan-cards",
+        "action": "access2",
+        "target": "sample/access2",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "review": null,
+        "retry_of": null
+      },
+      "prerequisites": [],
+      "authority": null,
+      "owner": "sample",
+      "capacity": "access2",
+      "lease": "access2",
+      "dispatch": null,
+      "block": {
+        "kind": "access",
+        "proof": "sample/7/attempt"
+      },
+      "completion": null,
+      "pause": null,
+      "wait": null
+    },
+    {
+      "name": "access3",
+      "ledger": {
+        "state": "blocked",
+        "finish_line": "Verify access3",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "worktree": "/synthetic/access3",
+        "next_action": "Resolve access3"
+      },
+      "action": {
+        "repo": "raywu/handpan-cards",
+        "action": "access3",
+        "target": "sample/access3",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "review": null,
+        "retry_of": null
+      },
+      "prerequisites": [],
+      "authority": null,
+      "owner": "sample",
+      "capacity": "access3",
+      "lease": "access3",
+      "dispatch": null,
+      "block": {
+        "kind": "access",
+        "proof": "sample/8/attempt"
+      },
+      "completion": null,
+      "pause": null,
+      "wait": null
+    }
+  ],
+  "sync": []
+}

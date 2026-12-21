@@ -1,0 +1,65 @@
+{
+  "labels": {
+    "state": "ready",
+    "finish_line": "Verify labels",
+    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "worktree": "/synthetic/labels",
+    "next_action": "Resolve labels"
+  },
+  "notes": {
+    "state": "blocked",
+    "finish_line": "Verify notes",
+    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "worktree": "/synthetic/notes",
+    "next_action": "Resolve notes"
+  },
+  "tabs": {
+    "state": "blocked",
+    "finish_line": "Verify tabs",
+    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "worktree": "/synthetic/tabs",
+    "next_action": "Resolve tabs"
+  },
+  "print": {
+    "state": "blocked",
+    "finish_line": "Verify print",
+    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "worktree": "/synthetic/print",
+    "next_action": "Resolve print"
+  },
+  "help": {
+    "state": "blocked",
+    "finish_line": "Verify help",
+    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "worktree": "/synthetic/help",
+    "next_action": "Resolve help"
+  },
+  "access0": {
+    "state": "blocked",
+    "finish_line": "Verify access0",
+    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "worktree": "/synthetic/access0",
+    "next_action": "Resolve access0"
+  },
+  "access1": {
+    "state": "blocked",
+    "finish_line": "Verify access1",
+    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "worktree": "/synthetic/access1",
+    "next_action": "Resolve access1"
+  },
+  "access2": {
+    "state": "blocked",
+    "finish_line": "Verify access2",
+    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "worktree": "/synthetic/access2",
+    "next_action": "Resolve access2"
+  },
+  "access3": {
+    "state": "blocked",
+    "finish_line": "Verify access3",
+    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "worktree": "/synthetic/access3",
+    "next_action": "Resolve access3"
+  }
+}
