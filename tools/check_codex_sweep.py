@@ -279,10 +279,24 @@ def action_shape(action):
         require(len(action["revision"]) == 40)
 
 
+def require_authority(lane, ledger, rows):
+    # A reservation only excludes competing work. Recheck current source
+    # coverage and the authority locator before granting any new token.
+    require(rows and lane["authority"] and not lane["pause"])
+    require(all(ledger[name]["state"] == "complete" for name in lane["prerequisites"]))
+    for src in rows:
+        require(src["disposition"] in ("none", "approved"))
+        if src["disposition"] == "approved":
+            require(src["proof"] == lane["authority"])
+
+
 def lanes_check(s, ledger, sources):
     lanes = index(s["lanes"], "name")
     require({name: lane["ledger"] for name, lane in lanes.items()} == ledger)
     require(unique(s["stop"]) == {name for name in lanes if ledger[name]["state"] == "paused"})
+    # Owner holds are scoped to the action represented by the source key.
+    # Neither a new lane label nor changing retry/review metadata removes one.
+    unique((a["action"], a["target"], a["revision"]) for a in (lane["action"] for lane in lanes.values()))
     groups = defaultdict(list)
     for src in sources.values():
         action = lanes[src["lane"]]["action"]
@@ -326,9 +340,8 @@ def lanes_check(s, ledger, sources):
                 require(state == "paused" or state == "blocked" and lane["block"]["kind"] == "uncertainty")
                 pending |= state != "paused"
         if state == "ready":
-            require(not unmet and lane["authority"] and not dispatch and not unresolved)
-            require(not statuses & {"denied", "consumed"})
-            require(all(src["proof"] == lane["authority"] for src in rows if src["disposition"] == "approved"))
+            require(not dispatch)
+            require_authority(lane, ledger, rows)
             ready.add(name)
         elif state == "waiting":
             wait = lane["wait"]
@@ -350,11 +363,13 @@ def lanes_check(s, ledger, sources):
                 require("denied" in statuses or result == "denied")
     for field in ("lease", "capacity"):
         unique(lanes[n][field] for n in ready | live)
+    # Paused dispatches retain their leases but cannot justify parking questions.
+    active = (ready | live) - set(s["stop"])
     for src in sources.values():
         if src["disposition"] == "parked":
             held = src["lane"]
             require(s["afk"]["state"] == "on" and any(
-                n != held and held not in ancestors[n] and n not in ancestors[held] for n in ready | live))
+                n != held and held not in ancestors[n] and n not in ancestors[held] for n in active))
     return pending or bool(ready), bool(ready)
 
 
@@ -492,7 +507,7 @@ def mutate(verb, path, root, fd, reg, defs):
     require(path == str(root / ".context/codex-workstreams" / name))
     q = decode(read(fd, name))
     validate(q, "request", defs)
-    require(thread == q["thread"] and os.environ.get("CODEX_TURN_ID", q["turn"]) == q["turn"])
+    require(thread == q["thread"] and os.environ["CODEX_TURN_ID"] == q["turn"])
     s, snapshot_sha, _ = pair(fd, root, thread, q["turn"], q["cycle"], defs)
     require(all(q[k] == s[k] for k in ("repo", "root", "ledger_sha")))
     lane = index(s["lanes"], "name")[q["lane"]]
@@ -503,6 +518,10 @@ def mutate(verb, path, root, fd, reg, defs):
         return 1, "CONFLICT"
     require(snapshot_sha == q["snapshot_sha"] and q["generation"] == s["generation"])
     consistent(s, records)
+    if verb == "recover" and q["result"] == "no-start":
+        ledger = {row["name"]: row["ledger"] for row in s["lanes"]}
+        rows = [src for src in s["sources"] if src["lane"] == lane["name"]]
+        require_authority(lane, ledger, rows)
     rec, token = transition(verb, q, records.get(action_key), lane)
     validate(rec, "active" if "thread" in rec else "terminal", defs)
     s["generation"] = rec["generation"]

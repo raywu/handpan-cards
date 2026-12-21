@@ -1,4 +1,5 @@
 """Black-box checks against the independent offline sweep v1 examples."""
+from copy import deepcopy
 import datetime as dt
 import hashlib
 import json
@@ -175,6 +176,19 @@ class Sweep(unittest.TestCase):
         self.s["sources"][1]["disposition"] = "ask"
         self.check(1, 1)
 
+        self.reset("ready")
+        self.mutate("claim")
+        self.state("paused", pause="owner/hold", block=None)
+        self.s["stop"] = ["labels"]
+        self.s["afk"]["state"] = "on"
+        self.s["sources"][1]["disposition"] = "parked"
+        self.s["decisions"].pop(1)
+        self.check(2)
+        self.s["sources"][1]["disposition"] = "ask"
+        self.check(1, 1)
+        self.other()
+        self.mutate("claim", 1)
+
     def test_answers_holds(self):
         self.d["answer"] = dict(words="Maybe", message="owner/msg")
         self.d["receipt"].update(kind="reply", id="owner/msg")
@@ -234,6 +248,44 @@ class Sweep(unittest.TestCase):
         self.state("complete")
         self.check(2)
 
+        for hold in ("paused", "denied", "orphan"):
+            with self.subTest(hold=hold):
+                self.reset("ready")
+                alias = deepcopy(self.lane)
+                alias["name"] = self.src["lane"] = "alias"
+                self.s["lanes"].append(alias)
+                self.l["alias"] = alias["ledger"]
+                if hold == "denied":
+                    self.src["disposition"] = "denied"
+                    self.d["answer"]["words"] = "No"
+                    alias.update(authority=None, block=dict(kind="denied", proof=self.src["proof"]))
+                    alias["ledger"]["state"] = "blocked"
+                else:
+                    self.s["stop"] = ["alias"]
+                    alias.update(authority=None, pause="owner/hold")
+                    alias["ledger"]["state"] = "paused"
+                    if hold == "orphan":
+                        self.lane["action"]["target"] = "unrelated"
+                self.save()
+                self.mutate("claim", 2)
+                self.check(2)
+                self.assertFalse(list(self.r.iterdir()))
+
+        # Even with a source on both aliases, a hold follows the same action.
+        self.reset("ready")
+        alias = self.s["lanes"][1]
+        alias.update(action=self.lane["action"], block=None, pause="owner/hold")
+        alias["ledger"]["state"] = self.l[alias["name"]]["state"] = "paused"
+        self.s["stop"] = [alias["name"]]
+        src = self.s["sources"][1]
+        for field in ("action", "target", "revision"):
+            src["key"][field] = self.lane["action"][field]
+        decision = self.s["decisions"][1]
+        decision["key"] = src["key"]
+        sign(decision, self.s["cycle"])
+        self.save()
+        self.mutate("claim", 2)
+
     def test_wait_timeout(self):
         self.reset("ready")
         wait = dict(job="run", wake="host", deadline=stamp(3600))
@@ -274,6 +326,8 @@ class Sweep(unittest.TestCase):
         self.check(2)
         self.reset("ready")
         args = self.request("claim")
+        del self.env["CODEX_TURN_ID"]
+        self.assertEqual(self.invoke(*args).returncode, 2)
         self.env["CODEX_TURN_ID"] = str(uuid.uuid4())
         self.assertEqual(self.invoke(*args).returncode, 2)
         self.env["CODEX_TURN_ID"] = self.s["turn"]
@@ -364,6 +418,32 @@ class Sweep(unittest.TestCase):
         self.assertNotEqual(self.invoke(*args).returncode, 0)
         self.mutate("started", 2, token="f"*64, job="job", proof="start")
         self.mutate("recover", 2, token=token, proof="none", result="no-start")
+        original = self.snap.read_bytes()
+        original_ledger = self.ledger.read_bytes()
+        barrier = self.r / (load("pins")["action"] + ".json")
+        old = barrier.read_bytes()
+        for change in ("denied", "ambiguous", "consumed", "replaced", "prerequisite", "proof"):
+            with self.subTest(change=change):
+                self.reload()
+                src = self.s["sources"][0]
+                if change == "prerequisite":
+                    self.lane["prerequisites"] = ["access0"]
+                elif change == "proof":
+                    src["proof"] = self.s["decisions"][0]["answer"]["message"] = "owner/new"
+                else:
+                    src["disposition"] = change
+                    if change == "replaced":
+                        self.s["decisions"].pop(0)
+                    elif change == "denied":
+                        self.s["decisions"][0]["answer"]["words"] = "No"
+                self.s["generation"] += 1
+                self.save()
+                self.mutate("recover", 2, token=token, proof="none", result="no-start", dead="exit")
+                self.assertEqual(barrier.read_bytes(), old)
+            write(self.ledger, original_ledger)
+            write(self.snap, original)
+            write(barrier, old)
+        self.reload()
         new = self.mutate("recover", token=token, proof="none", result="no-start", dead="exit")
         self.assertNotEqual(token, new)
         self.mutate("started", 2, token=token, job="job", proof="start")

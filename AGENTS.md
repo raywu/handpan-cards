@@ -141,7 +141,8 @@ a checker result, a reservation nor an automated reminder grants approval.
    mismatch, oversize or torn state reload and reconcile before proceeding.
 6. Initialize primary .context/codex-reservations only after reconciling all
    live threads. Use `python3 tools/check_codex_sweep.py claim --request "$REQUEST"`
-   with trusted CODEX_THREAD_ID, independently verified turn and absolute
+   with independently verified current CODEX_THREAD_ID and CODEX_TURN_ID
+   from the host. Both are required. Supply the absolute
    primary workstream path `<thread>.request.json`. Only the first durable
    claimant with verified authority and matching current token may dispatch
    once. Verify actual launch externally and record job via `started`, then
