@@ -1,0 +1,1216 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 36,
+      "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
+    },
+    "sha": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "revision": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
+    },
+    "time": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20,
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9.:_/-]*$"
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "pattern": "\\S"
+    },
+    "key": {
+      "type": "object",
+      "properties": {
+        "issue": {
+          "$ref": "#/$defs/id"
+        },
+        "ref": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "action": {
+          "$ref": "#/$defs/id"
+        },
+        "target": {
+          "$ref": "#/$defs/text"
+        },
+        "revision": {
+          "$ref": "#/$defs/revision"
+        }
+      },
+      "required": [
+        "issue",
+        "ref",
+        "action",
+        "target",
+        "revision"
+      ],
+      "additionalProperties": false
+    },
+    "source": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/key"
+        },
+        "locator": {
+          "$ref": "#/$defs/id"
+        },
+        "version": {
+          "$ref": "#/$defs/id"
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "issue",
+            "decision",
+            "gate",
+            "setup",
+            "qa",
+            "access",
+            "mismatch",
+            "local"
+          ]
+        },
+        "lane": {
+          "$ref": "#/$defs/id"
+        },
+        "disposition": {
+          "type": "string",
+          "enum": [
+            "none",
+            "ask",
+            "scoped",
+            "replaced",
+            "parked",
+            "approved",
+            "denied",
+            "ambiguous",
+            "consumed",
+            "resolved"
+          ]
+        },
+        "proof": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "required": [
+        "key",
+        "locator",
+        "version",
+        "category",
+        "lane",
+        "disposition",
+        "proof"
+      ],
+      "additionalProperties": false
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "topic": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 12,
+          "pattern": "\\S"
+        },
+        "question": {
+          "$ref": "#/$defs/text"
+        },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "pattern": "\\S"
+              },
+              "consequence": {
+                "$ref": "#/$defs/text"
+              }
+            },
+            "required": [
+              "label",
+              "consequence"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 2,
+          "maxItems": 4
+        }
+      },
+      "required": [
+        "topic",
+        "question",
+        "options"
+      ],
+      "additionalProperties": false
+    },
+    "receipt": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "native",
+            "rendered",
+            "reply"
+          ]
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "thread": {
+          "$ref": "#/$defs/uuid"
+        },
+        "turn": {
+          "$ref": "#/$defs/uuid"
+        },
+        "time": {
+          "$ref": "#/$defs/time"
+        },
+        "digest": {
+          "$ref": "#/$defs/sha"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "thread",
+        "turn",
+        "time",
+        "digest"
+      ],
+      "additionalProperties": false
+    },
+    "decision": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/key"
+        },
+        "payload": {
+          "$ref": "#/$defs/payload"
+        },
+        "alert": {
+          "$ref": "#/$defs/id"
+        },
+        "batch": {
+          "$ref": "#/$defs/uuid"
+        },
+        "slot": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3
+        },
+        "attempt": {
+          "type": "string",
+          "enum": [
+            "due",
+            "sending",
+            "uncertain",
+            "presented"
+          ]
+        },
+        "digest": {
+          "$ref": "#/$defs/sha"
+        },
+        "receipt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/receipt"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "answer": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "words": {
+                  "$ref": "#/$defs/text"
+                },
+                "message": {
+                  "$ref": "#/$defs/id"
+                }
+              },
+              "required": [
+                "words",
+                "message"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "key",
+        "payload",
+        "alert",
+        "batch",
+        "slot",
+        "attempt",
+        "digest",
+        "receipt",
+        "answer"
+      ],
+      "additionalProperties": false
+    },
+    "ledgerRow": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "ready",
+            "blocked",
+            "waiting",
+            "paused",
+            "complete"
+          ]
+        },
+        "finish_line": {
+          "$ref": "#/$defs/text"
+        },
+        "revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "worktree": {
+          "$ref": "#/$defs/text"
+        },
+        "next_action": {
+          "$ref": "#/$defs/text"
+        }
+      },
+      "required": [
+        "state",
+        "finish_line",
+        "revision",
+        "worktree",
+        "next_action"
+      ],
+      "additionalProperties": false
+    },
+    "ledger": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/id"
+      },
+      "minProperties": 1,
+      "maxProperties": 128,
+      "additionalProperties": {
+        "$ref": "#/$defs/ledgerRow"
+      }
+    },
+    "action": {
+      "type": "object",
+      "properties": {
+        "repo": {
+          "type": "string",
+          "enum": [
+            "raywu/handpan-cards"
+          ]
+        },
+        "action": {
+          "$ref": "#/$defs/id"
+        },
+        "target": {
+          "$ref": "#/$defs/text"
+        },
+        "revision": {
+          "$ref": "#/$defs/revision"
+        },
+        "review": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "base": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40,
+                  "pattern": "^[0-9a-f]{40}$"
+                },
+                "brief": {
+                  "$ref": "#/$defs/sha"
+                }
+              },
+              "required": [
+                "base",
+                "brief"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "retry_of": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/sha"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "repo",
+        "action",
+        "target",
+        "revision",
+        "review",
+        "retry_of"
+      ],
+      "additionalProperties": false
+    },
+    "lane": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/id"
+        },
+        "ledger": {
+          "$ref": "#/$defs/ledgerRow"
+        },
+        "action": {
+          "$ref": "#/$defs/action"
+        },
+        "prerequisites": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "minItems": 0,
+          "maxItems": 128
+        },
+        "authority": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "owner": {
+          "$ref": "#/$defs/id"
+        },
+        "capacity": {
+          "$ref": "#/$defs/id"
+        },
+        "lease": {
+          "$ref": "#/$defs/id"
+        },
+        "dispatch": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "$ref": "#/$defs/sha"
+                },
+                "result": {
+                  "type": "string",
+                  "enum": [
+                    "intent",
+                    "started",
+                    "success",
+                    "failure",
+                    "denied",
+                    "unknown"
+                  ]
+                },
+                "proof": {
+                  "$ref": "#/$defs/id"
+                }
+              },
+              "required": [
+                "key",
+                "result",
+                "proof"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "block": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "owner",
+                    "dependency",
+                    "access",
+                    "uncertainty",
+                    "denied",
+                    "lease",
+                    "capacity",
+                    "failure"
+                  ]
+                },
+                "proof": {
+                  "$ref": "#/$defs/id"
+                }
+              },
+              "required": [
+                "kind",
+                "proof"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "completion": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pause": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "wait": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "job": {
+                  "$ref": "#/$defs/id"
+                },
+                "wake": {
+                  "type": "string",
+                  "enum": [
+                    "host",
+                    "monitor"
+                  ]
+                },
+                "deadline": {
+                  "$ref": "#/$defs/time"
+                }
+              },
+              "required": [
+                "job",
+                "wake",
+                "deadline"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "ledger",
+        "action",
+        "prerequisites",
+        "authority",
+        "owner",
+        "capacity",
+        "lease",
+        "dispatch",
+        "block",
+        "completion",
+        "pause",
+        "wait"
+      ],
+      "additionalProperties": false
+    },
+    "snapshot": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "repo": {
+          "type": "string",
+          "enum": [
+            "raywu/handpan-cards"
+          ]
+        },
+        "root": {
+          "$ref": "#/$defs/sha"
+        },
+        "thread": {
+          "$ref": "#/$defs/uuid"
+        },
+        "turn": {
+          "$ref": "#/$defs/uuid"
+        },
+        "cycle": {
+          "$ref": "#/$defs/uuid"
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "captured": {
+          "$ref": "#/$defs/time"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "check-in",
+            "work"
+          ]
+        },
+        "stop": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "minItems": 0,
+          "maxItems": 128
+        },
+        "afk": {
+          "type": "object",
+          "properties": {
+            "state": {
+              "type": "string",
+              "enum": [
+                "on",
+                "off"
+              ]
+            },
+            "proof": {
+              "$ref": "#/$defs/id"
+            }
+          },
+          "required": [
+            "state",
+            "proof"
+          ],
+          "additionalProperties": false
+        },
+        "ledger_sha": {
+          "$ref": "#/$defs/sha"
+        },
+        "inventory": {
+          "type": "object",
+          "properties": {
+            "count": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 128
+            },
+            "pages": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "cursor": {
+                    "$ref": "#/$defs/id"
+                  },
+                  "next": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/id"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 128
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "issue": {
+                          "$ref": "#/$defs/id"
+                        },
+                        "refs": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/$defs/id"
+                          },
+                          "minItems": 0,
+                          "maxItems": 128
+                        }
+                      },
+                      "required": [
+                        "issue",
+                        "refs"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "minItems": 0,
+                    "maxItems": 128
+                  }
+                },
+                "required": [
+                  "cursor",
+                  "next",
+                  "count",
+                  "items"
+                ],
+                "additionalProperties": false
+              },
+              "minItems": 1,
+              "maxItems": 128
+            },
+            "readbacks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "issue": {
+                    "$ref": "#/$defs/id"
+                  },
+                  "event": {
+                    "$ref": "#/$defs/id"
+                  },
+                  "time": {
+                    "$ref": "#/$defs/time"
+                  }
+                },
+                "required": [
+                  "issue",
+                  "event",
+                  "time"
+                ],
+                "additionalProperties": false
+              },
+              "minItems": 0,
+              "maxItems": 128
+            }
+          },
+          "required": [
+            "count",
+            "pages",
+            "readbacks"
+          ],
+          "additionalProperties": false
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/source"
+          },
+          "minItems": 0,
+          "maxItems": 128
+        },
+        "decisions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/decision"
+          },
+          "minItems": 0,
+          "maxItems": 128
+        },
+        "lanes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/lane"
+          },
+          "minItems": 1,
+          "maxItems": 128
+        },
+        "sync": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "read",
+                  "write"
+                ]
+              },
+              "issue": {
+                "$ref": "#/$defs/id"
+              },
+              "event": {
+                "$ref": "#/$defs/id"
+              },
+              "retry": {
+                "$ref": "#/$defs/id"
+              }
+            },
+            "required": [
+              "kind",
+              "issue",
+              "event",
+              "retry"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0,
+          "maxItems": 128
+        }
+      },
+      "required": [
+        "version",
+        "repo",
+        "root",
+        "thread",
+        "turn",
+        "cycle",
+        "generation",
+        "captured",
+        "mode",
+        "stop",
+        "afk",
+        "ledger_sha",
+        "inventory",
+        "sources",
+        "decisions",
+        "lanes",
+        "sync"
+      ],
+      "additionalProperties": false
+    },
+    "request": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "repo": {
+          "type": "string",
+          "enum": [
+            "raywu/handpan-cards"
+          ]
+        },
+        "root": {
+          "$ref": "#/$defs/sha"
+        },
+        "thread": {
+          "$ref": "#/$defs/uuid"
+        },
+        "turn": {
+          "$ref": "#/$defs/uuid"
+        },
+        "cycle": {
+          "$ref": "#/$defs/uuid"
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "action": {
+          "$ref": "#/$defs/action"
+        },
+        "owner": {
+          "$ref": "#/$defs/id"
+        },
+        "lease": {
+          "$ref": "#/$defs/id"
+        },
+        "capacity": {
+          "$ref": "#/$defs/id"
+        },
+        "authority": {
+          "$ref": "#/$defs/id"
+        },
+        "evidence": {
+          "$ref": "#/$defs/id"
+        },
+        "lane": {
+          "$ref": "#/$defs/id"
+        },
+        "ledger_sha": {
+          "$ref": "#/$defs/sha"
+        },
+        "snapshot_sha": {
+          "$ref": "#/$defs/sha"
+        },
+        "token": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/sha"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "job": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "proof": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "result": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "success",
+                "failure",
+                "denied",
+                "no-start",
+                "started"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dead": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "version",
+        "repo",
+        "root",
+        "thread",
+        "turn",
+        "cycle",
+        "generation",
+        "action",
+        "owner",
+        "lease",
+        "capacity",
+        "authority",
+        "evidence",
+        "lane",
+        "ledger_sha",
+        "snapshot_sha",
+        "token",
+        "job",
+        "proof",
+        "result",
+        "dead"
+      ],
+      "additionalProperties": false
+    },
+    "active": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "repo": {
+          "type": "string",
+          "enum": [
+            "raywu/handpan-cards"
+          ]
+        },
+        "root": {
+          "$ref": "#/$defs/sha"
+        },
+        "thread": {
+          "$ref": "#/$defs/uuid"
+        },
+        "turn": {
+          "$ref": "#/$defs/uuid"
+        },
+        "cycle": {
+          "$ref": "#/$defs/uuid"
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "action": {
+          "$ref": "#/$defs/action"
+        },
+        "owner": {
+          "$ref": "#/$defs/id"
+        },
+        "lease": {
+          "$ref": "#/$defs/id"
+        },
+        "capacity": {
+          "$ref": "#/$defs/id"
+        },
+        "authority": {
+          "$ref": "#/$defs/id"
+        },
+        "evidence": {
+          "$ref": "#/$defs/id"
+        },
+        "token": {
+          "$ref": "#/$defs/sha"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "intent",
+            "started"
+          ]
+        },
+        "job": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "proof": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "version",
+        "repo",
+        "root",
+        "thread",
+        "turn",
+        "cycle",
+        "generation",
+        "action",
+        "owner",
+        "lease",
+        "capacity",
+        "authority",
+        "evidence",
+        "token",
+        "state",
+        "job",
+        "proof"
+      ],
+      "additionalProperties": false
+    },
+    "terminal": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "action": {
+          "$ref": "#/$defs/action"
+        },
+        "token": {
+          "$ref": "#/$defs/sha"
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "success",
+            "failure",
+            "denied"
+          ]
+        },
+        "proof": {
+          "$ref": "#/$defs/id"
+        },
+        "authority": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "required": [
+        "version",
+        "action",
+        "token",
+        "generation",
+        "state",
+        "proof",
+        "authority"
+      ],
+      "additionalProperties": false
+    },
+    "event": {
+      "type": "object",
+      "properties": {
+        "hook_event_name": {
+          "type": "string",
+          "enum": [
+            "Stop"
+          ]
+        },
+        "stop_hook_active": {
+          "type": "boolean"
+        },
+        "session_id": {
+          "$ref": "#/$defs/uuid"
+        },
+        "turn_id": {
+          "$ref": "#/$defs/uuid"
+        }
+      },
+      "required": [
+        "hook_event_name",
+        "stop_hook_active",
+        "session_id",
+        "turn_id"
+      ],
+      "additionalProperties": false
+    },
+    "marker": {
+      "type": "object",
+      "properties": {
+        "thread": {
+          "$ref": "#/$defs/uuid"
+        },
+        "turn": {
+          "$ref": "#/$defs/uuid"
+        },
+        "cycle": {
+          "$ref": "#/$defs/uuid"
+        },
+        "root": {
+          "$ref": "#/$defs/sha"
+        },
+        "time": {
+          "$ref": "#/$defs/time"
+        },
+        "hold": {
+          "type": "string",
+          "enum": [
+            "clear",
+            "held",
+            "unknown"
+          ]
+        },
+        "guard": {
+          "type": "string",
+          "enum": [
+            "exclusive",
+            "shared"
+          ]
+        }
+      },
+      "required": [
+        "thread",
+        "turn",
+        "cycle",
+        "root",
+        "time",
+        "hold",
+        "guard"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/snapshot"
+    },
+    {
+      "$ref": "#/$defs/ledger"
+    },
+    {
+      "$ref": "#/$defs/request"
+    },
+    {
+      "$ref": "#/$defs/active"
+    },
+    {
+      "$ref": "#/$defs/terminal"
+    },
+    {
+      "$ref": "#/$defs/event"
+    },
+    {
+      "$ref": "#/$defs/marker"
+    }
+  ]
+}
