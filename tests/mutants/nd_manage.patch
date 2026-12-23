@@ -3,7 +3,7 @@
 diff --git a/src/note-dots/waitlist-country.js b/src/note-dots/waitlist-country.js
 --- a/src/note-dots/waitlist-country.js
 +++ b/src/note-dots/waitlist-country.js
-@@ -236,3 +236,3 @@
+@@ -237,3 +237,3 @@
      intakeClosed = !result.open;
 -    if (result.row?.sizes.length && (intakeClosed || result.consentRevision !== currentRevision)) {
 +    if (false && result.row?.sizes.length && (intakeClosed || result.consentRevision !== currentRevision)) {

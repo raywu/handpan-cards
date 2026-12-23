@@ -1,0 +1,10 @@
+# kills: ND-MANAGE
+# suite: node --test --test-name-pattern=ND-MANAGE tests/note-dots-waitlist.test.js
+diff --git a/src/note-dots/waitlist-country.js b/src/note-dots/waitlist-country.js
+--- a/src/note-dots/waitlist-country.js
++++ b/src/note-dots/waitlist-country.js
+@@ -158,3 +158,3 @@
+     confirmed = row;
+-    if (row) opt.checked = false;
++    if (row) opt.checked = true;
+     editing = false;

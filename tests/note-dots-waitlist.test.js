@@ -792,6 +792,14 @@ test("ND-MANAGE sign-in never enrolls and closed intake still permits a legacy w
   await page.verify();
   assert.ok(page.calls.some(([name])=>name==="verify"));
   assert.deepEqual(page.saveCalls(), []);
+  const former = countryHarness({query:"?size=compact-24", enrollment:countryRead([], null)});
+  await settle();
+  await chooseCountry(former, "CA");
+  await agree(former);
+  await former.send();
+  await former.verify();
+  assert.equal(former.at("opt-in").checked, false, "a previous withdrawal resets signup consent");
+  assert.deepEqual(former.saveCalls(), []);
   const enrollment = countryRead([compact], "CA");
   enrollment.open = false;
   enrollment.row.consentRevision = "note-dots-v5";

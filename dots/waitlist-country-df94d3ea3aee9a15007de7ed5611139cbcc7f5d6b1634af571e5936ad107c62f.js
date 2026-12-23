@@ -156,6 +156,7 @@ function mountWaitlist({window, document, account, analytics}) {
 
   function showRow(row) {
     confirmed = row;
+    if (row) opt.checked = false;
     editing = false;
     rejectedCountry = undefined;
     if (row) {
