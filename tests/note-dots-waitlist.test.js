@@ -784,6 +784,28 @@ test("ND-OPT-IN requires explicit agreement before either signup path and binds 
   }
 });
 
+async function checkRestrictedWithdrawal(page) {
+  const attempts = page.saveCalls().length;
+  assert.match(page.at("choice-status").textContent, /no longer/);
+  await page.select(0, true);
+  await chooseCountry(page, "CA");
+  await agree(page);
+  const disabled = page.at("join").disabled;
+  page.at("join").disabled = false;
+  await page.join();
+  assert.equal(page.saveCalls().length, attempts, "a restricted withdrawal cannot rejoin");
+  assert.equal(disabled, true);
+  assert.equal(page.at("opt-in").disabled, true);
+  assert.match(page.at("choice-status").textContent, /no longer/);
+  page.replace(eligible(), countryRead([], null, 2));
+  await settle();
+  await page.select(0, true);
+  await chooseCountry(page, "CA");
+  assert.equal(page.at("join").disabled, true);
+  await agree(page);
+  assert.equal(page.at("join").disabled, false);
+}
+
 test("ND-MANAGE sign-in never enrolls and closed intake still permits a legacy withdrawal", async () => {
   const page = countryHarness({query:"?size=compact-24"});
   await settle();
@@ -810,6 +832,7 @@ test("ND-MANAGE sign-in never enrolls and closed intake still permits a legacy w
   await returning.select(0, false);
   await returning.join();
   assert.deepEqual(returning.saveCalls().map(call=>call[1]), [{...require("./fixtures/note-dots-opt-in.json").requests.remove,expectedVersion:1}]);
+  await checkRestrictedWithdrawal(returning);
 });
 
 // Confirmation delivery uses an injected private RPC and an in-memory outbox.
@@ -990,6 +1013,25 @@ test("ND-REMOVE versioned withdrawal accepts changed wording but never a mismatc
     if (retry) await page.join();
     assert.equal(attempts,retry?2:1);
     assert.equal(page.at("choice-status").textContent.includes("no longer"),!mismatch);
+    if (!mismatch) await checkRestrictedWithdrawal(page);
+  }
+  for (const changedAt of ["retry", "receipt"]) {
+    let writes = 0, reads = 0;
+    const page = countryHarness({session:eligible(),
+      read:()=> writes >= (changedAt === "retry" ? 2 : 1) ? countryRead([],null,2)
+        : {...countryRead([compact],"CA"), open:++reads !== 2 || changedAt !== "retry"},
+      save:()=>{
+        if (++writes === 1 && changedAt === "retry") return {kind:"uncertain"};
+        const row = countryRead([],null,2).row;
+        if (changedAt === "receipt") row.consentRevision = "note-dots-v7";
+        return {kind:"saved",row};
+      }});
+    await settle();
+    await page.join();
+    await page.select(0,false);
+    await page.join();
+    if (changedAt === "retry") await page.join();
+    await checkRestrictedWithdrawal(page);
   }
 });
 

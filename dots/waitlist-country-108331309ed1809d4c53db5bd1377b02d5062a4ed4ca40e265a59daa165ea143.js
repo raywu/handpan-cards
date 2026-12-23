@@ -188,6 +188,8 @@ function mountWaitlist({window, document, account, analytics}) {
     }
     clearCountryError();
     describeRow();
+    // Removal stays available under old terms. Only a fresh read can reopen signup.
+    if (intakeClosed && !row?.sizes.length) blocked = "closed";
   }
 
   function clearCode() {
@@ -378,6 +380,7 @@ function mountWaitlist({window, document, account, analytics}) {
       join.focus();
       return false;
     }
+    if (!result.open || result.consentRevision !== currentRevision) intakeClosed = true;
     if ((!result.open && request.sizes.length) || (result.row?.version ?? null) !== request.expectedVersion) {
       busy = "";
       readBeforeSave = false;
@@ -455,6 +458,7 @@ function mountWaitlist({window, document, account, analytics}) {
         && result.row.countryDisclosureRevision === request.countryDisclosureRevision
         && result.row.version === (request.expectedVersion ?? 0) + 1
         && sameSizes(result.row.sizes, request.sizes)) {
+      if (withdrawal(request) && result.row.consentRevision !== currentRevision) intakeClosed = true;
       showRow(result.row);
       confirmedForReturn = true;
       render();
