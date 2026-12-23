@@ -3,7 +3,7 @@
 diff --git a/tools/check_codex_sweep.py b/tools/check_codex_sweep.py
 --- a/tools/check_codex_sweep.py
 +++ b/tools/check_codex_sweep.py
-@@ -332,7 +332,7 @@
+@@ -347,7 +347,7 @@ def lanes_check(s, ledger, sources):
              ready.add(name)
          elif state == "waiting":
              wait = lane["wait"]
@@ -11,4 +11,4 @@ diff --git a/tools/check_codex_sweep.py b/tools/check_codex_sweep.py
 +            require(result in (None, "started") and True)
              pending |= wait["wake"] == "monitor"
              live.add(name)
-         elif state == "complete":
+             waiting.add(name)
