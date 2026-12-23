@@ -105,7 +105,7 @@ class Sweep(unittest.TestCase):
 
     def test_fixture_hashes(self):
         sums = (FIX / "SHA256SUMS").read_bytes()
-        self.assertEqual(sha(sums), "8951f62533dc6f8ba73ff30c14140cd66a8334391ed24da5211da8ffd812be9c")
+        self.assertEqual(sha(sums), "e0eda5149c649aa3e5b12bd9253583da093c8445650065240072affcfd35e977")
         for line in sums.decode().splitlines():
             digest, name = line.split()
             self.assertEqual(sha((FIX / name).read_bytes()), digest)
@@ -234,6 +234,21 @@ class Sweep(unittest.TestCase):
         self.state("ready", block=None)
         self.check(1)
         self.lane["authority"] = None
+        self.check(2)
+
+        # Failure and uncertainty holds need a matching dispatch result.
+        self.reset("ready")
+        self.launch("failure")
+        self.assertEqual(self.lane["block"]["kind"], "failure")
+        self.check(0)
+        self.lane["block"]["kind"] = "uncertainty"
+        self.check(2)
+        self.reset("ready")
+        self.target("fresh")
+        self.mutate("claim")
+        self.assertEqual(self.lane["block"]["kind"], "uncertainty")
+        self.check(1)
+        self.lane["block"]["kind"] = "failure"
         self.check(2)
 
     def test_lane_conditions(self):
@@ -386,7 +401,7 @@ class Sweep(unittest.TestCase):
             q[k] = self.s[k]
         for k in ("action", "authority", "owner", "lease", "capacity"):
             q[k] = self.lane[k]
-        q.update(snapshot_sha=sha(self.snap.read_bytes()), **params)
+        q.update({"snapshot_sha": sha(self.snap.read_bytes()), **params})
         path = self.w / (q["thread"] + ".request.json")
         write(path, q)
         return verb, "--request", str(path)
@@ -417,6 +432,8 @@ class Sweep(unittest.TestCase):
         token = self.mutate("claim")
         self.assertNotEqual(self.invoke(*args).returncode, 0)
         self.mutate("started", 2, token="f"*64, job="job", proof="start")
+        self.mutate("started", 2, token=token, job="job", proof="start", snapshot_sha="0" * 64)
+        self.mutate("started", 2, token=token, job="job", proof="start", generation=self.s["generation"] + 1)
         self.mutate("recover", 2, token=token, proof="none", result="no-start")
         original = self.snap.read_bytes()
         original_ledger = self.ledger.read_bytes()
@@ -450,6 +467,9 @@ class Sweep(unittest.TestCase):
         self.mutate("recover", token=new, job="job", proof="start", result="started")
         self.check(1, save=False)
         self.mutate("finish", 2, token=new, job="other", proof="done", result="success")
+        self.mutate("finish", 2, token=new, job="job", proof="done", result="success", snapshot_sha="0" * 64)
+        self.mutate("finish", 2, token=new, job="job", proof="done", result="success",
+                    generation=self.s["generation"] + 1)
         self.mutate("finish", token=new, job="job", proof="done", result="success")
         self.check(0, save=False)
 
@@ -559,6 +579,13 @@ os.replace = die
         self.mutate("claim", 1)
         self.review("b")
         self.launch()
+        self.review("c")
+        self.mutate("claim")
+        self.review("d")
+        self.lane["lease"] = self.lane["lease"] + "-other"
+        self.lane["capacity"] = self.lane["capacity"] + "-other"
+        self.save()
+        self.mutate("claim", 1)
 
     def test_authorized_retry(self):
         self.reset("ready")

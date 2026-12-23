@@ -314,6 +314,8 @@ def lanes_check(s, ledger, sources):
 
     ready = set()
     live = set()
+    waiting = set()
+    held_by = {}
     pending = False
     for name, lane in lanes.items():
         state = ledger[name]["state"]
@@ -348,6 +350,7 @@ def lanes_check(s, ledger, sources):
             require(result in (None, "started") and utc(wait["deadline"]) > now())
             pending |= wait["wake"] == "monitor"
             live.add(name)
+            waiting.add(name)
         elif state == "complete":
             require(result in (None, "success") and not unresolved and "denied" not in statuses)
         elif state == "blocked":
@@ -361,10 +364,18 @@ def lanes_check(s, ledger, sources):
                 require(any(src["category"] == "access" and src["proof"] == proof for src in rows))
             elif kind == "denied":
                 require("denied" in statuses or result == "denied")
+            elif kind == "failure":
+                require(result == "failure")
+            elif kind == "uncertainty":
+                require(result in ("intent", "unknown", "started"))
+            else:
+                held_by[name] = kind
     for field in ("lease", "capacity"):
         unique(lanes[n][field] for n in ready | live)
-    # Paused dispatches retain their leases but cannot justify parking questions.
-    active = (ready | live) - set(s["stop"])
+    for name, kind in held_by.items():
+        require(any(n != name and lanes[n][kind] == lanes[name][kind] for n in ready | live))
+    # Paused dispatches and waits keep their leases but cannot justify parking questions.
+    active = (ready | live) - set(s["stop"]) - waiting
     for src in sources.values():
         if src["disposition"] == "parked":
             held = src["lane"]
