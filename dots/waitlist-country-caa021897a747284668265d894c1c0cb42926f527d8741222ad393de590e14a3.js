@@ -267,8 +267,10 @@ function mountWaitlist({window, document, account, analytics}) {
       }
       const expired = () => Date.now() >= intent.expiresAt;
       if (expired()) {
+        opt.checked = false;
         choiceStatus.textContent = text("code_expired");
-        join.focus();
+        render();
+        opt.focus();
         return;
       }
       const canSave = () => current() && !expired() && validIntent(intent);
@@ -318,6 +320,16 @@ function mountWaitlist({window, document, account, analytics}) {
     if (present) return refresh();
   }
 
+  function showClosedIntake() {
+    intakeClosed = true;
+    if (confirmed?.sizes.length) {
+      choiceStatus.textContent += " " + text("clear_note");
+    } else {
+      blocked = "closed";
+      choiceStatus.textContent = text("closed");
+    }
+  }
+
   async function confirmBeforeRetry(request, current) {
     const result = await invoke(() => account.readEnrollment(accountScope, current));
     if (!current()) return false;
@@ -342,8 +354,7 @@ function mountWaitlist({window, document, account, analytics}) {
       readBeforeSave = false;
       showRow(result.row);
       if (!result.open) {
-        blocked = "closed";
-        choiceStatus.textContent = text("closed");
+        showClosedIntake();
       } else {
         choiceStatus.textContent = [choiceStatus.textContent, text("conflict")].filter(Boolean).join(" ");
       }
@@ -418,9 +429,8 @@ function mountWaitlist({window, document, account, analytics}) {
     } else if (result?.kind === "stale") {
       return recoverAfterScopeLoss();
     } else if (result?.kind === "closed") {
-      blocked = "closed";
       showRow(confirmed);
-      choiceStatus.textContent = text("closed");
+      showClosedIntake();
       render();
       choiceStatus.focus();
     } else if (result?.kind === "stale-consent" && !showConsent(result.consentRevision, true)) {
@@ -495,8 +505,9 @@ function mountWaitlist({window, document, account, analytics}) {
     if (!intent || intent.expired) return;
     if (!validIntent(intent)) return retireCode("selection_changed");
     function expire() {
-      intent.expired = true;
       opt.checked = false;
+      if (!intent.managing) return retireCode("code_expired", () => opt.focus());
+      intent.expired = true;
       signInStatus.textContent = text("code_expired");
       render();
       resend.focus();

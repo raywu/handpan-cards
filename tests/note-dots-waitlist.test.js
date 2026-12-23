@@ -887,3 +887,59 @@ test("ND-MAIL-FENCE uses the same idempotency key and bytes across leases withou
     assert.ok(!JSON.stringify(first.calls).includes("@"));
   }
 });
+
+test("ND-EXPIRED signup restarts with fresh permission before a new code", async () => {
+  const page = countryHarness({query:"?size=compact-24", verify:()=>({kind:"expired"})});
+  await settle();
+  await chooseCountry(page, "CA");
+  await agree(page);
+  await page.send();
+  await page.verify();
+  assert.equal(page.at("inline-resend").hidden, true);
+  assert.equal(page.focus(), "opt-in");
+  assert.equal(page.at("opt-in").checked, false);
+  assert.equal(page.at("inline-submit").disabled, true);
+  await agree(page);
+  await page.at("inline-sign-in").dispatch("submit");
+  assert.equal(page.calls.filter(([name])=>name==="send").length, 2);
+  assert.equal(page.focus(), "inline-code");
+});
+
+test("ND-DELAYED expiry during lookup disables Join until fresh permission", async () => {
+  const original = Date.now;
+  let now = 1000;
+  Date.now = () => now;
+  try {
+    const page = countryHarness({query:"?size=compact-24", send:()=>({kind:"sent",expiresAt:2000}),
+      read:()=>{ now = 2000; return read(null,{consentRevision:"note-dots-v6",countryDisclosureRevision:countryRevision}); }});
+    await settle();
+    await chooseCountry(page, "CA");
+    await agree(page);
+    await page.send();
+    await page.verify();
+    await page.join();
+    assert.equal(page.saveCalls().length, 0);
+    assert.equal(page.at("opt-in").checked, false);
+    assert.equal(page.at("join").disabled, true);
+    assert.equal(page.focus(), "opt-in");
+  } finally { Date.now = original; }
+});
+
+test("ND-CLOSURE positive edit refusal still permits withdrawal directly and on retry", async () => {
+  for (const retry of [false, true]) {
+    let reads = 0;
+    const page = countryHarness({session:eligible(),
+      read:()=>({...countryRead([compact],"CA"), open:++reads === 1}),
+      save:()=>({kind:retry ? "uncertain":"closed"})});
+    await settle();
+    await page.join();
+    await chooseCountry(page, "FR");
+    await page.join();
+    if (retry) await page.join();
+    assert.equal(page.at("join").disabled, false);
+    await page.join();
+    await page.select(0, false);
+    await page.join();
+    assert.deepEqual(page.saveCalls().map(([,req])=>req.sizes), [[compact],[]]);
+  }
+});

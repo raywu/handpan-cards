@@ -1,0 +1,10 @@
+# kills: ND-EXPIRED signup restarts with fresh permission before a new code
+# suite: node --test --test-name-pattern=ND-EXPIRED tests/note-dots-waitlist.test.js
+diff --git a/src/note-dots/waitlist-country.js b/src/note-dots/waitlist-country.js
+--- a/src/note-dots/waitlist-country.js
++++ b/src/note-dots/waitlist-country.js
+@@ -508,3 +508,3 @@
+       opt.checked = false;
+-      if (!intent.managing) return retireCode("code_expired", () => opt.focus());
++      if (false) return retireCode("code_expired", () => opt.focus());
+       intent.expired = true;

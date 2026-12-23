@@ -1,0 +1,10 @@
+# kills: ND-DELAYED expiry during lookup disables Join until fresh permission
+# suite: node --test --test-name-pattern=ND-DELAYED tests/note-dots-waitlist.test.js
+diff --git a/src/note-dots/waitlist-country.js b/src/note-dots/waitlist-country.js
+--- a/src/note-dots/waitlist-country.js
++++ b/src/note-dots/waitlist-country.js
+@@ -269,3 +269,3 @@
+       if (expired()) {
+-        opt.checked = false;
++        opt.checked = true;
+         choiceStatus.textContent = text("code_expired");

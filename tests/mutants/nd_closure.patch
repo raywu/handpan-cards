@@ -1,0 +1,10 @@
+# kills: ND-CLOSURE positive edit refusal still permits withdrawal directly and on retry
+# suite: node --test --test-name-pattern=ND-CLOSURE tests/note-dots-waitlist.test.js
+diff --git a/src/note-dots/waitlist-country.js b/src/note-dots/waitlist-country.js
+--- a/src/note-dots/waitlist-country.js
++++ b/src/note-dots/waitlist-country.js
+@@ -324,3 +324,3 @@
+     intakeClosed = true;
+-    if (confirmed?.sizes.length) {
++    if (false) {
+       choiceStatus.textContent += " " + text("clear_note");
