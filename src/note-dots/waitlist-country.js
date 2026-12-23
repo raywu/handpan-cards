@@ -2,11 +2,16 @@
 
 function mountWaitlist({window, document, account, analytics}) {
   const element = id => document.getElementById(id);
+  const opt = element("opt-in");
+  const manage = element("manage-only");
+  const locale = document.documentElement.lang;
+  let managing = false;
+  let intakeClosed = false;
   const choices = element("country-choice-form");
   const country = element("waitlist-country");
   const countryError = element("waitlist-country-error");
   const update = element("waitlist-update");
-  if (!choices || !country || !countryError || !update) {
+  if (!opt || !manage || !choices || !country || !countryError || !update) {
     const legacyStatus = element("choice-status");
     const legacyCopy = element("waitlist-copy");
     if (legacyStatus && legacyCopy) legacyStatus.textContent = JSON.parse(legacyCopy.textContent).new_terms;
@@ -62,6 +67,28 @@ function mountWaitlist({window, document, account, analytics}) {
   let readBeforeSave = false;
   let displayedRevision = currentRevision;
 
+  // Browsers can restore a tick without a decision in this document. Only
+  // native activation creates this identity. A later tick cannot revive it.
+  let permission;
+  function revoke() {
+    permission = undefined;
+    opt.checked = false;
+    pendingJoin = undefined;
+  }
+  revoke();
+
+  function signupAddress() {
+    return (phase === "ready" ? displayedEmail : email.value.trim()).toLowerCase();
+  }
+
+  function agreed(proof = permission) {
+    return !!proof && proof === permission && opt.checked && !managing && !confirmed?.sizes.length &&
+      present && !blocked && document.documentElement.lang === locale &&
+      (!proof.address || proof.address === signupAddress()) &&
+      choices.dataset.consentRevision === currentRevision && displayedRevision === currentRevision &&
+      choices.dataset.countryDisclosureRevision === countryRevision && Date.now() < proof.expiresAt;
+  }
+
   const stillCurrent = () => {
     const started = ++generation;
     return () => present && generation === started;
@@ -89,10 +116,18 @@ function mountWaitlist({window, document, account, analytics}) {
     element("account-status").textContent = signedIn ? text("signed_in", displayedEmail) : "";
     element("clear-choices-note").hidden = !(editing && draft.length === 0);
     join.textContent = text(editing ? "save" : active ? "modify" : "join");
+    element("opt-row").hidden = active || managing;
+    opt.disabled = active || managing || !!blocked || phase === "checking" || busy === "save";
+    const permitted = agreed();
+    if (!permitted) revoke();
+    manage.hidden = !!challenge;
+    manage.disabled = !!busy;
+    manage.textContent = text(managing ? "cancel" : "manage_only");
+    element("sign-in-title").textContent = text(managing ? "manage_title" : "sign_in");
     const unchanged = editing && sameSizes(draft, confirmed.sizes) && country.value === (confirmed.countryCode ?? "")
       && (!draft.length || confirmed.countryCode === null || confirmed.countryDisclosureRevision === countryRevision);
     const rejected = draft.length && country.value === rejectedCountry;
-    join.disabled = !!blocked || !!busy || !!rejected || (editing ? unchanged : !active && !draft.length);
+    join.disabled = !!blocked || !!busy || !!rejected || (editing ? unchanged || (intakeClosed && !!draft.length) : !active && (!draft.length || !permitted));
     country.disabled = phase === "checking" || !!blocked || busy === "save" || (active && !editing);
     update.hidden = blocked !== "update";
     cancel.hidden = !editing;
@@ -109,9 +144,9 @@ function mountWaitlist({window, document, account, analytics}) {
     resend.hidden = changeEmail.hidden = !challenge;
     resend.disabled = !!busy;
     changeEmail.disabled = false;
-    submit.textContent = text(challenge ? "verify" : "send");
-    submit.disabled = !!busy || !!blocked || (challenge ? challenge.expired : !draft.length);
-    element("inline-intent").textContent = challenge ? text("code_intent", sheetNames(challenge.sizes)) : text("disclosure");
+    submit.textContent = text(challenge ? "verify" : managing ? "manage_send" : "send");
+    submit.disabled = !!busy || !!blocked || (!managing && !permitted) || (challenge ? challenge.expired : !managing && !draft.length);
+    element("inline-intent").textContent = managing ? text("manage_hint") : challenge ? text("code_intent", sheetNames(challenge.sizes)) : text("disclosure");
   }
 
   function describeRow() {
@@ -144,6 +179,7 @@ function mountWaitlist({window, document, account, analytics}) {
 
   function showRow(row) {
     confirmed = row;
+    if (row || !pendingJoin) revoke();
     editing = false;
     rejectedCountry = undefined;
     if (row) {
@@ -152,6 +188,8 @@ function mountWaitlist({window, document, account, analytics}) {
     }
     clearCountryError();
     describeRow();
+    // Removal stays available under old terms. Only a fresh read can reopen signup.
+    if (intakeClosed && !row?.sizes.length) blocked = "closed";
   }
 
   function clearCode() {
@@ -201,12 +239,15 @@ function mountWaitlist({window, document, account, analytics}) {
     busy = "read";
     pendingJoin = intent;
     render();
-    const result = await invoke(() => account.readEnrollment(session.scope, current));
+    const canRead = () => current() && (!intent || validIntent(intent));
+    const result = await invoke(() => account.readEnrollment(session.scope, canRead));
     if (!current()) return;
     busy = "";
     const mayJoin = !!pendingJoin;
-    pendingJoin = undefined;
-    if (result?.kind === "stale") return recoverAfterScopeLoss();
+    if (result?.kind === "stale") {
+      if (intent && !validIntent(intent)) return resetAndRefresh();
+      return recoverAfterScopeLoss();
+    }
     if (result?.kind === "update" || (result?.kind === "ready" && result.countryDisclosureRevision !== countryRevision)) {
       return showUpdate(!!intent);
     }
@@ -220,6 +261,15 @@ function mountWaitlist({window, document, account, analytics}) {
     }
     readBeforeSave = false;
     showRow(result.row);
+    pendingJoin = undefined;
+    managing = false;
+    intakeClosed = !result.open;
+    if (result.row?.sizes.length && (intakeClosed || result.consentRevision !== currentRevision)) {
+      intakeClosed = true;
+      choiceStatus.textContent += " " + text("clear_note");
+      render();
+      return;
+    }
     if (!result.open) {
       blocked = "closed";
       choiceStatus.textContent = text("closed");
@@ -232,8 +282,17 @@ function mountWaitlist({window, document, account, analytics}) {
     render();
     if (intent && result.row) choiceStatus.focus();
     if (intent && !result.row) {
-      if (!mayJoin) {
-        join.focus();
+      if (Date.now() >= intent.expiresAt) {
+        revoke();
+        choiceStatus.textContent = text("code_expired");
+        render();
+        opt.focus();
+        return;
+      }
+      if (!mayJoin || !validIntent(intent)) {
+        revoke();
+        render();
+        opt.focus();
         return;
       }
       if (intent.revision !== displayedRevision) {
@@ -242,15 +301,7 @@ function mountWaitlist({window, document, account, analytics}) {
         disclosure.focus();
         return;
       }
-      const expired = () => Date.now() >= intent.expiresAt;
-      if (expired()) {
-        choiceStatus.textContent = text("code_expired");
-        join.focus();
-        return;
-      }
-      const canSave = () => current() && !expired();
-      await save({action: "join", sizes: intent.sizes, consentRevision: intent.revision, expectedVersion: null}, canSave, true);
-      if (current() && busy === "save" && expired()) recoverAfterScopeLoss();
+      await save({action: "join", sizes: intent.sizes, consentRevision: intent.revision, expectedVersion: null}, current, true);
     }
   }
 
@@ -271,6 +322,8 @@ function mountWaitlist({window, document, account, analytics}) {
   function reset() {
     ++generation;
     phase = "checking";
+    revoke();
+    managing = intakeClosed = false;
     busy = blocked = displayedEmail = "";
     editing = false;
     confirmed = null;
@@ -294,6 +347,20 @@ function mountWaitlist({window, document, account, analytics}) {
     if (present) return refresh();
   }
 
+  function showClosedIntake() {
+    intakeClosed = true;
+    if (confirmed?.sizes.length) {
+      choiceStatus.textContent += " " + text("clear_note");
+    } else {
+      blocked = "closed";
+      choiceStatus.textContent = text("closed");
+    }
+  }
+
+  const withdrawal = request => request.action === "edit" && request.sizes.length === 0
+    && request.countryCode === null && request.countryDisclosureRevision === null
+    && Number.isSafeInteger(request.expectedVersion) && request.expectedVersion > 0;
+
   async function confirmBeforeRetry(request, current) {
     const result = await invoke(() => account.readEnrollment(accountScope, current));
     if (!current()) return false;
@@ -313,13 +380,13 @@ function mountWaitlist({window, document, account, analytics}) {
       join.focus();
       return false;
     }
-    if (!result.open || (result.row?.version ?? null) !== request.expectedVersion) {
+    if (!result.open || result.consentRevision !== currentRevision) intakeClosed = true;
+    if ((!result.open && request.sizes.length) || (result.row?.version ?? null) !== request.expectedVersion) {
       busy = "";
       readBeforeSave = false;
       showRow(result.row);
       if (!result.open) {
-        blocked = "closed";
-        choiceStatus.textContent = text("closed");
+        showClosedIntake();
       } else {
         choiceStatus.textContent = [choiceStatus.textContent, text("conflict")].filter(Boolean).join(" ");
       }
@@ -327,9 +394,15 @@ function mountWaitlist({window, document, account, analytics}) {
       choiceStatus.focus();
       return false;
     }
-    if (result.consentRevision !== request.consentRevision) {
+    if (!withdrawal(request) && result.consentRevision !== request.consentRevision) {
       busy = "";
-      showConsent(result.consentRevision, true);
+      if (result.row?.sizes.length) {
+        readBeforeSave = false;
+        showRow(result.row);
+        showClosedIntake();
+        render();
+        choiceStatus.focus();
+      } else showConsent(result.consentRevision, true);
       return false;
     }
     readBeforeSave = false;
@@ -346,6 +419,11 @@ function mountWaitlist({window, document, account, analytics}) {
       return;
     }
     const joining = request.action === "join" && !confirmed?.sizes.length && request.sizes.length > 0;
+    const proof = permission;
+    if (joining) {
+      if (!agreed(proof)) return render();
+      Object.assign(request, {emailOptIn: true, locale});
+    }
     request.countryCode = request.sizes.length ? country.value : null;
     request.countryDisclosureRevision = request.sizes.length ? countryRevision : null;
     clearCountryError();
@@ -353,17 +431,39 @@ function mountWaitlist({window, document, account, analytics}) {
     confirmedForReturn = false;
     choiceStatus.textContent = text(request.action === "edit" ? "saving" : "joining");
     render();
-    if (readBeforeSave && !await confirmBeforeRetry(request, current)) return;
-    const result = await invoke(() => account.saveEnrollment(accountScope, request, current));
+    const scope = accountScope;
+    const canSave = () => current() && (!joining || (agreed(proof) && scope === accountScope &&
+      request.countryCode === country.value && sameSizes(request.sizes, selected())));
+    if (readBeforeSave && !await confirmBeforeRetry(request, canSave)) {
+      if (current() && busy === "save") {
+        busy = "";
+        choiceStatus.textContent = Date.now() >= proof.expiresAt ? text("code_expired") : "";
+        revoke();
+        render();
+        opt.focus();
+      }
+      return;
+    }
+    if (!canSave()) {
+      if (current()) return resetAndRefresh();
+      return;
+    }
+    const result = await invoke(() => account.saveEnrollment(scope, request, canSave));
     if (!current()) return;
+    if (!canSave()) return resetAndRefresh();
     busy = "";
+    // A concurrent withdrawal can return an empty row under newer terms too.
+    const showSaveRow = row => {
+      if (row.consentRevision !== currentRevision) intakeClosed = true;
+      showRow(row);
+    };
     if (result?.kind === "saved" && validRow(result.row)
-        && result.row.consentRevision === request.consentRevision
+        && (withdrawal(request) || result.row.consentRevision === request.consentRevision)
         && result.row.countryCode === request.countryCode
         && result.row.countryDisclosureRevision === request.countryDisclosureRevision
         && result.row.version === (request.expectedVersion ?? 0) + 1
         && sameSizes(result.row.sizes, request.sizes)) {
-      showRow(result.row);
+      showSaveRow(result.row);
       confirmedForReturn = true;
       render();
       choiceStatus.focus();
@@ -375,7 +475,7 @@ function mountWaitlist({window, document, account, analytics}) {
         }
       }
     } else if (result?.kind === "conflict" && validRow(result.row)) {
-      showRow(result.row);
+      showSaveRow(result.row);
       if (request.expectedVersion !== null) {
         choiceStatus.textContent += " " + text("conflict");
       }
@@ -388,13 +488,15 @@ function mountWaitlist({window, document, account, analytics}) {
       showUpdate(true);
     } else if (result?.kind === "stale") {
       return recoverAfterScopeLoss();
-    } else if (result?.kind === "closed") {
-      blocked = "closed";
+    } else if (result?.kind === "closed" || (confirmed?.sizes.length && result?.kind === "stale-consent")) {
       showRow(confirmed);
-      choiceStatus.textContent = text("closed");
+      showClosedIntake();
       render();
       choiceStatus.focus();
-    } else if (result?.kind === "stale-consent" && !showConsent(result.consentRevision, true)) {
+    } else if (result?.kind === "stale-consent") {
+      revoke();
+      showConsent(result.consentRevision, true);
+      render();
       return;
     } else {
       readBeforeSave = true;
@@ -413,6 +515,19 @@ function mountWaitlist({window, document, account, analytics}) {
     if (focus) focus();
   }
 
+  function validIntent(intent) {
+    return intent.managing === managing && (managing || (agreed(intent.proof) &&
+      signupAddress() === intent.email.toLowerCase() &&
+      intent.locale === document.documentElement.lang && intent.revision === choices.dataset.consentRevision &&
+      intent.countryRevision === choices.dataset.countryDisclosureRevision &&
+      intent.country === country.value && sameSizes(intent.sizes, selected())));
+  }
+
+  function expireSignup() {
+    revoke();
+    retireCode("code_expired", () => opt.focus());
+  }
+
   async function sendCode(previous) {
     const typedEmail = email.value.trim();
     if (!previous && !email.checkValidity()) {
@@ -420,22 +535,32 @@ function mountWaitlist({window, document, account, analytics}) {
       email.focus();
       return;
     }
-    const intent = previous ?? {email: typedEmail, sizes: selected(), revision: displayedRevision};
-    if (!intent.sizes.length) return;
+    const intent = previous ?? {email: typedEmail, sizes: selected(), revision: displayedRevision,
+      managing, proof: permission, locale, country: country.value, countryRevision};
+    const sendStartedAt = Date.now();
+    const localExpiry = Math.min(previous && !managing ? previous.expiresAt : Infinity, sendStartedAt + codeLifetime);
+    const expiredSignup = () => !intent.managing && Date.now() >= localExpiry;
+    if (expiredSignup()) return expireSignup();
+    if (!validIntent(intent) || (!managing && !intent.sizes.length)) return resetSignup();
     if (previous?.resendAt > Date.now()) {
       signInStatus.textContent = text("resend_later");
       return;
     }
+    if (!managing) permission.address = signupAddress();
     const current = stillCurrent();
-    const sendStartedAt = Date.now();
     busy = "send";
     render();
-    const result = await invoke(() => account.sendCode(intent.email, current, Boolean(previous)));
+    const result = await invoke(() => account.sendCode(intent.email, () => current() && !expiredSignup() && validIntent(intent), Boolean(previous)));
     if (!current()) return;
     busy = "";
+    if (expiredSignup()) return expireSignup();
+    if (!validIntent(intent)) return resetSignup();
     if (result?.kind === "sent") {
-      const localExpiry = sendStartedAt + codeLifetime;
       const expiresAt = Number.isFinite(result.expiresAt) ? Math.min(localExpiry, result.expiresAt) : localExpiry;
+      if (!intent.managing) {
+        if (Date.now() >= expiresAt) return expireSignup();
+        intent.proof.expiresAt = expiresAt;
+      }
       challenge = {...intent, expired: false, resendAt: sendStartedAt + 60_000, expiresAt};
       code.value = "";
       signInStatus.textContent = text("code_sent");
@@ -456,7 +581,9 @@ function mountWaitlist({window, document, account, analytics}) {
   async function verifyCode() {
     const intent = challenge;
     if (!intent || intent.expired) return;
+
     function expire() {
+      if (!intent.managing) return expireSignup();
       intent.expired = true;
       signInStatus.textContent = text("code_expired");
       render();
@@ -464,6 +591,7 @@ function mountWaitlist({window, document, account, analytics}) {
     }
     const expired = () => Number.isFinite(intent.expiresAt) && Date.now() >= intent.expiresAt;
     if (expired()) return expire();
+    if (!validIntent(intent)) return resetSignup();
     const digits = code.value.trim();
     if (!/^\d{6}$/.test(digits)) {
       signInStatus.textContent = text("code_format");
@@ -474,13 +602,13 @@ function mountWaitlist({window, document, account, analytics}) {
     busy = "verify";
     signInStatus.textContent = text("verifying");
     render();
-    const result = await invoke(() => account.verifyCode(intent.email, digits, () => current() && !expired()));
+    const result = await invoke(() => account.verifyCode(intent.email, digits, () => current() && !expired() && validIntent(intent)));
     if (!current()) return;
     busy = "";
-    if (expired()) {
+    if (expired() || !validIntent(intent)) {
       const session = await invoke(() => account.session());
       if (!current()) return;
-      if (session?.kind === "signed-out") return expire();
+      if (session?.kind === "signed-out") return expired() ? expire() : resetSignup();
       if (!ready(session)) return recoverAfterScopeLoss();
       // A locally adopted Account can be read, but this intent can no longer
       // enroll it automatically.
@@ -490,7 +618,7 @@ function mountWaitlist({window, document, account, analytics}) {
     if (result?.kind === "expired") return expire();
     if (ready(result)) {
       if (result.email.toLowerCase() !== intent.email.toLowerCase()) return recoverAfterScopeLoss();
-      return readRow(result, current, intent);
+      return readRow(result, current, intent.managing ? undefined : intent);
     }
     if (result?.kind === "stale") return recoverAfterScopeLoss();
     if (result?.kind === "unavailable") {
@@ -503,30 +631,76 @@ function mountWaitlist({window, document, account, analytics}) {
     code.focus();
   }
 
+  manage.addEventListener("click", () => {
+    if (busy || challenge || phase !== "signed-out") return;
+    managing = !managing;
+    revoke();
+    render();
+    (managing ? email : opt).focus();
+  });
+  function resetSignup() {
+    if (managing || confirmed?.sizes.length) return;
+    revoke();
+    if (busy === "save") return resetAndRefresh();
+    if (busy === "send" || challenge) return retireCode(null);
+    render();
+  }
+
+  function onReset() {
+    resetSignup();
+    // Native reset restores defaultChecked after the reset event.
+    queueMicrotask(render);
+  }
+  choices.addEventListener("reset", onReset);
+  signIn.addEventListener("reset", onReset);
+  // A scripted click can otherwise cause a browser-generated change event.
+  opt.addEventListener("click", event => {
+    if (!event.isTrusted) event.preventDefault();
+  });
+  opt.addEventListener("change", event => {
+    if (!event.isTrusted || !opt.checked || opt.disabled || element("opt-row").hidden) return resetSignup();
+    permission = {expiresAt: Infinity, address: signupAddress()};
+    pendingJoin = undefined;
+    if (busy === "send" || challenge) return retireCode("selection_changed");
+    render();
+  });
+
   signIn.addEventListener("submit", event => {
     event.preventDefault();
-    if (phase !== "signed-out" || busy || blocked || submit.disabled) return;
+    if (phase !== "signed-out" || busy || blocked) return;
+    if (!managing && !agreed()) {
+      if (challenge && Date.now() >= challenge.expiresAt) return expireSignup();
+      return resetSignup();
+    }
+    if (submit.disabled) return;
     return challenge ? verifyCode() : sendCode();
   });
   resend.addEventListener("click", () => {
     if (phase === "signed-out" && challenge && !busy && !blocked) return sendCode(challenge);
   });
-  changeEmail.addEventListener("click", () => retireCode(null, () => email.focus()));
+  changeEmail.addEventListener("click", () => { revoke(); retireCode(null, () => email.focus()); });
   email.addEventListener("input", () => {
-    if (busy === "send" || challenge) retireCode(null);
+    if (busy === "send" || challenge) { revoke(); retireCode(null); }
+    else if (permission?.address && permission.address !== signupAddress()) resetSignup();
   });
   for (const box of boxes) {
     box.addEventListener("change", () => {
       if (busy === "send" || challenge) {
+        revoke();
         retireCode("selection_changed", () => (selected().length ? submit : boxes[0]).focus());
       } else {
-        pendingJoin = undefined;
+        if (pendingJoin) revoke();
         render();
       }
     });
   }
 
   country.addEventListener("change", () => {
+    if (pendingJoin) revoke();
+    if (busy === "send" || challenge) {
+      revoke();
+      return retireCode("selection_changed");
+    }
     if (country.value === rejectedCountry && selected().length) {
       showCountryError("country_reselect");
       return;
@@ -537,7 +711,15 @@ function mountWaitlist({window, document, account, analytics}) {
 
   choices.addEventListener("submit", event => {
     event.preventDefault();
-    if (phase !== "ready" || busy || blocked || join.disabled) return;
+    if (phase !== "ready" || busy || blocked) return;
+    if (!confirmed?.sizes.length && !agreed()) {
+      if (permission && Date.now() >= permission.expiresAt) {
+        choiceStatus.textContent = text("code_expired");
+        opt.focus();
+      }
+      return resetSignup();
+    }
+    if (join.disabled) return;
     if (confirmed?.sizes.length && !editing) {
       editing = true;
       render();
@@ -569,6 +751,7 @@ function mountWaitlist({window, document, account, analytics}) {
       present = true;
       return resetAndRefresh();
     }
+    return resetSignup();
   });
   render();
   return refresh();

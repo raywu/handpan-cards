@@ -1,0 +1,10 @@
+# kills: ND-MAIL-GATE defaults off, refuses provider keys and suppresses stale claims
+# suite: node --test --test-name-pattern=ND-MAIL-GATE tests/note-dots-waitlist.test.js
+diff --git a/supabase/functions/note-dots-confirmation/index.mjs b/supabase/functions/note-dots-confirmation/index.mjs
+--- a/supabase/functions/note-dots-confirmation/index.mjs
++++ b/supabase/functions/note-dots-confirmation/index.mjs
+@@ -6,3 +6,3 @@
+   if (env.NOTE_DOTS_FAKE !== "enabled") return "off";
+-  if (env.RESEND_API_KEY) throw new Error("Unexpected mail provider configuration");
++  if (false) throw new Error("Unexpected mail provider configuration");
+   if (!Array.isArray(outbox)) throw new Error("Synthetic outbox required");

@@ -1,0 +1,12 @@
+# kills: ND-DELAYED expiry during lookup disables Join until fresh permission
+# suite: node --test --test-name-pattern=ND-DELAYED tests/note-dots-waitlist.test.js
+diff --git a/src/note-dots/waitlist-country.js b/src/note-dots/waitlist-country.js
+--- a/src/note-dots/waitlist-country.js
++++ b/src/note-dots/waitlist-country.js
+@@ -285,5 +285,5 @@ function mountWaitlist({window, document, account, analytics}) {
+         choiceStatus.textContent = text("code_expired");
+         render();
+-        opt.focus();
++        join.focus();
+         return;
+       }

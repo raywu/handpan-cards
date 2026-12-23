@@ -1,0 +1,79 @@
+{
+  "planSha256": "f81844a6ccd4c13346acacdc7e4ad8f3c092690d09e49b9e2bf2ba37d25d84e7",
+  "locales": ["en","de","es","fr","it","ja","zh-Hans","zh-Hant"],
+  "paths": {
+    "en": "/dots/waitlist/",
+    "de": "/de/dots/waitlist/",
+    "es": "/es/dots/waitlist/",
+    "fr": "/fr/dots/waitlist/",
+    "it": "/it/dots/waitlist/",
+    "ja": "/ja/dots/waitlist/",
+    "zh-Hans": "/zh-hans/dots/waitlist/",
+    "zh-Hant": "/zh-hant/dots/waitlist/"
+  },
+  "signup": {
+    "label": "Email me when Note Dots are available. (Required to join)",
+    "helper": "We’ll send only a waitlist confirmation and one email when ordering opens. No general marketing emails.",
+    "minTargetPx": 44,
+    "widths": [320,380,390,"desktop"],
+    "unchecked": {"sendCode":0,"resend":0,"issue":0,"apply":0},
+    "invalidate": ["email","account","sizes","country","revision","expiry","pagehide","restored history"],
+    "manageOnly": {"allowSignIn":true,"joinIntent":null,"automaticSave":false}
+  },
+  "mail": {
+    "subject": "You’re on the Note Dots waitlist",
+    "lines": [
+      "You’re on the Note Dots waitlist",
+      "Thanks for joining! We’ll email you once when Note Dots are available to order.",
+      "There’s no obligation to buy. You won’t receive any general marketing emails.",
+      "Manage your waitlist choices",
+      "Handpan Theory"
+    ],
+    "query":"","fragment":"","tracking":false,"verifiedSenderRequired":true
+  },
+  "requests": {
+    "join": {"action":"join","sizes":["compact-24"],"countryCode":"CA","countryDisclosureRevision":"note-dots-country-v1","expectedVersion":null,"consentRevision":"note-dots-v6","emailOptIn":true,"locale":"en"},
+    "edit": {"action":"edit","sizes":["large-72"],"countryCode":"FR","countryDisclosureRevision":"note-dots-country-v1","expectedVersion":1,"consentRevision":"note-dots-v6"},
+    "remove": {"action":"edit","sizes":[],"countryCode":null,"countryDisclosureRevision":null,"expectedVersion":2,"consentRevision":"note-dots-v6"},
+    "rejoin": {"action":"join","sizes":["compact-24"],"countryCode":"CA","countryDisclosureRevision":"note-dots-country-v1","expectedVersion":3,"consentRevision":"note-dots-v6","emailOptIn":true,"locale":"fr"}
+  },
+  "sql": {
+    "upgrade": {"revision":"note-dots-v6","globalOpen":false,"legacyActive":"preserved","legacyRemoved":"preserved","newEvents":0,"newConsentClaims":0,"pendingV5Join":"reject","committedReplay":"read only"},
+    "rejectJoin": ["missing opt-in",false,1,"true",null,{},[]],
+    "rejectBeforeWrite": ["missing locale","unsupported locale","extra key","missing key","old endpoint","swapped account","changed request","expired ticket","stale revision","stale version","unverified address","edit activating empty row","join on active row","null version on removed row","join-only fields in edit"],
+    "trialClosedGlobally": {
+      "anonymous":{"issue":false,"apply":false,"events":0},
+      "unrelated":{"issue":false,"apply":false,"events":0},
+      "allowed":{"issue":true,"apply":true,"events":1},
+      "revokedAfterIssue":{"issue":true,"apply":false,"events":0}
+    },
+    "legacyEditOpen":{"saved":true,"promise":"note-dots-v5","newConsentClaims":0,"newEvents":0},
+    "removeClosedOrChangedWording":{"saved":true,"active":false,"pending":0,"newEvents":0},
+    "rejoin":{"freshGeneration":true,"consent":"note-dots-v6","newEvents":1},
+    "concurrentFirstJoins":{"commits":1,"events":1},
+    "outboxFailure":{"membershipChanges":0,"consentChanges":0,"savedReceipts":0,"events":0},
+    "noNewEvent":["OTP","receipt","conflict","edit","retry","replay","reapply migration","ticket expiry"],
+    "privateAccess":{"anon":false,"authenticated":false,"publicViewPrivateFields":[]}
+  },
+  "account": {
+    "issueAndApplyIdentical":["join","edit","remove","rejoin"],
+    "closedTrialCanJoin":{"anonymous":false,"unrelated":false,"allowed":true},
+    "automaticJoinAfterVerification":{"absentWithCurrentIntent":true,"existing":false,"removed":false,"failedRead":false,"manageOnly":false,"invalidated":false},
+    "legacyRequiresOptIn":{"modify":false,"cancel":false,"remove":false,"rejoin":true},
+    "ambiguousApply":["receipt","fresh read before retry"],
+    "doubleSubmit":{"commits":1}
+  },
+  "worker": {
+    "externalCalls":0,
+    "beforeSubmitNoSend":["default off","paused","deleted","removed before claim","removed after claim","old generation","changed address","unverified address","suppressed","expired lease","lost lease","already accepted"],
+    "competingClaims":{"winners":1},
+    "staleCompletion":{"changedRows":0},
+    "afterSubmissionRemoval":{"resend":false,"newGenerationAffected":false},
+    "retrySameKeyAndPayload":["crash after acceptance","timeout","rate limit","transient failure"],
+    "maxRetryHours":23,
+    "quarantine":["unsafe retry age","payload drift","unknown template"],
+    "terminal":["permanent rejection","bounce","accepted"],
+    "deliveryFailureRemovesMembership":false,
+    "logRawAddressOrBody":false
+  }
+}

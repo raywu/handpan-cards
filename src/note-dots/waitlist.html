@@ -24,7 +24,7 @@
   <p class="inline-purpose">$purpose</p>
   <p class="inline-subtle">$availability</p>
   <p id="waitlist-update" role="status" tabindex="-1"><a href="">$country_update</a></p>
-  <form id="country-choice-form" action="$product/waitlist/" data-consent-revision="note-dots-v5" data-country-disclosure-revision="note-dots-country-v1">
+  <form id="country-choice-form" action="$product/waitlist/" data-consent-revision="note-dots-v6" data-country-disclosure-revision="note-dots-country-v1">
     <fieldset>
       <legend id="choice-legend">$choose</legend>
       <div class="inline-sheet">
@@ -42,6 +42,10 @@
 $country_options
     </select>
     <p id="waitlist-country-error" class="inline-subtle" role="alert" hidden></p>
+    <div id="opt-row">
+      <label class="opt"><input id="opt-in" type="checkbox" required aria-describedby="opt-note" disabled><span>$opt_in</span></label>
+      <p id="opt-note">$opt_note</p>
+    </div>
     <p id="choice-status" role="status" tabindex="-1"></p>
     <p id="waitlist-disclosure" class="inline-subtle" tabindex="-1" hidden>$availability</p>
     <a id="practice-return" href="/" hidden>$return_practice</a>
@@ -57,7 +61,8 @@ $country_options
     </div>
   </form>
   <form id="inline-sign-in" action="$product/waitlist/" hidden>
-    <h2>$sign_in</h2>
+    <h2 id="sign-in-title">$sign_in</h2>
+    <button type="button" class="inline-secondary" id="manage-only">$manage_only</button>
     <p class="inline-account-note">$account_creation</p>
     <label id="inline-email-step">$email
       <input id="inline-email" type="email" name="email" autocomplete="email" maxlength="254" required>
