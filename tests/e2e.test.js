@@ -2142,6 +2142,7 @@ function run() {
         return true;`);
       await b.click("#listing-image-download");
       await b.waitFor('typeof window.finishListingImage === "function"');
+      await b.send("Page.bringToFront");
       await b.setViewport(900, 900, false);
       await b.waitFor("window.listingTransitions.includes(false)");
       await b.setViewport(1440, 900, false);
