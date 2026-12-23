@@ -1,5 +1,5 @@
 # kills: ND-MAIL-GATE
-# suite: node --test --test-name-pattern=ND-MAIL-GATE tests/note-dots-confirmation.test.js
+# suite: node --test --test-name-pattern=ND-MAIL-GATE tests/note-dots-waitlist.test.js
 diff --git a/supabase/functions/note-dots-confirmation/index.mjs b/supabase/functions/note-dots-confirmation/index.mjs
 --- a/supabase/functions/note-dots-confirmation/index.mjs
 +++ b/supabase/functions/note-dots-confirmation/index.mjs
