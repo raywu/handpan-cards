@@ -502,6 +502,13 @@ if input() == 'go':
                     winner.kill()
         self.target("new")
         self.mutate("claim", 1)
+        # Another thread's live reservation is a valid lease or capacity holder.
+        for kind in ("lease", "capacity"):
+            self.state("blocked", block=dict(kind=kind, proof="other/thread"))
+            self.check(0)
+            self.lane[kind] = "unheld"
+            self.check(2)
+            self.lane[kind] = "labels"
 
     def other(self):
         self.reset("ready")
@@ -562,6 +569,12 @@ os.replace = die
         self.assertGreater(sum(p.stat().st_size for p in self.r.glob("*.json")), 65536)
         self.other()
         self.mutate("claim", 1)
+        # A terminal record holds nothing.
+        self.target("held")
+        for kind in ("lease", "capacity"):
+            self.state("blocked", block=dict(kind=kind, proof="other/thread"))
+            self.check(2)
+        self.state("ready", block=None)
         self.target("unrelated")
         self.launch()
 
