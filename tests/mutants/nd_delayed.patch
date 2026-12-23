@@ -3,8 +3,10 @@
 diff --git a/src/note-dots/waitlist-country.js b/src/note-dots/waitlist-country.js
 --- a/src/note-dots/waitlist-country.js
 +++ b/src/note-dots/waitlist-country.js
-@@ -286,3 +286,3 @@ function mountWaitlist({window, document, account, analytics}) {
+@@ -285,5 +285,5 @@ function mountWaitlist({window, document, account, analytics}) {
+         choiceStatus.textContent = text("code_expired");
          render();
 -        opt.focus();
 +        join.focus();
          return;
+       }
