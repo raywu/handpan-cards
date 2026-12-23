@@ -1,4 +1,4 @@
-# kills: ND-MAIL-GATE
+# kills: ND-MAIL-GATE defaults off, refuses provider keys and suppresses stale claims
 # suite: node --test --test-name-pattern=ND-MAIL-GATE tests/note-dots-waitlist.test.js
 diff --git a/supabase/functions/note-dots-confirmation/index.mjs b/supabase/functions/note-dots-confirmation/index.mjs
 --- a/supabase/functions/note-dots-confirmation/index.mjs

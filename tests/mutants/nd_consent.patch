@@ -1,4 +1,4 @@
-# kills: ND-CONSENT
+# kills: ND-CONSENT binds a strict opt-in and locale to both country operations
 # suite: node --test --test-name-pattern=ND-CONSENT tests/sync.test.js
 diff --git a/index.html b/index.html
 --- a/index.html

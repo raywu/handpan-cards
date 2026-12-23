@@ -1,4 +1,4 @@
-# kills: ND-OPT-IN
+# kills: ND-OPT-IN requires explicit agreement before either signup path and binds the verified choice
 # suite: node --test --test-name-pattern=ND-OPT-IN tests/note-dots-waitlist.test.js
 diff --git a/src/note-dots/waitlist-country.js b/src/note-dots/waitlist-country.js
 --- a/src/note-dots/waitlist-country.js

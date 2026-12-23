@@ -1,4 +1,4 @@
-# kills: ND-MAIL-FENCE
+# kills: ND-MAIL-FENCE uses the same idempotency key and bytes across leases without settling stale work
 # suite: node --test --test-name-pattern=ND-MAIL-FENCE tests/note-dots-waitlist.test.js
 diff --git a/supabase/functions/note-dots-confirmation/index.mjs b/supabase/functions/note-dots-confirmation/index.mjs
 --- a/supabase/functions/note-dots-confirmation/index.mjs

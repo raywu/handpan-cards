@@ -1,4 +1,4 @@
-# kills: ND-MAIL-COPY
+# kills: ND-MAIL-COPY preserves eight localized messages and the approved English copy
 # suite: node --test --test-name-pattern=ND-MAIL-COPY tests/note-dots-waitlist.test.js
 diff --git a/supabase/functions/note-dots-confirmation/template.mjs b/supabase/functions/note-dots-confirmation/template.mjs
 --- a/supabase/functions/note-dots-confirmation/template.mjs
