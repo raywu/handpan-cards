@@ -452,14 +452,18 @@ function mountWaitlist({window, document, account, analytics}) {
     if (!current()) return;
     if (!canSave()) return resetAndRefresh();
     busy = "";
+    // A concurrent withdrawal can return an empty row under newer terms too.
+    const showSaveRow = row => {
+      if (row.consentRevision !== currentRevision) intakeClosed = true;
+      showRow(row);
+    };
     if (result?.kind === "saved" && validRow(result.row)
         && (withdrawal(request) || result.row.consentRevision === request.consentRevision)
         && result.row.countryCode === request.countryCode
         && result.row.countryDisclosureRevision === request.countryDisclosureRevision
         && result.row.version === (request.expectedVersion ?? 0) + 1
         && sameSizes(result.row.sizes, request.sizes)) {
-      if (withdrawal(request) && result.row.consentRevision !== currentRevision) intakeClosed = true;
-      showRow(result.row);
+      showSaveRow(result.row);
       confirmedForReturn = true;
       render();
       choiceStatus.focus();
@@ -471,7 +475,7 @@ function mountWaitlist({window, document, account, analytics}) {
         }
       }
     } else if (result?.kind === "conflict" && validRow(result.row)) {
-      showRow(result.row);
+      showSaveRow(result.row);
       if (request.expectedVersion !== null) {
         choiceStatus.textContent += " " + text("conflict");
       }

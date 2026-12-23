@@ -1015,7 +1015,7 @@ test("ND-REMOVE versioned withdrawal accepts changed wording but never a mismatc
     assert.equal(page.at("choice-status").textContent.includes("no longer"),!mismatch);
     if (!mismatch) await checkRestrictedWithdrawal(page);
   }
-  for (const changedAt of ["retry", "receipt"]) {
+  for (const changedAt of ["retry", "receipt", "conflict"]) {
     let writes = 0, reads = 0;
     const page = countryHarness({session:eligible(),
       read:()=> writes >= (changedAt === "retry" ? 2 : 1) ? countryRead([],null,2)
@@ -1023,8 +1023,8 @@ test("ND-REMOVE versioned withdrawal accepts changed wording but never a mismatc
       save:()=>{
         if (++writes === 1 && changedAt === "retry") return {kind:"uncertain"};
         const row = countryRead([],null,2).row;
-        if (changedAt === "receipt") row.consentRevision = "note-dots-v7";
-        return {kind:"saved",row};
+        if (changedAt !== "retry") row.consentRevision = "note-dots-v7";
+        return {kind:changedAt === "conflict" ? "conflict" : "saved",row};
       }});
     await settle();
     await page.join();
