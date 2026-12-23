@@ -3,7 +3,7 @@
 diff --git a/src/note-dots/waitlist-country.js b/src/note-dots/waitlist-country.js
 --- a/src/note-dots/waitlist-country.js
 +++ b/src/note-dots/waitlist-country.js
-@@ -360,3 +360,2 @@
-         && result.row.consentRevision === request.consentRevision
+@@ -411,3 +411,2 @@
+         && (withdrawal(request) || result.row.consentRevision === request.consentRevision)
 -        && result.row.countryCode === request.countryCode
          && result.row.countryDisclosureRevision === request.countryDisclosureRevision
