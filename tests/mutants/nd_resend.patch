@@ -1,0 +1,10 @@
+# kills: ND-RESEND expired signup cannot extend permission before verification
+# suite: node --test --test-name-pattern=ND-RESEND tests/note-dots-waitlist.test.js
+diff --git a/src/note-dots/waitlist-country.js b/src/note-dots/waitlist-country.js
+--- a/src/note-dots/waitlist-country.js
++++ b/src/note-dots/waitlist-country.js
+@@ -486,3 +486,3 @@
+     if (!validIntent(intent) || (!managing && !intent.sizes.length)) return;
+-    const expiredSignup = () => previous && !previous.managing && Date.now() >= previous.expiresAt;
++    const expiredSignup = () => false;
+     if (expiredSignup()) return expireSignup();

@@ -926,11 +926,12 @@ test("ND-DELAYED expiry during lookup disables Join until fresh permission", asy
 });
 
 test("ND-CLOSURE positive edit refusal still permits withdrawal directly and on retry", async () => {
-  for (const retry of [false, true]) {
+  for (const reason of ["closed","stale-consent"]) for (const retry of [false, true]) {
     let reads = 0;
     const page = countryHarness({session:eligible(),
-      read:()=>({...countryRead([compact],"CA"), open:++reads === 1}),
-      save:()=>({kind:retry ? "uncertain":"closed"})});
+      read:()=>({...countryRead([compact],"CA"), open:++reads === 1 || reason !== "closed",
+        consentRevision: reads > 1 && reason === "stale-consent" ? "note-dots-v7" : "note-dots-v6"}),
+      save:()=>({kind:retry ? "uncertain":reason,consentRevision:"note-dots-v7"})});
     await settle();
     await page.join();
     await chooseCountry(page, "FR");
@@ -941,5 +942,52 @@ test("ND-CLOSURE positive edit refusal still permits withdrawal directly and on 
     await page.select(0, false);
     await page.join();
     assert.deepEqual(page.saveCalls().map(([,req])=>req.sizes), [[compact],[]]);
+  }
+});
+
+test("ND-RESEND expired signup cannot extend permission before verification", async () => {
+  const original = Date.now;
+  let now = 1000;
+  Date.now = () => now;
+  try {
+    for (const late of [false, true]) {
+      now = 1000;
+      let sends = 0;
+      const page = countryHarness({query:"?size=compact-24",send:()=>{
+        if (++sends === 2) now = 601000;
+        return {kind:"sent",expiresAt:now+600000};
+      }});
+      await settle();
+      await chooseCountry(page, "CA");
+      await agree(page);
+      await page.send();
+      now = late ? 600999 : 601000;
+      await page.at("inline-resend").dispatch("click");
+      assert.equal(sends, late ? 2 : 1);
+      assert.equal(page.at("opt-in").checked, false);
+      assert.equal(page.focus(), "opt-in");
+      assert.equal(page.at("inline-resend").hidden, true);
+      assert.deepEqual(page.saveCalls(), []);
+    }
+  } finally { Date.now = original; }
+});
+
+test("ND-REMOVE versioned withdrawal accepts changed wording but never a mismatched receipt", async () => {
+  for (const retry of [false,true]) for (const mismatch of ["","version","sizes"]) {
+    let attempts = 0;
+    const page = countryHarness({session:eligible(),
+      enrollment:{...countryRead([compact],"CA"),consentRevision:"note-dots-v7"},
+      save:()=>{
+        if (++attempts === 1 && retry) return {kind:"uncertain"};
+        const row = countryRead(mismatch==="sizes"?[compact]:[],null,mismatch==="version"?3:2).row;
+        return {kind:"saved",row:{...row,consentRevision:"note-dots-v7"}};
+      }});
+    await settle();
+    await page.join();
+    await page.select(0,false);
+    await page.join();
+    if (retry) await page.join();
+    assert.equal(attempts,retry?2:1);
+    assert.equal(page.at("choice-status").textContent.includes("no longer"),!mismatch);
   }
 });

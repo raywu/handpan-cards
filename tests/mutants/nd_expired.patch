@@ -3,8 +3,8 @@
 diff --git a/src/note-dots/waitlist-country.js b/src/note-dots/waitlist-country.js
 --- a/src/note-dots/waitlist-country.js
 +++ b/src/note-dots/waitlist-country.js
-@@ -508,3 +508,3 @@
-       opt.checked = false;
--      if (!intent.managing) return retireCode("code_expired", () => opt.focus());
-+      if (false) return retireCode("code_expired", () => opt.focus());
+@@ -526,3 +526,3 @@
+     function expire() {
+-      if (!intent.managing) return expireSignup();
++      if (false) return expireSignup();
        intent.expired = true;
