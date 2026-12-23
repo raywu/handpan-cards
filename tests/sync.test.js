@@ -1273,10 +1273,12 @@ function accountBarrier() {
   return { entered, release, pause: () => { enter(); return released; } };
 }
 
-function accountFixture(origin, { dedicated = false, provider = {}, storageFault } = {}) {
+function accountFixture(origin, { dedicated = false, provider = {}, countryAware = false, storageFault } = {}) {
   const calls = [];
   if (dedicated) assert.ok(dedicatedAccountHtml, "the canonical dedicated Account runtime must compose");
-  const html = dedicated ? dedicatedAccountHtml : undefined;
+  const html = !dedicated ? undefined : !countryAware ? dedicatedAccountHtml : dedicatedAccountHtml.replace(
+    'document.documentElement.setAttribute("data-note-dots-account", "");',
+    'document.documentElement.setAttribute("data-note-dots-account", ""); document.documentElement.setAttribute("data-note-dots-country", "");');
   const app = bootAccountRuntime({ html, origin, href: accountOrigin + (dedicated ? "/dots/waitlist/" : "/"),
     indexedDB: true, locks: true, isSecureContext: true, crypto: accountCrypto, abortController: true, storageFault });
   assert.equal(dedicated, app.get('document.documentElement.hasAttribute("data-note-dots-account")'), "mount precondition");
@@ -1300,7 +1302,7 @@ function accountFixture(origin, { dedicated = false, provider = {}, storageFault
       "/rest/v1/saved_scales": [],
       "/rest/v1/rpc/push_scales": () => body.rows.map(row => ({ scale_id: row.scale_id, rev: 1 }))
     };
-    assert.ok(Object.hasOwn(defaults, route), "unexpected provider request " + route);
+    assert.ok(Object.hasOwn(defaults, route) || Object.hasOwn(provider, route), "unexpected provider request " + route);
     const respond = provider[route] ?? defaults[route];
     const result = typeof respond === "function" ? await respond({ body, token }) : respond;
     const status = typeof result === "number" ? result : result.status ?? 200;
@@ -1994,4 +1996,20 @@ test("ND-ACCOUNT-PAGEHIDE retires the leaving scope without notifying its subscr
   tab.app.run('window.dispatchEvent({ type: "storage", key: "hpfc.sync.v1" })');
   assert.equal(replacements, 1, "external changes still notify the active controller");
   unsubscribe();
+});
+
+test("ND-CONSENT binds a strict opt-in and locale to both country operations", {timeout:6000}, async () => {
+  const { join } = require("./fixtures/note-dots-opt-in.json").requests;
+  const { dedicated } = await accountWithSidecar(accountSidecar(), { countryAware:true, provider:{
+    "/rest/v1/rpc/note_dots_issue_country":{kind:"issued",operationId:"e045d187-d5c9-443d-8fb6-fb91c5e91014"},
+    "/rest/v1/rpc/note_dots_apply_country":{kind:"saved",row:{...accountRow,consentRevision:"note-dots-v6",countryCode:"CA",countryDisclosureRevision:"note-dots-country-v1"}}
+  }});
+  const tab=dedicated(), session=await tab.session();
+  const save = request=>tab.app.sandbox.HandpanNoteDotsAccount.saveEnrollment(session.scope, request, ()=>true);
+  for (const emailOptIn of [null, false, "true", undefined, 1]) {
+    assert.equal((await save({...join,emailOptIn})).kind,"invalid");
+  }
+  assert.equal((await save({...join,locale:"unknown"})).kind,"invalid");
+  assert.equal((await save(join)).kind,"saved");
+  assert.deepEqual(tab.calls.filter(x=>x.route.includes("note_dots_")).map(x=>x.body.request),[join,join]);
 });

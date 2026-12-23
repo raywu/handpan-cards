@@ -175,3 +175,103 @@ if [[ -n ${NOTE_DOTS_INCUMBENT_SQL:-} ]]; then
   psql -d note_dots_upgrade < tools/sync/note-dots.sql
   psql -d note_dots_upgrade -v upgrade_verify=1 < tools/sync/note-dots-local-test.sql
 fi
+
+# Test both clean and populated installs of the additive migration.
+for db in clean populated; do
+  psql -c "create database $db"
+  setup_account -d "$db"
+  psql -d "$db" -c "alter table auth.users add email text, add email_confirmed_at timestamptz"
+  psql -d "$db" < tools/sync/note-dots.sql
+  if [[ $db = populated ]]; then
+    psql -d "$db" <<'SQL'
+set "request.jwt.claim.sub" to '11111111-1111-4111-8111-111111111111';
+insert into auth.users values (auth.uid(),'one@example.invalid',now()),
+ ('22222222-2222-4222-8222-222222222222','two@example.invalid',now());
+select public.note_dots_set_intake(true,'note-dots-v5');
+\set old '{"action":"join","sizes":["large-72"],"consentRevision":"note-dots-v5","expectedVersion":null}'
+select public.note_dots_issue(:'old')->>'operationId' as ticket \gset
+select public.note_dots_apply(:'ticket', :'old');
+set "request.jwt.claim.sub" to '22222222-2222-4222-8222-222222222222';
+insert into public.note_dots_enrollments(user_id,sizes,version,consent_revision)
+values(auth.uid(),'[]',2,'note-dots-v5');
+select public.note_dots_issue(jsonb_set(:'old','{expectedVersion}','2'));
+SQL
+  fi
+  for pass in 1 2; do
+    if [[ -f tools/sync/note-dots-v6.sql ]]; then
+      psql -d "$db" < tools/sync/note-dots-v6.sql
+    fi
+    psql -d "$db" -c "do \$\$ begin assert (select not is_open and consent_revision='note-dots-v6' from public.note_dots_intake), 'v6 closed cutover'; end \$\$"
+  done
+done
+fixture=$(python3 -c "import json; print(json.dumps(json.load(open('tests/fixtures/note-dots-opt-in.json'))['requests']))")
+psql -d populated -v requests="$fixture" < tools/sync/note-dots-v6-test.sql
+
+owner=44444444-4444-4444-8444-444444444444
+request=$(python3 -c "import json; print(json.dumps(json.load(open('tests/fixtures/note-dots-opt-in.json'))['requests']['join']))")
+psql -d clean <<SQL
+insert into auth.users values ('$owner','race@example.invalid',now());
+insert into dots_private.trial values ('$owner');
+update dots_private.settings set trial_enabled=true, worker_enabled=true;
+create function public.hold_outbox() returns trigger language plpgsql as \$\$
+begin
+  perform pg_sleep(5);
+  return new;
+end \$\$;
+create trigger hold before insert on dots_private.events
+  for each row execute function public.hold_outbox();
+SQL
+issue_v6() {
+  psql -d clean -qAt <<SQL
+set role authenticated;
+set "request.jwt.claim.sub" = '$owner';
+select public.note_dots_issue_country('$request')->>'operationId';
+SQL
+}
+first=$(issue_v6)
+second=$(issue_v6)
+psql 'dbname=clean application_name=first-join' <<SQL &
+begin;
+set role authenticated;
+set "request.jwt.claim.sub" = '$owner';
+select public.note_dots_apply_country('$first','$request');
+commit;
+SQL
+writing=$!
+wait_for_barrier first-join
+psql 'dbname=clean application_name=second-join' <<SQL &
+set role authenticated;
+set "request.jwt.claim.sub" = '$owner';
+do \$\$
+begin
+  assert public.note_dots_apply_country('$second','$request')->>'kind' = 'conflict';
+end \$\$;
+SQL
+competing=$!
+# Require proof of actual lock contention before the winning insert.
+blocked=0
+for attempt in {1..50}; do
+  blocked=$(psql -Atc "select count(*) from pg_stat_activity a join pg_stat_activity b
+    on b.pid=any(pg_blocking_pids(a.pid)) where a.application_name='second-join'
+    and b.application_name='first-join' and b.wait_event='PgSleep'")
+  [[ $blocked = 1 ]] && break
+  sleep 0.02
+done
+wait "$writing"
+wait "$competing"
+[[ $blocked = 1 ]] || { echo 'FAIL contender never blocked before outbox insert'; exit 1; }
+echo 'PASS observed blocked contender before outbox insert'
+psql -d clean < tools/sync/note-dots-v6.sql
+psql -d clean -c 'do $$ begin assert (select count(*)=1 from dots_private.events); end $$'
+psql 'dbname=clean application_name=first-claim' <<'SQL' &
+begin;
+set role note_dots_worker;
+do $$ begin assert public.note_dots_mail_claim() is not null; end $$;
+select pg_sleep(3);
+commit;
+SQL
+writing=$!
+wait_for_barrier first-claim
+[[ $(psql -d clean -qAtc 'select public.note_dots_mail_claim() is null') = t ]]
+wait "$writing"
+echo 'PASS competing joins and claims each have one winner across reapplication'

@@ -1,0 +1,10 @@
+# kills: ND-MAIL-FENCE
+# suite: node --test --test-name-pattern=ND-MAIL-FENCE tests/note-dots-confirmation.test.js
+diff --git a/supabase/functions/note-dots-confirmation/index.mjs b/supabase/functions/note-dots-confirmation/index.mjs
+--- a/supabase/functions/note-dots-confirmation/index.mjs
++++ b/supabase/functions/note-dots-confirmation/index.mjs
+@@ -32,3 +32,3 @@
+
+-  outbox.push({key: eventId, message: {...payload, to: current.recipient}});
++  outbox.push({key: leaseId, message: {...payload, to: current.recipient}});
+   return finish(simulate);

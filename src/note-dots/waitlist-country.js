@@ -2,11 +2,16 @@
 
 function mountWaitlist({window, document, account, analytics}) {
   const element = id => document.getElementById(id);
+  const opt = element("opt-in");
+  const manage = element("manage-only");
+  const locale = document.documentElement.lang;
+  let managing = false;
+  let intakeClosed = false;
   const choices = element("country-choice-form");
   const country = element("waitlist-country");
   const countryError = element("waitlist-country-error");
   const update = element("waitlist-update");
-  if (!choices || !country || !countryError || !update) {
+  if (!opt || !manage || !choices || !country || !countryError || !update) {
     const legacyStatus = element("choice-status");
     const legacyCopy = element("waitlist-copy");
     if (legacyStatus && legacyCopy) legacyStatus.textContent = JSON.parse(legacyCopy.textContent).new_terms;
@@ -89,10 +94,17 @@ function mountWaitlist({window, document, account, analytics}) {
     element("account-status").textContent = signedIn ? text("signed_in", displayedEmail) : "";
     element("clear-choices-note").hidden = !(editing && draft.length === 0);
     join.textContent = text(editing ? "save" : active ? "modify" : "join");
+    element("opt-row").hidden = active || managing;
+    opt.disabled = active || managing || !!blocked || phase === "checking" || busy === "save";
+    if (active || managing) opt.checked = false;
+    manage.hidden = !!challenge;
+    manage.disabled = !!busy;
+    manage.textContent = text(managing ? "cancel" : "manage_only");
+    element("sign-in-title").textContent = text(managing ? "manage_title" : "sign_in");
     const unchanged = editing && sameSizes(draft, confirmed.sizes) && country.value === (confirmed.countryCode ?? "")
       && (!draft.length || confirmed.countryCode === null || confirmed.countryDisclosureRevision === countryRevision);
     const rejected = draft.length && country.value === rejectedCountry;
-    join.disabled = !!blocked || !!busy || !!rejected || (editing ? unchanged : !active && !draft.length);
+    join.disabled = !!blocked || !!busy || !!rejected || (editing ? unchanged || (intakeClosed && !!draft.length) : !active && (!draft.length || !opt.checked));
     country.disabled = phase === "checking" || !!blocked || busy === "save" || (active && !editing);
     update.hidden = blocked !== "update";
     cancel.hidden = !editing;
@@ -109,9 +121,9 @@ function mountWaitlist({window, document, account, analytics}) {
     resend.hidden = changeEmail.hidden = !challenge;
     resend.disabled = !!busy;
     changeEmail.disabled = false;
-    submit.textContent = text(challenge ? "verify" : "send");
-    submit.disabled = !!busy || !!blocked || (challenge ? challenge.expired : !draft.length);
-    element("inline-intent").textContent = challenge ? text("code_intent", sheetNames(challenge.sizes)) : text("disclosure");
+    submit.textContent = text(challenge ? "verify" : managing ? "manage_send" : "send");
+    submit.disabled = !!busy || !!blocked || (!managing && !opt.checked) || (challenge ? challenge.expired : !managing && !draft.length);
+    element("inline-intent").textContent = managing ? text("manage_hint") : challenge ? text("code_intent", sheetNames(challenge.sizes)) : text("disclosure");
   }
 
   function describeRow() {
@@ -220,6 +232,14 @@ function mountWaitlist({window, document, account, analytics}) {
     }
     readBeforeSave = false;
     showRow(result.row);
+    managing = false;
+    intakeClosed = !result.open;
+    if (result.row?.sizes.length && (intakeClosed || result.consentRevision !== currentRevision)) {
+      intakeClosed = true;
+      choiceStatus.textContent += " " + text("clear_note");
+      render();
+      return;
+    }
     if (!result.open) {
       blocked = "closed";
       choiceStatus.textContent = text("closed");
@@ -232,7 +252,9 @@ function mountWaitlist({window, document, account, analytics}) {
     render();
     if (intent && result.row) choiceStatus.focus();
     if (intent && !result.row) {
-      if (!mayJoin) {
+      if (!mayJoin || !validIntent(intent)) {
+        opt.checked = false;
+        render();
         join.focus();
         return;
       }
@@ -248,7 +270,7 @@ function mountWaitlist({window, document, account, analytics}) {
         join.focus();
         return;
       }
-      const canSave = () => current() && !expired();
+      const canSave = () => current() && !expired() && validIntent(intent);
       await save({action: "join", sizes: intent.sizes, consentRevision: intent.revision, expectedVersion: null}, canSave, true);
       if (current() && busy === "save" && expired()) recoverAfterScopeLoss();
     }
@@ -271,6 +293,7 @@ function mountWaitlist({window, document, account, analytics}) {
   function reset() {
     ++generation;
     phase = "checking";
+    opt.checked = managing = intakeClosed = false;
     busy = blocked = displayedEmail = "";
     editing = false;
     confirmed = null;
@@ -313,7 +336,7 @@ function mountWaitlist({window, document, account, analytics}) {
       join.focus();
       return false;
     }
-    if (!result.open || (result.row?.version ?? null) !== request.expectedVersion) {
+    if ((!result.open && request.sizes.length) || (result.row?.version ?? null) !== request.expectedVersion) {
       busy = "";
       readBeforeSave = false;
       showRow(result.row);
@@ -346,6 +369,11 @@ function mountWaitlist({window, document, account, analytics}) {
       return;
     }
     const joining = request.action === "join" && !confirmed?.sizes.length && request.sizes.length > 0;
+    if (joining) {
+      if (!opt.checked || managing || document.documentElement.lang !== locale ||
+          choices.dataset.consentRevision !== currentRevision || displayedRevision !== currentRevision) return showUpdate(true);
+      Object.assign(request, {emailOptIn: true, locale});
+    }
     request.countryCode = request.sizes.length ? country.value : null;
     request.countryDisclosureRevision = request.sizes.length ? countryRevision : null;
     clearCountryError();
@@ -413,6 +441,13 @@ function mountWaitlist({window, document, account, analytics}) {
     if (focus) focus();
   }
 
+  function validIntent(intent) {
+    return intent.managing === managing && (managing || (opt.checked && intent.emailOptIn === true &&
+      intent.locale === document.documentElement.lang && intent.revision === choices.dataset.consentRevision &&
+      intent.countryRevision === choices.dataset.countryDisclosureRevision &&
+      intent.country === country.value && sameSizes(intent.sizes, selected())));
+  }
+
   async function sendCode(previous) {
     const typedEmail = email.value.trim();
     if (!previous && !email.checkValidity()) {
@@ -420,8 +455,9 @@ function mountWaitlist({window, document, account, analytics}) {
       email.focus();
       return;
     }
-    const intent = previous ?? {email: typedEmail, sizes: selected(), revision: displayedRevision};
-    if (!intent.sizes.length) return;
+    const intent = previous ?? {email: typedEmail, sizes: selected(), revision: displayedRevision,
+      managing, emailOptIn: opt.checked, locale, country: country.value, countryRevision};
+    if (!validIntent(intent) || (!managing && !intent.sizes.length)) return;
     if (previous?.resendAt > Date.now()) {
       signInStatus.textContent = text("resend_later");
       return;
@@ -456,8 +492,10 @@ function mountWaitlist({window, document, account, analytics}) {
   async function verifyCode() {
     const intent = challenge;
     if (!intent || intent.expired) return;
+    if (!validIntent(intent)) return retireCode("selection_changed");
     function expire() {
       intent.expired = true;
+      opt.checked = false;
       signInStatus.textContent = text("code_expired");
       render();
       resend.focus();
@@ -490,7 +528,7 @@ function mountWaitlist({window, document, account, analytics}) {
     if (result?.kind === "expired") return expire();
     if (ready(result)) {
       if (result.email.toLowerCase() !== intent.email.toLowerCase()) return recoverAfterScopeLoss();
-      return readRow(result, current, intent);
+      return readRow(result, current, intent.managing ? undefined : intent);
     }
     if (result?.kind === "stale") return recoverAfterScopeLoss();
     if (result?.kind === "unavailable") {
@@ -503,6 +541,19 @@ function mountWaitlist({window, document, account, analytics}) {
     code.focus();
   }
 
+  manage.addEventListener("click", () => {
+    if (busy || challenge || phase !== "signed-out") return;
+    managing = !managing;
+    opt.checked = false;
+    render();
+    (managing ? email : opt).focus();
+  });
+  opt.addEventListener("change", () => {
+    pendingJoin = undefined;
+    if (busy === "send" || challenge) return retireCode("selection_changed");
+    render();
+  });
+
   signIn.addEventListener("submit", event => {
     event.preventDefault();
     if (phase !== "signed-out" || busy || blocked || submit.disabled) return;
@@ -511,13 +562,14 @@ function mountWaitlist({window, document, account, analytics}) {
   resend.addEventListener("click", () => {
     if (phase === "signed-out" && challenge && !busy && !blocked) return sendCode(challenge);
   });
-  changeEmail.addEventListener("click", () => retireCode(null, () => email.focus()));
+  changeEmail.addEventListener("click", () => { opt.checked = false; retireCode(null, () => email.focus()); });
   email.addEventListener("input", () => {
-    if (busy === "send" || challenge) retireCode(null);
+    if (busy === "send" || challenge) { opt.checked = false; retireCode(null); }
   });
   for (const box of boxes) {
     box.addEventListener("change", () => {
       if (busy === "send" || challenge) {
+        opt.checked = false;
         retireCode("selection_changed", () => (selected().length ? submit : boxes[0]).focus());
       } else {
         pendingJoin = undefined;
@@ -527,6 +579,11 @@ function mountWaitlist({window, document, account, analytics}) {
   }
 
   country.addEventListener("change", () => {
+    pendingJoin = undefined;
+    if (busy === "send" || challenge) {
+      opt.checked = false;
+      return retireCode("selection_changed");
+    }
     if (country.value === rejectedCountry && selected().length) {
       showCountryError("country_reselect");
       return;

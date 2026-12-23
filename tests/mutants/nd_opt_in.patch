@@ -1,0 +1,10 @@
+# kills: ND-OPT-IN
+# suite: node --test --test-name-pattern=ND-OPT-IN tests/note-dots-waitlist.test.js
+diff --git a/src/note-dots/waitlist-country.js b/src/note-dots/waitlist-country.js
+--- a/src/note-dots/waitlist-country.js
++++ b/src/note-dots/waitlist-country.js
+@@ -374,3 +374,3 @@
+           choices.dataset.consentRevision !== currentRevision || displayedRevision !== currentRevision) return showUpdate(true);
+-      Object.assign(request, {emailOptIn: true, locale});
++      Object.assign(request, {emailOptIn: false, locale});
+     }

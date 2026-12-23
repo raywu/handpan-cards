@@ -10,7 +10,7 @@ const {assertNoUncaught, findBrowser, launch} = require("./helpers/cdp.js");
 const root = path.join(__dirname, "..");
 const compact = 'input[name="size"][value="compact-24"]';
 const large = 'input[name="size"][value="large-72"]';
-const consentRevision = "note-dots-v5";
+const consentRevision = "note-dots-v6";
 const statuses = [
   ["", "You've joined the waitlist for Compact 24.", "You're no longer on the waitlist."],
   ["de", "Du stehst auf der Warteliste für Compact 24.", "Du stehst nicht mehr auf der Warteliste."],
@@ -23,7 +23,7 @@ const statuses = [
 ];
 
 function fakeAccount(config) {
-  const revision = "note-dots-v5";
+  const revision = "note-dots-v6";
   const countryRevision = "note-dots-country-v1";
   const scope = {};
   const savedKey = "e2e-note-dots-row-" + config.fixture;
@@ -170,6 +170,7 @@ if (!findBrowser()) {
   }
 
   async function send() {
+    if (!await value("#opt-in", ".checked")) await click("#opt-in");
     await type("#inline-email", "visitor@example.test");
     await click("#inline-submit");
     await wait("document.activeElement === document.querySelector('#inline-code')", "verification input focus");
@@ -327,6 +328,7 @@ if (!findBrowser()) {
       assert.equal(await value(compact, ".checked"), false);
       await click(compact);
       await chooseCountry("CA");
+      await click("#opt-in");
       await click("#join");
       await status(enrolled);
       assert.deepEqual(await reads(), ["session", "read", ["join", ["compact-24"], 2]]);
@@ -372,7 +374,8 @@ if (!findBrowser()) {
   test("waitlist stale consent disables actions and moves focus to disclosure", async () => {
     await open({mode: "no-row", size: "compact-24"});
     await chooseCountry("CA");
-    await browser.eval(`noteDotsBrowserTest.nextSave = {kind:"stale-consent", consentRevision:"note-dots-v6"};`);
+    await click("#opt-in");
+    await browser.eval(`noteDotsBrowserTest.nextSave = {kind:"stale-consent", consentRevision:"note-dots-v7"};`);
     await click("#join");
     await status("The waitlist terms changed. Reload this page to review them.");
     assert.equal(await isFocused("#waitlist-disclosure"), true);

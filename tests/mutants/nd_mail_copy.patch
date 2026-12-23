@@ -1,0 +1,10 @@
+# kills: ND-MAIL-COPY
+# suite: node --test --test-name-pattern=ND-MAIL-COPY tests/note-dots-confirmation.test.js
+diff --git a/supabase/functions/note-dots-confirmation/template.mjs b/supabase/functions/note-dots-confirmation/template.mjs
+--- a/supabase/functions/note-dots-confirmation/template.mjs
++++ b/supabase/functions/note-dots-confirmation/template.mjs
+@@ -9,3 +9,3 @@
+   const url = "https://handpantheory.com" + prefix + "/dots/waitlist/";
+-  const text = [subject, thanks, terms, manage + "\n" + url, "Handpan Theory"].join("\n\n");
++  const text = [subject, thanks, manage + "\n" + url, "Handpan Theory"].join("\n\n");
+   const html = `<!doctype html><html lang="${locale}"><body style="margin:0;background:#f6f4ed;color:#242424">

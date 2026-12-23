@@ -1,0 +1,10 @@
+# kills: ND-CONSENT
+# suite: node --test --test-name-pattern=ND-CONSENT tests/sync.test.js
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -23560,3 +23560,3 @@
+         return { kind: "invalid" };
+-      Object.assign(captured, { emailOptIn: true, locale: request.locale });
++      Object.assign(captured, { emailOptIn: false, locale: request.locale });
+     } else if (Object.hasOwn(request, "emailOptIn") || Object.hasOwn(request, "locale")) {
