@@ -3,8 +3,8 @@
 diff --git a/src/note-dots/waitlist-country.js b/src/note-dots/waitlist-country.js
 --- a/src/note-dots/waitlist-country.js
 +++ b/src/note-dots/waitlist-country.js
-@@ -375,3 +375,3 @@
-           choices.dataset.consentRevision !== currentRevision || displayedRevision !== currentRevision) return showUpdate(true);
+@@ -421,3 +421,3 @@ function mountWaitlist({window, document, account, analytics}) {
+       if (!agreed(proof)) return render();
 -      Object.assign(request, {emailOptIn: true, locale});
 +      Object.assign(request, {emailOptIn: false, locale});
      }

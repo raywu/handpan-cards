@@ -67,6 +67,28 @@ function mountWaitlist({window, document, account, analytics}) {
   let readBeforeSave = false;
   let displayedRevision = currentRevision;
 
+  // Browsers can restore a tick without a decision in this document. Only
+  // native activation creates this identity. A later tick cannot revive it.
+  let permission;
+  function revoke() {
+    permission = undefined;
+    opt.checked = false;
+    pendingJoin = undefined;
+  }
+  revoke();
+
+  function signupAddress() {
+    return (phase === "ready" ? displayedEmail : email.value.trim()).toLowerCase();
+  }
+
+  function agreed(proof = permission) {
+    return !!proof && proof === permission && opt.checked && !managing && !confirmed?.sizes.length &&
+      present && !blocked && document.documentElement.lang === locale &&
+      (!proof.address || proof.address === signupAddress()) &&
+      choices.dataset.consentRevision === currentRevision && displayedRevision === currentRevision &&
+      choices.dataset.countryDisclosureRevision === countryRevision && Date.now() < proof.expiresAt;
+  }
+
   const stillCurrent = () => {
     const started = ++generation;
     return () => present && generation === started;
@@ -96,7 +118,8 @@ function mountWaitlist({window, document, account, analytics}) {
     join.textContent = text(editing ? "save" : active ? "modify" : "join");
     element("opt-row").hidden = active || managing;
     opt.disabled = active || managing || !!blocked || phase === "checking" || busy === "save";
-    if (active || managing) opt.checked = false;
+    const permitted = agreed();
+    if (!permitted) revoke();
     manage.hidden = !!challenge;
     manage.disabled = !!busy;
     manage.textContent = text(managing ? "cancel" : "manage_only");
@@ -104,7 +127,7 @@ function mountWaitlist({window, document, account, analytics}) {
     const unchanged = editing && sameSizes(draft, confirmed.sizes) && country.value === (confirmed.countryCode ?? "")
       && (!draft.length || confirmed.countryCode === null || confirmed.countryDisclosureRevision === countryRevision);
     const rejected = draft.length && country.value === rejectedCountry;
-    join.disabled = !!blocked || !!busy || !!rejected || (editing ? unchanged || (intakeClosed && !!draft.length) : !active && (!draft.length || !opt.checked));
+    join.disabled = !!blocked || !!busy || !!rejected || (editing ? unchanged || (intakeClosed && !!draft.length) : !active && (!draft.length || !permitted));
     country.disabled = phase === "checking" || !!blocked || busy === "save" || (active && !editing);
     update.hidden = blocked !== "update";
     cancel.hidden = !editing;
@@ -122,7 +145,7 @@ function mountWaitlist({window, document, account, analytics}) {
     resend.disabled = !!busy;
     changeEmail.disabled = false;
     submit.textContent = text(challenge ? "verify" : managing ? "manage_send" : "send");
-    submit.disabled = !!busy || !!blocked || (!managing && !opt.checked) || (challenge ? challenge.expired : !managing && !draft.length);
+    submit.disabled = !!busy || !!blocked || (!managing && !permitted) || (challenge ? challenge.expired : !managing && !draft.length);
     element("inline-intent").textContent = managing ? text("manage_hint") : challenge ? text("code_intent", sheetNames(challenge.sizes)) : text("disclosure");
   }
 
@@ -156,7 +179,7 @@ function mountWaitlist({window, document, account, analytics}) {
 
   function showRow(row) {
     confirmed = row;
-    if (row) opt.checked = false;
+    if (row || !pendingJoin) revoke();
     editing = false;
     rejectedCountry = undefined;
     if (row) {
@@ -214,12 +237,15 @@ function mountWaitlist({window, document, account, analytics}) {
     busy = "read";
     pendingJoin = intent;
     render();
-    const result = await invoke(() => account.readEnrollment(session.scope, current));
+    const canRead = () => current() && (!intent || validIntent(intent));
+    const result = await invoke(() => account.readEnrollment(session.scope, canRead));
     if (!current()) return;
     busy = "";
     const mayJoin = !!pendingJoin;
-    pendingJoin = undefined;
-    if (result?.kind === "stale") return recoverAfterScopeLoss();
+    if (result?.kind === "stale") {
+      if (intent && !validIntent(intent)) return resetAndRefresh();
+      return recoverAfterScopeLoss();
+    }
     if (result?.kind === "update" || (result?.kind === "ready" && result.countryDisclosureRevision !== countryRevision)) {
       return showUpdate(!!intent);
     }
@@ -233,6 +259,7 @@ function mountWaitlist({window, document, account, analytics}) {
     }
     readBeforeSave = false;
     showRow(result.row);
+    pendingJoin = undefined;
     managing = false;
     intakeClosed = !result.open;
     if (result.row?.sizes.length && (intakeClosed || result.consentRevision !== currentRevision)) {
@@ -253,10 +280,17 @@ function mountWaitlist({window, document, account, analytics}) {
     render();
     if (intent && result.row) choiceStatus.focus();
     if (intent && !result.row) {
-      if (!mayJoin || !validIntent(intent)) {
-        opt.checked = false;
+      if (Date.now() >= intent.expiresAt) {
+        revoke();
+        choiceStatus.textContent = text("code_expired");
         render();
-        join.focus();
+        opt.focus();
+        return;
+      }
+      if (!mayJoin || !validIntent(intent)) {
+        revoke();
+        render();
+        opt.focus();
         return;
       }
       if (intent.revision !== displayedRevision) {
@@ -265,17 +299,7 @@ function mountWaitlist({window, document, account, analytics}) {
         disclosure.focus();
         return;
       }
-      const expired = () => Date.now() >= intent.expiresAt;
-      if (expired()) {
-        opt.checked = false;
-        choiceStatus.textContent = text("code_expired");
-        render();
-        opt.focus();
-        return;
-      }
-      const canSave = () => current() && !expired() && validIntent(intent);
-      await save({action: "join", sizes: intent.sizes, consentRevision: intent.revision, expectedVersion: null}, canSave, true);
-      if (current() && busy === "save" && expired()) recoverAfterScopeLoss();
+      await save({action: "join", sizes: intent.sizes, consentRevision: intent.revision, expectedVersion: null}, current, true);
     }
   }
 
@@ -296,7 +320,8 @@ function mountWaitlist({window, document, account, analytics}) {
   function reset() {
     ++generation;
     phase = "checking";
-    opt.checked = managing = intakeClosed = false;
+    revoke();
+    managing = intakeClosed = false;
     busy = blocked = displayedEmail = "";
     editing = false;
     confirmed = null;
@@ -391,9 +416,9 @@ function mountWaitlist({window, document, account, analytics}) {
       return;
     }
     const joining = request.action === "join" && !confirmed?.sizes.length && request.sizes.length > 0;
+    const proof = permission;
     if (joining) {
-      if (!opt.checked || managing || document.documentElement.lang !== locale ||
-          choices.dataset.consentRevision !== currentRevision || displayedRevision !== currentRevision) return showUpdate(true);
+      if (!agreed(proof)) return render();
       Object.assign(request, {emailOptIn: true, locale});
     }
     request.countryCode = request.sizes.length ? country.value : null;
@@ -403,9 +428,26 @@ function mountWaitlist({window, document, account, analytics}) {
     confirmedForReturn = false;
     choiceStatus.textContent = text(request.action === "edit" ? "saving" : "joining");
     render();
-    if (readBeforeSave && !await confirmBeforeRetry(request, current)) return;
-    const result = await invoke(() => account.saveEnrollment(accountScope, request, current));
+    const scope = accountScope;
+    const canSave = () => current() && (!joining || (agreed(proof) && scope === accountScope &&
+      request.countryCode === country.value && sameSizes(request.sizes, selected())));
+    if (readBeforeSave && !await confirmBeforeRetry(request, canSave)) {
+      if (current() && busy === "save") {
+        busy = "";
+        choiceStatus.textContent = Date.now() >= proof.expiresAt ? text("code_expired") : "";
+        revoke();
+        render();
+        opt.focus();
+      }
+      return;
+    }
+    if (!canSave()) {
+      if (current()) return resetAndRefresh();
+      return;
+    }
+    const result = await invoke(() => account.saveEnrollment(scope, request, canSave));
     if (!current()) return;
+    if (!canSave()) return resetAndRefresh();
     busy = "";
     if (result?.kind === "saved" && validRow(result.row)
         && (withdrawal(request) || result.row.consentRevision === request.consentRevision)
@@ -443,7 +485,10 @@ function mountWaitlist({window, document, account, analytics}) {
       showClosedIntake();
       render();
       choiceStatus.focus();
-    } else if (result?.kind === "stale-consent" && !showConsent(result.consentRevision, true)) {
+    } else if (result?.kind === "stale-consent") {
+      revoke();
+      showConsent(result.consentRevision, true);
+      render();
       return;
     } else {
       readBeforeSave = true;
@@ -463,14 +508,15 @@ function mountWaitlist({window, document, account, analytics}) {
   }
 
   function validIntent(intent) {
-    return intent.managing === managing && (managing || (opt.checked && intent.emailOptIn === true &&
+    return intent.managing === managing && (managing || (agreed(intent.proof) &&
+      signupAddress() === intent.email.toLowerCase() &&
       intent.locale === document.documentElement.lang && intent.revision === choices.dataset.consentRevision &&
       intent.countryRevision === choices.dataset.countryDisclosureRevision &&
       intent.country === country.value && sameSizes(intent.sizes, selected())));
   }
 
   function expireSignup() {
-    opt.checked = false;
+    revoke();
     retireCode("code_expired", () => opt.focus());
   }
 
@@ -482,26 +528,31 @@ function mountWaitlist({window, document, account, analytics}) {
       return;
     }
     const intent = previous ?? {email: typedEmail, sizes: selected(), revision: displayedRevision,
-      managing, emailOptIn: opt.checked, locale, country: country.value, countryRevision};
-    if (!validIntent(intent) || (!managing && !intent.sizes.length)) return;
-    const expiredSignup = () => previous && !previous.managing && Date.now() >= previous.expiresAt;
+      managing, proof: permission, locale, country: country.value, countryRevision};
+    const sendStartedAt = Date.now();
+    const localExpiry = Math.min(previous && !managing ? previous.expiresAt : Infinity, sendStartedAt + codeLifetime);
+    const expiredSignup = () => !intent.managing && Date.now() >= localExpiry;
     if (expiredSignup()) return expireSignup();
+    if (!validIntent(intent) || (!managing && !intent.sizes.length)) return resetSignup();
     if (previous?.resendAt > Date.now()) {
       signInStatus.textContent = text("resend_later");
       return;
     }
+    if (!managing) permission.address = signupAddress();
     const current = stillCurrent();
-    const sendStartedAt = Date.now();
     busy = "send";
     render();
-    const result = await invoke(() => account.sendCode(intent.email, () => current() && !expiredSignup(), Boolean(previous)));
+    const result = await invoke(() => account.sendCode(intent.email, () => current() && !expiredSignup() && validIntent(intent), Boolean(previous)));
     if (!current()) return;
     busy = "";
     if (expiredSignup()) return expireSignup();
+    if (!validIntent(intent)) return resetSignup();
     if (result?.kind === "sent") {
-      const localExpiry = previous && !previous.managing
-        ? Math.min(previous.expiresAt, sendStartedAt + codeLifetime) : sendStartedAt + codeLifetime;
       const expiresAt = Number.isFinite(result.expiresAt) ? Math.min(localExpiry, result.expiresAt) : localExpiry;
+      if (!intent.managing) {
+        if (Date.now() >= expiresAt) return expireSignup();
+        intent.proof.expiresAt = expiresAt;
+      }
       challenge = {...intent, expired: false, resendAt: sendStartedAt + 60_000, expiresAt};
       code.value = "";
       signInStatus.textContent = text("code_sent");
@@ -522,7 +573,7 @@ function mountWaitlist({window, document, account, analytics}) {
   async function verifyCode() {
     const intent = challenge;
     if (!intent || intent.expired) return;
-    if (!validIntent(intent)) return retireCode("selection_changed");
+
     function expire() {
       if (!intent.managing) return expireSignup();
       intent.expired = true;
@@ -532,6 +583,7 @@ function mountWaitlist({window, document, account, analytics}) {
     }
     const expired = () => Number.isFinite(intent.expiresAt) && Date.now() >= intent.expiresAt;
     if (expired()) return expire();
+    if (!validIntent(intent)) return resetSignup();
     const digits = code.value.trim();
     if (!/^\d{6}$/.test(digits)) {
       signInStatus.textContent = text("code_format");
@@ -542,13 +594,13 @@ function mountWaitlist({window, document, account, analytics}) {
     busy = "verify";
     signInStatus.textContent = text("verifying");
     render();
-    const result = await invoke(() => account.verifyCode(intent.email, digits, () => current() && !expired()));
+    const result = await invoke(() => account.verifyCode(intent.email, digits, () => current() && !expired() && validIntent(intent)));
     if (!current()) return;
     busy = "";
-    if (expired()) {
+    if (expired() || !validIntent(intent)) {
       const session = await invoke(() => account.session());
       if (!current()) return;
-      if (session?.kind === "signed-out") return expire();
+      if (session?.kind === "signed-out") return expired() ? expire() : resetSignup();
       if (!ready(session)) return recoverAfterScopeLoss();
       // A locally adopted Account can be read, but this intent can no longer
       // enroll it automatically.
@@ -574,11 +626,32 @@ function mountWaitlist({window, document, account, analytics}) {
   manage.addEventListener("click", () => {
     if (busy || challenge || phase !== "signed-out") return;
     managing = !managing;
-    opt.checked = false;
+    revoke();
     render();
     (managing ? email : opt).focus();
   });
-  opt.addEventListener("change", () => {
+  function resetSignup() {
+    if (managing || confirmed?.sizes.length) return;
+    revoke();
+    if (busy === "save") return resetAndRefresh();
+    if (busy === "send" || challenge) return retireCode(null);
+    render();
+  }
+
+  function onReset() {
+    resetSignup();
+    // Native reset restores defaultChecked after the reset event.
+    queueMicrotask(render);
+  }
+  choices.addEventListener("reset", onReset);
+  signIn.addEventListener("reset", onReset);
+  // A scripted click can otherwise cause a browser-generated change event.
+  opt.addEventListener("click", event => {
+    if (!event.isTrusted) event.preventDefault();
+  });
+  opt.addEventListener("change", event => {
+    if (!event.isTrusted || !opt.checked || opt.disabled || element("opt-row").hidden) return resetSignup();
+    permission = {expiresAt: Infinity, address: signupAddress()};
     pendingJoin = undefined;
     if (busy === "send" || challenge) return retireCode("selection_changed");
     render();
@@ -586,32 +659,38 @@ function mountWaitlist({window, document, account, analytics}) {
 
   signIn.addEventListener("submit", event => {
     event.preventDefault();
-    if (phase !== "signed-out" || busy || blocked || submit.disabled) return;
+    if (phase !== "signed-out" || busy || blocked) return;
+    if (!managing && !agreed()) {
+      if (challenge && Date.now() >= challenge.expiresAt) return expireSignup();
+      return resetSignup();
+    }
+    if (submit.disabled) return;
     return challenge ? verifyCode() : sendCode();
   });
   resend.addEventListener("click", () => {
     if (phase === "signed-out" && challenge && !busy && !blocked) return sendCode(challenge);
   });
-  changeEmail.addEventListener("click", () => { opt.checked = false; retireCode(null, () => email.focus()); });
+  changeEmail.addEventListener("click", () => { revoke(); retireCode(null, () => email.focus()); });
   email.addEventListener("input", () => {
-    if (busy === "send" || challenge) { opt.checked = false; retireCode(null); }
+    if (busy === "send" || challenge) { revoke(); retireCode(null); }
+    else if (permission?.address && permission.address !== signupAddress()) resetSignup();
   });
   for (const box of boxes) {
     box.addEventListener("change", () => {
       if (busy === "send" || challenge) {
-        opt.checked = false;
+        revoke();
         retireCode("selection_changed", () => (selected().length ? submit : boxes[0]).focus());
       } else {
-        pendingJoin = undefined;
+        if (pendingJoin) revoke();
         render();
       }
     });
   }
 
   country.addEventListener("change", () => {
-    pendingJoin = undefined;
+    if (pendingJoin) revoke();
     if (busy === "send" || challenge) {
-      opt.checked = false;
+      revoke();
       return retireCode("selection_changed");
     }
     if (country.value === rejectedCountry && selected().length) {
@@ -624,7 +703,15 @@ function mountWaitlist({window, document, account, analytics}) {
 
   choices.addEventListener("submit", event => {
     event.preventDefault();
-    if (phase !== "ready" || busy || blocked || join.disabled) return;
+    if (phase !== "ready" || busy || blocked) return;
+    if (!confirmed?.sizes.length && !agreed()) {
+      if (permission && Date.now() >= permission.expiresAt) {
+        choiceStatus.textContent = text("code_expired");
+        opt.focus();
+      }
+      return resetSignup();
+    }
+    if (join.disabled) return;
     if (confirmed?.sizes.length && !editing) {
       editing = true;
       render();
@@ -656,6 +743,7 @@ function mountWaitlist({window, document, account, analytics}) {
       present = true;
       return resetAndRefresh();
     }
+    return resetSignup();
   });
   render();
   return refresh();

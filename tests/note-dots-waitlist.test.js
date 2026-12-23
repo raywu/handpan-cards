@@ -74,7 +74,7 @@ function harness(options = {}) {
       setAttribute(name, value) { attrs.set(name, value); },
       removeAttribute(name) { attrs.delete(name); },
       addEventListener(type, callback) { handlers.set(type, callback); },
-      dispatch(type) { return handlers.get(type)?.({preventDefault() {}}); },
+      dispatch(type, isTrusted = false) { return handlers.get(type)?.({isTrusted, preventDefault() {}}); },
       checkValidity() { return this.value.includes("@"); },
       reportValidity() {},
     };
@@ -91,6 +91,7 @@ function harness(options = {}) {
   elements["choice-form"].querySelectorAll = () => boxes;
   elements["choice-form"].dataset.consentRevision = revision;
   if (options.countryAware) {
+    elements["opt-in"].checked = options.restored === true;
     elements["country-choice-form"] = elements["choice-form"];
     elements["choice-form"].dataset.consentRevision = "note-dots-v6";
     elements["choice-form"].dataset.countryDisclosureRevision = countryRevision;
@@ -756,7 +757,7 @@ test("Country waitlist analytics uses only the canonical safe route and Practice
 async function agree(page, value = true) {
   const field = page.at("opt-in");
   field.checked = value;
-  await field.dispatch("change");
+  await field.dispatch("change", true);
 }
 
 test("ND-OPT-IN requires explicit agreement before either signup path and binds the verified choice", async () => {
@@ -989,5 +990,195 @@ test("ND-REMOVE versioned withdrawal accepts changed wording but never a mismatc
     if (retry) await page.join();
     assert.equal(attempts,retry?2:1);
     assert.equal(page.at("choice-status").textContent.includes("no longer"),!mismatch);
+  }
+});
+
+test("ND-RESTORE refuses restored checkbox state before either signup path", async () => {
+  const failures = [];
+  for (const session of [signedOut, eligible()]) {
+    const out = session === signedOut;
+    for (const probe of ["mount", "country", "pageshow", "persisted", "direct", "synthetic",
+      "country-choice-form", "inline-sign-in"]) {
+      const verified = eligible();
+      const page = countryHarness({session, query:"?size=compact-24", restored:probe === "mount", verify:()=>verified});
+      await settle();
+      const opt = page.at("opt-in");
+      const button = page.at(out ? "inline-submit" : "join");
+      const startup = out ? [["session"]] : [["session"], ["read", session.scope]];
+      const expected = probe === "persisted" ? startup.concat(startup) : [...startup];
+      const forceSubmit = () => {
+        button.disabled = false;
+        return out ? page.at("inline-sign-in").dispatch("submit") : page.join();
+      };
+      if (probe === "pageshow" || probe === "persisted") {
+        opt.checked = true;
+        await page.event("pageshow", {persisted:probe === "persisted"});
+      }
+      const initial = opt.checked;
+      if (probe !== "persisted") assert.deepEqual(page.sizes(), [compact]);
+      else await page.select(0, true);
+      if (out) page.at("inline-email").value = email;
+      if (probe === "country") opt.checked = true;
+      await chooseCountry(page, "CA");
+      if (probe === "direct" || probe === "synthetic") opt.checked = true;
+      if (probe === "synthetic") await opt.dispatch("change");
+      if (probe === "country-choice-form" || probe === "inline-sign-in") {
+        await agree(page);
+        assert.equal(button.disabled, false);
+        page.at(probe).dispatch("reset");
+        const immediate = forceSubmit();
+        await immediate;
+        await settle();
+      }
+      const before = {checked:opt.checked, disabled:button.disabled};
+      await forceSubmit();
+      try {
+        assert.deepEqual(page.calls, expected);
+        assert.equal(initial, false);
+        if (probe !== "direct") assert.deepEqual(before, {checked:false, disabled:true});
+        assert.equal(opt.checked, false);
+        assert.equal(button.disabled, true);
+        await agree(page);
+        assert.equal(button.disabled, false);
+        if (out) {
+          await page.send();
+          await page.verify();
+          expected.push(["send", email], ["verify", email, "123456"], ["read", verified.scope]);
+        } else await page.join();
+        const scope = out ? verified.scope : session.scope;
+        assert.deepEqual(page.calls, [...expected, ["save", scope, spec.requests.join]]);
+        assert.equal(page.calls.at(-2)[1], scope);
+        assert.equal(page.calls.at(-1)[1], scope);
+        assert.equal(opt.checked, false);
+      } catch (error) {
+        failures.push([session.kind, probe, error.stack]);
+      }
+    }
+  }
+  assert.deepEqual(failures, []);
+});
+
+test("ND-FRESH retires old signup work and keeps independent management available", async () => {
+  const query = "?size=compact-24";
+  const absent = read(null, {consentRevision:"note-dots-v6", countryDisclosureRevision:countryRevision});
+  async function signup(options = {}) {
+    const page = countryHarness({query, ...options});
+    await settle();
+    await chooseCountry(page, "CA");
+    await agree(page);
+    return page;
+  }
+  const names = page => page.calls.map(([name])=>name);
+  for (const stage of ["send", "verify", "read", "save"]) {
+    const gate = barrier();
+    let current;
+    const page = await signup({[stage]:(...args)=>{ current = args.at(-1); return gate.pending; }});
+    const sending = page.send();
+    if (stage !== "send") await sending;
+    const pending = stage === "send" ? sending : page.verify();
+    await settle();
+    assert.equal(current(), true, stage);
+    if (stage === "verify") {
+      page.replace(eligible("another@example.test"), absent);
+      await settle();
+    } else if (stage === "save") {
+      page.adopt(eligible());
+      page.at("inline-sign-in").dispatch("reset");
+    } else {
+      await agree(page, false);
+      await agree(page);
+    }
+    assert.equal(current(), false, stage);
+    gate.release({send:{kind:"sent"}, verify:eligible(), read:absent, save:{kind:"uncertain"}}[stage]);
+    await pending;
+    await settle();
+    assert.equal(current(), false, stage);
+    assert.deepEqual(names(page), {
+      send:["session","send"], verify:["session","send","verify","session","read"],
+      read:["session","send","verify","read"], save:["session","send","verify","read","save","session","read"],
+    }[stage]);
+    assert.equal(page.at("opt-in").disabled, false);
+    if (stage === "save") assert.deepEqual(page.saveCalls()[0][1], spec.requests.join);
+  }
+
+  const fresh = await signup();
+  fresh.at("country-choice-form").dispatch("reset");
+  await agree(fresh);
+  await settle();
+  assert.equal(fresh.at("opt-in").checked, true);
+  await fresh.send();
+  await fresh.verify();
+  assert.deepEqual(fresh.saveCalls().map(([,request])=>request), [spec.requests.join]);
+
+  const original = Date.now;
+  let now = 1000;
+  Date.now = () => now;
+  try {
+    const expired = await signup({send:()=>({kind:"sent",expiresAt:1000})});
+    await expired.send();
+    assert.equal(expired.at("opt-in").checked, false);
+    await expired.verify();
+    assert.deepEqual(names(expired), ["session","send"]);
+    for (const deadline of [2000, 601000]) {
+      now = 1000;
+      const gate = barrier();
+      let reads = 0;
+      const retry = await signup({send:()=>({kind:"sent", expiresAt:deadline === 2000 ? 2000 : 900000}),
+        read:()=>++reads === 1 ? absent : gate.pending, save:()=>({kind:"uncertain"})});
+      await retry.send();
+      await retry.verify();
+      const pending = retry.join();
+      await settle();
+      assert.equal(reads, 2);
+      now = deadline;
+      gate.release(absent);
+      await pending;
+      await settle();
+      assert.equal(retry.at("opt-in").checked, false);
+      assert.deepEqual(retry.saveCalls().map(([,request])=>request), [spec.requests.join]);
+      assert.equal(names(retry).filter(name=>name === "verify").length, 1);
+    }
+
+    const manage = countryHarness({query});
+    await settle();
+    await manage.at("manage-only").dispatch("click");
+    await manage.send();
+    now += 600000;
+    await manage.verify();
+    await manage.at("inline-resend").dispatch("click");
+    await manage.verify();
+    assert.deepEqual(names(manage), ["session","send","send","verify","read"]);
+  } finally { Date.now = original; }
+
+  let attempts = 0;
+  const former = await signup({enrollment:countryRead([], null), verify:()=>++attempts === 1 ? {kind:"error"} : eligible()});
+  await former.send();
+  await former.verify("654321");
+  await former.verify();
+  assert.deepEqual(names(former), ["session","send","verify","verify","read"]);
+  assert.equal(former.at("opt-in").checked, false);
+  await former.select(0, true);
+  await chooseCountry(former, "CA");
+  await agree(former);
+  await former.join();
+  assert.deepEqual(former.saveCalls().map(([,request])=>request), [{...spec.requests.join, expectedVersion:1}]);
+
+  for (const remove of [false,true]) {
+    const enrollment = countryRead([compact], "CA");
+    enrollment.row.consentRevision = "note-dots-v5";
+    const legacy = countryHarness({session:eligible(), enrollment});
+    await settle();
+    await legacy.join();
+    await legacy.at("cancel-choices").dispatch("click");
+    assert.deepEqual(legacy.saveCalls(), []);
+    await legacy.join();
+    await legacy.select(0, false);
+    if (!remove) {
+      await legacy.select(1, true);
+      await chooseCountry(legacy, "FR");
+    }
+    await legacy.join();
+    assert.deepEqual(legacy.saveCalls().map(([,request])=>request),
+      [remove ? {...spec.requests.remove, expectedVersion:1} : spec.requests.edit]);
   }
 });

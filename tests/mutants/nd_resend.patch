@@ -3,8 +3,8 @@
 diff --git a/src/note-dots/waitlist-country.js b/src/note-dots/waitlist-country.js
 --- a/src/note-dots/waitlist-country.js
 +++ b/src/note-dots/waitlist-country.js
-@@ -486,3 +486,3 @@
-     if (!validIntent(intent) || (!managing && !intent.sizes.length)) return;
--    const expiredSignup = () => previous && !previous.managing && Date.now() >= previous.expiresAt;
+@@ -533,3 +533,3 @@ function mountWaitlist({window, document, account, analytics}) {
+     const localExpiry = Math.min(previous && !managing ? previous.expiresAt : Infinity, sendStartedAt + codeLifetime);
+-    const expiredSignup = () => !intent.managing && Date.now() >= localExpiry;
 +    const expiredSignup = () => false;
      if (expiredSignup()) return expireSignup();
