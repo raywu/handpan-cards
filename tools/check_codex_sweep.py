@@ -290,7 +290,7 @@ def require_authority(lane, ledger, rows):
             require(src["proof"] == lane["authority"])
 
 
-def lanes_check(s, ledger, sources):
+def lanes_check(s, ledger, sources, records):
     lanes = index(s["lanes"], "name")
     require({name: lane["ledger"] for name, lane in lanes.items()} == ledger)
     require(unique(s["stop"]) == {name for name in lanes if ledger[name]["state"] == "paused"})
@@ -314,6 +314,8 @@ def lanes_check(s, ledger, sources):
 
     ready = set()
     live = set()
+    waiting = set()
+    held_by = {}
     pending = False
     for name, lane in lanes.items():
         state = ledger[name]["state"]
@@ -348,6 +350,7 @@ def lanes_check(s, ledger, sources):
             require(result in (None, "started") and utc(wait["deadline"]) > now())
             pending |= wait["wake"] == "monitor"
             live.add(name)
+            waiting.add(name)
         elif state == "complete":
             require(result in (None, "success") and not unresolved and "denied" not in statuses)
         elif state == "blocked":
@@ -361,10 +364,21 @@ def lanes_check(s, ledger, sources):
                 require(any(src["category"] == "access" and src["proof"] == proof for src in rows))
             elif kind == "denied":
                 require("denied" in statuses or result == "denied")
+            elif kind == "failure":
+                require(result == "failure")
+            elif kind == "uncertainty":
+                require(result in ("intent", "unknown", "started"))
+            else:
+                held_by[name] = kind
     for field in ("lease", "capacity"):
         unique(lanes[n][field] for n in ready | live)
-    # Paused dispatches retain their leases but cannot justify parking questions.
-    active = (ready | live) - set(s["stop"])
+    # Another thread's live reservation also holds its lease and capacity.
+    foreign = [rec for rec in records.values() if "thread" in rec and rec["thread"] != s["thread"]]
+    for name, kind in held_by.items():
+        require(any(n != name and lanes[n][kind] == lanes[name][kind] for n in ready | live)
+                or any(rec[kind] == lanes[name][kind] for rec in foreign))
+    # Paused dispatches and waits keep their leases but cannot justify parking questions.
+    active = (ready | live) - set(s["stop"]) - waiting
     for src in sources.values():
         if src["disposition"] == "parked":
             held = src["lane"]
@@ -373,7 +387,7 @@ def lanes_check(s, ledger, sources):
     return pending or bool(ready), bool(ready)
 
 
-def pair(fd, root, thread, turn, cycle, defs):
+def pair(fd, root, thread, turn, cycle, defs, records):
     for value in (thread, turn, cycle):
         validate(value, "uuid", defs)
     raw = read(fd, thread + ".json")
@@ -386,7 +400,7 @@ def pair(fd, root, thread, turn, cycle, defs):
     require(s["ledger_sha"] == digest(raw))
     sources = inventory(s)
     questions, due = interview(s, sources)
-    work, ready = lanes_check(s, ledger, sources)
+    work, ready = lanes_check(s, ledger, sources, records)
     pending = questions or work or bool(s["sync"])
     return s, digest(snap), (pending, due, ready)
 
@@ -508,11 +522,11 @@ def mutate(verb, path, root, fd, reg, defs):
     q = decode(read(fd, name))
     validate(q, "request", defs)
     require(thread == q["thread"] and os.environ["CODEX_TURN_ID"] == q["turn"])
-    s, snapshot_sha, _ = pair(fd, root, thread, q["turn"], q["cycle"], defs)
+    records = registry(reg, digest(str(root).encode()), defs)
+    s, snapshot_sha, _ = pair(fd, root, thread, q["turn"], q["cycle"], defs, records)
     require(all(q[k] == s[k] for k in ("repo", "root", "ledger_sha")))
     lane = index(s["lanes"], "name")[q["lane"]]
     require(all(q[k] == lane[k] for k in ("action", "authority", "owner", "capacity", "lease")))
-    records = registry(reg, s["root"], defs)
     action_key = key(q["action"])
     if verb == "claim" and conflict(q, records):
         return 1, "CONFLICT"
@@ -529,27 +543,28 @@ def mutate(verb, path, root, fd, reg, defs):
     raw = encode(ledger)
     s["ledger_sha"] = digest(raw)
     snapshot = encode(s)
-    lanes_check(s, ledger, inventory(s))
     records[action_key] = rec
+    lanes_check(s, ledger, inventory(s), records)
     consistent(s, records)
     replace(reg, action_key + ".json", encode(rec))
     replace(fd, thread + ".json", raw)
     replace(fd, thread + ".sweep.json", snapshot)
-    updated, updated_sha, _ = pair(fd, root, thread, q["turn"], q["cycle"], defs)
+    records = registry(reg, s["root"], defs)
+    updated, updated_sha, _ = pair(fd, root, thread, q["turn"], q["cycle"], defs, records)
     require(updated_sha == digest(snapshot))
-    consistent(updated, registry(reg, s["root"], defs))
+    consistent(updated, records)
     return 0, token or "OK"
 
 
 def check(context, fd, root, thread, turn, cycle, defs):
-    s, _, result = pair(fd, root, thread, turn, cycle, defs)
     try:
         with directory("codex-reservations", context) as reg:
-            records = registry(reg, s["root"], defs)
+            records = registry(reg, digest(str(root).encode()), defs)
     except FileNotFoundError:
         # An offline interview can precede registry bootstrap. A known intent cannot.
         require("codex-reservations" not in os.listdir(context))
         records = {}
+    s, _, result = pair(fd, root, thread, turn, cycle, defs, records)
     consistent(s, records)
     for lane in s["lanes"]:
         if lane["ledger"]["state"] == "ready":

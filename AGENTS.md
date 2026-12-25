@@ -30,7 +30,8 @@ when a decision, approval, or missing information requires their input.
 Link to the reviewed plan or verified result when available. A review-pass
 notification is an update. When the last required plan review passes, record
 the lane as ready with its first executable step, send the notification, and
-start that step in the same turn. Record the started action or its blocker.
+start that step in the same turn if it is already authorized; otherwise ask
+for the build go. Record the started action or its blocker.
 
 When the owner asks to track a multi-step outcome as a goal, keep the goal
 active until the requested delivery and verification are complete. Check-ins
