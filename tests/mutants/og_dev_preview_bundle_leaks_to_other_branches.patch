@@ -1,0 +1,11 @@
+# kills: test_custom_preview_fixture_is_packaged_only_on_exact_dev
+# suite: python3 -m unittest tests.test_site_files.SiteFilesTest.test_custom_preview_fixture_is_packaged_only_on_exact_dev
+# Prove the DEV-only QA app and fixture files are excluded outside the exact DEV branch.
+diff --git a/tools/publish.sh b/tools/publish.sh
+--- a/tools/publish.sh
++++ b/tools/publish.sh
+@@ -166,3 +166,3 @@
+-if [ "${CF_PAGES_BRANCH:-}" = "dev" ]; then
++if true; then
+   python3 tools/qa/build_custom_preview.py "$out"
+ fi
