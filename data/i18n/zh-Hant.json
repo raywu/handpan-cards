@@ -514,14 +514,14 @@
   "note_dots.country_verified": "電子郵件地址已驗證。",
   "note_dots.country_reselect": "無法儲存此國家或地區。請從清單中選擇其他國家或地區。",
   "note_dots.country_update": "請重新載入此頁面，再更新候補名單選項。",
-  "note_dots.opt_in": "Note Dots 開放訂購時，請以電子郵件通知我。（加入候補名單必選）",
-  "note_dots.opt_note": "你只會收到兩封信，一封確認加入候補名單，一封通知開放訂購。我們不會寄送行銷郵件。",
-  "note_dots.manage_only": "已加入候補名單？登入管理你的選擇",
-  "note_dots.manage_title": "登入管理你的選擇",
+  "note_dots.opt_in": "Note Dots 開放訂購時，請寄電子郵件通知我。（須勾選才能加入）",
+  "note_dots.opt_note": "你只會收到兩封信：一封確認你已加入候補名單，一封通知開放訂購。我們不會寄送其他行銷郵件。",
+  "note_dots.manage_only": "已加入候補名單？登入管理你的選項",
+  "note_dots.manage_title": "登入管理你的選項",
   "note_dots.manage_send": "傳送登入驗證碼",
   "note_dots.manage_hint": "這組驗證碼僅供登入，不會將你加入候補名單。",
   "note_dots.mail_subject": "你已加入 Note Dots 候補名單",
   "note_dots.mail_thanks": "謝謝你加入！Note Dots 開放訂購時，我們會寄一封信通知你。",
-  "note_dots.mail_terms": "你沒有購買義務，也不會收到行銷郵件。",
-  "note_dots.mail_manage": "管理候補名單中的選擇"
+  "note_dots.mail_terms": "你沒有購買義務，也不會收到其他行銷郵件。",
+  "note_dots.mail_manage": "管理你的候補選項"
 }
