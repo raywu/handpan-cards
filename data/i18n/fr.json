@@ -524,6 +524,7 @@
   "note_dots.country_update": "Rechargez cette page pour modifier vos choix sur la liste d’attente.",
   "note_dots.opt_in": "Je souhaite recevoir un e-mail dès que les Note Dots seront disponibles. (Obligatoire pour s’inscrire)",
   "note_dots.opt_note": "Vous recevrez uniquement la confirmation d’inscription et un e-mail à l’ouverture des commandes. Aucun autre e-mail promotionnel.",
+  "note_dots.opt_reset": "Vous avez modifié l’e-mail, donc la case a été décochée. Cochez-la de nouveau pour continuer.",
   "note_dots.manage_only": "Déjà sur la liste ? Connectez-vous pour gérer vos choix",
   "note_dots.manage_title": "Connectez-vous pour gérer vos choix",
   "note_dots.manage_send": "Envoyer le code de connexion",

@@ -516,6 +516,7 @@
   "note_dots.country_update": "请重新加载此页面，再更新候补名单选项。",
   "note_dots.opt_in": "Note Dots 开放订购时，请发邮件通知我。（须勾选才能加入）",
   "note_dots.opt_note": "你只会收到两封邮件：一封确认你已加入候补名单，一封通知开放订购。我们不会发送其他营销邮件。",
+  "note_dots.opt_reset": "你改了邮箱，所以勾选已取消。请重新勾选后继续。",
   "note_dots.manage_only": "已加入候补名单？登录管理你的选项",
   "note_dots.manage_title": "登录管理你的选项",
   "note_dots.manage_send": "发送登录验证码",

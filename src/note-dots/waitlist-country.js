@@ -29,6 +29,11 @@ function mountWaitlist({window, document, account, analytics}) {
   const retry = element("waitlist-retry");
   const disclosure = element("waitlist-disclosure");
   const choiceStatus = element("choice-status");
+  const optReset = element("opt-reset");
+  const explainOptReset = shown => {
+    optReset.textContent = shown ? text("opt_reset") : "";
+    optReset.hidden = !shown;
+  };
   const signInStatus = element("inline-status");
   const copy = JSON.parse(element("waitlist-copy").textContent);
   const text = (key, ...values) => copy[key].replace(/\{(\d+)\}/g, (_, index) => values[index]);
@@ -635,6 +640,7 @@ function mountWaitlist({window, document, account, analytics}) {
     if (busy || challenge || phase !== "signed-out") return;
     managing = !managing;
     revoke();
+    explainOptReset(false);
     render();
     (managing ? email : opt).focus();
   });
@@ -648,6 +654,7 @@ function mountWaitlist({window, document, account, analytics}) {
 
   function onReset() {
     resetSignup();
+    explainOptReset(false);
     // Native reset restores defaultChecked after the reset event.
     queueMicrotask(render);
   }
@@ -660,6 +667,7 @@ function mountWaitlist({window, document, account, analytics}) {
   opt.addEventListener("change", event => {
     if (!event.isTrusted || !opt.checked || opt.disabled || element("opt-row").hidden) return resetSignup();
     permission = {expiresAt: Infinity, address: signupAddress()};
+    explainOptReset(false);
     pendingJoin = undefined;
     if (busy === "send" || challenge) return retireCode("selection_changed");
     render();
@@ -681,7 +689,10 @@ function mountWaitlist({window, document, account, analytics}) {
   changeEmail.addEventListener("click", () => { revoke(); retireCode(null, () => email.focus()); });
   email.addEventListener("input", () => {
     if (busy === "send" || challenge) { revoke(); retireCode(null); }
-    else if (permission?.address && permission.address !== signupAddress()) resetSignup();
+    else if (permission?.address && permission.address !== signupAddress()) {
+      resetSignup();
+      explainOptReset(!permission);
+    }
   });
   for (const box of boxes) {
     box.addEventListener("change", () => {

@@ -524,6 +524,7 @@
   "note_dots.country_update": "Ricarica questa pagina per aggiornare le tue scelte per la lista d’attesa.",
   "note_dots.opt_in": "Avvisami via e-mail quando i Note Dots saranno disponibili. (Obbligatorio per iscriverti)",
   "note_dots.opt_note": "Riceverai solo la conferma dell’iscrizione e un’e-mail all’apertura degli ordini. Nessun’altra e-mail promozionale.",
+  "note_dots.opt_reset": "Hai cambiato l’e-mail, quindi abbiamo tolto la spunta. Rimettila per continuare.",
   "note_dots.manage_only": "Sei già in lista? Accedi per gestire le tue scelte",
   "note_dots.manage_title": "Accedi per gestire le tue scelte",
   "note_dots.manage_send": "Invia il codice di accesso",

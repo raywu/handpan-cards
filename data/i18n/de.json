@@ -524,6 +524,7 @@
   "note_dots.country_update": "Lade diese Seite neu, um deine Auswahl für die Warteliste zu ändern.",
   "note_dots.opt_in": "Benachrichtige mich per E-Mail, sobald Note Dots erhältlich sind. (Erforderlich für den Eintrag)",
   "note_dots.opt_note": "Du bekommst nur die Bestätigung und eine E-Mail zum Bestellstart. Keine weiteren Werbemails.",
+  "note_dots.opt_reset": "Du hast die E-Mail-Adresse geändert, darum wurde das Häkchen entfernt. Setz es einfach noch mal, dann geht’s weiter.",
   "note_dots.manage_only": "Schon auf der Liste? Anmelden und Auswahl verwalten",
   "note_dots.manage_title": "Anmelden und Auswahl verwalten",
   "note_dots.manage_send": "Anmeldecode senden",

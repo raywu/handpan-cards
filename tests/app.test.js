@@ -9914,7 +9914,7 @@ describe("I18N", () => {
       "country", "country_blank", "country_join_required", "country_edit_required",
       "country_unchanged", "country_verified", "country_reselect", "country_update",
       "country_featured", "country_more",
-      "opt_in", "opt_note", "manage_only", "manage_title", "manage_send", "manage_hint",
+      "opt_in", "opt_note", "opt_reset", "manage_only", "manage_title", "manage_send", "manage_hint",
       "mail_subject", "mail_thanks", "mail_terms", "mail_manage",
     ].map(key => "note_dots." + key);
     const postBaselineKeys = [...savedKeys, ...addedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys, ...embedKeys, ...listingImageKeys, ...noteDotsKeys];

@@ -516,6 +516,7 @@
   "note_dots.country_update": "請重新載入此頁面，再更新候補名單選項。",
   "note_dots.opt_in": "Note Dots 開放訂購時，請寄電子郵件通知我。（須勾選才能加入）",
   "note_dots.opt_note": "你只會收到兩封信：一封確認你已加入候補名單，一封通知開放訂購。我們不會寄送其他行銷郵件。",
+  "note_dots.opt_reset": "你改了電子郵件，所以勾選已取消。請重新勾選後再繼續。",
   "note_dots.manage_only": "已加入候補名單？登入管理你的選項",
   "note_dots.manage_title": "登入管理你的選項",
   "note_dots.manage_send": "傳送登入驗證碼",
