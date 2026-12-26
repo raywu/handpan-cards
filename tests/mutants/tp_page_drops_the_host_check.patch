@@ -4,8 +4,8 @@
 diff --git a/tutor.html b/tutor.html
 --- a/tutor.html
 +++ b/tutor.html
-@@ -2339,8 +2339,7 @@ TUTOR.sse = (function () {
-     if (event.key === SESSION_KEY) again();
+@@ -2356,8 +2356,7 @@ TUTOR.sse = (function () {
+     if (event.key === SESSION_KEY) recheck();
    });
  
 -  if (location.hostname !== TUTOR_HOST) gates.host();

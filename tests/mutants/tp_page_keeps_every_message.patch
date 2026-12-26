@@ -4,11 +4,11 @@
 diff --git a/tutor.html b/tutor.html
 --- a/tutor.html
 +++ b/tutor.html
-@@ -2190,7 +2190,6 @@ TUTOR.sse = (function () {
+@@ -2204,7 +2204,6 @@ TUTOR.sse = (function () {
  
    function commit(value, text) {
      stored.push({ role: "user", content: value }, { role: "assistant", content: text });
 -    while (stored.length > MAX_STORED) stored.splice(0, 2);
      save();
      failDraft = null;
-     failCount = 0;
+     lastDraft = null;
