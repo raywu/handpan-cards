@@ -679,7 +679,10 @@ function mountWaitlist({window, document, account, analytics}) {
     if (phase !== "signed-out" || busy || blocked) return;
     if (!managing && !agreed()) {
       if (challenge && Date.now() >= challenge.expiresAt) return expireSignup();
-      return resetSignup();
+      const emailChanged = !!permission?.address && permission.address !== signupAddress();
+      resetSignup();
+      if (emailChanged) explainOptReset(true);
+      return;
     }
     if (submit.disabled) return;
     return challenge ? verifyCode() : sendCode();
@@ -689,7 +692,12 @@ function mountWaitlist({window, document, account, analytics}) {
   });
   changeEmail.addEventListener("click", () => { revoke(); retireCode(null, () => email.focus()); });
   email.addEventListener("input", () => {
-    if (busy === "send" || challenge) { revoke(); retireCode(null); }
+    if (busy === "send" || challenge) {
+      const explain = !!permission && busy === "send";
+      revoke();
+      retireCode(null);
+      if (explain) explainOptReset(true);
+    }
     else if (permission?.address && permission.address !== signupAddress()) {
       resetSignup();
       explainOptReset(!permission);
