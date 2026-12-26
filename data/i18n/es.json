@@ -524,7 +524,7 @@
   "note_dots.country_update": "Vuelve a cargar esta página para actualizar tus opciones de la lista de espera.",
   "note_dots.opt_in": "Avísame por correo cuando Note Dots esté disponible. (Obligatorio para apuntarte)",
   "note_dots.opt_note": "Solo te enviaremos la confirmación y un aviso cuando se abran los pedidos. Ningún otro correo publicitario.",
-  "note_dots.opt_reset": "Has cambiado el correo, así que hemos quitado la marca. Vuelve a marcar la casilla para continuar.",
+  "note_dots.opt_reset": "Has cambiado el correo, así que hemos desmarcado la casilla. Márcala de nuevo para continuar.",
   "note_dots.manage_only": "¿Ya estás en la lista? Inicia sesión para gestionar tus opciones",
   "note_dots.manage_title": "Inicia sesión para gestionar tus opciones",
   "note_dots.manage_send": "Enviar código de acceso",
