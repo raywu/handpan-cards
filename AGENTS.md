@@ -40,8 +40,10 @@ action after sending them.
 
 For each active multi-step execution goal in Codex, register its lanes in
 `.context/codex-workstreams/$CODEX_THREAD_ID.json` in the primary checkout when
-the work starts. Use a JSON object keyed by lane name. Each lane has a `state`,
-`finish_line`, `revision`, `worktree`, and `next_action`, all nonempty strings.
+the work starts. Use a JSON object keyed by lane name. Each lane has a `state`
+(`ready`, `blocked`, `waiting`, `paused` or `complete`), a `revision` that is the
+full lowercase hex commit SHA (40 or 64 characters), and nonempty `finish_line`,
+`worktree` and `next_action` strings.
 Update the ledger when the next action changes, including after reviews pass.
 Use `ready` when authorized work is available and `waiting` while a running
 dependency needs monitoring. Use `blocked` for a concrete blocker and name
