@@ -1,0 +1,14 @@
+# kills: sse: reasoning frames are counted, never shown; unknown frames keep only their key names
+# suite: node --test --test-name-pattern reasoning.frames.are.counted tests/tutor_page.test.js
+# Reasoning frames are never counted.
+diff --git a/src/tutor/tutor.js b/src/tutor/tutor.js
+--- a/src/tutor/tutor.js
++++ b/src/tutor/tutor.js
+@@ -35,7 +35,6 @@ TUTOR.sse = (function () {
+         known = true;
+         var delta = choice.delta && typeof choice.delta === "object" ? choice.delta : {};
+         if (typeof delta.content === "string" && delta.content) { out.text += delta.content; out.sawFirstText = true; }
+-        if (typeof delta.reasoning_content === "string" && delta.reasoning_content) out.reasoning++;
+         if (choice.finish_reason === "length") out.hitLength = true;
+       }
+       if (typeof obj.reasoning_content === "string" && obj.reasoning_content) { known = true; out.reasoning++; }

@@ -1,0 +1,15 @@
+# kills: check: a chord-form token is exempt only when 'chord' or 'card' follows it
+# suite: node --test --test-name-pattern chord-form.token.is.exempt tests/tutor_page.test.js
+# Every token is treated as a chord label, so D5 is exempt.
+diff --git a/src/tutor/check.js b/src/tutor/check.js
+--- a/src/tutor/check.js
++++ b/src/tutor/check.js
+@@ -87,7 +87,7 @@ TUTOR.check = (function () {
+   }
+ 
+   function chordForm(clause, token) {
+-    return CHORD_AFTER_RE.test(clause.slice(token.end));
++    return true;
+   }
+ 
+   function notesFail(text, layout) {

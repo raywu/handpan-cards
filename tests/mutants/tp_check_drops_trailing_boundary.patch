@@ -1,0 +1,15 @@
+# kills: check: chord names with digits are not read as pitches
+# suite: node --test --test-name-pattern chord.names.with.digits tests/tutor_page.test.js
+# The trailing boundary is dropped, so C11 reads as the pitch C1.
+diff --git a/src/tutor/check.js b/src/tutor/check.js
+--- a/src/tutor/check.js
++++ b/src/tutor/check.js
+@@ -11,7 +11,7 @@ TUTOR.check = (function () {
+   "use strict";
+ 
+   var ACCIDENTAL = { "#": "#", "\u266f": "#", "b": "b", "\u266d": "b" };
+-  var PITCH_RE = /(?<![A-Za-z0-9])([A-G])(#|b|\u266f|\u266d)?([0-8])(?![0-9A-Za-z\/#\u266f\u266d])/g;
++  var PITCH_RE = /(?<![A-Za-z0-9])([A-G])(#|b|\u266f|\u266d)?([0-8])/g;
+   var NAME_RE = /(?<![A-Za-z0-9])([A-G])(#|b|\u266f|\u266d)(?![0-9A-Za-z\/#\u266f\u266d])/g;
+   var BARE_RE = /(?<![A-Za-z0-9])[B-G](?![A-Za-z0-9#\u266f\u266d\/])/g;
+   var CHORD_AFTER_RE = /^\s*(?:power\s+chord|chord|card)(?![A-Za-z0-9])/i;

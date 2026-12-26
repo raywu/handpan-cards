@@ -1,0 +1,15 @@
+# kills: check: an interval claim must match the semitone distance
+# suite: node --test --test-name-pattern interval.claim.must.match tests/tutor_page.test.js
+# Generic interval names are not checked.
+diff --git a/src/tutor/check.js b/src/tutor/check.js
+--- a/src/tutor/check.js
++++ b/src/tutor/check.js
+@@ -126,7 +126,7 @@ TUTOR.check = (function () {
+       return value === undefined ? [] : [value];
+     }
+     if (m[3]) return [NAMED[m[3].toLowerCase()]];
+-    return GENERIC[m[5].toLowerCase()];
++    return null;
+   }
+ 
+   function intervalFail(text) {

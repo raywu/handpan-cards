@@ -1,0 +1,14 @@
+# kills: check: the label exempts the note rule only, never an interval claim
+# suite: node --test --test-name-pattern label.exempts.the.note.rule.only tests/tutor_page.test.js
+# A labelled clause is skipped by the interval rule too.
+diff --git a/src/tutor/check.js b/src/tutor/check.js
+--- a/src/tutor/check.js
++++ b/src/tutor/check.js
+@@ -133,6 +133,7 @@ TUTOR.check = (function () {
+     var failed = false;
+     clauses(text, RULE2_SPLIT).forEach(function (clause) {
+       var m;
++      if (LABEL_RE.test(clause)) return;
+       PAIR_RE.lastIndex = 0;
+       while ((m = PAIR_RE.exec(clause))) {
+         var a = tokens(m[1])[0];

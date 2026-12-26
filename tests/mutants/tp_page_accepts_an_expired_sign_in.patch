@@ -1,0 +1,14 @@
+# kills: TUTOR-PAGE: no usable stored sign-in shows 'Sign in on Practice first' and sends no request
+# suite: node --test --test-name-pattern no.usable.stored.sign-in tests/e2e.test.js
+# An expired stored sign-in is accepted.
+diff --git a/tutor.html b/tutor.html
+--- a/tutor.html
++++ b/tutor.html
+@@ -1819,7 +1819,6 @@ TUTOR.sse = (function () {
+       if (!s || s.v !== 1 || typeof s.userId !== "string" || typeof s.access !== "string" ||
+           typeof s.refresh !== "string" || s.project !== TUTOR_PROJECT) return null;
+       if (s.deleting || s.refreshing) return null;
+-      if (!(s.accessExp > Date.now() + MARGIN_MS)) return null;
+       return { access: s.access };
+     } catch (error) {
+       return null;

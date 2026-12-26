@@ -1,0 +1,15 @@
+# kills: TUTOR_KURD labels are the kurd chord main+sup labels and the name has no 'deck'
+# suite: node --test --test-name-pattern TUTOR_KURD.labels.are.the.kurd tests/tutor_page.test.js
+# A chord label loses its sup text.
+diff --git a/tutor.html b/tutor.html
+--- a/tutor.html
++++ b/tutor.html
+@@ -1473,7 +1473,7 @@ var HPE = (typeof HPE !== "undefined") ? HPE : {};
+ <!-- tutor:engine-core end -->
+ <!-- tutor:data begin - generated from data/decks.json by tools/build_tutor_page.py; edit the source, not this copy -->
+ <script>
+-const TUTOR_KURD = {"name": "D Kurd 10", "fields": {"0": ["D", 3, 50, "ding", null, "Ding"], "1": ["A", 3, 57, "rim", 270, "1"], "2": ["Bb", 3, 58, "rim", 230, "2"], "3": ["C", 4, 60, "rim", 310, "3"], "4": ["D", 4, 62, "rim", 190, "4"], "5": ["E", 4, 64, "rim", 350, "5"], "6": ["F", 4, 65, "rim", 150, "6"], "7": ["G", 4, 67, "rim", 30, "7"], "8": ["A", 4, 69, "rim", 110, "8"], "9": ["C", 5, 72, "rim", 70, "9"]}, "labels": ["Dm", "D5", "Dsus4", "D7sus4", "Dm7", "Dmadd9", "Dm9", "Dm11", "E°", "Em7b5", "F", "F5", "Fsus4", "Fmaj7sus4", "Fmaj7", "Fadd9", "F6/9", "Fmaj9", "Gm", "G5", "Gsus4", "G7sus4", "Gm7", "Gmadd9", "Gm6/9", "Gm9", "Gm11", "Am", "A5", "Asus4", "A7sus4", "Am7", "Bb", "Bb5", "Bbmaj7", "Bbadd9", "Bb6/9", "Bbmaj9", "Bbmaj7#11", "C", "C5", "Csus4", "C7sus4", "C7", "Cadd9", "C6/9", "C9", "C11", "C13"]};
++const TUTOR_KURD = {"name": "D Kurd 10", "fields": {"0": ["D", 3, 50, "ding", null, "Ding"], "1": ["A", 3, 57, "rim", 270, "1"], "2": ["Bb", 3, 58, "rim", 230, "2"], "3": ["C", 4, 60, "rim", 310, "3"], "4": ["D", 4, 62, "rim", 190, "4"], "5": ["E", 4, 64, "rim", 350, "5"], "6": ["F", 4, 65, "rim", 150, "6"], "7": ["G", 4, 67, "rim", 30, "7"], "8": ["A", 4, 69, "rim", 110, "8"], "9": ["C", 5, 72, "rim", 70, "9"]}, "labels": ["Dm", "D5", "Dsus", "D7sus4", "Dm7", "Dmadd9", "Dm9", "Dm11", "E°", "Em7b5", "F", "F5", "Fsus4", "Fmaj7sus4", "Fmaj7", "Fadd9", "F6/9", "Fmaj9", "Gm", "G5", "Gsus4", "G7sus4", "Gm7", "Gmadd9", "Gm6/9", "Gm9", "Gm11", "Am", "A5", "Asus4", "A7sus4", "Am7", "Bb", "Bb5", "Bbmaj7", "Bbadd9", "Bb6/9", "Bbmaj9", "Bbmaj7#11", "C", "C5", "Csus4", "C7sus4", "C7", "Cadd9", "C6/9", "C9", "C11", "C13"]};
+ </script>
+ <!-- tutor:data end -->
+ <!-- tutor:check begin - generated from src/tutor/check.js by tools/build_tutor_page.py; edit the source, not this copy -->

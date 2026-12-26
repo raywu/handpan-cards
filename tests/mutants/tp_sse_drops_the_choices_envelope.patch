@@ -1,0 +1,15 @@
+# kills: sse: both known envelopes parse and a split chunk joins
+# suite: node --test --test-name-pattern both.known.envelopes.parse tests/tutor_page.test.js
+# The choices/delta envelope is not read.
+diff --git a/src/tutor/tutor.js b/src/tutor/tutor.js
+--- a/src/tutor/tutor.js
++++ b/src/tutor/tutor.js
+@@ -31,7 +31,7 @@ TUTOR.sse = (function () {
+         if (obj.response) { out.text += obj.response; out.sawFirstText = true; }
+       }
+       var choice = Array.isArray(obj.choices) ? obj.choices[0] : null;
+-      if (choice && typeof choice === "object") {
++      if (false) {
+         known = true;
+         var delta = choice.delta && typeof choice.delta === "object" ? choice.delta : {};
+         if (typeof delta.content === "string" && delta.content) { out.text += delta.content; out.sawFirstText = true; }

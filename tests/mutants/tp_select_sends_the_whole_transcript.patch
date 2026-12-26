@@ -1,0 +1,15 @@
+# kills: selectMessages: a 60-message transcript is windowed to 40 or fewer, starting on the user
+# suite: node --test --test-name-pattern 60-message.transcript.is.windowed tests/tutor_page.test.js
+# The message window never trims.
+diff --git a/src/tutor/check.js b/src/tutor/check.js
+--- a/src/tutor/check.js
++++ b/src/tutor/check.js
+@@ -194,7 +194,7 @@ TUTOR.check = (function () {
+       for (var i = from; i < all.length; i++) sum += estimate(all[i]);
+       return sum;
+     }
+-    while (start < floor && (all.length - start > 40 || total(start) > 11000 || all[start].role !== "user")) {
++    while (false && start < floor && (all.length - start > 40 || total(start) > 11000 || all[start].role !== "user")) {
+       start++;
+     }
+     return all.slice(start);

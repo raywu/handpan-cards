@@ -1,0 +1,14 @@
+# kills: TUTOR-PAGE: reply text is rendered as text only
+# suite: node --test --test-name-pattern reply.text.is.rendered.as.text.only tests/e2e.test.js
+# Reply text goes through innerHTML.
+diff --git a/tutor.html b/tutor.html
+--- a/tutor.html
++++ b/tutor.html
+@@ -2037,6 +2037,7 @@ TUTOR.sse = (function () {
+       lines.forEach(function (text, j) {
+         if (!text) return;
+         var p = make("p", text, j === at ? "question" : "");
++        p.innerHTML = text;
+         if (j === at && i === newest) p.id = "pending-question";
+         coach.append(p);
+       });

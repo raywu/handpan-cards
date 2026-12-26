@@ -1,0 +1,15 @@
+# kills: TUTOR-PAGE: no overflow and 44 px controls at 320x568, 390x844 and 1280x800, composer above the keyboard
+# suite: node --test --test-name-pattern no.overflow.and.44.px.controls tests/e2e.test.js
+# The composer is pushed below the visible area.
+diff --git a/tutor.html b/tutor.html
+--- a/tutor.html
++++ b/tutor.html
+@@ -51,7 +51,7 @@ h1 { font-size: 1.625rem; line-height: 1.2; letter-spacing: -.025em; margin: 0;
+ .turn p + p { margin-top: 8px; }
+ .turn.user { width: fit-content; max-width: 88%; margin-left: auto; padding: 9px 13px; border-radius: 12px; background: var(--reply-surface); }
+ .turn .question { font-weight: 700; }
+-footer { flex: none; padding: 8px 0 calc(10px + var(--tutor-bottom-safe-area, env(safe-area-inset-bottom))); border-top: 1px solid var(--rule); background: var(--canvas); }
++footer { flex: none; margin-bottom: -60px; padding: 8px 0 calc(10px + var(--tutor-bottom-safe-area, env(safe-area-inset-bottom))); border-top: 1px solid var(--rule); background: var(--canvas); }
+ footer label { display: block; color: var(--quiet); font-size: .8125rem; font-weight: 700; margin-bottom: 5px; }
+ .entry { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; align-items: end; }
+ textarea, button { font: inherit; min-height: 44px; border-radius: 8px; }

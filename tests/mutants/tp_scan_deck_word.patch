@@ -1,0 +1,15 @@
+# kills: no visible text or literal in src/tutor says 'deck', and '#deck=' routes are exempt by name
+# suite: node --test --test-name-pattern no.visible.text.or.literal tests/tutor_page.test.js
+# A notice says 'deck'.
+diff --git a/src/tutor/tutor.js b/src/tutor/tutor.js
+--- a/src/tutor/tutor.js
++++ b/src/tutor/tutor.js
+@@ -176,7 +176,7 @@ TUTOR.sse = (function () {
+       showGate("signin", "Sign in on Practice first", "Open Practice, then come back to the Tutor.", true);
+     },
+     owner: function () { showGate("owner", "This page is for the pilot owner", "This account is not the pilot owner.", false); },
+-    off: function () { showGate("off", "Tutor is off", "The Tutor is switched off for now.", false); },
++    off: function () { showGate("off", "Tutor is off", "The Tutor is switched off for this deck.", false); },
+     network: function () {
+       showGate("network", "Couldn't reach the tutor", "Check your connection, then reload this page.", false);
+     }

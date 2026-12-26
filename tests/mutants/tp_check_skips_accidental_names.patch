@@ -1,0 +1,15 @@
+# kills: check: accidental note names are judged by pitch class, Unicode accidentals by midi
+# suite: node --test --test-name-pattern accidental.note.names tests/tutor_page.test.js
+# Accidental note names are never checked.
+diff --git a/src/tutor/check.js b/src/tutor/check.js
+--- a/src/tutor/check.js
++++ b/src/tutor/check.js
+@@ -79,7 +79,7 @@ TUTOR.check = (function () {
+         midi: midiOf(m[1], m[2], Number(m[3])), end: m.index + m[0].length });
+     }
+     NAME_RE.lastIndex = 0;
+-    while ((m = NAME_RE.exec(clause))) {
++    while (false && (m = NAME_RE.exec(clause))) {
+       found.push({ kind: "name", key: m[1] + ACCIDENTAL[m[2]],
+         pc: ((midiOf(m[1], m[2], 4) % 12) + 12) % 12, end: m.index + m[0].length });
+     }

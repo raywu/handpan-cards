@@ -1,0 +1,15 @@
+# kills: kurd_json escapes '<' so a data value cannot close the script element
+# suite: node --test --test-name-pattern kurd_json.escapes tests/tutor_page.test.js
+# The generator no longer escapes '<' in the data.
+diff --git a/tools/build_tutor_page.py b/tools/build_tutor_page.py
+--- a/tools/build_tutor_page.py
++++ b/tools/build_tutor_page.py
+@@ -33,7 +33,7 @@ def read(*parts):
+ 
+ def kurd_json(obj):
+     """JSON for an inline script: no raw '<', so no value can close the element."""
+-    return json.dumps(obj, ensure_ascii=False).replace("<", "\\u003c")
++    return json.dumps(obj, ensure_ascii=False)
+ 
+ 
+ def kurd_data():
