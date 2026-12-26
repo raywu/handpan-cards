@@ -1,0 +1,14 @@
+# kills: TUTOR-PAGE: both stream shapes parse, an unknown shape gives the no-reply notice, reasoning frames are counted
+# suite: node --test --test-name-pattern both.stream.shapes.parse tests/e2e.test.js
+# The page never counts reasoning frames.
+diff --git a/tutor.html b/tutor.html
+--- a/tutor.html
++++ b/tutor.html
+@@ -1735,7 +1735,6 @@ TUTOR.sse = (function () {
+         known = true;
+         var delta = choice.delta && typeof choice.delta === "object" ? choice.delta : {};
+         if (typeof delta.content === "string" && delta.content) { out.text += delta.content; out.sawFirstText = true; }
+-        if (typeof delta.reasoning_content === "string" && delta.reasoning_content) out.reasoning++;
+         if (choice.finish_reason === "length") out.hitLength = true;
+       }
+       if (typeof obj.reasoning_content === "string" && obj.reasoning_content) { known = true; out.reasoning++; }

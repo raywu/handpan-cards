@@ -1,0 +1,15 @@
+# kills: TUTOR-PAGE: a failing reply never reaches the page, the draft stays, and the notice is within 100 ms
+# suite: node --test --test-name-pattern failing.reply.never.reaches tests/e2e.test.js
+# The retry notice appears 200 ms late.
+diff --git a/tutor.html b/tutor.html
+--- a/tutor.html
++++ b/tutor.html
+@@ -2178,7 +2178,7 @@ TUTOR.sse = (function () {
+     reply.value = value;
+     repaint();
+     var giveUp = failCount >= 2;
+-    showNotice(giveUp ? "Couldn't get a checked reply. Try rephrasing." : "That reply didn't pass the note check.", !giveUp);
++    setTimeout(showNotice, 200, giveUp ? "Couldn't get a checked reply. Try rephrasing." : "That reply didn't pass the note check.", !giveUp);
+     paintStats();
+   }
+ 

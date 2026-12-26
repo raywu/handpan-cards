@@ -1,0 +1,23 @@
+# kills: TUTOR-PAGE: the sign-in is re-read before every request
+# suite: node --test --test-name-pattern sign-in.is.re-read.before.every.request tests/e2e.test.js
+# The first stored sign-in is cached and reused.
+diff --git a/tutor.html b/tutor.html
+--- a/tutor.html
++++ b/tutor.html
+@@ -1812,6 +1812,7 @@ TUTOR.sse = (function () {
+   /* ---- sign-in: read-only view of the app's stored session -------------- */
+ 
+   function readSession() {
++    if (readSession.first) return readSession.first;
+     try {
+       var raw = localStorage.getItem(SESSION_KEY);
+       if (!raw) return null;
+@@ -1820,7 +1821,7 @@ TUTOR.sse = (function () {
+           typeof s.refresh !== "string" || s.project !== TUTOR_PROJECT) return null;
+       if (s.deleting || s.refreshing) return null;
+       if (!(s.accessExp > Date.now() + MARGIN_MS)) return null;
+-      return { access: s.access };
++      return (readSession.first = { access: s.access });
+     } catch (error) {
+       return null;
+     }

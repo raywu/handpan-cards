@@ -1,0 +1,15 @@
+# kills: fingerprint: built from the midi list, never from a name
+# suite: node --test --test-name-pattern fingerprint:.built.from.the.midi tests/tutor_page.test.js
+# The fingerprint joins note letters, not midi numbers.
+diff --git a/src/tutor/check.js b/src/tutor/check.js
+--- a/src/tutor/check.js
++++ b/src/tutor/check.js
+@@ -202,7 +202,7 @@ TUTOR.check = (function () {
+ 
+   function fingerprint(layout) {
+     return Object.keys(layout).sort(function (a, b) { return a - b; })
+-      .map(function (key) { return layout[key][2]; }).join("-");
++      .map(function (key) { return layout[key][0]; }).join("-");
+   }
+ 
+   return {

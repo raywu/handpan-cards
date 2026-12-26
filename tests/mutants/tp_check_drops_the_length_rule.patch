@@ -1,0 +1,15 @@
+# kills: check: a reply over 4000 UTF-8 bytes is rejected as length
+# suite: node --test --test-name-pattern over.4000.UTF-8.bytes tests/tutor_page.test.js
+# The 4000-byte reply limit is never applied.
+diff --git a/src/tutor/check.js b/src/tutor/check.js
+--- a/src/tutor/check.js
++++ b/src/tutor/check.js
+@@ -166,7 +166,7 @@ TUTOR.check = (function () {
+     var notes = notesFail(text, layout);
+     var base = { unchecked: notes.unchecked, probe: null };
+     function fail(kind) { return { ok: false, kind: kind, unchecked: base.unchecked, probe: null }; }
+-    if (utf8Bytes(text) > MAX_REPLY_BYTES) return fail("length");
++    if (false) return fail("length");
+     if (notes.failed) return fail("notes");
+     if (intervalFail(text)) return fail("interval");
+     var probe = probeOf(text);

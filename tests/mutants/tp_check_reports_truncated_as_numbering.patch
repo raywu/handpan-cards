@@ -1,0 +1,14 @@
+# kills: check: a reply cut off before its question ends is truncated, not numbering
+# suite: node --test --test-name-pattern cut.off.before.its.question tests/tutor_page.test.js
+# A cut-off reply is reported as numbering.
+diff --git a/src/tutor/check.js b/src/tutor/check.js
+--- a/src/tutor/check.js
++++ b/src/tutor/check.js
+@@ -155,6 +155,7 @@ TUTOR.check = (function () {
+   }
+ 
+   function cutOff(text, hitLength) {
++    return false;
+     if (hitLength) return true;
+     var lines = stripEmphasis(text).split("\n").filter(function (l) { return l.trim() !== ""; });
+     var last = lines.length ? lines[lines.length - 1] : "";

@@ -1,0 +1,15 @@
+# kills: check: before the first question only probe 1 passes
+# suite: node --test --test-name-pattern only.probe.1.passes tests/tutor_page.test.js
+# Before the first question probe 0 is accepted.
+diff --git a/src/tutor/check.js b/src/tutor/check.js
+--- a/src/tutor/check.js
++++ b/src/tutor/check.js
+@@ -171,7 +171,7 @@ TUTOR.check = (function () {
+     if (intervalFail(text)) return fail("interval");
+     var probe = probeOf(text);
+     if (!probe) return fail(cutOff(text, hitLength) ? "truncated" : "numbering");
+-    var allowed = pending === 0 ? [1] : [pending, pending + 1];
++    var allowed = pending === 0 ? [0, 1] : [pending, pending + 1];
+     if (allowed.indexOf(probe.number) < 0) return fail("numbering");
+     return { ok: true, kind: null, unchecked: base.unchecked, probe: probe };
+   }

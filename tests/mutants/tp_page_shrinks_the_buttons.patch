@@ -1,0 +1,15 @@
+# kills: TUTOR-PAGE: a Try again control is a 44 px hit area
+# suite: node --test --test-name-pattern Try.again.control.is.a.44.px tests/e2e.test.js
+# Buttons are 30 px tall.
+diff --git a/tutor.html b/tutor.html
+--- a/tutor.html
++++ b/tutor.html
+@@ -54,7 +54,7 @@ h1 { font-size: 1.625rem; line-height: 1.2; letter-spacing: -.025em; margin: 0;
+ footer { flex: none; padding: 8px 0 calc(10px + var(--tutor-bottom-safe-area, env(safe-area-inset-bottom))); border-top: 1px solid var(--rule); background: var(--canvas); }
+ footer label { display: block; color: var(--quiet); font-size: .8125rem; font-weight: 700; margin-bottom: 5px; }
+ .entry { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; align-items: end; }
+-textarea, button { font: inherit; min-height: 44px; border-radius: 8px; }
++textarea, button { font: inherit; min-height: 30px; border-radius: 8px; }
+ textarea { border: 1px solid #746e62; background: var(--surface); padding: 9px 11px; color: var(--text); caret-color: var(--action); resize: vertical; max-height: 8rem; width: 100%; }
+ textarea::placeholder { color: var(--quiet); }
+ button { border: 1px solid transparent; color: var(--action-ink); background: var(--action); font-weight: 700; padding: 8px 16px; cursor: pointer; white-space: nowrap; }

@@ -1,0 +1,15 @@
+# kills: TUTOR-PAGE: a failing reply never reaches the page, the draft stays, and the notice is within 100 ms
+# suite: node --test --test-name-pattern failing.reply.never.reaches tests/e2e.test.js
+# A failing reply is put in the page before the check result is used.
+diff --git a/tutor.html b/tutor.html
+--- a/tutor.html
++++ b/tutor.html
+@@ -2281,7 +2281,7 @@ TUTOR.sse = (function () {
+     }
+     var verdict = TUTOR.check.check(out.text, TUTOR_KURD.fields, pendingNumber(), out.hitLength);
+     recordStats(function (s) { s.unchecked += verdict.unchecked; });
+-    if (!verdict.ok) { fail(verdict.kind, value); return; }
++    if (!verdict.ok) { fail(verdict.kind, value); transcript.append(make("p", out.text)); return; }
+     commit(value, out.text);
+     paintStats();
+   }

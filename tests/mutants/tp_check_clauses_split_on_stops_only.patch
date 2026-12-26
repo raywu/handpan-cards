@@ -1,0 +1,15 @@
+# kills: check: a comma ends the label's clause, a full stop sentence form passes
+# suite: node --test --test-name-pattern comma.ends.the.label tests/tutor_page.test.js
+# Clauses split only on full stops, so the comma case passes.
+diff --git a/src/tutor/check.js b/src/tutor/check.js
+--- a/src/tutor/check.js
++++ b/src/tutor/check.js
+@@ -16,7 +16,7 @@ TUTOR.check = (function () {
+   var BARE_RE = /(?<![A-Za-z0-9])[B-G](?![A-Za-z0-9#\u266f\u266d\/])/g;
+   var CHORD_AFTER_RE = /^\s*(?:power\s+chord|chord|card)(?![A-Za-z0-9])/i;
+   var LABEL_RE = /outside this scale/i;
+-  var RULE1_SPLIT = /[.!?,;\n]/;
++  var RULE1_SPLIT = /[.!?\n]/;
+   var RULE2_SPLIT = /[.;!?:\n]/;
+   var MAX_REPLY_BYTES = 4000;
+ 

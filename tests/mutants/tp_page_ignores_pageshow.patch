@@ -1,0 +1,15 @@
+# kills: TUTOR-PAGE: coming back to the page re-reads the sign-in (back, and a synthetic pageshow)
+# suite: node --test --test-name-pattern coming.back.to.the.page tests/e2e.test.js
+# Coming back to the page does not re-check the sign-in.
+diff --git a/tutor.html b/tutor.html
+--- a/tutor.html
++++ b/tutor.html
+@@ -2334,7 +2334,7 @@ TUTOR.sse = (function () {
+     }
+   });
+ 
+-  window.addEventListener("pageshow", function () { readSession(); again(); });
++  window.addEventListener("pageshow", function () {});
+   window.addEventListener("storage", function (event) {
+     if (event.key === SESSION_KEY) again();
+   });

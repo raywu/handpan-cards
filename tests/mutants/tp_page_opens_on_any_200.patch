@@ -1,0 +1,17 @@
+# kills: TUTOR-PAGE: each owner-check answer shows its own screen and only a valid 200 opens the chat
+# suite: node --test --test-name-pattern each.owner-check.answer tests/e2e.test.js
+# Any 200 opens the chat.
+diff --git a/tutor.html b/tutor.html
+--- a/tutor.html
++++ b/tutor.html
+@@ -2132,8 +2132,8 @@ TUTOR.sse = (function () {
+       if (res.status === 200) {
+         try { body = await res.json(); } catch (error) { body = null; }
+       }
+-      if (!validMe(body)) { gates.network(); return; }
+-      allowance = { remaining: Math.max(0, body.remaining), cap: body.cap };
++      body = body || {};
++      allowance = { remaining: Math.max(0, body.remaining || 0), cap: body.cap || 0 };
+       writeMark(true);
+       if (location.search.length > 1) { showInvalid(); return; }
+       openChat();

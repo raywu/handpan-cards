@@ -1,0 +1,15 @@
+# kills: check: the outside-this-scale label exempts a pitch, and only with the label
+# suite: node --test --test-name-pattern outside-this-scale.label.exempts tests/tutor_page.test.js
+# Every clause counts as labelled, so Play B3 passes.
+diff --git a/src/tutor/check.js b/src/tutor/check.js
+--- a/src/tutor/check.js
++++ b/src/tutor/check.js
+@@ -15,7 +15,7 @@ TUTOR.check = (function () {
+   var NAME_RE = /(?<![A-Za-z0-9])([A-G])(#|b|\u266f|\u266d)(?![0-9A-Za-z\/#\u266f\u266d])/g;
+   var BARE_RE = /(?<![A-Za-z0-9])[B-G](?![A-Za-z0-9#\u266f\u266d\/])/g;
+   var CHORD_AFTER_RE = /^\s*(?:power\s+chord|chord|card)(?![A-Za-z0-9])/i;
+-  var LABEL_RE = /outside this scale/i;
++  var LABEL_RE = /./;
+   var RULE1_SPLIT = /[.!?,;\n]/;
+   var RULE2_SPLIT = /[.;!?:\n]/;
+   var MAX_REPLY_BYTES = 4000;

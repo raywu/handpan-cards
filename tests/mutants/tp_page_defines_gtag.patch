@@ -1,0 +1,14 @@
+# kills: TUTOR-PAGE: the transcript is stored under the layout's midi fingerprint and the page makes no analytics call
+# suite: node --test --test-name-pattern stored.under.the.layout tests/e2e.test.js
+# The page defines an analytics function.
+diff --git a/tutor.html b/tutor.html
+--- a/tutor.html
++++ b/tutor.html
+@@ -1772,6 +1772,7 @@ TUTOR.sse = (function () {
+   "use strict";
+   if (typeof document === "undefined") return;
+ 
++  window.gtag = function () {};
+   var SESSION_KEY = "hpfc.sync.v1";
+   var MARK_KEY = "hpfc.tutor.v1.owner";
+   var STATS_KEY = "hpfc.tutor.v1.stats";

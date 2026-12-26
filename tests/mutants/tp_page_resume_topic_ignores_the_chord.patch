@@ -1,0 +1,15 @@
+# kills: TUTOR-PAGE: Resume shows the newest passed reply's question and its chord topic, never a failed reply's
+# suite: node --test --test-name-pattern Resume.shows.the.newest.passed tests/e2e.test.js
+# The Resume topic is always the scale name.
+diff --git a/tutor.html b/tutor.html
+--- a/tutor.html
++++ b/tutor.html
+@@ -2068,7 +2068,7 @@ TUTOR.sse = (function () {
+     if (resume) {
+       var chord = citedChord();
+       var probe = lastProbe();
+-      $("resume-topic").textContent = chord ? chord + " chord" : TUTOR_KURD.name;
++      $("resume-topic").textContent = TUTOR_KURD.name;
+       $("resume-question").textContent = probe ? probe.text : "Ask anything about " + TUTOR_KURD.name + ".";
+     }
+     fit();

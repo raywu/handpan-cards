@@ -1,0 +1,15 @@
+# kills: check: unchecked counts chord-form tokens and bare letters, not the article A
+# suite: node --test --test-name-pattern unchecked.counts.chord-form tests/tutor_page.test.js
+# The article A counts as an unchecked note letter.
+diff --git a/src/tutor/check.js b/src/tutor/check.js
+--- a/src/tutor/check.js
++++ b/src/tutor/check.js
+@@ -13,7 +13,7 @@ TUTOR.check = (function () {
+   var ACCIDENTAL = { "#": "#", "\u266f": "#", "b": "b", "\u266d": "b" };
+   var PITCH_RE = /(?<![A-Za-z0-9])([A-G])(#|b|\u266f|\u266d)?([0-8])(?![0-9A-Za-z\/#\u266f\u266d])/g;
+   var NAME_RE = /(?<![A-Za-z0-9])([A-G])(#|b|\u266f|\u266d)(?![0-9A-Za-z\/#\u266f\u266d])/g;
+-  var BARE_RE = /(?<![A-Za-z0-9])[B-G](?![A-Za-z0-9#\u266f\u266d\/])/g;
++  var BARE_RE = /(?<![A-Za-z0-9])[A-G](?![A-Za-z0-9#\u266f\u266d\/])/g;
+   var CHORD_AFTER_RE = /^\s*(?:power\s+chord|chord|card)(?![A-Za-z0-9])/i;
+   var LABEL_RE = /outside this scale/i;
+   var RULE1_SPLIT = /[.!?,;\n]/;

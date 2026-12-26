@@ -1,0 +1,15 @@
+# kills: TUTOR-PAGE: the transcript keeps 120 messages, and a full store keeps the Tutor working for this visit
+# suite: node --test --test-name-pattern transcript.keeps.120.messages tests/e2e.test.js
+# A full store throws out of the page.
+diff --git a/tutor.html b/tutor.html
+--- a/tutor.html
++++ b/tutor.html
+@@ -1939,7 +1939,7 @@ TUTOR.sse = (function () {
+     try {
+       localStorage.setItem(STORE_KEY, JSON.stringify({ v: 1, messages: stored }));
+     } catch (error) {
+-      temporary();
++      throw error;
+     }
+   }
+ 

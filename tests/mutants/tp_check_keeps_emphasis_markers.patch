@@ -1,0 +1,15 @@
+# kills: check: emphasis markers are stripped before the probe is read
+# suite: node --test --test-name-pattern emphasis.markers.are.stripped tests/tutor_page.test.js
+# Emphasis is not stripped before the probe is read.
+diff --git a/src/tutor/check.js b/src/tutor/check.js
+--- a/src/tutor/check.js
++++ b/src/tutor/check.js
+@@ -67,7 +67,7 @@ TUTOR.check = (function () {
+   }
+ 
+   function stripEmphasis(text) {
+-    return text.split("\n").map(stripLine).join("\n");
++    return text;
+   }
+ 
+   function tokens(clause) {
