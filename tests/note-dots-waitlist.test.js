@@ -1246,6 +1246,38 @@ test("ND-OPT-RESET explains why an email edit clears the consent tick", async ()
   assert.equal(note.textContent, "");
 });
 
+test("ND-OPT-RESET says why Send cleared the tick when the email changed without an input event", async () => {
+  const page = countryHarness({query:"?size=compact-24"});
+  await settle();
+  await chooseCountry(page, "CA");
+  page.at("inline-email").value = email;
+  await page.at("inline-email").dispatch("input");
+  await agree(page);
+  page.at("inline-email").value = "other@example.com";
+  await page.at("inline-sign-in").dispatch("submit");
+  assert.equal(page.at("opt-in").checked, false);
+  assert.equal(page.at("opt-reset").hidden, false);
+  assert.match(page.at("opt-reset").textContent, /tick .*again/i);
+});
+
+test("ND-OPT-RESET says why an email edit cleared the tick during an in-flight Send", async () => {
+  const gate = barrier();
+  const page = countryHarness({query:"?size=compact-24", send:() => gate.pending});
+  await settle();
+  await chooseCountry(page, "CA");
+  await agree(page);
+  const sending = page.send();
+  await settle();
+  page.at("inline-email").value = "other@example.com";
+  await page.at("inline-email").dispatch("input");
+  assert.equal(page.at("opt-in").checked, false);
+  assert.equal(page.at("opt-reset").hidden, false);
+  assert.match(page.at("opt-reset").textContent, /tick .*again/i);
+  gate.release({kind:"sent"});
+  await sending;
+  assert.equal(page.at("opt-reset").hidden, false);
+});
+
 test("ND-OPT-RESET stays silent when consent was given before any email", async () => {
   const page = countryHarness({query:"?size=compact-24"});
   await settle();
