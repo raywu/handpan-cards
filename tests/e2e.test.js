@@ -18722,8 +18722,10 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
           if (k === "hpfc.sync.v1" || k.startsWith("hpfc.tutor.")) localStorage.removeItem(k);
         }
         return true;`).catch(() => {});
+      const leftover = await b.eval(`return Object.keys(localStorage).filter((k) => k === "hpfc.sync.v1" || k.startsWith("hpfc.tutor."));`).catch(() => ["unreadable"]);
       await b.setViewport(900, 900, false);
       await freshLoad();
+      assert.deepEqual(leftover, [], "the Tutor block cleaned the shared origin before the next journey");
     }
   }
   const tutorSend = async (text) => {
@@ -19170,8 +19172,8 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
   test("TUTOR-PAGE: the page leaves no sign-in or Tutor key behind in the shared origin", async () => {
     await withTutorPage({}, async (ctx) => {
       await opened(ctx);
+      assert.ok(await b.eval(`return Object.keys(localStorage).includes("hpfc.tutor.v1.owner");`), "the block had keys to clean");
     });
-    assert.deepEqual(await b.eval(`return Object.keys(localStorage).filter((k) => k === "hpfc.sync.v1" || k.startsWith("hpfc.tutor."));`), []);
   });
 
 }
