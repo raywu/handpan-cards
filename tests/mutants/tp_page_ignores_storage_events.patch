@@ -4,12 +4,12 @@
 diff --git a/tutor.html b/tutor.html
 --- a/tutor.html
 +++ b/tutor.html
-@@ -2336,7 +2336,7 @@ TUTOR.sse = (function () {
+@@ -2353,7 +2353,7 @@ TUTOR.sse = (function () {
  
-   window.addEventListener("pageshow", function () { readSession(); again(); });
+   window.addEventListener("pageshow", recheck);
    window.addEventListener("storage", function (event) {
--    if (event.key === SESSION_KEY) again();
-+    if (false) again();
+-    if (event.key === SESSION_KEY) recheck();
++    if (false) recheck();
    });
  
    if (location.hostname !== TUTOR_HOST) gates.host();

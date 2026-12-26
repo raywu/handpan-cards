@@ -1,0 +1,15 @@
+# kills: TUTOR-PAGE: an open chat returns to the sign-in screen when the sign-in is gone on storage or pageshow
+# suite: node --test --test-name-pattern open.chat.returns.to.the.sign-in tests/e2e.test.js
+# An open chat stays open when the sign-in is gone.
+diff --git a/tutor.html b/tutor.html
+--- a/tutor.html
++++ b/tutor.html
+@@ -2153,7 +2153,7 @@ TUTOR.sse = (function () {
+   }
+ 
+   function signedOut() {
+-    if (screen !== "chat" || replyPending || readSession()) return false;
++    return false;
+     gates.signin();
+     return true;
+   }

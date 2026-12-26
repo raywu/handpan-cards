@@ -97,6 +97,8 @@ TUTOR.sse = (function () {
   var replyPending = false;
   var limitReached = false;
   var failDraft = null;
+  var lastDraft = null;
+  var reprobe = false;
   var failCount = 0;
   var allowance = { remaining: null, cap: null };
   var following = false;
@@ -441,11 +443,23 @@ TUTOR.sse = (function () {
       gates.network();
     } finally {
       probing = false;
+      if (reprobe) { reprobe = false; again(); }
     }
   }
 
   function again() {
+    if (probing) { reprobe = true; return; }
     if (screen === "signin" || screen === "network") start();
+  }
+
+  function signedOut() {
+    if (screen !== "chat" || replyPending || readSession()) return false;
+    gates.signin();
+    return true;
+  }
+
+  function recheck() {
+    if (!signedOut()) again();
   }
 
   /* ---- a turn ----------------------------------------------------------- */
@@ -493,6 +507,7 @@ TUTOR.sse = (function () {
     while (stored.length > MAX_STORED) stored.splice(0, 2);
     save();
     failDraft = null;
+    lastDraft = null;
     failCount = 0;
     reply.value = "";
     repaint();
@@ -505,6 +520,7 @@ TUTOR.sse = (function () {
     var session = readSession();
     if (!session) { reply.value = value; gates.signin(); return; }
     replyPending = true;
+    lastDraft = value;
     clearNotice();
     opened = true;
     reply.value = "";
@@ -534,6 +550,7 @@ TUTOR.sse = (function () {
     } finally {
       replyPending = false;
       syncSend();
+      signedOut();
     }
   }
 
@@ -609,7 +626,7 @@ TUTOR.sse = (function () {
   });
 
   $("notice-retry").addEventListener("click", function () {
-    var value = failDraft !== null ? failDraft : reply.value.trim();
+    var value = lastDraft !== null ? lastDraft : reply.value.trim();
     if (!value || replyPending) return;
     sendTurn(value);
   });
@@ -634,9 +651,9 @@ TUTOR.sse = (function () {
     }
   });
 
-  window.addEventListener("pageshow", function () { readSession(); again(); });
+  window.addEventListener("pageshow", recheck);
   window.addEventListener("storage", function (event) {
-    if (event.key === SESSION_KEY) again();
+    if (event.key === SESSION_KEY) recheck();
   });
 
   if (location.hostname !== TUTOR_HOST) gates.host();

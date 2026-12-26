@@ -18963,6 +18963,54 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     });
   });
 
+  test("TUTOR-PAGE: Try again re-sends the latest attempted draft, not an older failed one", async () => {
+    await withTutorPage({}, async (ctx) => {
+      const bad = { status: 200, chunks: responseFrames("Play D5 now.\n1. Which note is the root?") };
+      await ctx.update({ turns: [bad, { reject: true }, { status: 200, chunks: responseFrames(goodReply(1)) }] });
+      await opened(ctx);
+      await tutorSend("first");
+      await b.waitFor('!document.getElementById("notice").hidden');
+      await tutorSend("second");
+      await b.waitFor('document.getElementById("notice-text").textContent.startsWith("Couldn")');
+      await b.click("#notice-retry");
+      await tutorSettled();
+      await b.waitFor('window.__reqs.filter((r) => r.path === "/api/tutor/turn").length === 3');
+      const turns = (await tutorRequests()).filter((r) => r.path === "/api/tutor/turn");
+      assert.equal(turns.length, 3);
+      assert.equal(JSON.parse(turns[2].body).messages.at(-1).content, "second");
+    });
+  });
+
+  test("TUTOR-PAGE: an open chat returns to the sign-in screen when the sign-in is gone on storage or pageshow", async () => {
+    await withTutorPage({}, async (ctx) => {
+      await opened(ctx);
+      await b.eval(`localStorage.setItem("hpfc.sync.v1", ${JSON.stringify(tutorSession(-5000))});
+        window.dispatchEvent(new StorageEvent("storage", { key: "hpfc.sync.v1" })); return true;`);
+      await b.waitFor('!document.getElementById("gate").hidden', { label: "the sign-in screen after a storage event" });
+      assert.equal((await tutorView()).gate, "Sign in on Practice first");
+      assert.equal((await tutorView()).composer, false);
+      await b.eval(`localStorage.setItem("hpfc.sync.v1", ${JSON.stringify(tutorSession(3600000))});
+        window.dispatchEvent(new StorageEvent("storage", { key: "hpfc.sync.v1" })); return true;`);
+      await b.waitFor('!document.getElementById("composer").hidden', { label: "the chat after a fresh sign-in" });
+      await b.eval(`localStorage.removeItem("hpfc.sync.v1");
+        window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })); return true;`);
+      await b.waitFor('!document.getElementById("gate").hidden', { label: "the sign-in screen after a pageshow" });
+      assert.equal((await tutorView()).gate, "Sign in on Practice first");
+    });
+  });
+
+  test("TUTOR-PAGE: a storage event during an in-flight owner check is re-probed once it settles", async () => {
+    await withTutorPage({ cfg: { me: { status: 401, body: {}, delay: 600 } } }, async (ctx) => {
+      await ctx.seed({ "hpfc.sync.v1": tutorSession(3600000) });
+      await ctx.load();
+      await b.eval(`window.__tutorCfg.me = ${JSON.stringify({ status: 200, body: tutorMe })};
+        localStorage.setItem("hpfc.sync.v1", ${JSON.stringify(tutorSession(3600000, { access: "token-F" }))});
+        window.dispatchEvent(new StorageEvent("storage", { key: "hpfc.sync.v1" })); return true;`);
+      await b.waitFor('!document.getElementById("composer").hidden', { label: "the chat after the re-probe" });
+      assert.equal((await tutorRequests()).at(-1).auth, "Bearer token-F");
+    });
+  });
+
   test("TUTOR-PAGE: both stream shapes parse, an unknown shape gives the no-reply notice, reasoning frames are counted", async () => {
     await withTutorPage({}, async (ctx) => {
       const thinking = "data: " + JSON.stringify({ choices: [{ delta: { reasoning_content: "hmm" } }] }) + "\n\n";
