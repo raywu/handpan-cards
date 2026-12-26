@@ -341,6 +341,27 @@ if (!findBrowser()) {
     });
   }
 
+  for (const [width, locale] of [[320, ""], [375, "de"], [390, "fr"], [1440, ""]]) {
+    test("waitlist explains the cleared consent box after an email edit at " + width + " CSS px " + (locale || "en"), async () => {
+      await open({width, locale, mode: "signed-out", size: "compact-24"});
+      await chooseCountry("CA");
+      await type("#inline-email", "visitor@example.test");
+      await click("#opt-in");
+      assert.equal(await value("#opt-in", ".checked"), true);
+      assert.equal(await value("#opt-reset", ".hidden"), true);
+      await type("#inline-email", "other@example.test");
+      assert.equal(await value("#opt-in", ".checked"), false);
+      assert.equal(await value("#inline-submit", ".disabled"), true);
+      assert.equal(await value("#opt-reset", ".hidden"), false);
+      assert.notEqual(await value("#opt-reset", ".textContent.trim()"), "");
+      assert.equal(await value("#opt-reset", ".parentElement.getAttribute('role')"), "status");
+      assert.equal(await browser.eval("return document.documentElement.scrollWidth <= document.documentElement.clientWidth"), true);
+      assert.equal(await browser.eval("const r = document.querySelector('#opt-reset').getBoundingClientRect(); return r.right <= document.documentElement.clientWidth && r.left >= 0"), true);
+      await click("#opt-in");
+      assert.equal(await value("#opt-reset", ".hidden"), true);
+    });
+  }
+
   test("waitlist blank edit preserves the saved country and can restore it on Cancel", async () => {
     await open();
     await click("#join");

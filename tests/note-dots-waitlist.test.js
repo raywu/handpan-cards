@@ -86,7 +86,7 @@ function harness(options = {}) {
     "inline-code-step", "inline-code", "inline-intent", "inline-status", "inline-submit",
     "inline-resend", "inline-change-email", "waitlist-disclosure", "waitlist-retry", "waitlist-copy",
   ];
-  if (options.countryAware) ids.push("opt-in", "opt-row", "manage-only", "sign-in-title", "waitlist-country", "waitlist-country-error", "waitlist-update");
+  if (options.countryAware) ids.push("opt-in", "opt-row", "opt-reset", "manage-only", "sign-in-title", "waitlist-country", "waitlist-country-error", "waitlist-update");
   const elements = Object.fromEntries(ids.map(id => [id, element(id)]));
   elements["choice-form"].querySelectorAll = () => boxes;
   elements["choice-form"].dataset.consentRevision = revision;
@@ -1223,4 +1223,49 @@ test("ND-FRESH retires old signup work and keeps independent management availabl
     assert.deepEqual(legacy.saveCalls().map(([,request])=>request),
       [remove ? {...spec.requests.remove, expectedVersion:1} : spec.requests.edit]);
   }
+});
+
+test("ND-OPT-RESET explains why an email edit clears the consent tick", async () => {
+  const page = countryHarness({query:"?size=compact-24"});
+  await settle();
+  await chooseCountry(page, "CA");
+  const note = page.at("opt-reset");
+  page.at("inline-email").value = email;
+  await page.at("inline-email").dispatch("input");
+  await agree(page);
+  assert.equal(page.at("opt-in").checked, true);
+  assert.equal(page.at("inline-submit").disabled, false);
+  page.at("inline-email").value = "other@example.com";
+  await page.at("inline-email").dispatch("input");
+  assert.equal(page.at("opt-in").checked, false);
+  assert.equal(page.at("inline-submit").disabled, true);
+  assert.equal(note.hidden, false);
+  assert.match(note.textContent, /tick .*again/i);
+  await agree(page);
+  assert.equal(note.hidden, true);
+  assert.equal(note.textContent, "");
+});
+
+test("ND-OPT-RESET stays silent when consent was given before any email", async () => {
+  const page = countryHarness({query:"?size=compact-24"});
+  await settle();
+  await chooseCountry(page, "CA");
+  await agree(page);
+  page.at("inline-email").value = email;
+  await page.at("inline-email").dispatch("input");
+  assert.equal(page.at("opt-in").checked, true);
+  assert.equal(page.at("opt-reset").hidden, true);
+});
+
+test("ND-OPT-RESET ignores an email edit in manage-only mode", async () => {
+  const page = countryHarness({query:"?size=compact-24"});
+  await settle();
+  await chooseCountry(page, "CA");
+  page.at("inline-email").value = email;
+  await page.at("inline-email").dispatch("input");
+  await agree(page);
+  await page.at("manage-only").dispatch("click", true);
+  page.at("inline-email").value = "other@example.com";
+  await page.at("inline-email").dispatch("input");
+  assert.equal(page.at("opt-reset").hidden, true);
 });

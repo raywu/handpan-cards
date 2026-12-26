@@ -524,6 +524,7 @@
   "note_dots.country_update": "Reload this page to update your waitlist choices.",
   "note_dots.opt_in": "Email me when Note Dots are available. (Required to join)",
   "note_dots.opt_note": "We’ll send only a waitlist confirmation and one email when ordering opens. No general marketing emails.",
+  "note_dots.opt_reset": "You changed the email, so the box was cleared. Tick it again to continue.",
   "note_dots.manage_only": "Already on the list? Sign in to manage your choices",
   "note_dots.manage_title": "Sign in to manage your choices",
   "note_dots.manage_send": "Send sign-in code",
