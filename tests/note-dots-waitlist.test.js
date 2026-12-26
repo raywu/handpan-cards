@@ -1269,3 +1269,34 @@ test("ND-OPT-RESET ignores an email edit in manage-only mode", async () => {
   await page.at("inline-email").dispatch("input");
   assert.equal(page.at("opt-reset").hidden, true);
 });
+
+test("ND-PAGESHOW a normal pageshow keeps a real tick and a sent code", async () => {
+  const page = countryHarness({query:"?size=compact-24"});
+  await settle();
+  await chooseCountry(page, "CA");
+  await agree(page);
+  await page.event("pageshow", {persisted:false});
+  assert.equal(page.at("opt-in").checked, true);
+  await page.send();
+  assert.equal(page.at("inline-submit").textContent, "Verify code");
+  await page.event("pageshow", {persisted:false});
+  assert.equal(page.at("opt-in").checked, true);
+  assert.equal(page.at("inline-submit").textContent, "Verify code");
+  assert.equal(page.at("inline-code-step").hidden, false);
+  assert.equal(page.calls.filter(([name])=>name==="send").length, 1);
+});
+
+test("ND-OPT-RESET hides the explanation when the form resets", async () => {
+  const page = countryHarness({query:"?size=compact-24"});
+  await settle();
+  await chooseCountry(page, "CA");
+  page.at("inline-email").value = email;
+  await page.at("inline-email").dispatch("input");
+  await agree(page);
+  page.at("inline-email").value = "other@example.com";
+  await page.at("inline-email").dispatch("input");
+  assert.equal(page.at("opt-reset").hidden, false);
+  await page.event("pagehide");
+  assert.equal(page.at("opt-reset").hidden, true);
+  assert.equal(page.at("opt-reset").textContent, "");
+});
