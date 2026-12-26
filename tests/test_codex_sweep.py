@@ -348,6 +348,71 @@ class Sweep(unittest.TestCase):
         self.env["CODEX_TURN_ID"] = self.s["turn"]
         self.env["CODEX_THREAD_ID"] = str(uuid.uuid4())
         self.assertEqual(self.invoke(*args).returncode, 2)
+        self.cells("test_cross_thread")
+
+    def sync(self):
+        self.l.update({lane["name"]: lane["ledger"] for lane in self.s["lanes"]})
+
+    def code(self):
+        self.sync()
+        self.save()
+        return self.invoke("--thread", self.s["thread"], "--turn", self.s["turn"], "--cycle", self.s["cycle"]).returncode
+
+    def rc(self, verb, **params):
+        self.sync()
+        self.save()
+        p = self.invoke(*self.request(verb, **params))
+        if p.returncode == 0:
+            self.reload()
+        return p.returncode
+
+    def fresh(self):
+        for folder in (self.r, self.w):
+            for path in folder.iterdir():
+                path.unlink()
+        self.reset("ready")
+
+    def use(self, thread):
+        self.snap = self.w / (thread + ".sweep.json")
+        self.ledger = self.w / (thread + ".json")
+        self.reload()
+        self.env.update(CODEX_THREAD_ID=self.s["thread"], CODEX_TURN_ID=self.s["turn"])
+
+    def thread_b(self, target="b-target"):
+        kept = {path: path.read_bytes() for path in (self.snap, self.ledger)}
+        self.other()
+        for path, raw in kept.items():
+            write(path, raw)
+        if target:
+            self.target(target)
+
+    def readyify(self, idx):
+        s = self.s
+        src, d, d0 = s["sources"][idx], s["decisions"][idx], s["decisions"][0]
+        src.update(disposition="approved", proof=s["sources"][0]["proof"])
+        d.update(answer=deepcopy(d0["answer"]), attempt=d0["attempt"])
+        d["receipt"].update(kind=d0["receipt"]["kind"], id=d0["receipt"]["id"])
+        lane = s["lanes"][idx]
+        lane.update(authority=self.lane["authority"], block=None)
+        lane["ledger"]["state"] = "ready"
+
+    def hold(self, idx, kind, proof="made/up", value="labels"):
+        lane = self.s["lanes"][idx]
+        if kind == "dependency":
+            lane["prerequisites"] = [value]
+        else:
+            lane[kind] = value
+        lane["ledger"]["state"] = "blocked"
+        lane.update(block=dict(kind=kind, proof=proof))
+
+    def registry_bytes(self, *folders):
+        return {p: p.read_bytes() for f in folders for p in sorted(f.iterdir()) if not p.name.endswith(".request.json")}
+
+    def cells(self, test):
+        for name, fn in HOLDER_CELLS[test]:
+            with self.subTest(cell=name):
+                self.fresh()
+                fn(self)
 
     def stop(self, block, cwd=None, active=False, **fields):
         s = self.s
@@ -472,6 +537,7 @@ class Sweep(unittest.TestCase):
                     generation=self.s["generation"] + 1)
         self.mutate("finish", token=new, job="job", proof="done", result="success")
         self.check(0, save=False)
+        self.cells("test_claim_transitions")
 
     def test_concurrent_claim(self):
         self.reset("ready")
@@ -616,3 +682,405 @@ os.replace = die
         self.lane["action"]["retry_of"] = load("pins")["retry_digest"]
         self.save()
         self.mutate("claim", 1)
+
+
+WAIT = dict(job="run", wake="host")
+
+
+def wait_null(t):
+    t.state("waiting", wait=dict(WAIT, deadline=stamp(3600)))
+
+
+def h_setup(t, name):
+    if name == "h_wait_null":
+        wait_null(t)
+    elif name == "h_paused_null":
+        t.state("paused", pause="owner/hold")
+        t.s["stop"] = ["labels"]
+    elif name == "h_complete_null":
+        t.state("complete", completion="done/x")
+    elif name == "h_blocked_dep":
+        t.hold(0, "dependency", "tabs", "tabs")
+    elif name in ("h_success", "h_failure", "h_denied"):
+        t.launch(name[2:])
+    elif name != "h_ready":
+        token = t.mutate("claim")
+        if name == "h_paused_intent":
+            t.state("paused", pause="owner/hold", block=None)
+            t.s["stop"] = ["labels"]
+        elif name != "h_intent":
+            t.mutate("started", token=token, job="job", proof="start")
+            if name == "h_wait_started":
+                t.state("waiting", block=None, wait=dict(WAIT, job="job", deadline=stamp(3600)))
+    t.sync()
+    t.save()
+
+
+def h_cell(name, expected):
+    def run(t):
+        h_setup(t, name)
+        a = t.s["thread"]
+        kept = deepcopy((t.s, t.l))
+        got = []
+        for field in ("lease", "capacity"):
+            t.hold(1, field)
+            got.append(t.code())
+            t.s, t.l = deepcopy(kept)
+            t.lane = t.s["lanes"][0]
+            t.save()
+        t.thread_b()
+        got.append(t.code())
+        t.state("blocked", block=dict(kind="lease", proof="made/up"))
+        got.append(t.code())
+        t.state("ready", block=None)
+        got.append(t.rc("claim"))
+        t.use(a)
+        got.append(t.code())
+        t.assertEqual(tuple(got), expected)
+    return name, run
+
+
+def two_ready_share_lease(t):
+    t.readyify(1)
+    t.assertEqual(t.code(), 1)
+    t.s["lanes"][1]["lease"] = "labels"
+    t.assertEqual(t.code(), 2)
+
+
+def ready_vs_same_thread_live(t):
+    t.hold(1, "lease")
+    t.sync()
+    t.save()
+    t.mutate("claim")
+    t.readyify(1)
+    t.assertEqual(t.code(), 2)
+
+
+def foreign_live_share_lease(t):
+    t.other()
+    t.mutate("claim")
+    path = next(t.r.glob("*.json"))
+    rec = json.loads(path.read_bytes())
+    rec["action"]["target"] = "b-other"
+    rec["token"] = "e" * 64
+    second = t.r / (sha(json.dumps(rec["action"], sort_keys=True, separators=(",", ":")).encode()) + ".json")
+    write(second, rec)
+    t.reset("ready")
+    t.target("a-own")
+    t.lane.update(lease="free", capacity="free")
+    t.assertEqual(t.code(), 2)
+    rec.update(lease="other", capacity="other")
+    write(second, rec)
+    t.assertEqual(t.code(), 1)
+
+
+def unknown_dispatch(t):
+    t.mutate("claim")
+    t.lane["dispatch"]["result"] = "unknown"
+    t.assertEqual(t.code(), 2)
+    t.hold(1, "lease")
+    t.assertEqual(t.code(), 2)
+
+
+def prior_r2_foreign_holder(t):
+    for kind in ("lease", "capacity"):
+        t.fresh()
+        token = t.mutate("claim")
+        a = t.s["thread"]
+        t.thread_b()
+        b = t.s["thread"]
+        t.hold(0, kind, "other/thread")
+        got = [t.code()]
+        t.use(a)
+        t.mutate("started", token=token, job="job", proof="start")
+        t.use(b)
+        got.append(t.code())
+        t.use(a)
+        t.mutate("finish", token=token, job="job", proof="done", result="success")
+        t.use(b)
+        got.append(t.code())
+        t.assertEqual(got, [0, 0, 2], kind)
+
+
+def wait_null_ready_sibling(t):
+    for field in ("lease", "capacity"):
+        t.fresh()
+        wait_null(t)
+        t.readyify(1)
+        t.s["lanes"][1][field] = "labels"
+        t.assertEqual(t.code(), 2)
+        t.lane = t.s["lanes"][1]
+        t.mutate("claim", 2, lane="notes")
+        t.assertFalse(list(t.r.iterdir()))
+
+
+def review_action(t, brief):
+    t.lane["action"].update(action="review", review=dict(base="b" * 40, brief=brief))
+    t.s["sources"][0]["key"]["action"] = t.s["decisions"][0]["key"]["action"] = "review"
+    sign(t.s["decisions"][0], t.s["cycle"])
+
+
+def wait_null_foreign_review(t):
+    review_action(t, "a" * 64)
+    wait_null(t)
+    a = t.s["thread"]
+    t.assertEqual(t.code(), 0)
+    t.thread_b(None)
+    review_action(t, "b" * 64)
+    t.lane.update(lease="b-lease", capacity="b-cap")
+    t.assertEqual(t.rc("claim"), 0)
+    t.use(a)
+    t.assertEqual(t.code(), 0)
+
+
+def wait_null_foreign_same_action(t):
+    wait_null(t)
+    a = t.s["thread"]
+    t.assertEqual(t.code(), 0)
+    t.thread_b(None)
+    t.lane.update(lease="b-lease", capacity="b-cap")
+    t.assertEqual(t.rc("claim"), 0)
+    t.use(a)
+    t.assertEqual(t.code(), 0)
+
+
+def wait_null_foreign_lease_recovery(t):
+    wait_null(t)
+    a = t.s["thread"]
+    got = [t.code()]
+    t.thread_b()
+    b = t.s["thread"]
+    token = t.mutate("claim")
+    t.use(a)
+    got.append(t.code())
+    t.state("blocked", wait=None, block=dict(kind="lease", proof="b/claim"))
+    got.append(t.code())
+    t.use(b)
+    t.mutate("started", token=token, job="job", proof="start")
+    t.mutate("finish", token=token, job="job", proof="done", result="success")
+    t.use(a)
+    got.append(t.code())
+    t.state("waiting", block=None, wait=dict(WAIT, deadline=stamp(3600)))
+    got.append(t.code())
+    t.assertEqual(got, [0, 2, 0, 2, 0])
+
+
+def post_cell(kind, result):
+    def run(t):
+        t.hold(1, kind, "x")
+        t.sync()
+        t.save()
+        token = t.mutate("claim")
+        if result == "no-start":
+            t.mutate("recover", token=token, proof="none", result="no-start", dead="exit")
+            t.check(1, save=False)
+            return
+        t.mutate("started", token=token, job="job", proof="start")
+        t.mutate("finish", token=token, job="job", proof="done", result=result)
+        stale = kind != "dependency" or result == "success"
+        t.check(int(stale), save=False)
+        t.stop(stale)
+    return f"post_{kind}_{'recover_nostart' if result == 'no-start' else result}", run
+
+
+def contested_same_thread(t):
+    t.hold(1, "lease")
+    t.sync()
+    t.save()
+    token = t.mutate("claim")
+    t.readyify(1)
+    t.sync()
+    t.save()
+    return token
+
+
+def claim_contested_same_thread(t):
+    contested_same_thread(t)
+    before = t.registry_bytes(t.r)
+    t.lane = t.s["lanes"][1]
+    t.mutate("claim", 1, lane="notes")
+    t.assertEqual(t.registry_bytes(t.r), before)
+
+
+def started_with_contested_sibling(t):
+    token = contested_same_thread(t)
+    before = t.registry_bytes(t.r)
+    t.mutate("started", 2, token=token, job="job", proof="start")
+    t.assertEqual(t.registry_bytes(t.r), before)
+
+
+def finish_with_foreign_contested_sibling(t):
+    t.readyify(1)
+    t.sync()
+    t.save()
+    token = t.mutate("claim")
+    t.mutate("started", token=token, job="job", proof="start")
+    a = t.s["thread"]
+    lease = t.s["lanes"][1]["lease"]
+    t.thread_b()
+    t.lane.update(lease=lease, capacity="b-cap")
+    t.assertEqual(t.rc("claim"), 0)
+    t.use(a)
+    t.check(2)
+    before = t.registry_bytes(t.r, t.w)
+    t.mutate("finish", 2, token=token, job="job", proof="done", result="success")
+    t.assertEqual(t.registry_bytes(t.r, t.w), before)
+    t.hold(1, "lease", "x", lease)
+    t.sync()
+    t.save()
+    t.mutate("finish", token=token, job="job", proof="done", result="success")
+
+
+def foreign_claims_ready_sibling(t, review):
+    if review:
+        review_action(t, "a" * 64)
+    t.readyify(1)
+    t.sync()
+    t.save()
+    t.lane = t.s["lanes"][1]
+    token = t.mutate("claim", lane="notes")
+    t.lane = t.s["lanes"][1]
+    t.mutate("started", lane="notes", token=token, job="job", proof="start")
+    a = t.s["thread"]
+    t.thread_b(None)
+    if review:
+        review_action(t, "b" * 64)
+    t.lane.update(lease="b-lease", capacity="b-cap")
+    t.assertEqual(t.rc("claim"), 0)
+    t.use(a)
+    t.check(2)
+    before = t.registry_bytes(t.r, t.w)
+    t.lane = t.s["lanes"][1]
+    t.mutate("finish", 2, lane="notes", token=token, job="job", proof="done", result="success")
+    t.assertEqual(t.registry_bytes(t.r, t.w), before)
+    t.lane = t.s["lanes"][0]
+    return token
+
+
+def recovery_pause(t, refused, clears):
+    t.state("paused", pause="recovery/" + refused, block=None)
+    t.lane["ledger"]["next_action"] = t.l[t.lane["name"]]["next_action"] = clears
+    t.s["stop"] = [t.lane["name"]]
+
+
+def finish_sibling_after(t, token):
+    t.check(1)
+    t.lane = t.s["lanes"][1]
+    t.mutate("finish", lane="notes", token=token, job="job", proof="done", result="success")
+    t.check(0)
+
+
+def finish_with_foreign_same_action_sibling(t):
+    token = foreign_claims_ready_sibling(t, False)
+    recovery_pause(t, "finish/notes", "complete when the other thread's success verifies the finish line, else ask the owner")
+    finish_sibling_after(t, token)
+
+
+def finish_with_foreign_review_sibling(t):
+    token = foreign_claims_ready_sibling(t, True)
+    t.state("complete", completion="checker-pin/synthetic-verified-finish-line", block=None)
+    finish_sibling_after(t, token)
+
+
+def claim_beside_invalid_retry(t):
+    t.readyify(1)
+    t.lane["action"]["retry_of"] = load("pins")["retry_digest"]
+    t.sync()
+    t.check(2)
+    t.lane = t.s["lanes"][1]
+    t.mutate("claim", 2, lane="notes")
+    t.assertFalse(list(t.r.iterdir()))
+    t.lane = t.s["lanes"][0]
+    recovery_pause(t, "claim/notes", "un-pause when the registry holds the failure record that retry_of names")
+    t.check(1)
+    t.lane = t.s["lanes"][1]
+    t.mutate("claim", lane="notes")
+
+
+def claim_beside_same_target_review(t):
+    for kind in (None, "lease", "capacity", "parked"):
+        t.fresh()
+        review_action(t, "a" * 64)
+        t.readyify(1)
+        n = t.s["lanes"][1]
+        target, rev = t.lane["action"]["target"], "c" * 40
+        n["action"].update(action="review", target=target, revision=rev, review=dict(base="b" * 40, brief="c" * 64))
+        n["ledger"]["revision"] = rev
+        for row in (t.s["sources"][1], t.s["decisions"][1]):
+            row["key"].update(action="review", target=target, revision=rev)
+        sign(t.s["decisions"][1], t.s["cycle"])
+        k = t.s["lanes"][2]
+        if kind == "parked":
+            t.s["afk"]["state"] = "on"
+            t.s["sources"][2]["disposition"] = "parked"
+            t.s["decisions"].pop(2)
+            k["prerequisites"] = ["notes"]
+        elif kind:
+            t.hold(2, kind, proof="x")
+        t.sync()
+        t.check(1)
+        t.lane = n
+        t.mutate("claim", 2, lane="notes")
+        t.assertFalse(list(t.r.iterdir()))
+        t.lane = t.s["lanes"][0]
+        recovery_pause(t, "claim/notes", "un-pause when the review record of notes is terminal")
+        if kind:
+            t.check(2)
+        if kind == "parked":
+            t.s["sources"][2]["disposition"] = "ask"
+            t.check(1, 1)
+        else:
+            if kind:
+                k["block"] = dict(kind="owner", proof="sample/2/open")
+            t.check(1)
+        t.lane = t.s["lanes"][1]
+        token = t.mutate("claim", lane="notes")
+        t.lane = t.s["lanes"][1]
+        t.mutate("started", lane="notes", token=token, job="job", proof="start")
+        t.lane = t.s["lanes"][1]
+        t.mutate("finish", lane="notes", token=token, job="job", proof="done", result="success")
+        due = 1 if kind == "parked" else 0
+        t.check(1 if due else 0, due)
+        t.lane = t.s["lanes"][0]
+        t.state("ready", pause=None)
+        t.lane["ledger"]["next_action"] = t.l["labels"]["next_action"] = "n"
+        t.s["stop"] = []
+        t.check(1, due)
+
+
+HOLDER_CELLS = {
+    "test_cross_thread": [
+        h_cell("h_ready", (1, 1, 1, 2, 0, 2)),
+        h_cell("h_wait_null", (0, 0, 1, 2, 0, 2)),
+        h_cell("h_wait_started", (0, 0, 2, 0, 1, 0)),
+        h_cell("h_intent", (1, 1, 2, 0, 1, 1)),
+        h_cell("h_started", (1, 1, 2, 0, 1, 1)),
+        h_cell("h_paused_intent", (0, 0, 2, 0, 1, 0)),
+        h_cell("h_paused_null", (2, 2, 1, 2, 0, 0)),
+        h_cell("h_success", (1, 1, 1, 2, 0, 0)),
+        h_cell("h_failure", (1, 1, 1, 2, 0, 0)),
+        h_cell("h_denied", (1, 1, 1, 2, 0, 0)),
+        h_cell("h_complete_null", (2, 2, 1, 2, 0, 0)),
+        h_cell("h_blocked_dep", (2, 2, 1, 2, 0, 0)),
+        ("two_ready_share_lease", two_ready_share_lease),
+        ("ready_vs_same_thread_live", ready_vs_same_thread_live),
+        ("foreign_live_share_lease", foreign_live_share_lease),
+        ("unknown_dispatch", unknown_dispatch),
+        ("prior_r2_foreign_holder", prior_r2_foreign_holder),
+        ("wait_null_ready_sibling", wait_null_ready_sibling),
+        ("wait_null_foreign_review", wait_null_foreign_review),
+        ("wait_null_foreign_same_action", wait_null_foreign_same_action),
+        ("wait_null_foreign_lease_recovery", wait_null_foreign_lease_recovery),
+    ],
+    "test_claim_transitions": [
+        *(post_cell(kind, result) for kind in ("lease", "capacity", "dependency")
+          for result in ("success", "failure", "denied", "no-start") if kind != "dependency" or result != "no-start"),
+        ("claim_contested_same_thread", claim_contested_same_thread),
+        ("started_with_contested_sibling", started_with_contested_sibling),
+        ("finish_with_foreign_contested_sibling", finish_with_foreign_contested_sibling),
+        ("finish_with_foreign_same_action_sibling", finish_with_foreign_same_action_sibling),
+        ("finish_with_foreign_review_sibling", finish_with_foreign_review_sibling),
+        ("claim_beside_invalid_retry", claim_beside_invalid_retry),
+        ("claim_beside_same_target_review", claim_beside_same_target_review),
+    ],
+}
