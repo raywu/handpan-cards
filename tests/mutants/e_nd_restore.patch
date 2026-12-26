@@ -1,8 +1,8 @@
 # kills: waitlist restored checkbox requires fresh activation
 # suite: node --test --test-name-pattern=waitlist.restored.checkbox.requires.fresh.activation tests/e2e_note_dots_waitlist.test.js
-diff --git a/dots/waitlist-country-61062fe4f2932ebd27716af8863ca73b610057a64e7a5c8971af0104726d766b.js b/dots/waitlist-country-61062fe4f2932ebd27716af8863ca73b610057a64e7a5c8971af0104726d766b.js
---- a/dots/waitlist-country-61062fe4f2932ebd27716af8863ca73b610057a64e7a5c8971af0104726d766b.js
-+++ b/dots/waitlist-country-61062fe4f2932ebd27716af8863ca73b610057a64e7a5c8971af0104726d766b.js
+diff --git a/dots/waitlist-country-31edfd90776845591f38230ffc1cdb7bbe8d1923eeb7af642e6e52ef0b86348c.js b/dots/waitlist-country-31edfd90776845591f38230ffc1cdb7bbe8d1923eeb7af642e6e52ef0b86348c.js
+--- a/dots/waitlist-country-31edfd90776845591f38230ffc1cdb7bbe8d1923eeb7af642e6e52ef0b86348c.js
++++ b/dots/waitlist-country-31edfd90776845591f38230ffc1cdb7bbe8d1923eeb7af642e6e52ef0b86348c.js
 @@ -662,3 +662,3 @@ function mountWaitlist({window, document, account, analytics}) {
    choices.addEventListener("reset", onReset);
 -  signIn.addEventListener("reset", onReset);

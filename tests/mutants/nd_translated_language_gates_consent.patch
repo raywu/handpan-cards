@@ -1,0 +1,10 @@
+# kills: ND-TRANSLATED rewriting the page language after the tick keeps consent and sends the served locale once
+# suite: node --test --test-name-pattern=ND-TRANSLATED.rewriting.the.page.language.after.the.tick tests/note-dots-waitlist.test.js
+diff --git a/src/note-dots/waitlist-country.js b/src/note-dots/waitlist-country.js
+--- a/src/note-dots/waitlist-country.js
++++ b/src/note-dots/waitlist-country.js
+@@ -90,3 +90,3 @@
+     return !!proof && proof === permission && opt.checked && !managing && !confirmed?.sizes.length &&
+-      present && !blocked && proof.locale === locale &&
++      present && !blocked && document.documentElement.lang === locale &&
+       (!proof.address || proof.address === signupAddress()) &&
