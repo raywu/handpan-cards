@@ -16212,9 +16212,10 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     });
 
     test("move: a click on an old path lands on the new host in one hop with its search and fragment, keeps the old host in Back history, and the new host has no redirect", async () => {
+      const stage = async (name, step) => { try { return await step(); } catch (e) { e.message = `[${name}] ${e.message}`; throw e; } };
       on(); await clearOrigin(NEW());
-      await seed(OLD(), [rec("A")]);
-      await go(`${OLD()}/index.html?x=1#deck=f-low-pygmy-18`);
+      await stage("seed on the old host", () => seed(OLD(), [rec("A")]));
+      await stage("first old-host load", () => go(`${OLD()}/index.html?x=1#deck=f-low-pygmy-18`));
       await b.waitFor(bannerReady, { timeout: 15000, label: "the move banner" });
       const history = async () => { const h = await b.send("Page.getNavigationHistory"); return { at: h.currentIndex, urls: h.entries.map((e) => e.url) }; };
       const old = await history();
@@ -16228,7 +16229,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
       assert.ok(after.urls[after.at].startsWith(NEW()), "the new host is the current entry");
       assert.ok(after.urls[after.at - 1].startsWith(`${OLD()}/index.html?x=1`), "Back goes to the old page, not a replaced entry");
       assert.strictEqual(after.urls.length, after.at + 1, "the hop leaves nothing ahead of it");
-      await go(NEW() + "/index.html");
+      await stage("final new-host load", () => go(NEW() + "/index.html"));
       assert.strictEqual((await where()).origin, NEW(), "the new host does not redirect");
     });
 

@@ -1,0 +1,10 @@
+# kills: ND-MANAGE sign-in never enrolls and closed intake still permits a legacy withdrawal
+# suite: node --test --test-name-pattern=ND-MANAGE tests/note-dots-waitlist.test.js
+diff --git a/src/note-dots/waitlist-country.js b/src/note-dots/waitlist-country.js
+--- a/src/note-dots/waitlist-country.js
++++ b/src/note-dots/waitlist-country.js
+@@ -181,3 +181,3 @@ function mountWaitlist({window, document, account, analytics}) {
+     confirmed = row;
+-    if (row || !pendingJoin) revoke();
++    if (!pendingJoin) revoke();
+     editing = false;

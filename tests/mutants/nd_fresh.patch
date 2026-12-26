@@ -1,0 +1,10 @@
+# kills: ND-FRESH retires old signup work and keeps independent management available
+# suite: node --test --test-name-pattern=ND-FRESH.retires.old.signup.work.and.keeps.independent.management.available tests/note-dots-waitlist.test.js
+diff --git a/src/note-dots/waitlist-country.js b/src/note-dots/waitlist-country.js
+--- a/src/note-dots/waitlist-country.js
++++ b/src/note-dots/waitlist-country.js
+@@ -239,3 +239,3 @@ function mountWaitlist({window, document, account, analytics}) {
+     render();
+-    const canRead = () => current() && (!intent || validIntent(intent));
++    const canRead = () => current();
+     const result = await invoke(() => account.readEnrollment(session.scope, canRead));
