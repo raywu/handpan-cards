@@ -344,6 +344,7 @@ function mountWaitlist({window, document, account, analytics}) {
     clearCountryError();
     choiceStatus.textContent = "";
     disclosure.hidden = true;
+    explainOptReset(false);
     render();
   }
 
@@ -762,7 +763,7 @@ function mountWaitlist({window, document, account, analytics}) {
       present = true;
       return resetAndRefresh();
     }
-    return resetSignup();
+    return permission ? undefined : resetSignup();
   });
   render();
   return refresh();
