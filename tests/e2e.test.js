@@ -19011,6 +19011,18 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     });
   });
 
+  test("TUTOR-PAGE: a sign-out during an in-flight owner check that then opens the chat returns to sign-in", async () => {
+    await withTutorPage({ cfg: { me: { status: 200, body: tutorMe, delay: 600 } } }, async (ctx) => {
+      await ctx.seed({ "hpfc.sync.v1": tutorSession(3600000) });
+      await ctx.load();
+      await b.eval(`localStorage.removeItem("hpfc.sync.v1");
+        window.dispatchEvent(new StorageEvent("storage", { key: "hpfc.sync.v1" })); return true;`);
+      await b.waitFor('!document.getElementById("gate").hidden && document.getElementById("gate-title").textContent === "Sign in on Practice first"', { label: "the sign-in screen after the probe settles" });
+      assert.equal((await tutorView()).gate, "Sign in on Practice first");
+      assert.equal((await tutorView()).composer, false);
+    });
+  });
+
   test("TUTOR-PAGE: both stream shapes parse, an unknown shape gives the no-reply notice, reasoning frames are counted", async () => {
     await withTutorPage({}, async (ctx) => {
       const thinking = "data: " + JSON.stringify({ choices: [{ delta: { reasoning_content: "hmm" } }] }) + "\n\n";

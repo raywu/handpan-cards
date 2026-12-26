@@ -107,6 +107,16 @@ test("the Supabase user lookup uses the env URL and key and the caller's token",
   assert.strictEqual(supabase.calls[0].init.headers.authorization, "Bearer " + TOKEN);
 });
 
+test("a 200 from Supabase that is not JSON returns 503 signin and the model is not called", async () => {
+  const env = makeEnv();
+  const supabase = async () => new Response("<html>gateway</html>", { status: 200, headers: { "content-type": "text/html" } });
+  const { res } = await call(turn(good()), env, supabase);
+  assert.strictEqual(res.status, 503);
+  assert.deepStrictEqual(await json(res), { error: "signin" });
+  assert.strictEqual(env.AI.calls.length, 0);
+  assert.strictEqual(env.TUTOR_DB.count(day()), null);
+});
+
 test("Supabase 5xx or a network failure returns 503 signin and the model is not called", async () => {
   for (const supabase of [makeFetch({ status: 502 }), makeFetch({ throws: new Error("down") })]) {
     const env = makeEnv();
@@ -335,6 +345,24 @@ test("a 600-character CJK message is estimated by its UTF-8 bytes and old messag
   assert.strictEqual(sent.at(-2).role, "assistant");
   assert.strictEqual(sent.at(-2).content, big.slice(-39).at(-2).content, "the pending question's message stays");
   assert.strictEqual(sent[1].role, "user", "the window starts on a learner message");
+});
+
+test("trimming never starts the window on an assistant message", async () => {
+  const probe = makeEnv();
+  await call(turn(good()), probe);
+  const systemBytes = Buffer.byteLength(probe.AI.calls[0].input.messages[0].content, "utf8");
+  const last = "q".repeat(Math.max(1, 4500 - systemBytes));
+  const messages = [
+    msg("user", "a".repeat(2000)), msg("assistant", "b".repeat(4000)),
+    msg("user", "c".repeat(2000)), msg("assistant", "d".repeat(4000)), msg("user", last),
+  ];
+  const env = makeEnv();
+  const { res } = await call(turn(good({ pending: 2, messages })), env);
+  assert.strictEqual(res.status, 200);
+  const sent = env.AI.calls[0].input.messages;
+  assert.strictEqual(sent[1].role, "user", "dropping the first learner message must not leave an assistant first");
+  assert.strictEqual(sent.length, 4, "system, then the second learner message, the question and the answer");
+  assert.strictEqual(sent[1].content, "c".repeat(2000));
 });
 
 test("a window that is one assistant question and the learner's answer is sent whole", async () => {

@@ -443,7 +443,7 @@ TUTOR.sse = (function () {
       gates.network();
     } finally {
       probing = false;
-      if (reprobe) { reprobe = false; again(); }
+      if (reprobe) { reprobe = false; recheck(); }
     }
   }
 
