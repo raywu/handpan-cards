@@ -1,0 +1,14 @@
+# kills: ND-ACCOUNT-HANDOFF-expires bounds the next visible holder's retry
+# suite: node --test --test-name-pattern=^ND-ACCOUNT-HANDOFF-expires tests/sync.test.js
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22763,7 +22763,7 @@ function syncWakeOnCommit(scope) {
+   if (!scope || document.hidden || !syncHolder || syncHalted(scope) || !syncStill(scope, true) ||
+       typeof locks?.request !== "function" || typeof AbortController !== "function") return;
+   const controller = new AbortController(), lease = syncRelease;
+-  const wait = { controller, scope, timer: setTimeout(syncCancelCommitWake, 10000) };
++  const wait = { controller, scope, timer: setTimeout(syncCancelCommitWake, 60000) };
+   syncCommitWake = wait;
+   Promise.resolve().then(() => locks.request(SYNC_COMMIT_LOCK, { signal: controller.signal }, () => true))
+     .catch(() => false).then(available => {

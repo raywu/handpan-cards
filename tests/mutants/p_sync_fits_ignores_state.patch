@@ -5,12 +5,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -20638,7 +20638,7 @@ function syncStatus(kind) {
-   if (kind === "synced" && syncMsg && syncMsg.key.indexOf("sync.err.") === 0) { syncMsg = null; syncField = null; }
-   syncPaint();
+@@ -22714,7 +22714,7 @@
  }
--const syncMsgFits = (msg, sc) => !msg || msg.signedIn == null || msg.signedIn === !!sc;
-+const syncMsgFits = (msg, sc) => true;
+ function syncMsgFits(msg, sc) {
+   if (msg?.scope) return syncFeedbackFits(msg.scope, sc);
+-  return !msg || msg.signedIn == null || msg.signedIn === !!sc;
++  return true;
+ }
  const syncSavedCount = sc => Object.keys(sc.base || {}).length;
  function syncLiveMessage(sc) {
-   if (syncDeleteArmed && sc) return { key: "sync.deleteArmed" };

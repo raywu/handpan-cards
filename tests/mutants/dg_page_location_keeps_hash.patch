@@ -4,12 +4,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -20712,7 +20712,7 @@
+@@ -22068,7 +22068,7 @@ function loadAnalytics(widgetArrival) {
    el.src = "https://www.googletagmanager.com/gtag/js?id=" + GA_MEASUREMENT_ID;
    document.head.appendChild(el);
    gtag("config", GA_MEASUREMENT_ID, {
 -    page_location: location.origin + location.pathname,
 +    page_location: location.href,
      ui_lang: uiLang(),
-     ...widgetCampaign(new URL(location.href)),
-   });
+     ...widgetGuideReferrer(),
+     ...widgetArrival,

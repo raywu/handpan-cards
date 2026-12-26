@@ -1,0 +1,14 @@
+# kills: ND-ACCOUNT-PAGEHIDE retires the leaving scope without notifying its subscribers
+# suite: node --test --test-name-pattern ND-ACCOUNT-PAGEHIDE tests/sync.test.js
+# Refs TRI-122.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -23260,7 +23260,6 @@
+   noteDotsChallenge = null;
+   noteDotsSend = null;
+   noteDotsGeneration++;
+-  if (!noteDotsLive) return;
+   for (const listener of noteDotsListeners) {
+     try { listener(); } catch (e) {}
+   }

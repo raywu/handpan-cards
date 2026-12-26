@@ -43,7 +43,7 @@ const ELEMENT_IDS = ["app", "ftue", "ftue-heading", "ftue-progress", "ftue-copy"
   // controls, plus its header trigger and scrim.
   "settings-trigger", "settings-scrim", "settings-panel", "menu-support", "menu-support-label",
   "print-paper", "print-paper-menu", "print-paper-letter", "print-paper-a4", "print-download", "print-menu", "print-pdf-easy", "print-pdf-easy_medium", "print-pdf-all",
-  "lang-select",
+  "lang-select", "res-note-dots",
   // Lane S2: the sequence-mode toggle, its credit paragraph and source link.
   "panel-seq-note", "seq-source-link",
   "seq-style", "seq-style-name", "seq-style-tip", "foot",

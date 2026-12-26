@@ -4,7 +4,7 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -18243,7 +18243,7 @@ const syncSession = (sc, body) => ({ ...sc, refresh: body.refresh_token, access:
+@@ -22458,7 +22458,7 @@ const syncSession = (sc, body) => ({ ...sc, refresh: body.refresh_token, access:
    accessExp: Date.now() + (Number(body.expires_in) > 0 ? Number(body.expires_in) : 3600) * 1000 });
  function syncStoreToken() {
    if (!SYNC_CFG || !savedState || savedMode !== "durable" || savedState.migration?.temporary) return null;
@@ -12,4 +12,4 @@ diff --git a/index.html b/index.html
 +  return savedAuthorityGeneration;
  }
  const syncActive = () => syncStoreToken() !== null;
- function syncScope() {
+ function syncScope(includeRetiring = false) {

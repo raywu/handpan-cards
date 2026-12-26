@@ -90,6 +90,24 @@ if [ -e scales/og ] ||
     node tools/gen_share_images.cjs --verify
     python3 tools/gen_scale_page.py --share-images-preflight
 fi
+# Note Dots uses an explicit allowlist so partial or mock routes never reach output.
+note_dots=""
+publish_note_dots=false
+for dots_dir in dots */dots; do
+  if [ -e "$dots_dir" ] || [ -L "$dots_dir" ]; then
+    publish_note_dots=true
+    break
+  fi
+done
+if grep -Eq "/dots([/#?'\"[:space:]<]|$)" sitemap.xml llms.txt _headers _redirects index.html; then
+  publish_note_dots=true
+fi
+if [ "$publish_note_dots" = true ]; then
+  note_dots="$(python3 tools/check_note_dots_publish.py)"
+  case "$note_dots" in
+    *dots/waitlist/index.html*) python3 tools/build_note_dots_routes.py --with-account --check ;;
+  esac
+fi
 mkdir -p "$out"
 for f in index.html 404.html sitemap.xml robots.txt llms.txt _headers _redirects og.png apple-touch-icon.png favicon.ico; do
   cp "$f" "$out/$f"
@@ -102,18 +120,39 @@ for d in zh-hant zh-hans ja de; do
   if [ ! -d "$d" ]; then
     continue
   fi
-  if [ "$publish_custom_guides" = false ]; then
+  if [ "$publish_custom_guides" = false ] && [ "$publish_note_dots" = false ]; then
     cp -R "$d" "$out/$d"
     continue
   fi
   mkdir -p "$out/$d"
   for entry in "$d"/* "$d"/.[!.]* "$d"/..?*; do
-    [ "$entry" != "$d/custom-scale" ] || continue
+    [ "$publish_custom_guides" = false ] || [ "$entry" != "$d/custom-scale" ] || continue
+    [ "$entry" != "$d/dots" ] || continue
     if [ -e "$entry" ] || [ -L "$entry" ]; then
       cp -R "$entry" "$out/$d/"
     fi
   done
 done
+if [ "$publish_note_dots" = true ]; then
+  for route in $note_dots; do
+    mkdir -p "$out/$(dirname "$route")"
+    cp "$route" "$out/$route"
+  done
+  cat >> "$out/_headers" <<'EOF'
+
+/dots/assets/compact-24.svg
+  X-Robots-Tag: noindex
+
+/dots/assets/large-72.svg
+  X-Robots-Tag: noindex
+
+/dots/assets/compact-24.pdf
+  X-Robots-Tag: noindex
+
+/dots/assets/large-72.pdf
+  X-Robots-Tag: noindex
+EOF
+fi
 if [ -d fonts ]; then
   cp -R fonts "$out/fonts"
 fi

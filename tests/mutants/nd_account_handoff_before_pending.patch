@@ -1,0 +1,15 @@
+# kills: two tabs: a hidden holder with an unpushed save marks it pending and the next holder pushes it
+# suite: node --test --test-name-pattern=hidden.holder.with.an.unpushed.save tests/e2e_sync.test.js
+# Releasing the election before the queued sidecar commit loses the handoff guarantee.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22823,7 +22823,7 @@ async function syncReleaseNow() {
+   try {
+     const scope = syncScope();
+     if (scope && !scope.sidecar.first && !scope.sidecar.pending && HPE.sync.planPush({ local: syncLocal(), sidecar: scope.sidecar, ctx: syncCtx() }).rows.length) {
+-      const committed = await syncWrite(scope, markPending);
++      const committed = syncWrite(scope, markPending);
+       if (!committed && current() && syncStill(scope, true)) await syncWrite(scope, markPending);
+     }
+   } catch (e) {}

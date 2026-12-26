@@ -109,6 +109,49 @@ class RomanianHijaz21Test(unittest.TestCase):
                 page = (Path(ROOT) / file_for(ROUTES[lang])).read_text(encoding="utf-8")
                 self.assertIn("<li>" + note + "</li>", page)
 
+    def test_translations_preserve_b_major_and_top_shell_starter_guidance(self):
+        cues = {
+            "de": ("Das Dis macht den H-Akkord (B) zu einem Durakkord.", "nur Töne auf der Oberseite"),
+            "es": ("El re sostenido hace que el acorde de si sea mayor.", "solo las notas de la cara superior"),
+            "fr": ("Le ré dièse donne à l’accord de si sa couleur majeure.", "seulement les notes de la face supérieure"),
+            "it": ("Il re diesis rende maggiore l’accordo di si.", "solo le note del lato superiore"),
+            "ja": ("BのコードがメジャーになるのはD#が入るからです。", "上面の音だけ"),
+            "zh-Hans": ("D# 让 B 和弦成为大三和弦。", "只用上壳的音"),
+            "zh-Hant": ("D# 讓 B 和弦成為大三和弦。", "只用上殼的音"),
+        }
+        for lang, (major, shell) in cues.items():
+            with self.subTest(lang=lang):
+                html = (Path(ROOT) / file_for(ROUTES[lang])).read_text(encoding="utf-8")
+                header = html.split("</header>", 1)[0]
+                progression, = re.findall(r"<p>[^<]*<b>Em, Am, B</b>[^<]*</p>", html)
+                self.assertIn(major, header, "the lead explains why B is major")
+                self.assertIn(shell, progression, "the starter cue limits playing to the top shell")
+
+    def test_history_credits_yishamas_website_for_the_layout(self):
+        expected = {
+            "en": "layout published on Yishama’s website",
+            "de": "Tonanordnung, die Yishama auf seiner Website veröffentlicht hat",
+            "ja": "Yishamaの公式サイトで公開された音の配置",
+            "zh-Hant": "Yishama 在官方網站上公開的音位配置",
+            "zh-Hans": "Yishama 在官网上公布的音位布局",
+            "es": "disposición de notas publicada en el sitio web de Yishama",
+            "fr": "disposition des notes publiée sur le site de Yishama",
+            "it": "disposizione delle note pubblicata sul sito di Yishama",
+        }
+        for lang, phrase in expected.items():
+            with self.subTest(lang=lang):
+                rendered = (Path(ROOT) / file_for(ROUTES[lang])).read_text(encoding="utf-8")
+                history, = re.findall(r'<section class="history">(.*?)</section>', rendered, re.S)
+                _, attribution = re.findall(r"<p>(.*?)</p>", history, re.S)
+                self.assertIn(phrase, Page(attribution).norm(), "the history credits the layout source")
+
+    def test_traditional_chinese_marks_the_six_english_card_face_labels(self):
+        rendered = (Path(ROOT) / file_for(ROUTES["zh-Hant"])).read_text(encoding="utf-8")
+        self.assertIn('<html lang="zh-Hant">', rendered)
+        labels = re.findall(r'<div class="r"([^>]*)>([^<]+)</div>', rendered)
+        self.assertEqual([label for _, label in labels], ["E MINOR"] * 2 + ["A MINOR"] * 2 + ["B MAJOR"] * 2)
+        self.assertTrue(all(attrs == ' lang="en"' for attrs, _ in labels), "all six English card labels identify their language")
+
     def test_layout_witness_rejects_one_changed_rim_seat(self):
         result = replay(WIRE, mutate=True)
         self.assertNotEqual(result.returncode, 0)
@@ -117,6 +160,8 @@ class RomanianHijaz21Test(unittest.TestCase):
     def test_built_pages_sitemap_and_llms_share_the_exact_locale_set(self):
         expected = {lang: SITE.rstrip("/") + route for lang, route in ROUTES.items()}
         alternate_map = {**expected, "x-default": expected["en"]}
+        language_labels = {copy["languages"] for copy in gen.custom_scale_copy().values()}
+
         with tempfile.TemporaryDirectory() as out:
             publish(out)
             built = Path(out)
@@ -141,9 +186,19 @@ class RomanianHijaz21Test(unittest.TestCase):
                     alternates = [(a["hreflang"], a["href"]) for tag, a in page.tags
                                   if tag == "link" and a.get("rel") == "alternate"]
                     self.assertCountEqual(alternates, alternate_map.items())
-                    menu = [(a["hreflang"], a["href"]) for tag, a in page.tags
-                            if tag == "a" and a.get("lang") == a.get("hreflang") and "lang" in a]
-                    self.assertCountEqual(menu, ROUTES.items())
+                    for source in (gen.page_for(SLUG, script=lang), data.decode()):
+                        article = Page(source)
+                        self.assertFalse(
+                            any(tag == "nav" and attrs.get("aria-label") in language_labels
+                                for tag, attrs in article.tags),
+                            f"{lang} scale article has a language navigation landmark",
+                        )
+                        self.assertFalse(
+                            any(tag == "a" and attrs.get("hreflang") and
+                                urlsplit(attrs.get("href", "")).path in ROUTES.values()
+                                for tag, attrs in article.tags),
+                            f"{lang} scale article has visible links to its translated versions",
+                        )
                     if lang in HUBS:
                         hub_url = f"/{LOCALES[lang]}scales/"
                         hub = Page((built / file_for(hub_url)).read_text(encoding="utf-8"))

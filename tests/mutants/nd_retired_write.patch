@@ -1,0 +1,13 @@
+# kills: same-user scope replacement clears the draft and cannot publish a retired write response
+# suite: node --test --test-name-pattern=same-user.scope.replacement.clears.the.draft.and.cannot.publish.a.retired.write.response tests/note-dots-waitlist.test.js
+diff --git a/dots/waitlist.js b/dots/waitlist.js
+--- a/dots/waitlist.js
++++ b/dots/waitlist.js
+@@ -236,7 +236,6 @@ function mountWaitlist({window, document, account}) {
+     choiceStatus.textContent = text(request.action === "edit" ? "saving" : "joining");
+     render();
+     const result = await invoke(() => account.saveEnrollment(accountScope, request, current));
+-    if (!current()) return;
+     busy = "";
+     if (result?.kind === "saved" && validRow(result.row)
+         && result.row.consentRevision === request.consentRevision

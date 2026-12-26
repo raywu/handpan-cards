@@ -5,19 +5,19 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -21742,7 +21742,6 @@
+@@ -23226,7 +23226,6 @@ function ftueStartIfEligible(boot) {
  }
  
  /* ---------------- go ---------------- */
--loadAnalytics();
+-loadAnalytics(consumeWidgetCampaign());
  sheet.setAttribute("hidden", "");
  // Only a newly migrated legacy selection can be missing. Once the collection
  // exists, its tagged preference is authoritative; immutable recovery bytes must
-@@ -21774,6 +21773,7 @@
+@@ -23259,6 +23258,7 @@ function finishSavedBoot() {
      if(incomingAdd && savedMode!=="protected")openScaleSheet(desktopMQ.matches ? addChip : settingsTrigger, "link");
      else if(incomingExport)routedSubpage("export");
      else syncPracticeFullscreen();
-+    loadAnalytics();
++    loadAnalytics(consumeWidgetCampaign());
      return { fresh, routed, imported:imported?.ok && imported.published !== false ? imported.instanceId : null,
        route:location.hash, selection:savedClone(selection), generation:navigationGeneration };
    };

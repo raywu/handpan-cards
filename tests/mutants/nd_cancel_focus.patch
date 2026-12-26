@@ -1,0 +1,14 @@
+# kills: editing focuses the first choice and cancel restores the confirmed row without a write
+# suite: node --test --test-name-pattern=editing.focuses.the.first.choice.and.cancel.restores.the.confirmed.row.without.a.write tests/note-dots-waitlist.test.js
+diff --git a/dots/waitlist.js b/dots/waitlist.js
+--- a/dots/waitlist.js
++++ b/dots/waitlist.js
+@@ -399,7 +399,7 @@ function mountWaitlist({window, document, account}) {
+     if (busy || !editing) return;
+     showRow(confirmed);
+     render();
+-    join.focus();
++    boxes[0].focus();
+   });
+   retry.addEventListener("click", () => {
+     if (!retry.hidden) return resetAndRefresh();

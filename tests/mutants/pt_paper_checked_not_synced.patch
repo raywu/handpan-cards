@@ -4,9 +4,9 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -12445,7 +12445,6 @@ function syncPaperControl() {
+@@ -14614,7 +14614,6 @@ function syncPaperControl() {
    if (!btn) return;
-   btn.textContent = printPaper.toUpperCase();
+   btn.textContent = printPaper === "letter" ? "Letter" : "A4";
    for (const p of Object.keys(PRINT_PAPER)) {
 -    PAPER_ITEMS[p]().setAttribute("aria-checked", p === printPaper ? "true" : "false");
    }

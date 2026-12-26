@@ -4,12 +4,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -1692,7 +1692,7 @@ html.about-open{overflow:hidden}
-       <button class="mode" id="modeB" aria-pressed="false">NOTES &rarr; NAME</button>
+@@ -1831,7 +1831,7 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
+       <button class="mode" id="modeB" aria-pressed="false">Notes &rarr; name</button>
      </div>
      <h3 class="panel-heading" id="panel-prog-heading">Chord progression</h3>
 -    <div class="tierbar" role="group" aria-labelledby="panel-prog-heading">
 +    <div class="tierbar" role="group">
-       <button class="mode" id="tier-basic" type="button" aria-pressed="false">EASY</button>
-       <button class="mode" id="tier-intermediate" type="button" aria-pressed="false">MEDIUM</button>
-       <button class="mode" id="tier-advanced" type="button" aria-pressed="false">HARD</button>
+       <button class="mode" id="tier-basic" type="button" aria-pressed="false">Easy</button>
+       <button class="mode" id="tier-intermediate" type="button" aria-pressed="false">Medium</button>
+       <button class="mode" id="tier-advanced" type="button" aria-pressed="false">Hard</button>

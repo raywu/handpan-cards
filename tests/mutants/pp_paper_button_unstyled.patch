@@ -4,11 +4,11 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -676,6 +676,7 @@ main{overflow-x:clip}
- .prints #print-menu.up, .prints #print-paper-menu.up{top:auto; bottom:calc(100% + var(--sp-1))}
- .prints #print-menu[hidden], .prints #print-paper-menu[hidden]{display:none}
- .prints #print-menu button, .prints #print-paper-menu button{flex:0 0 auto; width:100%}
-+.prints #print-paper{border-radius:0}
- .prints #print-paper-wrap{position:relative; display:flex; flex:1 1 auto; min-width:0}
- .prints button, #lang-select{min-width:0}
- .prints button, #lang-select{font:600 10.5px/1 "Nunito Sans";
+@@ -1398,6 +1398,7 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
+   text-transform:none;
+ }
+ #settings-panel #panel-add-row #deck-add{font-weight:800}
++#settings-panel #print-paper{border-radius:0}
+
+ :is(#pitch-color-setting, #listing-image-setting) {
+   display:grid; gap:var(--sp-1); min-inline-size:0;

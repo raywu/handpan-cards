@@ -1,0 +1,14 @@
+# kills: WIDGET-ATTRIBUTION: only an exact public route or valid standalone share can claim its content
+# suite: node --test --test-name-pattern ^WIDGET-ATTRIBUTION:.only.an.exact.public.route.or.valid.standalone.share.can.claim.its.content$ tests/app.test.js
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22025,7 +22025,7 @@ function widgetCampaign(url) {
+   const content = campaign.campaign_content;
+   if (content === "D Kurd 9" || content === "D Kurd 10") return campaign;
+   const published = publicPracticeContent(url.hash);
+-  if (published) {
++  if (published && content !== "custom-layout") {
+     if (content !== published) return null;
+     if (url.hash === WIDGET_PRACTICE_HASHES[published] || HPE.share.decode(url.hash.slice(SHARE_PREFIX.length)).ok) {
+       return campaign;

@@ -1,0 +1,14 @@
+# kills: ND-ACCOUNT-ADOPTED-REPLACEMENT refuses stale identity when the same user signs in again after OTP adoption
+# suite: node --test --test-name-pattern ND-ACCOUNT-ADOPTED-REPLACEMENT tests/sync.test.js
+# Refs TRI-122.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -23166,7 +23166,6 @@ async function noteDotsVerifyIdentity(scope, token, isCurrent) {
+   if (!isCurrent()) return { kind: "stale" };
+   const eligible = await noteDotsSavedEligibility();
+   const current = () => isCurrent() && syncStill(scope, true) && !syncHalted(scope) && syncSameCredentials(credential, scope.sidecar);
+-  if (!await syncShortLock(SYNC_COMMIT_LOCK, current) || !current()) return { kind: "stale" };
+   if (eligible !== "durable" || !identity.ok || identity.json?.id !== credential.userId || !noteDotsValidEmail(identity.json.email))
+     return { kind: "unavailable" };
+   if (!noteDotsScope || !syncSameLogin(noteDotsScopes.get(noteDotsScope)?.sidecar, scope.sidecar) ||

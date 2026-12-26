@@ -51,16 +51,17 @@ FLOORS = {
     "tests/test_pdf_parity.py": 16,
     "tests/test_icons.py": 19,
     "tests/test_scale_pages.py": 159,
-    "tests/test_site_files.py": 40,
+    "tests/test_site_files.py": 41,
     "tests/test_ci_scope.py": 36,
     "tests/test_web_fonts.py": 10,
     "tests/test_zh_scale_pages.py": 39,
-    "tests/test_romanian_hijaz_21.py": 8,
+    "tests/test_note_dots_publish.py": 6,
+    "tests/test_romanian_hijaz_21.py": 11,
     # node
-    "tests/app.test.js": 814,
+    "tests/app.test.js": 851,
     "tests/gen_share_images.test.js": 29,  # static lead thumbnails and interrupted generation
-    "tests/e2e.test.js": 469,
-    "tests/e2e_sync.test.js": 50,
+    "tests/e2e.test.js": 470,
+    "tests/e2e_sync.test.js": 51,
     "tests/harness.test.js": 67,
     # pre-seeded for the scale-engine lanes; each lane raises its own row only.
     "tests/core.test.js": 123,
@@ -77,7 +78,7 @@ FLOORS = {
     "tests/editor_e2e.test.js": 606,
     "tests/editor_freeze.test.js": 8,
     "tests/embed_snapshot.test.js": 9,
-    "tests/embed_snapshot_player.test.js": 2,
+    "tests/embed_snapshot_player.test.js": 3,
     "tests/embed_snapshot_projection.test.js": 10,
     "tests/embed_snapshot_resolve.test.js": 8,
     "tests/embed_snapshot_serialize.test.js": 8,
@@ -90,7 +91,10 @@ FLOORS = {
     "tests/pdf_builtin.test.js": 13,
     "tests/sequence.test.js": 59,
     "tests/swipe.test.js": 21,
-    "tests/sync.test.js": 178,
+    "tests/sync.test.js": 211,
+    "tests/e2e_note_dots_waitlist.test.js": 18,
+    "tests/e2e_note_dots_composed.test.js": 1,
+    "tests/note-dots-waitlist.test.js": 30,
     "tests/sync_opaque_probe.test.js": 7,
     "tests/sync_v6_v7.test.js": 9,
     "tests/scale.test.js": 15,
@@ -103,7 +107,11 @@ FLOORS = {
 # settle() self-tests in harness.test.js do not need a browser, but the file
 # still carries the same skip-if-no-browser guard as e2e.test.js, so it must
 # be listed here too.)
-E2E_FILES = {"tests/e2e.test.js", "tests/harness.test.js", "tests/editor_e2e.test.js", "tests/editor_freeze.test.js", "tests/e2e_sync.test.js"}
+E2E_FILES = {
+    "tests/e2e.test.js", "tests/harness.test.js", "tests/editor_e2e.test.js",
+    "tests/editor_freeze.test.js", "tests/e2e_sync.test.js",
+    "tests/e2e_note_dots_waitlist.test.js", "tests/e2e_note_dots_composed.test.js",
+}
 
 # Aggregate floors, unchanged since the constants this table replaced.
 LEGACY_PYTHON = 40

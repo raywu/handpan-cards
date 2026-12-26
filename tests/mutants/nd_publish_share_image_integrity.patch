@@ -1,0 +1,14 @@
+# kills: test_search_cohort_publishes_only_with_complete_metadata_and_discovery
+# suite: python3 -m unittest -k test_search_cohort_publishes_only_with_complete_metadata_and_discovery tests.test_note_dots_publish
+diff --git a/tools/check_note_dots_publish.py b/tools/check_note_dots_publish.py
+--- a/tools/check_note_dots_publish.py
++++ b/tools/check_note_dots_publish.py
+@@ -180,8 +180,6 @@ def require_search_discovery(site, sitemap, llms):
+     if (image[:16] != b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
+             or image[16:24] != b"\x00\x00\x04\xb0\x00\x00\x02\x76" or len(image) > 300_000):
+         raise ValueError("expected a 1200 × 630 PNG share image within 300 KB")
+-    if hashlib.sha256(image).hexdigest() != SHARE_IMAGE_SHA256:
+-        raise ValueError("incorrect SHA-256 for Note Dots share image")
+
+
+ def inventory(site):

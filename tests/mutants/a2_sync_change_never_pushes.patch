@@ -5,7 +5,7 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -18579,7 +18579,7 @@ function syncChanged() {
+@@ -22730,7 +22730,7 @@ function syncChanged() {
    syncCheckStale();
    if (!syncActive() || !syncHolder || syncReleaseAfter || !syncLoad()) return;
    clearTimeout(syncTimer);
@@ -13,4 +13,4 @@ diff --git a/index.html b/index.html
 +  syncTimer = setTimeout(() => { }, 2000);
  }
  function syncStartLock() {
-   if (!syncActive() || syncLockAsked || document.hidden || !syncLoad()) return;
+   if (NOTE_DOTS_ACCOUNT_MOUNT || !syncActive() || syncLockAsked || document.hidden || !syncLoad()) return;

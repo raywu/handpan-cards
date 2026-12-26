@@ -10,6 +10,7 @@ import subprocess
 import sys
 
 from gen_embed_player import ROOT, read
+from gen_scale_page import widget_campaign_source, widget_practice_hashes_source
 
 ENGINE = (
     "fontdata", "pdf", "pdfdeck", "pdfcards", "core", "card_render",
@@ -277,7 +278,8 @@ def generate(registry_archive=None, *, authoring_credit=False, practice_routes=N
     readers = [read(f"tools/{name}.js") for name in SNAPSHOT]
     if registry:
         readers.append(registry_reader(registry_schema))
-    source = "\n\n".join([read(f"src/engine/{name}.js") for name in ENGINE] + readers)
+    source = "\n\n".join([read(f"src/engine/{name}.js") for name in ENGINE] + readers +
+                         [widget_practice_hashes_source(), widget_campaign_source()])
     practice_copy = json.loads(read("tools/embed_practice_locales.json"))
     if registry_schema == 2:
         fallback_labels = json.loads(read("tools/embed_full_practice_locales.json"))

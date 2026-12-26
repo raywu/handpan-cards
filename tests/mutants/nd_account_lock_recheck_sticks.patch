@@ -1,0 +1,31 @@
+# suite: node --test --test-name-pattern=ND-ACCOUNT-FRESH-RETRY.recovers.when.the.second.lock.wait.times.out tests/sync.test.js
+# kills: ND-ACCOUNT-FRESH-RETRY recovers when the second lock wait times out
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -14089,7 +14089,7 @@
+   return initializeSavedSession(savedFailure("lock","session-only"),staged);
+ }
+ async function initializeSavedDurable(locks, signal) {
+-  let opened=await openSavedDatabase(false),adopted=false;
++  let opened=await openSavedDatabase(false),adopted=false,enteredLock=false;
+   if(!opened.ok)return savedProtect(opened,null);
+   try{
+   for (;;) {
+@@ -14104,6 +14104,7 @@
+     try{
+       committed=await locks.request(SAVED_LOCK,{mode:"exclusive",...(signal?{signal}:{})},async()=>{
+         callbackEntered=true;
++        enteredLock=true;
+         if(opened.absent){opened=await openSavedDatabase(true);if(!opened.ok)return opened;}
+         return savedTransaction(opened.db,"readwrite",(fresh,store)=>{
+           if(!sameSavedSnapshot(fresh,snapshot))return SAVED_RETRY;
+@@ -14119,7 +14120,7 @@
+       });
+     } catch (error) {
+       if (!callbackEntered) {
+-        if (signal?.aborted && error?.name === "AbortError") {
++        if (!enteredLock && signal?.aborted && error?.name === "AbortError") {
+           return savedFailure("lock", "initialization-aborted");
+         }
+         return initializeSavedSession(savedFailure("lock", "session-only-initialization"), snapshot.present ? staged : null);

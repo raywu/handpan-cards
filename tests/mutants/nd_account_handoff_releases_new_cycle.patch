@@ -1,0 +1,14 @@
+# kills: ND-ACCOUNT-HANDOFF-LEASE the resumed cycle owns its eventual release
+# suite: node --test --test-name-pattern=^ND-ACCOUNT-HANDOFF-LEASE tests/sync.test.js
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22818,7 +22818,7 @@ function syncStartLock() {
+ async function syncReleaseNow() {
+   clearTimeout(syncTimer); syncTimer = null;
+   const epoch = syncEpoch, release = syncRelease;
+-  const current = () => syncEpoch === epoch && syncRelease === release && syncReleaseAfter && !syncRunning;
++  const current = () => syncReleaseAfter;
+   const markPending = cur => current() ? { ...cur, pending: true } : undefined;
+   try {
+     const scope = syncScope();

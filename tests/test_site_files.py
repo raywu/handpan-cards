@@ -1,4 +1,5 @@
 import glob
+import hashlib
 import json
 from pathlib import Path
 from html.parser import HTMLParser
@@ -28,6 +29,21 @@ HIJAZ_21_PAGES = {prefix + HIJAZ_21_DIR + "/index.html"
                   for prefix in ("", "de/", "ja/", "zh-hant/", "zh-hans/", "es/", "fr/", "it/")}
 HIJAZ_21_COPY = {HIJAZ_21_DIR + "/copy" + suffix + ".json"
                  for suffix in ("", ".de", ".ja", ".zh-Hant", ".zh-Hans", ".es", ".fr", ".it")}
+NOTE_DOTS_ASSETS = {
+    "dots/style.css", "dots/assets/compact-24.svg", "dots/assets/large-72.svg",
+    "dots/assets/compact-24.pdf", "dots/assets/large-72.pdf",
+    "dots/assets/compact-24.webp", "dots/assets/large-72.webp",
+    "dots/assets/note-dot.svg", "dots/assets/note-dot.png", "dots/assets/octave-card.png",
+    "dots/assets/note-dots-og-v1.png",
+}
+NOTE_DOTS_LANDINGS = {SITE + prefix + "dots/" for prefix in
+                      ("", "de/", "es/", "fr/", "it/", "ja/", "zh-hans/", "zh-hant/")}
+NOTE_DOTS_HEADER = (
+    b"\n/dots/assets/compact-24.svg\n  X-Robots-Tag: noindex\n"
+    b"\n/dots/assets/large-72.svg\n  X-Robots-Tag: noindex\n"
+    b"\n/dots/assets/compact-24.pdf\n  X-Robots-Tag: noindex\n"
+    b"\n/dots/assets/large-72.pdf\n  X-Robots-Tag: noindex\n"
+)
 EXAMPLE_SCALE_FRAGMENT = "s=6/(D3)_A3_Bb3_C4_D4_E4_F4_G4_A4_C5/D+Kurd+10/palette-7/6d15e5"
 
 
@@ -63,11 +79,18 @@ SELF = {"tests/test_site_files.py", "tests/mutants/g_provenance_guard_blind.patc
 NAME_FILES = ["tools/decks.py", "tests/paths.py", "tests/test_pdf_build.py",
               "tests/mutants/pm_decks_main_writes_full.patch"]
 ALLOW = {f: list(FILENAMES) for f in NAME_FILES}
+# CLDR's name for territory MS is independent of the retired font.
+COUNTRY_LABELS = "src/note-dots/countries.json"
+COUNTRY_WAITLISTS = {f"{prefix}dots/waitlist/index.html"
+                     for prefix in ("", "de/", "es/", "fr/", "it/", "ja/", "zh-hans/", "zh-hant/")}
 
 
 def line_hits(path, text):
     out = []
     for n, line in enumerate(text.splitlines(), 1):
+        if ((path == COUNTRY_LABELS and line.strip() == '"MS": "Montserrat",')
+                or (path in COUNTRY_WAITLISTS and line.strip() == '<option value="MS">Montserrat</option>')):
+            continue
         line = BASE64_RUN.sub("", line)
         for token in ALLOW.get(path, []):
             line = re.sub(token, "", line, flags=re.I)
@@ -115,6 +138,10 @@ class ProvenanceGuardTest(unittest.TestCase):
             self.assertEqual(len(line_hits("probe.txt", name)), 1, name)
             self.assertEqual(line_hits("tests/paths.py", name), [])
         self.assertEqual(line_hits("probe.txt", "x" + "A1b2" * 75 + "montserrat"), [])
+        self.assertEqual(line_hits(COUNTRY_LABELS, '"MS": "Montserrat",'), [])
+        self.assertEqual(line_hits("dots/waitlist/index.html", '<option value="MS">Montserrat</option>'), [])
+        self.assertEqual(len(line_hits(COUNTRY_LABELS, '"CA": "Montserrat",')), 1)
+        self.assertEqual(len(line_hits("dots/waitlist/index.html", "font-family: Montserrat")), 1)
 
 
 class GuideHTML(HTMLParser):
@@ -129,6 +156,11 @@ class GuideHTML(HTMLParser):
 
 
 class SiteFilesTest(unittest.TestCase):
+    def test_widget_campaign_generated_asset_is_current(self):
+        result = subprocess.run([sys.executable, "tools/gen_scale_page.py", "--sync-widget-campaign", "--check"],
+                                cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_robots_allows_everything(self):
         lines = [l.strip() for l in read("robots.txt").splitlines()]
         self.assertIn("User-agent: *", lines)
@@ -162,7 +194,7 @@ class SiteFilesTest(unittest.TestCase):
         articles = {SITE + prefix + "handpan-101/" for prefix in ("", "zh-hant/", "zh-hans/", "ja/", "de/")
                     if os.path.isfile(os.path.join(ROOT, prefix + "handpan-101", "index.html"))}
         custom_guides = {SITE + path + "/" for path in CUSTOM_SCALE_DIRS}
-        self.assertEqual(locs, {SITE} | pages | hubs | articles | custom_guides)
+        self.assertEqual(locs, {SITE} | pages | hubs | articles | custom_guides | NOTE_DOTS_LANDINGS)
 
     def test_no_lastmod_and_nojekyll_is_empty(self):
         self.assertEqual(list(sitemap_tree().iter(NS + "lastmod")), [])
@@ -238,13 +270,35 @@ class SiteFilesTest(unittest.TestCase):
                     expected.add(f)
             for d in allow_dirs + ["zh-hant", "zh-hans", "ja", "de", "fonts"]:
                 for f in tracked_files():
-                    if f.startswith(d + "/"):
+                    if f.startswith(d + "/") and "dots" not in Path(f).parts:
                         expected.add(f)
-            expected |= CUSTOM_SCALE_PAGES | HIJAZ_21_PAGES | HIJAZ_21_COPY
+            expected |= CUSTOM_SCALE_PAGES | HIJAZ_21_PAGES | HIJAZ_21_COPY | {"scales/widget-campaign.js"}
+            has_dots = (Path(ROOT) / "dots").is_dir()
+            if has_dots:
+                route_fixture = Path(ROOT) / "tests/fixtures/note_dots_routes.txt"
+                dots_routes = set(route_fixture.read_text(encoding="utf-8").splitlines())
+                expected |= NOTE_DOTS_ASSETS
+                if (Path(ROOT) / "dots/waitlist/index.html").is_file():
+                    expected |= dots_routes | {"dots/language.js", "dots/waitlist.js", "dots/waitlist.css"}
+                    expected.add("dots/waitlist-analytics.js")
+                    controller = Path(ROOT) / "src/note-dots/waitlist-country.js"
+                    if controller.is_file():
+                        fingerprint = hashlib.sha256(controller.read_bytes()).hexdigest()
+                        manifest = "dots/waitlist-country-assets.json"
+                        declared = json.loads(read(manifest))
+                        self.assertIn(f"dots/waitlist-country-{fingerprint}.js", declared)
+                        for rel in declared:
+                            digest = hashlib.sha256((Path(ROOT) / rel).read_bytes()).hexdigest()
+                            self.assertEqual(rel, f"dots/waitlist-country-{digest}.js")
+                        expected |= {manifest, *declared}
+                else:
+                    expected |= {route for route in dots_routes if "/waitlist/" not in route}
             self.assertEqual(built, expected)
             for rel in expected:
-                with open(os.path.join(out, rel), "rb") as a, open(os.path.join(ROOT, rel), "rb") as b:
-                    self.assertEqual(a.read(), b.read(), rel)
+                source = (Path(ROOT) / rel).read_bytes()
+                if has_dots and rel == "_headers":
+                    source += NOTE_DOTS_HEADER
+                self.assertEqual((Path(out) / rel).read_bytes(), source, rel)
             for banned in ("tests", "docs", "tools", "src", "data", "CLAUDE.md", "AGENTS.md", "CNAME", ".git"):
                 self.assertFalse(any(b == banned or b.startswith(banned + os.sep) for b in built), banned)
 
@@ -397,17 +451,17 @@ def fake_site(root, optional):
     shutil.copy(os.path.join(ROOT, "tools", "publish.sh"), os.path.join(root, "tools", "publish.sh"))
     for f in ["index.html", "404.html", "sitemap.xml", "robots.txt", "llms.txt", "_headers", "_redirects",
               "og.png", "apple-touch-icon.png", "favicon.ico"]:
-        open(os.path.join(root, f), "w").write(f)
+        Path(root, f).write_text(f, encoding="utf-8")
     for d in ("scales", "handpan-101", "brand"):
         os.makedirs(os.path.join(root, d))
-        open(os.path.join(root, d, "x.txt"), "w").write(d)
+        Path(root, d, "x.txt").write_text(d, encoding="utf-8")
     for rel in optional:
         path = os.path.join(root, rel)
         if rel.endswith("/"):
             os.makedirs(path)
-            open(os.path.join(path, "x.txt"), "w").write(rel)
+            Path(path, "x.txt").write_text(rel, encoding="utf-8")
         else:
-            open(path, "w").write(rel)
+            Path(path).write_text(rel, encoding="utf-8")
 
 
 def publish_fake(optional, *, sitemap=None):

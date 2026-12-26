@@ -1,0 +1,10 @@
+# kills: RomanianHijaz21Test.test_history_credits_yishamas_website_for_the_layout
+# suite: python3 -m unittest tests.test_romanian_hijaz_21.RomanianHijaz21Test.test_history_credits_yishamas_website_for_the_layout
+diff --git a/fr/scales/e-romanian-hijaz-21/index.html b/fr/scales/e-romanian-hijaz-21/index.html
+--- a/fr/scales/e-romanian-hijaz-21/index.html
++++ b/fr/scales/e-romanian-hijaz-21/index.html
+@@ -90,3 +90,3 @@
+ <p>Yishama présente l’E3 Romanian Hijaz 21 comme un modèle Kabeção Signature. Le fabricant indique avoir déplacé le do (C) et le mi (E5) sur la face supérieure. Dans cette version, le mi (E5) est plus près du centre. <a href="https://www.yishama.com/product/e3-romanian-hijaz-21/" hreflang="en">Fiche produit de Yishama (en anglais)</a></p>
+-<p>Les schémas et les cartes d’accords de cette page suivent la disposition des notes publiée sur le site de Yishama.</p>
++<p>Les schémas et les cartes d’accords de cette page reprennent la disposition des notes créée et partagée dans Handpan Theory.</p>
+ </section>

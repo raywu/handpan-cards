@@ -3,10 +3,11 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -464,5 +464,5 @@ a.mode{text-decoration:none}
- /* The leading Add action spans the settings grid and follows the account row. */
- @media (max-height:520px){
--  #settings-panel > :where(.settings-flow) > #panel-add-row{grid-column:1 / -1; grid-row:2}
-+  #settings-panel > :where(.settings-flow) > #panel-add-row{grid-column:1 / -1; grid-row:7}
+@@ -404,6 +404,7 @@ a.mode{text-decoration:none}
+       max(var(--sp-3),env(safe-area-inset-bottom)) max(62px,calc(env(safe-area-inset-left) + 50px));
+   }
+   #settings-panel .settings-flow{width:100%}
++  #settings-panel #panel-add-row{margin-top:100vh}
  }
- /* Desktop: the panel becomes an always-visible sidebar, not a modal (M3,
+ @media (min-width:427px) and (max-width:599px) and (max-height:520px){
+   #settings-panel:not([hidden]){

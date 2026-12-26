@@ -110,11 +110,15 @@ class ShippedPdfsTest(unittest.TestCase):
     """PM-10 and PM-11: the repo ships the three chord-only sheets and no
     full-deck seed."""
 
-    def test_the_repo_tracks_no_pdf(self):
+    def test_the_repo_tracks_only_note_dots_artwork_pdfs(self):
         tracked = subprocess.run(
             ["git", "ls-files", "*.pdf"], cwd=paths.ROOT,
             capture_output=True, text=True, check=True).stdout.split()
-        self.assertEqual(tracked, [])
+        # Note Dots product artwork is static. Flashcard deck PDFs are generated.
+        self.assertEqual(tracked, [
+            "dots/assets/compact-24.pdf",
+            "dots/assets/large-72.pdf",
+        ])
 
     def test_decks_main_refuses_to_run_without_an_out_dir(self):
         proc = subprocess.run(

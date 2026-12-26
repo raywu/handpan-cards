@@ -5,12 +5,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -20529,7 +20529,7 @@ function syncCtx() {
+@@ -22681,7 +22681,7 @@
    };
  }
- function syncSay(key, vars, field) {
+ function syncSay(key, vars, field, scope) {
 -  syncMsg = key ? { key, vars, signedIn: !!syncLoad() } : null;
 +  syncMsg = key ? { key, vars } : null;
+   if (syncMsg && scope) syncMsg.scope = scope;
    syncField = key && field ? field : null;
    syncPaint();
- }

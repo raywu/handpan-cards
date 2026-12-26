@@ -4,12 +4,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -2031,7 +2031,7 @@ html.about-open{overflow:hidden}
+@@ -1902,7 +1902,7 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
        <div id="print-menu" role="menu" aria-label="PDF download options" hidden>
-         <button type="button" role="menuitem" id="print-pdf-easy" onclick="downloadDeckPDF('shop', this, 'easy'); closePanel();">EASY</button>
-         <button type="button" role="menuitem" id="print-pdf-easy_medium" onclick="downloadDeckPDF('shop', this, 'easy_medium'); closePanel();">EASY + MEDIUM</button>
--        <button type="button" role="menuitem" id="print-pdf-all" onclick="downloadDeckPDF('shop', this, 'all'); closePanel();">ALL</button>
-+        <button type="button" role="menuitem" id="print-pdf-all" onclick="downloadDeckPDF('full', this, 'all'); closePanel();">ALL</button>
+         <button type="button" role="menuitem" id="print-pdf-easy" onclick="downloadDeckPDF('shop', this, 'easy'); closePanel();">Easy</button>
+         <button type="button" role="menuitem" id="print-pdf-easy_medium" onclick="downloadDeckPDF('shop', this, 'easy_medium'); closePanel();">Easy + medium</button>
+-        <button type="button" role="menuitem" id="print-pdf-all" onclick="downloadDeckPDF('shop', this, 'all'); closePanel();">All</button>
++        <button type="button" role="menuitem" id="print-pdf-all" onclick="downloadDeckPDF('full', this, 'all'); closePanel();">All</button>
        </div>
        <!-- The paper choice keeps the panel open (design direction, "After an
             action"): the next tap is a print button, not a new task. It is a

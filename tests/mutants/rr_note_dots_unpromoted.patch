@@ -1,0 +1,25 @@
+# kills: RR: Note Dots is the only full-width row directly between Add a scale and Practice
+# suite: node --test --test-name-pattern ^RR:.Note.Dots.is.the.only.full-width.row tests/app.test.js
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -1847,9 +1847,6 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
+   <div class="panel-group" id="panel-add-row">
+     <button class="mode" type="button" id="deck-add" aria-haspopup="dialog">+ Add a scale</button>
+   </div>
+-  <div class="modebar">
+-    <a class="mode" id="res-note-dots" href="/dots/">Note Dots</a>
+-  </div>
+   <div class="panel-group" id="panel-practice-group">
+     <h3 class="panel-heading">Flash cards</h3>
+     <div class="modebar">
+@@ -1929,6 +1926,9 @@ a.support-link:focus-visible, #about a.support-link:focus-visible {
+          href="/handpan-101/"
+          aria-label="Handpan 101">Handpan 101</a>
+     </div>
++    <div class="modebar">
++      <a class="mode" id="res-note-dots" href="/dots/">Note Dots</a>
++    </div>
+     <div class="modebar">
+       <button class="mode" type="button" id="about-open" aria-haspopup="dialog">About</button>
+     </div>

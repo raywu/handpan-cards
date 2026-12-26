@@ -1,0 +1,14 @@
+# kills: ND-ACCOUNT-DELETE-200 recovers the same deletion without a provider replay
+# suite: node --test --test-name-pattern=^ND-ACCOUNT-DELETE-200 tests/sync.test.js
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -23016,7 +23016,7 @@ async function syncRecoverDelete(scope) {
+     if (!outcome || !syncMatch(outcome.scope, syncSidecar())) {
+       return await syncRemove(scope, "sync.err.signedOut") ? "deleted" : "stale";
+     }
+-    const result = await syncSettleDelete(scope, outcome.deleted);
++    const result = outcome.deleted ? "stale" : await syncSettleDelete(scope, false);
+     if (result !== "stale" && syncDeleteOutcome === outcome) syncDeleteOutcome = null;
+     return result;
+   });

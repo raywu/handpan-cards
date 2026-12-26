@@ -2998,7 +2998,7 @@ test("print CTA: the header carries no print controls; the settings panel carrie
   customDeck(app);
   const custom = String(app.get("headerHTML(deck(), deck().chords[0], 1)"));
   for (const html of [builtin, custom]) {
-    for (const label of ["DOWNLOAD PDF"]) {
+    for (const label of ["Download PDF"]) {
       assert.ok(!html.includes(label), `the card header must not carry "${label}" any more`);
     }
     assert.ok(!html.includes("<button"), "the card header must carry no buttons");
@@ -3006,7 +3006,7 @@ test("print CTA: the header carries no print controls; the settings panel carrie
   }
   const src = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   const panel = src.slice(src.indexOf('id="settings-panel"'), src.indexOf('id="settings-panel"') + 7000);
-  for (const label of ["DOWNLOAD PDF"]) {
+  for (const label of ["Download PDF"]) {
     assert.ok(panel.includes(label), `the settings panel is missing "${label}"`);
   }
   // One-pdf-path plan: every deck builds its PDF client-side - one panel, one
@@ -3043,7 +3043,7 @@ test("PM rule 1: the print row is the DOWNLOAD PDF menu trigger then the paper m
   assert.match(controls[0], /^<button type="button" id="print-download" aria-haspopup="menu" aria-expanded="false" aria-controls="print-menu" onclick="togglePrintMenu\(\);">$/);
   assert.match(controls[1], /^<button type="button" id="print-paper" aria-haspopup="menu" aria-expanded="false" aria-controls="print-paper-menu" onclick="togglePaperMenu\(\);">$/);
   assert.ok(!/<select\b/.test(rowHtml), "the print row holds no native select");
-  assert.match(rowHtml, /<button[^>]*>DOWNLOAD PDF<\/button>/);
+  assert.match(rowHtml, /<button[^>]*>Download PDF<\/button>/);
   assert.ok(rowHtml.indexOf('id="print-download"') < rowHtml.indexOf('id="print-paper"'), "DOWNLOAD PDF leads the row");
   assert.ok(!src.includes("FULL DECK PDF"), "no element offers a full deck PDF");
   assert.ok(!src.includes("CHORD-ONLY PDF"), "no element is labelled CHORD-ONLY PDF");
@@ -3052,7 +3052,7 @@ test("PM rule 1: the print row is the DOWNLOAD PDF menu trigger then the paper m
 
 test("PM rule 3: DOWNLOAD PDF names and builds the chord-only file, byte for byte what main built", async () => {
   const crypto = require("node:crypto");
-  const shopButton = pmPanel().match(/<button[^>]*onclick="downloadDeckPDF\('(\w+)', this, 'all'\)[^>]*>ALL<\/button>/);
+  const shopButton = pmPanel().match(/<button[^>]*onclick="downloadDeckPDF\('(\w+)', this, 'all'\)[^>]*>All<\/button>/);
   assert.ok(shopButton, "the ALL menu item is in the panel");
   assert.strictEqual(shopButton[1], "shop", "the button builds the chord-only variant");
   for (const id of ["hijaz", "pygmy", "amara"]) {
@@ -3081,7 +3081,7 @@ test("PM rule 7: HANDPAN 101 is the second Resources link, the /handpan-101/ pag
   assert.match(link, /aria-label="Handpan 101"/);
   assert.match(link, /class="mode"/);
   assert.ok(!/onclick/.test(link), "a link click must not close the panel");
-  assert.strictEqual(strip(link).replace(/\s+/g, " ").trim(), "HANDPAN 101", "the complete name survives");
+  assert.strictEqual(strip(link).replace(/\s+/g, " ").trim(), "Handpan 101", "the complete name survives");
   const rows = [...group.matchAll(/<div class="modebar([^"]*)">([\s\S]*?)<\/div>/g)];
   assert.strictEqual(rows.length, 3, "three modebar rows");
   assert.deepStrictEqual([...rows[1][2].matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]), ["res-handpan-101"], "HANDPAN 101 is alone in the second row");
@@ -3107,10 +3107,21 @@ test("RR: Resources rows are EXPLORE SCALES, HANDPAN 101, ABOUT, each alone and 
   for (const r of rows) assert.strictEqual(r[1], "", "each row is a plain full-width modebar");
   assert.match(rows[0][2], /href="\/scales\/"/);
   assert.ok(!/\btarget=|\brel=/.test(rows[0][2]), "EXPLORE SCALES opens in the same tab");
-  assert.strictEqual(strip(rows[0][2]).replace(/\s+/g, " ").trim(), "EXPLORE SCALES");
+  assert.strictEqual(strip(rows[0][2]).replace(/\s+/g, " ").trim(), "Explore scales");
   assert.match(rows[2][2], /<button class="mode" type="button" id="about-open"/);
   assert.ok(!/href="https?:/.test(group), "no external link in the group");
   assert.ok(!/target="_blank"/.test(group), "no new-tab link in the group");
+});
+
+test("RR: Note Dots is the only full-width row directly between Add a scale and Practice", () => {
+  const panel = pmPanel();
+  assert.strictEqual([...panel.matchAll(/id="res-note-dots"/g)].length, 1);
+  assert.match(panel, /id="panel-add-row"[^>]*>[\s\S]*?<\/button>\s*<\/div>\s*<div class="modebar">\s*<a class="mode" id="res-note-dots" href="\/dots\/">Note Dots<\/a>\s*<\/div>\s*<div class="panel-group" id="panel-practice-group">/);
+  const app = boot();
+  app.run('setLang("zh-Hant")');
+  assert.strictEqual(app.els["res-note-dots"].getAttribute("href"), "/zh-hant/dots/");
+  app.run('setLang("en")');
+  assert.strictEqual(app.els["res-note-dots"].getAttribute("href"), "/dots/");
 });
 
 test("RR: no served markup, selector row or i18n table carries a removed res- id or panel.res_amy key", () => {
@@ -3136,13 +3147,16 @@ test("RR: panel.explore is in every i18n table", () => {
 test("RR: panelStops lists the Resources group in visual order in single column and both grid modes", () => {
   const stubIds = [...pmResources().matchAll(/<(?:a|button)\b[^>]*id="(res-[\w-]+|about-open)"/g)].map((m) => m[1]);
   assert.deepStrictEqual(stubIds, ["res-explore", "res-handpan-101", "about-open"], "DOM order is visual order");
+  const allIds = ["res-note-dots", ...stubIds];
   for (const display of ["block", "flex"]) {
     const app = boot();
-    app.run(`settingsPanel.querySelectorAll = (sel) => ${JSON.stringify(stubIds)}.filter((id) => id === "about-open" ? sel.includes("#about-open") : sel.includes('[id^="res-"]')).map((id) => ({ id, disabled: false, getClientRects: () => [{}] }))`);
+    app.run(`settingsPanel.querySelectorAll = (sel) => ${JSON.stringify(allIds)}.filter((id) => id === "about-open" ? sel.includes("#about-open") : sel.includes('[id^="res-"]') && !sel.includes(":not(#" + id + ")")).map((id) => ({ id, disabled: false, getClientRects: () => [{}] }))`);
     app.run(`globalThis.getComputedStyle = () => ({ display: "${display}" }); document.querySelector = () => ({})`);
     app.run("openPanel()");
     assert.strictEqual(app.get("getComputedStyle(null).display"), display);
     const ids = app.get("panelStops().map((e) => e.id)");
+    assert.deepStrictEqual(Array.from(ids.slice(ids.indexOf("deck-add"), ids.indexOf("deck-add") + 4)), ["deck-add", "res-note-dots", "modeA", "modeB"]);
+    assert.strictEqual(ids.filter(id => id === "res-note-dots").length, 1);
     const at = stubIds.map((id) => ids.indexOf(id));
     assert.ok(at.every((i) => i >= 0), display + ": every Resources stop is present");
     assert.deepStrictEqual([...at].sort((x, y) => x - y), at, display + ": Resources stops are in visual order");
@@ -3200,12 +3214,12 @@ test("print CTA: the paper picker reports the paper that will actually print", a
   customDeck(app);
   const picked = () => String(app.get('document.getElementById("print-paper").textContent'));
 
-  assert.strictEqual(picked(), "LETTER", "the picker must open on the default paper");
+  assert.strictEqual(picked(), "Letter", "the picker must open on the default paper");
   app.run('setPrintPaper("a4")');
   assert.strictEqual(picked(), "A4",
     "setPrintPaper must push the new paper into the picker's own label");
   app.run('setPrintPaper("letter")');
-  assert.strictEqual(picked(), "LETTER");
+  assert.strictEqual(picked(), "Letter");
 });
 
 /* ---------------------------------------------------------------------------
@@ -4206,6 +4220,32 @@ describe("panel fit judge", () => {
     assert.equal(compare(base, unrelated).rule2.fail.length, 1);
     const alreadyMoved = { ...candidate, listingImage: { ...listingImage, bottomsWithout: { "print-download": 522 } } };
     assert.equal(compare(base, alreadyMoved).rule2.fail.length, 1);
+  });
+
+  test("panel fit Note Dots relocation credits only measured reachable first-move height", () => {
+    const base = withControl(cell({ needed: 490, avail: 490, noteDotsRow: { slot: "resources" } }), "res-note-dots", ctl(430));
+    const moved = withControl(base, "res-note-dots", ctl(155));
+    const noteDotsRow = { slot: "promoted", footprint: 50, reachable: true, neededAtResources: 490 };
+    const candidate = { ...moved, needed: 540, noteDotsRow };
+    const compare = (b, c) => judge(b, c, { refRendered: [...ref, "res-note-dots"] });
+    const fits = (b, c) => compare(b, c).rule1.fail.length === 0;
+    assert.ok(fits(base, candidate), "only the measured causal first relocation is allowed");
+    assert.ok(fits(base, base), "identical former placement gets no extra requirement");
+    assert.ok(fits(candidate, candidate), "identical promoted placement gets no extra requirement");
+    assert.ok(!fits({ ...base, noteDotsRow }, candidate), "the allowance expires after rollout");
+    for (const bad of [null, { ...noteDotsRow, slot: "wrong" }, { ...noteDotsRow, reachable: false },
+      { ...noteDotsRow, footprint: 100 }, { ...noteDotsRow, footprint: 49 },
+      { ...noteDotsRow, neededAtResources: 510 }, { ...noteDotsRow, neededAtResources: NaN }]) {
+      assert.ok(!fits(base, { ...candidate, noteDotsRow: bad }), "missing, invalid or unrelated measurements earn no credit");
+    }
+    assert.ok(!fits(base, { ...candidate, needed: 542, noteDotsRow: { ...noteDotsRow, neededAtResources: 492 } }),
+      "unrelated extra height still fails");
+    assert.ok(!fits(base, { ...candidate, controls: { ...candidate.controls, "res-note-dots": ctl(155, { rendered: false }) } }),
+      "an unrendered row earns no credit");
+    const shifted = withControl(candidate, "deck-add", ctl(530));
+    assert.equal(compare(base, shifted).rule2.fail.length, 1, "no positional credit is granted");
+    assert.equal(compare(base, { ...candidate, overflowX: { panel: 2, doc: 0 } }).rule4.fail.length, 1,
+      "horizontal overflow still fails");
   });
 
   test("panel fit allows only a reachable Replay row and its measured Language displacement", () => {
@@ -6133,14 +6173,14 @@ test("editable defaults: RESET arms, then clears hidden and replacements and kee
   assert.deepStrictEqual(hiddenKey(app), ["amara", "hijaz"]);
   const reset = app.els["deck-restore"];
   await resetClick(app);
-  assert.strictEqual(reset.textContent, "TAP AGAIN TO RESET");
+  assert.strictEqual(reset.textContent, "Tap again to reset");
   assert.deepStrictEqual(hiddenKey(app), ["amara", "hijaz"], "the first tap reset");
   assert.match(String(app.get("editorSession ? editorSession.error : ''")) + app.announcer().textContent, /edits to them will be gone/i);
   await resetClick(app);
   assert.deepStrictEqual(labels(app), [mine.name, ...BUILTIN_NAMES]);
   assert.deepStrictEqual(plain(app.get("savedState.hidden")),[],"RESET clears new-authority hidden state");
   assert.strictEqual(reset.hasAttribute("hidden"), true);
-  assert.strictEqual(reset.textContent, "RESET SEEDED SCALES");
+  assert.strictEqual(reset.textContent, "Reset seeded scales");
   assert.deepStrictEqual(Object.keys(savedViews(app)), [mine.instanceId], "RESET dropped a custom deck or kept a replacement");
   assert.strictEqual(app.activeId(), "deck-add");
   assert.strictEqual(app.announcer().textContent, "Seeded scales restored. Showing D KURD 10.");
@@ -6209,7 +6249,7 @@ test("editable defaults: new hidden metadata recognizes built-ins while malforme
 
 test("editable defaults: #deck-restore stays in Scales and joins the panel stops only while rendered", async () => {
   const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
-  assert.match(html, /id="panel-scales-group"[^>]*>\s*<h3[^>]*>Scales<\/h3>\s*<button[^>]*id="deck-restore"[^>]*\bhidden\b[^>]*>RESET SEEDED SCALES<\/button>/,
+  assert.match(html, /id="panel-scales-group"[^>]*>\s*<h3[^>]*>Scales<\/h3>\s*<button[^>]*id="deck-restore"[^>]*\bhidden\b[^>]*>Reset seeded scales<\/button>/,
     "the restore button belongs in Scales and starts hidden with its label");
   const app = boot();
   app.run("settingsPanel.querySelectorAll = () => []");
@@ -6360,19 +6400,19 @@ test("SD: an armed RESET disarms on a tap elsewhere, blur and panel close, and r
     type: "pointerdown", target, clientX: 10, clientY: 10, button: 0, buttons: 1,
     preventDefault() {}, stopPropagation() {},
   });
-  const arm = async () => { await resetClick(app); assert.strictEqual(reset.textContent, "TAP AGAIN TO RESET"); };
+  const arm = async () => { await resetClick(app); assert.strictEqual(reset.textContent, "Tap again to reset"); };
   await arm();
   down(reset);
-  assert.strictEqual(reset.textContent, "TAP AGAIN TO RESET", "the arming tap's own pointerdown disarmed it");
+  assert.strictEqual(reset.textContent, "Tap again to reset", "the arming tap's own pointerdown disarmed it");
   down(mainEl);
-  assert.strictEqual(reset.textContent, "RESET SEEDED SCALES", "a tap elsewhere left RESET armed");
+  assert.strictEqual(reset.textContent, "Reset seeded scales", "a tap elsewhere left RESET armed");
   await arm();
   reset.onblur();
-  assert.strictEqual(reset.textContent, "RESET SEEDED SCALES", "blur left RESET armed");
+  assert.strictEqual(reset.textContent, "Reset seeded scales", "blur left RESET armed");
   await arm();
   app.run("openPanel && openPanel()");
   app.run("closePanel()");
-  assert.strictEqual(reset.textContent, "RESET SEEDED SCALES", "closing the panel left RESET armed");
+  assert.strictEqual(reset.textContent, "Reset seeded scales", "closing the panel left RESET armed");
   await arm();
   assert.deepStrictEqual(hiddenKey(app), ["amara"], "re-arming reset");
   await resetClick(app);
@@ -6796,6 +6836,53 @@ describe("discoverability: analytics loader", () => {
     const noReferrer = bootGa({ boot: { href: tagged.replace("maker.example", "unknown").replace("D+Kurd+10", "D+Kurd+9") + hash } });
     assert.equal(config(noReferrer).campaign_source, "unknown");
     assert.equal(config(noReferrer).campaign_content, "D Kurd 9");
+  });
+
+  test("WIDGET-ATTRIBUTION: a published Practice arrival is credited once and preserves the route", () => {
+    const referrer = "https://example.test/de/scales/d-amara-10/?utm_source=PRIVATE#private";
+    const html = '<script>document.referrer=' + JSON.stringify(referrer) + ';</script>' + withGaId(REAL_ID);
+    const tagged = "https://example.test/?lang=de&other=keep&utm_source=maker.example&utm_content=d-amara-10&utm_campaign=embed_widget#deck=d-amara-10";
+    const consumed = "https://example.test/?lang=de&other=keep#deck=d-amara-10";
+    const first = bootGa({ boot: { html, href: tagged } });
+    const config = app => queue(app).find(row => row[0] === "config")[2];
+    assert.equal(config(first).campaign_content, "d-amara-10");
+    assert.equal(config(first).campaign_source, "maker.example");
+    assert.equal(config(first).campaign_name, "embed_widget");
+    assert.equal(config(first).page_location, "https://example.test/");
+    assert.equal(config(first).page_referrer, "https://example.test/de/scales/d-amara-10/");
+    const replay = bootGa({ boot: { html, href: first.get("location.href") } });
+    const credited = [first, replay].map(config).filter(row => row.campaign_name === "embed_widget");
+    assert.equal(credited.length, 1, "one credit across the original landing and reload");
+    assert.equal(first.get("location.href"), consumed);
+    assert.equal(config(replay).campaign_source, undefined);
+    assert.equal(config(replay).page_referrer, "https://example.test/de/scales/d-amara-10/");
+  });
+
+  test("WIDGET-ATTRIBUTION: only an exact public route or valid standalone share can claim its content", () => {
+    const publicShare = "#s=6/(D3)_A3_Bb3_C4_D4_E4_F4_A4_C5/D+INTEGRAL+9/palette-5/81e9f3";
+    const standalone = "#s=6/(D3)_A3_Bb3_C4_D4_E4_F4_G4_A4_C5/D+Kurd+10/palette-7/6d15e5";
+    const referrer = "https://example.test/scales/d-integral-9/?utm_content=PRIVATE";
+    const html = '<script>document.referrer=' + JSON.stringify(referrer) + ';</script>' + withGaId(REAL_ID);
+    const tag = "https://example.test/?utm_source=maker.example&utm_campaign=embed_widget&utm_content=";
+    function config(suffix) {
+      return queue(bootGa({ boot: { html, href: tag + suffix } })).find(row => row[0] === "config")[2];
+    }
+    assert.equal(config("d-integral-9" + publicShare).campaign_content, "d-integral-9");
+    assert.equal(config("custom-layout" + standalone).campaign_content, "custom-layout");
+    const encodedPublicShare = publicShare.replace("INTEGRAL", "%49NTEGRAL");
+    assert.equal(config("d-integral-9" + encodedPublicShare).campaign_content, "d-integral-9");
+    for (const invalid of [
+      "custom-layout" + publicShare, "custom-layout" + encodedPublicShare, "custom-layout#s=broken",
+      "d-integral-9#deck=d-amara-10", "unpublished-chart" + standalone,
+      "d-integral-9&utm_content=d-integral-9" + publicShare,
+      "d-integral-9&utm_medium=wrong" + publicShare,
+    ]) {
+      const result = config(invalid);
+      assert.equal(result.campaign_content, undefined, invalid);
+      assert.equal(result.page_referrer, "https://example.test/scales/d-integral-9/");
+      assert.equal(result.page_location, "https://example.test/");
+      assert.doesNotMatch(JSON.stringify(result), /PRIVATE/);
+    }
   });
 
   test("the shipped measurement id is G-QTYWB2HSSV", async () => {
@@ -8109,7 +8196,7 @@ describe("share icon", () => {
 
   test("SI: the leading Add action has its own row and Scales has no share control", async () => {
     const h = html();
-    assert.match(h, /id="panel-add-row">\s*<button[^>]*id="deck-add"[^>]*>\+ ADD A SCALE<\/button>\s*<\/div>/);
+    assert.match(h, /id="panel-add-row">\s*<button[^>]*id="deck-add"[^>]*>\+ Add a scale<\/button>\s*<\/div>/);
     const group = h.slice(h.indexOf('id="panel-scales-group"'), h.indexOf('id="panel-print-group"'));
     assert.ok(!/share-copy|share-url|COPY LINK/.test(group));
   });
@@ -8541,15 +8628,15 @@ describe("about overlay", () => {
     const rows = [...group.matchAll(/<div class="modebar([^"]*)">([\s\S]*?)<\/div>/g)];
     const last = rows[rows.length - 1];
     assert.strictEqual(last[1], "", "the ABOUT row is a plain modebar, full width");
-    assert.match(last[2], /^\s*<button class="mode" type="button" id="about-open" aria-haspopup="dialog">ABOUT<\/button>\s*$/);
+    assert.match(last[2], /^\s*<button class="mode" type="button" id="about-open" aria-haspopup="dialog">About<\/button>\s*$/);
     assert.ok(group.lastIndexOf('id="about-open"') > group.lastIndexOf("res-handpan-101"), "ABOUT is not after HANDPAN 101");
     const app = boot();
     const stubIds = [...pmPanel().matchAll(/<(?:a|button)\b[^>]*id="(res-[\w-]+|about-open)"/g)].map((m) => m[1]);
-    app.run(`settingsPanel.querySelectorAll = (sel) => /res-/.test(sel) ? ${JSON.stringify(stubIds)}.map((id) => ({ id, disabled: false, getClientRects: () => [{}] })) : []`);
+    app.run(`settingsPanel.querySelectorAll = (sel) => /res-/.test(sel) ? ${JSON.stringify(stubIds)}.filter(id => !sel.includes(":not(#" + id + ")")).map((id) => ({ id, disabled: false, getClientRects: () => [{}] })) : []`);
     app.run("openPanel()");
     const ids = app.get("panelStops().map((e) => e.id)");
     const language = ids.indexOf("lang-select");
-    assert.deepStrictEqual(Array.from(ids.slice(language - 3, language)), ["res-handpan-101", "about-open", "ftue-replay"]);
+    assert.deepStrictEqual(Array.from(ids.slice(language - 4, language)), ["res-explore", "res-handpan-101", "about-open", "ftue-replay"]);
   });
 
   test("AO: opening About tracks about_open with no params", async () => {
@@ -9768,7 +9855,7 @@ describe("I18N", () => {
     assert.strictEqual(contract.provenance.baselineCommit, "1510ea369573078e6296fe873edb6f538c3212a3");
     assert.strictEqual(contract.keyCount, 250);
     const savedKeys=["saved.ackPending","saved.failure","saved.importFailure","saved.legacy","saved.presetToken","saved.recovery","saved.resetConflict","saved.resetFailure","saved.savedToken","saved.session","saved.sessionAckPending","saved.sessionImportAckPending","saved.temporary"];
-    const syncKeys=["entryErr","entrySignIn","entrySub","pageSignIn","pageAccount","pageBack","resendAt","signedIn","intro","title","email","send","sending","code","signIn","signingIn","otherEmail","resend","resending","sent","status.syncing","status.synced","status.count","status.pending","retry","signOut","signedOutDone","delete","deleteArmed","deleteConfirm","err.deleteFailed","err.badEmail","err.badCode","err.expired","err.rateLimited","err.sendFailed","err.offline","err.signedOut","err.rate","err.cap"].map(k=>"sync."+k);
+    const syncKeys=["entryErr","entrySignIn","entrySub","pageSignIn","pageAccount","pageBack","resendAt","signedIn","intro","title","email","send","sending","code","signIn","signingIn","otherEmail","resend","resending","sent","status.syncing","status.synced","status.count","status.pending","retry","signOut","signOutRetry","signedOutDone","delete","deleteArmed","deleteConfirm","err.deleteFailed","err.badEmail","err.badCode","err.expired","err.rateLimited","err.sendFailed","err.offline","err.signedOut","err.rate","err.cap"].map(k=>"sync."+k);
     const retiredKeys=["panel.res_amy_bottom","panel.res_amy_bottom.aria","panel.res_amy_prog","panel.res_amy_prog.aria","footer.shuffle_off","footer.shuffle_on","seq.no_playable","about.title","sheet.your_scale","sheet.note_by_note","sheet.lip.aria","sheet.duplicate","sheet.hit_label","sheet.only_note","sheet.mirror_reflow"],neotoneKeys=["sheet.layout_mode", "sheet.mode_standard", "sheet.neotone_check", "sheet.mode_neotone", "sheet.neotone_inner_extra", "sheet.neotone_top_extra", "sheet.neotone_both_extra", "sheet.neotone_extra_mutant", "sheet.neotone_extra_main", "sheet.neotone_and", "sheet.neotone_pair_help", "sheet.neotone_unused", "sheet.neotone_range", "sheet.neotone_rearrange", "sheet.neotone_builtin", "sheet.neotone_builtin_plain", "sheet.neotone_name_label", "sheet.neotone_name_suffix", "sheet.neotone_name_suffix_plain", "sheet.neotone_name_hint", "sheet.drawer_hint_neotone", "sheet.tonefield_label", "sheet.neotone_ring_main", "sheet.neotone_ring_mutant", "sheet.neotone_empty", "sheet.neotone_demo", "sheet.neotone_picked", "sheet.neotone_swapped", "sheet.neotone_moved", "sheet.neotone_other_ring", "sheet.neotone_input_inner", "reason.NEOTONE_INPUT", "reason.PROFILE_UNKNOWN", "reason.PROFILE_MAP_INVALID", "reason.PROFILE_NOTE_MISSING", "reason.PROFILE_NOTE_TWICE", "reason.PROFILE_FULL", "reason.PROFILE_CONFLICT"],addedKeys=["fab.label","fab.aria","panel.explore","header.share","sheet.mirror_keeps_numbers","move.notice","move.failed","move.banner","move.banner_empty","move.banner_overcap","move.go","move.go_plain","move.dismiss","move.banner_label","move.deadline","move.deadline_empty","panel.pdf_menu","panel.pdf_easy","panel.pdf_easy_medium","panel.pdf_all","editor.line.aria","editor.name.aria","editor.name.auto","editor.pins_reset","editor.undo","editor.redo","editor.remove","editor.reset","editor.save","editor.dlg.title","editor.dlg.body","editor.dlg.save","editor.dlg.discard","editor.dlg.keep","editor.empty","editor.pan.aria","editor.pantype","editor.standard","editor.neotone","editor.held","editor.cancel","editor.say.swapped","editor.say.ding_swap","editor.say.ding_replace","editor.say.replaced","editor.say.removed","editor.say.went_back","editor.release_remove","editor.say.ding_stays","editor.say.same_zone","editor.say.zone_is_full","editor.say.no_room","editor.zone_full","editor.say.placed","editor.say.added","editor.say.picked","editor.say.zone_inner","editor.say.zone_bottom","editor.say.ding_required","editor.say.rim_min","editor.say.moved","editor.say.nudged","editor.area.aria.inner","editor.area.aria.bottom","editor.neo.field_empty","editor.neo.own_row","editor.seats_reset","editor.tray.aria","editor.octave","editor.octave_label","editor.dragging","editor.octave_down","editor.octave_up","editor.flats","editor.palette","editor.palette_n","editor.layout.aria","editor.note.aria","editor.note.aria_ding","editor.zone.rim","editor.zone.inner","editor.zone.bottom","editor.zone.ding","editor.ding_bottom_only","editor.full.rim","editor.full.inner","editor.full.bottom","editor.crowded","editor.reset.inner","editor.reset.bottom","editor.reset_both","editor.reset_both_aria","editor.hint.place","editor.hint.ding","editor.hint.toggle","editor.hint.toggle.aria","editor.hint.close","editor.tabs.aria","editor.accidentals.aria","editor.sharps","editor.more.aria","editor.menu.delete","editor.menu.delete_armed","editor.count.rim","editor.count.inner","editor.count.bottom","editor.count.ding","editor.count.main","editor.count.mutant","editor.neo.pair_help","editor.neo.builtin","editor.neo.name_hint","editor.say.stage_need_ding","editor.say.stage_need_fifth","editor.say.ding_first","editor.rebound","editor.say.del_kept","editor.note.aria_ding_empty","editor.area.aria.rim",...["open","intro","session","restore","text.aria","share","copy","download","empty","copied","shared","select","downloaded","last","file_title","file_hidden","file_newer","file_newer_none","signIn"].map(k=>"backup."+k),"saved.newer",...neotoneKeys,...syncKeys],addedPluralKeys=["move.notice","move.banner","saved.newer","backup.file_newer","backup.file_newer_none","sync.status.count"];
     const legacySheetKeys=["compose.DING_EMPTY", "compose.DING_ONE", "compose.DOUBLE_B", "compose.DUPLICATE_NOTE.ding", "compose.DUPLICATE_NOTE.inner", "compose.DUPLICATE_NOTE.top", "compose.INNER_BELOW_TOP", "compose.IN_BOTTOM", "compose.IN_TOP", "compose.NOT_ABOVE_DING", "compose.NOT_A_NOTE", "compose.NO_FIFTH", "compose.NO_OCTAVE_FITS", "compose.OCTAVES_GUESSED", "compose.OCTAVES_GUESSED_INNER", "compose.OUT_OF_RANGE", "compose.SOLFEGE", "compose.TOP_EMPTY", "compose.TYPE_NOTES_ONLY", "sheet.anchor_hint", "sheet.angle_next", "sheet.angle_next.aria", "sheet.angle_prev", "sheet.angle_prev.aria", "sheet.angles_reset", "sheet.at", "sheet.bottom", "sheet.bottom_now_has", "sheet.bottom_now_has_angles", "sheet.bottom_now_has_both", "sheet.bottom_opt", "sheet.cancelled", "sheet.counts", "sheet.del_armed", "sheet.del_idle", "sheet.ding", "sheet.drawer.aria", "sheet.drawer_hint", "sheet.drawer_hint_neotone", "sheet.drawer_hint_slide", "sheet.drop_swap", "sheet.field_msg", "sheet.fields_follow", "sheet.fields_head", "sheet.fields_stale", "sheet.fine_hide", "sheet.fine_show", "sheet.generating", "sheet.in_way", "sheet.inner", "sheet.inner_below", "sheet.inner_follows", "sheet.inner_short", "sheet.layout_changed", "sheet.layout_hint_empty", "sheet.layout_reset", "sheet.layout_unsaved_add", "sheet.layout_unsaved_edit", "sheet.line_follows", "sheet.line_label", "sheet.line_stale", "sheet.line_sub", "sheet.lip_show", "sheet.list_and", "sheet.mirror_bottom", "sheet.mirror_bottom_off", "sheet.mirror_bottom_on", "sheet.mirror_hint", "sheet.mirror_keeps_numbers", "sheet.mirror_top", "sheet.mirror_top_off", "sheet.mirror_top_on", "sheet.mode_standard", "sheet.moved_to", "sheet.name_label", "sheet.neotone_and", "sheet.neotone_both_extra", "sheet.neotone_builtin", "sheet.neotone_builtin_plain", "sheet.neotone_demo", "sheet.neotone_empty", "sheet.neotone_extra_main", "sheet.neotone_extra_mutant", "sheet.neotone_inner_extra", "sheet.neotone_input_inner", "sheet.neotone_moved", "sheet.neotone_name_hint", "sheet.neotone_name_label", "sheet.neotone_other_ring", "sheet.neotone_pair_help", "sheet.neotone_picked", "sheet.neotone_range", "sheet.neotone_rearrange", "sheet.neotone_ring_main", "sheet.neotone_ring_mutant", "sheet.neotone_swapped", "sheet.neotone_top_extra", "sheet.neotone_unused", "sheet.next", "sheet.next_note", "sheet.next_seat", "sheet.no_free_place", "sheet.no_two_ring", "sheet.not_moved", "sheet.octave_sentence", "sheet.or", "sheet.or.aria", "sheet.order_hint", "sheet.orientation", "sheet.palette", "sheet.palette_n", "sheet.pan_example", "sheet.pan_held", "sheet.parse_hint", "sheet.parse_summary", "sheet.parse_zone", "sheet.pick_bottom_many", "sheet.pick_bottom_many_fine", "sheet.pick_bottom_one", "sheet.pick_bottom_one_fine", "sheet.pick_keys", "sheet.pick_note", "sheet.pick_tap", "sheet.pick_tap_seat", "sheet.place.bottom", "sheet.place.left", "sheet.place.lower_left", "sheet.place.lower_right", "sheet.place.right", "sheet.place.top", "sheet.place.upper_left", "sheet.place.upper_right", "sheet.prev_note", "sheet.prev_seat", "sheet.preview.aria", "sheet.put_down", "sheet.put_down_kept", "sheet.put_down_kept_moves", "sheet.reset_layout", "sheet.rim_follows", "sheet.ring_back", "sheet.ring_bottom", "sheet.ring_inner", "sheet.ring_reset", "sheet.ring_rim", "sheet.save", "sheet.saving", "sheet.seat_is_now", "sheet.seat_renumber", "sheet.seat_stays", "sheet.seats_angles_reset", "sheet.seats_reset", "sheet.stays", "sheet.stays_at", "sheet.swapped", "sheet.tablist", "sheet.tonefield_label", "sheet.too_close_so", "sheet.too_close_steps", "sheet.top", "sheet.zone_bottom", "sheet.zone_inner", "sheet.zone_top"];
     // The reviewed editor RC restores the field editor's existing vocabulary
@@ -9814,12 +9901,26 @@ describe("I18N", () => {
       "scaleTitle", "completeTitle", "flip", "diagram", "try", "first", "rail", "add",
       "example", "resume", "saved", "choose",
     ].map(key => "ftue." + key);
-    const postBaselineKeys = [...savedKeys, ...addedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys, ...embedKeys, ...listingImageKeys];
+    const noteDotsKeys = [
+      "back", "title", "availability", "account_creation", "email", "code",
+      "cancel", "join", "save", "saving", "resend", "conflict", "resend_later",
+      "signed_in", "joined", "purpose", "compact_description", "large_description",
+      "compact_details", "large_details", "choose", "sign_in", "disclosure",
+      "saved_legend", "edit_legend", "clear_note", "modify", "joining", "removed",
+      "send", "verify", "change_email", "code_sent", "verifying", "code_expired",
+      "code_format", "wrong_code", "selection_changed", "send_failed", "code_intent",
+      "save_failed", "closed", "new_terms", "review_terms", "unavailable", "recover",
+      "retry", "read_failed", "two_sizes", "landing_hint", "return_practice",
+      "country", "country_blank", "country_join_required", "country_edit_required",
+      "country_unchanged", "country_verified", "country_reselect", "country_update",
+      "country_featured", "country_more",
+    ].map(key => "note_dots." + key);
+    const postBaselineKeys = [...savedKeys, ...addedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys, ...embedKeys, ...listingImageKeys, ...noteDotsKeys];
     assert.strictEqual(Object.keys(en).length,
       contract.keyCount + postBaselineKeys.length - retiredKeys.length - removedLegacyKeys.length,
       "frozen base plus approved additions and restorations, less retired keys");
     for (const key of restoredFieldKeys) assert.ok(Object.hasOwn(en, key), key + " is a restored field message");
-    for (const key of [...savedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys, ...embedKeys, ...listingImageKeys])
+    for (const key of [...savedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys, ...embedKeys, ...listingImageKeys, ...noteDotsKeys])
       assert.strictEqual(typeof en[key], "string", key + " is a required scalar message");
     const baseKeys = Object.keys(en).filter(key => !postBaselineKeys.includes(key)).concat(retiredKeys,
       removedLegacyKeys.filter(key => !postBaselineKeys.includes(key)));
@@ -9947,17 +10048,30 @@ describe("I18N", () => {
 
   test("I18N: the options are AUTOMATIC (<detected endonym>) then one endonym per present table, in the fixed order", async () => {
     const texts = (app) => app.els["lang-select"].children.map((o) => [o.value, o.textContent]);
-    const endonyms = { en: "ENGLISH", de: "DEUTSCH", fr: "FRANÇAIS", it: "ITALIANO", es: "ESPAÑOL", ja: "日本語", "zh-Hant": "繁體中文", "zh-Hans": "简体中文" };
+    const endonyms = { en: "English", de: "Deutsch", fr: "Français", it: "Italiano", es: "Español", ja: "日本語", "zh-Hant": "繁體中文", "zh-Hans": "简体中文" };
     const present = Object.keys(endonyms).filter((code) => fs.existsSync(path.join(__dirname, "..", "data", "i18n", code + ".json")));
     const listed = (codes) => codes.map((code) => [code, endonyms[code]]);
-    assert.deepStrictEqual(texts(boot({ languages: ["en-US"] })), [["auto", "AUTOMATIC (ENGLISH)"], ...listed(present)]);
+    assert.deepStrictEqual(texts(boot({ languages: ["en-US"] })), [["auto", "Automatic (English)"], ...listed(present)]);
     const app = bootLang(["zh-Hans", "fr", "de"], ["fr-CA", "en"]);
     const en = readEn();
     assert.deepStrictEqual(texts(app), [
-      ["auto", wrapOne(en["sel.auto"]).replace("{lang}", "FRANÇAIS")], ...listed(["en", "de", "fr", "zh-Hans"])]);
+      ["auto", wrapOne(en["sel.auto"]).replace("{lang}", "Français")], ...listed(["en", "de", "fr", "zh-Hans"])]);
     assert.strictEqual(app.els["lang-select"].value, "auto");
     const stored = bootLang(["de"], ["en"], { storage: { hpfc: JSON.stringify({ lang: "de" }) } });
     assert.strictEqual(stored.els["lang-select"].value, "de");
+    const settingsLabels = {
+      de: ["Name → Töne", "Töne → Name", "Leicht", "Mittel", "Schwer", "Automatisch (Deutsch)"],
+      fr: ["Nom → notes", "Notes → nom", "Facile", "Moyen", "Difficile", "Automatique (Français)"],
+      it: ["Nome → note", "Note → nome", "Facile", "Medio", "Difficile", "Automatica (Italiano)"],
+      es: ["Nomb. → notas", "Notas → nomb.", "Fácil", "Medio", "Difícil", "Automático (Español)"],
+    };
+    const controls = ["modeA", "modeB", "tier-basic", "tier-intermediate", "tier-advanced"];
+    for (const [lang, expected] of Object.entries(settingsLabels)) {
+      const localized = boot({ languages: [lang] });
+      const labels = controls.map(id => localized.els[id].textContent);
+      labels.push(localized.els["lang-select"].children[0].textContent);
+      assert.deepStrictEqual(labels, expected, lang);
+    }
   });
 
   test("I18N: a pick repaints in place: focus stays on #lang-select, the panel's scrollTop is unchanged, no element is replaced", async () => {
@@ -9972,7 +10086,7 @@ describe("I18N", () => {
     assert.strictEqual(app.get("document.documentElement.lang"), "de");
     assert.strictEqual(app.els["lang-select"], select, "the select was replaced");
     assert.deepStrictEqual(select.children, options, "an option was replaced");
-    assert.strictEqual(select.children[0].textContent, wrapOne("AUTOMATIC ({lang})").replace("{lang}", "ENGLISH"));
+    assert.strictEqual(select.children[0].textContent, wrapOne("Automatic ({lang})").replace("{lang}", "English"));
     assert.strictEqual(app.els["settings-panel"].scrollTop, 123, "the panel scrolled");
     assert.strictEqual(app.get("panelOpen"), true, "a pick closed the panel");
     assert.strictEqual(JSON.parse(app.store.hpfc).lang, "de");
@@ -11030,7 +11144,7 @@ describe("SHC asynchronous LINK ownership", () => {
       const {app}=await load({storage,languages:["de-DE","en"]});
       assert.strictEqual(app.get("document.documentElement.lang"),"de","ready UI declares its resolved language");
       assert.strictEqual(app.els["settings-trigger"].getAttribute("aria-label"),de["header.settings"],"static settings control copy is localized at first ready");
-      assert.ok(app.els["lang-select"].children.some(option=>option.textContent==="DEUTSCH"),"language selector is populated before ready");
+      assert.ok(app.els["lang-select"].children.some(option=>option.textContent==="Deutsch"),"language selector is populated before ready");
     }
   });
 
@@ -13188,7 +13302,7 @@ describe("Neotone solid tint (owner 2026-11-03)", () => {
 
 
 describe("PDF tier menu (lane U)", () => {
-  const OPTIONS = [["easy", "EASY"], ["easy_medium", "EASY + MEDIUM"], ["all", "ALL"]];
+  const OPTIONS = [["easy", "Easy"], ["easy_medium", "Easy + medium"], ["all", "All"]];
   const SRC = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   const menuHtml = () => {
     const at = SRC.indexOf('<div id="print-menu"');
@@ -13255,7 +13369,7 @@ describe("PDF tier menu (lane U)", () => {
     const html = SRC.slice(at, SRC.indexOf("</div>", at) + 6);
     assert.match(html, /^<div id="print-paper-menu" role="menu" aria-label="Paper size" hidden>/);
     const items = [...html.matchAll(/<button\b([^>]*)>([^<]*)<\/button>/g)];
-    assert.deepStrictEqual(items.map((m) => m[2]), ["LETTER", "A4"]);
+    assert.deepStrictEqual(items.map((m) => m[2]), ["Letter", "A4"]);
     items.forEach((m, i) => {
       assert.match(m[1], /role="menuitemradio"/);
       assert.ok(m[1].includes(`onclick="choosePaper('${["letter", "a4"][i]}');"`), m[1]);
@@ -13741,7 +13855,7 @@ describe("backup: back up saved scales", () => {
 
   test("markup: the opener follows the reset button, the panel starts hidden, the list is read-only", () => {
     const html = fsx.readFileSync(path.join(ROOT, "index.html"), "utf8");
-    assert.match(html, /id="deck-restore"[^>]*>RESET SEEDED SCALES<\/button>\s*<div class="modebar">\s*<button[^>]*id="scale-embed"[^>]*>Add to website<\/button>\s*<button[^>]*id="backup-open"[^>]*aria-haspopup="dialog"[^>]*>Export scale links<\/button>/,
+    assert.match(html, /id="deck-restore"[^>]*>Reset seeded scales<\/button>\s*<div class="modebar">\s*<button[^>]*id="scale-embed"[^>]*>Add to website<\/button>\s*<button[^>]*id="backup-open"[^>]*aria-haspopup="dialog"[^>]*>Export scale links<\/button>/,
       "the opener is not right after the reset button, with its label");
     assert.match(html, /<section id="export"[^>]*\bhidden\b[\s\S]*?<div[^>]*id="backup-panel"(?![^>]*\bhidden\b)[^>]*>/, "the panel sits inside the hidden export page and is not hidden itself");
     assert.match(html, /<textarea[^>]*id="backup-text"[^>]*\breadonly\b/, "the list box is not read-only");
@@ -14224,6 +14338,130 @@ describe("sync store safety", () => {
     await app.getAsync("syncRunning");
     return app;
   };
+  const signOutSidecar = app => JSON.parse(app.sandbox.localStorage.getItem(KEY));
+  const logoutCount = app => app.get('__requests.filter(call => call.path === "/auth/v1/logout").length');
+
+  async function withSignOutCommitLock(app, verify) {
+    const name = "hpfc.sync.commit";
+    const locks = app.sandbox.navigator.locks;
+    let release;
+    const held = locks.request(name, () => new Promise(resolve => { release = resolve; }));
+    await app.waitFor(`navigator.locks.query().then(q => q.held.some(l => l.name === ${JSON.stringify(name)}))`);
+    try {
+      const signOut = app.getAsync("syncSignOut()");
+      await app.waitFor(`navigator.locks.query().then(q => q.pending.some(l => l.name === ${JSON.stringify(name)}))`);
+      await verify(async () => {
+        app.advance(1501);
+        await signOut;
+      });
+    } finally {
+      release();
+      await held;
+    }
+  }
+
+  test("Practice sign-out timeout prompts a retry and preserves the session", async () => {
+    const app = await fixture({}, {credentialId: "adoption-a"});
+    const before = signOutSidecar(app);
+    await withSignOutCommitLock(app, async timeout => {
+      await timeout();
+      assert.deepStrictEqual(signOutSidecar(app), before);
+      assert.equal(logoutCount(app), 0);
+      assert.equal(app.els["sync-msg"].textContent, "Could not sign out. Try again.");
+      app.run('syncStatus("synced")');
+      assert.equal(app.els["sync-msg"].textContent, "Could not sign out. Try again.",
+        "background sync status does not overwrite the result of Sign out");
+    });
+    await app.getAsync("syncSignOut()");
+    assert.equal(signOutSidecar(app), null);
+    assert.equal(logoutCount(app), 1);
+    assert.match(app.els["sync-msg"].textContent, /^Signed out\./);
+  });
+
+  test("Practice sign-out asks for retry if the same login enters credential refresh", async () => {
+    const app = await fixture({}, {credentialId: "adoption-a"});
+    const rotating = {...signOutSidecar(app), refreshing: "fixture-rotation"};
+    const locks = app.sandbox.navigator.locks;
+    let finishRefreshCommit;
+    const refreshCommit = locks.request("hpfc.sync.commit", async () => {
+      await new Promise(resolve => { finishRefreshCommit = resolve; });
+      app.sandbox.localStorage.setItem(KEY, JSON.stringify(rotating));
+    });
+    await app.waitFor('navigator.locks.query().then(q => q.held.some(l => l.name === "hpfc.sync.commit"))');
+    try {
+      const signOut = app.getAsync("syncSignOut()");
+      await app.waitFor('navigator.locks.query().then(q => q.pending.some(l => l.name === "hpfc.sync.commit"))');
+      finishRefreshCommit();
+      await refreshCommit;
+      await signOut;
+      assert.deepStrictEqual(signOutSidecar(app), rotating);
+      assert.equal(logoutCount(app), 0);
+      assert.equal(app.els["sync-msg"].textContent, "Could not sign out. Try again.");
+    } finally {
+      finishRefreshCommit();
+      await refreshCommit;
+    }
+  });
+
+  for (const timing of ["while Sign out waits", "after the retry message"]) {
+    test(`Practice sign-out preserves a different adoption ${timing}`, async () => {
+      const app = await fixture({}, {credentialId: "adoption-a"});
+      const replacement = sidecar({credentialId: "adoption-b"});
+      const peer = boot({origin: app.fixtureOrigin, href: DEV + "?peer"});
+      const replace = () => {
+        peer.sandbox.localStorage.setItem(KEY, replacement);
+        app.fixtureOrigin.flushStorageEvents();
+      };
+      await withSignOutCommitLock(app, async timeout => {
+        if (timing === "while Sign out waits") {
+          replace();
+          await timeout();
+        } else {
+          await timeout();
+          assert.equal(app.els["sync-msg"].textContent, "Could not sign out. Try again.");
+          replace();
+        }
+        assert.deepStrictEqual(signOutSidecar(app), JSON.parse(replacement));
+        assert.notEqual(app.els["sync-msg"].textContent, "Could not sign out. Try again.");
+        assert.equal(logoutCount(app), 0);
+      });
+    });
+  }
+
+  for (const [timing, sameSession] of [["while Sign out waits", true],
+    ["after the retry message", true], ["after the retry message", false]]) {
+    test(`Practice sign-out legacy feedback after ${sameSession ? "rotation" : "replacement"} ${timing}`, async () => {
+      const userId = JSON.parse(sidecar()).userId;
+      const session = "11111111-2222-4333-8444-555555555555";
+      const other = "22222222-3333-4444-8555-666666666666";
+      const token = (sessionId, iat) => {
+        const claims = {sub: userId, session_id: sessionId, iat};
+        return "fixture." + Buffer.from(JSON.stringify(claims)).toString("base64url") + ".fixture";
+      };
+      const app = await fixture({}, {access: token(session, 1)});
+      const next = sidecar({access: token(sameSession ? session : other, 2), refresh: "r1"});
+      const peer = boot({origin: app.fixtureOrigin, href: DEV + "?peer"});
+      const replace = () => {
+        peer.sandbox.localStorage.setItem(KEY, next);
+        app.fixtureOrigin.flushStorageEvents();
+      };
+      const message = "Could not sign out. Try again.";
+      await withSignOutCommitLock(app, async timeout => {
+        if (timing === "while Sign out waits") {
+          replace();
+          await timeout();
+        } else {
+          await timeout();
+          assert.equal(app.els["sync-msg"].textContent, message);
+          replace();
+        }
+        assert.deepStrictEqual(signOutSidecar(app), JSON.parse(next));
+        assert.equal(app.els["sync-msg"].textContent === message, sameSession);
+        assert.equal(logoutCount(app), 0);
+      });
+    });
+  }
+
   const pushes = app => plain(app.get('__requests.filter(r=>r.path.endsWith("push_scales"))'));
   const reset = app => app.run("__requests=[]; __commits=[];");
   const record = async () => { const a=boot(); await makeCustom(a); return plain(a.get("savedState.entries[0].record")); };
@@ -14303,8 +14541,8 @@ describe("sync store safety", () => {
   test("T-APP-M3-no-mass: reconcile failure keeps held present and unheld ids safe", async () => {
     const app=await fixture(); await makeCustom(app); await app.getAsync("syncKick(false)");
     const id=app.get("savedState.entries[0].instanceId"), unheld=uuid();
-    app.run(`syncPatch(syncLoad().userId,s=>({...s,base:{...s.base,[${JSON.stringify(unheld)}]:{rev:1,body:"old"}}}));
-      savedReconciliationFailure(savedFailure("storage","fixture"));`);
+    await app.getAsync(`(async()=>{await syncPatch(syncLoad().userId,s=>({...s,base:{...s.base,[${JSON.stringify(unheld)}]:{rev:1,body:"old"}}}));
+      savedReconciliationFailure(savedFailure("storage","fixture"));})()`);
     assert.ok(app.get("savedRecovery")); reset(app); await app.getAsync("syncKick(false)");
     assert.ok(app.get(`savedState.entries.some(e=>e.instanceId===${JSON.stringify(id)})`));
     assert.ok(pushes(app).every(c=>c.body.rows.every(row=>!row.deleted)));
@@ -14327,12 +14565,12 @@ describe("sync store safety", () => {
     await app.getAsync(`commitSaved({type:"delete",collectionId:savedState.collectionId,instanceId:${JSON.stringify(r.instanceId)},expectedRevision:savedState.entries.find(e=>e.instanceId===${JSON.stringify(r.instanceId)}).revision})`);
     const identity=app.get("syncStoreToken()");
     const next=JSON.parse(sidecar({userId:app.get("syncLoad().userId"),first:true}));
-    app.run(`syncPatch(syncLoad().userId,s=>({...s,accessExp:0}));
+    await app.getAsync(`(async()=>{await syncPatch(syncLoad().userId,s=>({...s,accessExp:0}));
       globalThis.__remoteHook=__hook;
       __hook=async path=>{
         if(path.startsWith("/auth/v1/token"))localStorage.setItem(${JSON.stringify(KEY)},${JSON.stringify(JSON.stringify(next))});
         await __remoteHook(path);
-      };`);
+      };})()`);
     try {
       reset(app); await app.getAsync("syncKick(false)");
       assert.strictEqual(app.get("syncStoreToken()"),identity,"same user and durable authority survive refresh");
@@ -14362,10 +14600,10 @@ describe("sync store safety", () => {
   test("T-APP-M8-flip-before-push: no planner call after refresh changes authority", async () => {
     for(const change of [false,true]) {
       const app=await fixture(); await makeCustom(app); reset(app);
-      app.run(`globalThis.__plans=0;globalThis.__planPush=HPE.sync.planPush;
+      await app.getAsync(`(async()=>{globalThis.__plans=0;globalThis.__planPush=HPE.sync.planPush;
         HPE.sync.planPush=function(...args){__plans++;return __planPush.apply(this,args)};
-        syncPatch(syncLoad().userId,s=>({...s,accessExp:0}));
-        __hook=async path=>{if(path.startsWith("/auth/v1/token")){${change?flip:""}}};`);
+        await syncPatch(syncLoad().userId,s=>({...s,accessExp:0}));
+        __hook=async path=>{if(path.startsWith("/auth/v1/token")){${change?flip:""}}};})()`);
       try {
         await app.getAsync("syncKick(false)");
         if(change) {
@@ -14403,7 +14641,7 @@ describe("sync store safety", () => {
   test("T-APP-S7-signout-mid-pull: a dropped sidecar prevents apply", async () => {
     const app=await fixture(); reset(app);
     app.run(`__rows=[{scale_id:${JSON.stringify(uuid())},rev:5,record:${JSON.stringify(await record())},deleted:false}];
-      __hook=async path=>{if(path.startsWith("/rest/v1/saved_scales"))syncDrop()};`);
+      __hook=async path=>{if(path.startsWith("/rest/v1/saved_scales"))await syncDrop()};`);
     await app.getAsync("syncKick(true)");
     assert.strictEqual(app.get("__commits.length"),0);assert.strictEqual(pushes(app).length,0);
   });
@@ -14445,14 +14683,14 @@ describe("sync store safety", () => {
     {
       const app=await fixture(); await makeCustom(app); reset(app);
       const held=app.get("savedState.entries[0].instanceId"), next=JSON.parse(sidecar({userId:uuid(),first:true}));
-      app.run(`__rows=[];
-        syncPatch(syncLoad().userId,s=>({...s,base:{[${JSON.stringify(held)}]:{rev:5,localRevision:1}},deferredDeletes:[${JSON.stringify(held)}]}));
+      await app.getAsync(`(async()=>{__rows=[];
+        await syncPatch(syncLoad().userId,s=>({...s,base:{[${JSON.stringify(held)}]:{rev:5,localRevision:1}},deferredDeletes:[${JSON.stringify(held)}]}));
         globalThis.__beforeDeferredCommit=commitSaved;
         commitSaved=async function(command,...args){
           const result=await __beforeDeferredCommit(command,...args);
           if(command.type==="sync-apply" && result.ok)localStorage.setItem(${JSON.stringify(KEY)},${JSON.stringify(JSON.stringify(next))});
           return result;
-        };`);
+        };})()`);
       try {
         await app.getAsync("syncKick(true)");
         assert.strictEqual(app.get("syncLoad().first"),true,"deferred apply completion must not finish the new account's first sync");
@@ -14480,7 +14718,7 @@ describe("sync store safety", () => {
   test("T-APP-S7-switch-mid-push: user change prevents later batches", async () => {
     const app=await fixture(); const r=await record();
     app.run(`{const e=savedClone(savedState);for(let i=0;i<201;i++){const id=crypto.randomUUID();e.entries.push({instanceId:id,revision:1,displayOrdinal:e.nextDisplayOrdinal++,record:${JSON.stringify(r)}});e.usedInstanceIds.push(id)}e.revision++;if(!applySavedSnapshot(e).ok)throw Error("fixture")}
-      __hook=async path=>{if(path.endsWith("push_scales"))syncPatch(syncLoad().userId,s=>({...s,userId:crypto.randomUUID()}))};`);
+      __hook=async path=>{if(path.endsWith("push_scales"))await syncPatch(syncLoad().userId,s=>({...s,userId:crypto.randomUUID()}))};`);
     reset(app); await app.getAsync("syncKick(false)");
     assert.strictEqual(pushes(app).length,1,"old user must not dispatch a later batch");
   });
@@ -14502,7 +14740,7 @@ describe("sync store safety", () => {
     assert.strictEqual(app.get("syncLoad()"),null);await blocked(app);
   });
   test("T-APP-M1-signed-out: durable sign-in stays available without a sidecar", async () => {
-    const app=await fixture();app.run("syncDrop();syncPaint()");
+    const app=await fixture();await app.getAsync("syncDrop()");app.run("syncPaint()");
     assert.strictEqual(app.els["sync-open"].hidden,false);assert.notStrictEqual(app.get("syncStoreToken()"),null);
   });
   // Operation authority: section 21 of the sync-store-safety subplan.
@@ -14510,7 +14748,7 @@ describe("sync store safety", () => {
     test(`T-APP-OS-refresh: stale ${status} completion preserves ${replacement}`, async () => {
       const app=await fixture(); reset(app);
       const next=replacement==="remove"?null:sidecar({first:true,...(replacement==="switch"?{userId:uuid()}:{})});
-      app.run(`syncPatch(syncLoad().userId,s=>({...s,accessExp:0}));
+      await app.getAsync(`(async()=>{await syncPatch(syncLoad().userId,s=>({...s,accessExp:0}));
         globalThis.__osFetch=fetch; fetch=async function(...args){
           const response=await __osFetch(...args);
           if(!String(args[0]).includes('/auth/v1/token'))return response;
@@ -14519,7 +14757,7 @@ describe("sync store safety", () => {
             ${next===null?`localStorage.removeItem(${JSON.stringify(KEY)});`:`localStorage.setItem(${JSON.stringify(KEY)},${JSON.stringify(next)});`}
             syncSay('sync.err.offline'); return body;
           }};
-        };`);
+        };})()`);
       try {
         await app.getAsync("syncKick(true)");
         assert.strictEqual(app.get(`localStorage.getItem(${JSON.stringify(KEY)})`),next,"obsolete refresh must leave replacement raw bytes unchanged");
@@ -14532,10 +14770,10 @@ describe("sync store safety", () => {
   for(const status of [200,429,401]) {
     test(`T-APP-OS-refresh: current ${status} completion retains its normal effect`, async () => {
       const app=await fixture(); reset(app);
-      app.run(`syncPatch(syncLoad().userId,s=>({...s,accessExp:0})); globalThis.__osFetch=fetch;
+      await app.getAsync(`(async()=>{await syncPatch(syncLoad().userId,s=>({...s,accessExp:0})); globalThis.__osFetch=fetch;
         fetch=async function(...args){const response=await __osFetch(...args);
           if(!String(args[0]).includes('/auth/v1/token'))return response;
-          return {status:${status},ok:${status===200},json:()=>response.json()};};`);
+          return {status:${status},ok:${status===200},json:()=>response.json()};};})()`);
       try {
         await app.getAsync("syncKick(true)");
         if(status===200) {
@@ -14557,15 +14795,15 @@ describe("sync store safety", () => {
       assert.notDeepStrictEqual(plain(app.get(`savedState.entries.find(e=>e.instanceId===${JSON.stringify(q.instanceId)}).record`)),remote.record);
       await app.getAsync(`commitSaved({type:'delete',collectionId:savedState.collectionId,instanceId:${JSON.stringify(r.instanceId)},expectedRevision:savedState.entries.find(e=>e.instanceId===${JSON.stringify(r.instanceId)}).revision})`);
       const next=sidecar({first:true});
-      app.run(`clearTimeout(syncTimer); syncTimer=null;
+      await app.getAsync(`(async()=>{clearTimeout(syncTimer); syncTimer=null;
         __rows=[{scale_id:${JSON.stringify(remote.scale_id)},record:${JSON.stringify(remote.record)},rev:10,deleted:false}];
-        syncPatch(syncLoad().userId,s=>({...s,cursor:10}));
+        await syncPatch(syncLoad().userId,s=>({...s,cursor:10}));
         ${timing==="before"?`localStorage.setItem(${JSON.stringify(KEY)},${JSON.stringify(next)});`:""}
         globalThis.__osResetPending=true;
         __hook=async path=>{if(path.startsWith('/rest/v1/saved_scales')&&__osResetPending){
           __osResetPending=false;
           ${timing==="during"?`localStorage.setItem(${JSON.stringify(KEY)},${JSON.stringify(next)}); syncSay('sync.err.offline');`:""}
-        }};`);
+        }};})()`);
       try {
         reset(app); await app.getAsync("syncKick(true)");
         if(timing==="during") {
@@ -14620,13 +14858,13 @@ describe("sync store safety", () => {
       let held;
       if(phase==="deferred") {await makeCustom(app); held=app.get("savedState.entries[0].instanceId");}
       const next=sidecar({first:true}); reset(app);
-      app.run(`__rows=${JSON.stringify(phase==="primary"?[{scale_id:uuid(),rev:6,record:body,deleted:false}]:[])};
-        ${phase==="deferred"?`syncPatch(syncLoad().userId,s=>({...s,base:{[${JSON.stringify(held)}]:{rev:5,localRevision:1}},deferredDeletes:[${JSON.stringify(held)}]}));`:""}
+      await app.getAsync(`(async()=>{__rows=${JSON.stringify(phase==="primary"?[{scale_id:uuid(),rev:6,record:body,deleted:false}]:[])};
+        ${phase==="deferred"?`await syncPatch(syncLoad().userId,s=>({...s,base:{[${JSON.stringify(held)}]:{rev:5,localRevision:1}},deferredDeletes:[${JSON.stringify(held)}]}));`:""}
         globalThis.__osCommit=commitSaved; commitSaved=async function(command,...args){
           const result=await __osCommit(command,...args);
           if(command.type==='sync-apply'&&result.ok){localStorage.setItem(${JSON.stringify(KEY)},${JSON.stringify(next)});syncSay('sync.err.offline');}
           return result;
-        };`);
+        };})()`);
       try {
         await app.getAsync("syncKick(true)");
         assert.strictEqual(app.get("__commits.length"),1,"only dispatched real commit finishes");
@@ -14669,8 +14907,8 @@ describe("sync store safety", () => {
   test("T-APP-OS-own-writes: refresh pull audit release multi-batch push and intentional deletion stay live", async () => {
     const app=await fixture(), body=await record(); await makeCustom(app,OTHER_STRING);
     const local=app.get("savedState.entries[0].instanceId"), remote=uuid();
-    app.run(`syncPatch(syncLoad().userId,s=>({...s,accessExp:0,first:true}));
-      __rows=[{scale_id:${JSON.stringify(remote)},rev:3,record:${JSON.stringify(body)},deleted:false}];`);
+    await app.getAsync(`(async()=>{await syncPatch(syncLoad().userId,s=>({...s,accessExp:0,first:true}));
+      __rows=[{scale_id:${JSON.stringify(remote)},rev:3,record:${JSON.stringify(body)},deleted:false}];})()`);
     reset(app); await app.getAsync("syncKick(true)");
     assert.strictEqual(app.get("syncLoad().refresh"),"r1"); assert.strictEqual(app.get("syncLoad().first"),false);
     assert.deepStrictEqual(plain(app.get("syncLoad().localOnly")),[]);
@@ -14720,7 +14958,7 @@ describe("sync store safety", () => {
       } finally {app.run("fetch=__osFetch");}
     });
   }
-  test("T-APP-OS-delete: current deletion and synchronous signout retain saved scales", async () => {
+  test("T-APP-OS-delete: current deletion and signout retain saved scales", async () => {
     const app=await fixture();await makeCustom(app);const before=(await idbRecord(app)).raw;
     await app.getAsync("syncDeleteAccount()");await app.getAsync("syncDeleteAccount()");
     assert.strictEqual(app.get("syncLoad()"),null);assert.strictEqual((await idbRecord(app)).raw,before);
@@ -14734,7 +14972,7 @@ describe("sync store safety", () => {
       if(kind==="baseDrops-only") {
         await makeCustom(app);held=app.get("savedState.entries[0].instanceId");await app.getAsync("syncKick(false)");
         await app.getAsync(`commitSaved({type:'delete',collectionId:savedState.collectionId,instanceId:${JSON.stringify(held)},expectedRevision:1})`);
-        app.run(`syncPatch(syncLoad().userId,s=>({...s,deferredDeletes:[${JSON.stringify(held)}]}));`);
+        await app.getAsync(`(async()=>{await syncPatch(syncLoad().userId,s=>({...s,deferredDeletes:[${JSON.stringify(held)}]}));})()`);
       }
       const next=sidecar({first:true}), method=kind==="zero-op"?"planPull":"planDeferred";
       app.run(`globalThis.__osPlan=HPE.sync.${method};globalThis.__osBoundary=0;
@@ -14755,7 +14993,7 @@ describe("sync store safety", () => {
   }
   test("T-APP-OS-liveness: a scale held in the sidecar is released and sent once by the next cycle", async () => {
     const app=await fixture({clock:true});const q=await makeCustom(app,OTHER_STRING);
-    app.run(`syncPatch(syncLoad().userId,s=>({...s,localOnly:[${JSON.stringify(q.instanceId)}]}));clearTimeout(syncTimer);syncTimer=null`);
+    await app.getAsync(`(async()=>{await syncPatch(syncLoad().userId,s=>({...s,localOnly:[${JSON.stringify(q.instanceId)}]}));clearTimeout(syncTimer);syncTimer=null;})()`);
     reset(app);
     await app.getAsync("syncKick(true)");await app.getAsync("syncRunning");
     assert.deepStrictEqual(plain(app.get("syncLoad().localOnly")),[]);
@@ -14794,10 +15032,11 @@ describe("sync store safety", () => {
     assert.deepStrictEqual([...new Set([...source.matchAll(/\bsavedMode\s*=\s*["']([^"']+)["']/g)].map(m=>m[1]))].sort(),["durable","protected","session","starting"]);
     assert.strictEqual((region.match(/syncFetch\("\/rest\/v1\/rpc\/push_scales"/g)||[]).length,1);
     assert.strictEqual((region.match(/\bsyncApply\(/g)||[]).length,3);
-    assert.strictEqual((region.match(/\bsyncKick\(/g)||[]).length,8);
+    assert.strictEqual((region.match(/\bsyncKick\(/g)||[]).length,9);
     assert.strictEqual((region.match(/\bsyncCycle\(/g)||[]).length,2);
-    assert.match(region,/async function syncCycle\(pull\)[\s\S]*?syncScope\(/);
-    assert.match(region,/function syncScope\(\)[\s\S]*?syncStoreToken\(/);
+    assert.match(region,/const scope = syncScope\(\);\s*syncRunning = syncCycle\(pull, scope\)/);
+    assert.match(region,/syncKick\(true, false\)/);
+    assert.match(region,/function syncScope\([^)]*\)[\s\S]*?syncStoreToken\(/);
     assert.match(region,/await syncPull\(scope\);\s*if \(!syncStill\(scope\)\) return;/);
     assert.match(region,/await syncPush\(scope\);\s*if \(!syncStill\(scope\)\) return;/);
     assert.match(region,/await syncApply\(scope, plan\);\s*if \(!syncStill\(scope\)\) return false;\s*if \(!applied\) continue;/);
@@ -14861,6 +15100,7 @@ describe("login sync UI polish (TRI-28): copy and status contract", () => {
       "sync.status.pending": "Changes not yet saved to your account",
       "sync.status.synced": "Saved to your account at {time}",
       "sync.signOut": "Sign out",
+      "sync.signOutRetry": "Could not sign out. Try again.",
       "sync.signedOutDone": "Signed out. Your scales remain on this device.",
       "sync.delete": "Delete account",
       "sync.deleteArmed": "Permanently deletes your account and the scales saved to it. Copies on this device stay.",
@@ -15080,6 +15320,19 @@ describe("sign-in page (TRI-28): entry, account page and sign_in event", () => {
     await app.getAsync("syncSubmit()");
     assert.deepStrictEqual(tracked(app).filter((e) => e[0] === "sign_in"), [["sign_in", { method: "email" }]]);
   });
+
+  test("ND-ACCOUNT-MAIN-RECOVERY verified sign-in replaces a readable malformed sidecar", async () => {
+    const app = await mount({ signedIn: false });
+    app.run('localStorage.setItem(SYNC_KEY, "{"); syncPaint()');
+    assert.strictEqual(app.get("syncLoad()"), null);
+    assert.strictEqual(app.get("localStorage.getItem(SYNC_KEY)"), "{", "painting does not clear the saved sidecar");
+    app.els["sync-email"].value = "pat@example.test";
+    await app.getAsync("syncSubmit()");
+    app.els["sync-code"].value = "123456";
+    await app.getAsync("syncSubmit()");
+    assert.strictEqual(app.get("syncLoad()?.userId"), "22222222-2222-4222-8222-222222222222");
+  });
+
 
   test("no sign_in on a bad code, a resend, a cross-tab sign-in or a failed session write", async () => {
     const app = await mount({ signedIn: false });

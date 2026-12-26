@@ -4,10 +4,10 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -20639,7 +20639,7 @@ function syncStatus(kind) {
-   syncPaint();
+@@ -22716,7 +22716,7 @@
+   if (msg?.scope) return syncFeedbackFits(msg.scope, sc);
+   return !msg || msg.signedIn == null || msg.signedIn === !!sc;
  }
- const syncMsgFits = (msg, sc) => !msg || msg.signedIn == null || msg.signedIn === !!sc;
 -const syncSavedCount = sc => Object.keys(sc.base || {}).length;
 +const syncSavedCount = sc => Object.keys(sc.base || {}).length + 1;
  function syncLiveMessage(sc) {

@@ -1,0 +1,14 @@
+# kills: an empty edit removes the visitor and an empty saved row rejoins explicitly with its version
+# suite: node --test --test-name-pattern=an.empty.edit.removes.the.visitor.and.an.empty.saved.row.rejoins.explicitly.with.its.version tests/note-dots-waitlist.test.js
+diff --git a/dots/waitlist.js b/dots/waitlist.js
+--- a/dots/waitlist.js
++++ b/dots/waitlist.js
+@@ -72,7 +72,7 @@ function mountWaitlist({window, document, account}) {
+     element("account-status").textContent = signedIn ? text("signed_in", displayedEmail) : "";
+     element("clear-choices-note").hidden = !(editing && draft.length === 0);
+     join.textContent = text(editing ? "save" : active ? "modify" : "join");
+-    join.disabled = !!blocked || !!busy || (editing ? sameSizes(draft, confirmed.sizes) : !active && !draft.length);
++    join.disabled = !!blocked || !!busy || (editing ? !draft.length || sameSizes(draft, confirmed.sizes) : !active && !draft.length);
+     cancel.hidden = !editing;
+     cancel.disabled = busy === "save";
+     retry.hidden = blocked !== "unavailable" && blocked !== "read";

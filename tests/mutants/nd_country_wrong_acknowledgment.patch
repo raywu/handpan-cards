@@ -1,0 +1,9 @@
+# kills: Country acknowledgment must match the submitted code before showing success
+# suite: node --test --test-name-pattern=Country.acknowledgment.must.match.the.submitted.code.before.showing.success tests/note-dots-waitlist.test.js
+diff --git a/src/note-dots/waitlist-country.js b/src/note-dots/waitlist-country.js
+--- a/src/note-dots/waitlist-country.js
++++ b/src/note-dots/waitlist-country.js
+@@ -360,3 +360,2 @@
+         && result.row.consentRevision === request.consentRevision
+-        && result.row.countryCode === request.countryCode
+         && result.row.countryDisclosureRevision === request.countryDisclosureRevision

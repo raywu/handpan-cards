@@ -1,0 +1,14 @@
+# kills: RomanianHijaz21Test.test_translations_preserve_b_major_and_top_shell_starter_guidance
+# suite: python3 -m unittest tests.test_romanian_hijaz_21.RomanianHijaz21Test.test_translations_preserve_b_major_and_top_shell_starter_guidance
+diff --git a/fr/scales/e-romanian-hijaz-21/index.html b/fr/scales/e-romanian-hijaz-21/index.html
+--- a/fr/scales/e-romanian-hijaz-21/index.html
++++ b/fr/scales/e-romanian-hijaz-21/index.html
+@@ -98,7 +98,7 @@ section.related h2,section.group h2{color:var(--fg);font-size:20px;margin:0 0 4p
+ </section>
+ <section class="scale" id="e-romanian-hijaz-21">
+ <h2>E Romanian Hijaz 21</h2><p class="muted">E3 ding, A3 B3 C4 D#4 E4 F#4 G4 A4 B4 C5 D#5 E5. Coque inférieure : B2 C3 F#3 G3 F#5 G5 A5 B5</p>
+-<p>Suite d’accords pour commencer : <b>Em, Am, B</b> (i, iv, V). Joue seulement les notes de la face supérieure. Joue lentement et laisse résonner chaque accord avant de passer au suivant.</p>
++<p>Suite d’accords pour commencer : <b>Em, Am, B</b> (i, iv, V). Joue lentement et laisse résonner chaque accord avant de passer au suivant.</p>
+ <div class="prog" role="radiogroup" aria-label="Accords de la suite">
+ <input type="radio" name="step" id="p1" checked aria-label="Accord 1 sur 3 : Em">
+ <input type="radio" name="step" id="p2" aria-label="Accord 2 sur 3 : Am">

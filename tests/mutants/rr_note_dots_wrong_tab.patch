@@ -1,0 +1,14 @@
+# kills: RR: panelStops lists the Resources group in visual order in single column and both grid modes
+# suite: node --test --test-name-pattern ^RR:.panelStops.lists.the.Resources.group tests/app.test.js
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -21219,7 +21219,7 @@ function panelStops() {
+   const res = [...settingsPanel.querySelectorAll('#settings-panel a.mode[id^="res-"]:not(#res-note-dots), #about-open')];
+   const lang = document.getElementById("lang-select");
+   return [settingsTrigger, syncEl("sync-open"), document.getElementById("deck-add"),
+-          document.getElementById("res-note-dots"), document.getElementById("modeA"), document.getElementById("modeB"),
++          document.getElementById("modeA"), document.getElementById("res-note-dots"), document.getElementById("modeB"),
+           document.getElementById("tier-basic"), document.getElementById("tier-intermediate"),
+           document.getElementById("tier-advanced"), document.getElementById("seq-source-link"), pitchColorToggle,
+           ...scales, ...prints, ...res, ftueReplay, lang, document.getElementById("menu-support")]

@@ -1,0 +1,14 @@
+# kills: Practice sign-out timeout prompts a retry and preserves the session
+# suite: node --test --test-name-pattern=Practice.sign-out.timeout.prompts.a.retry tests/app.test.js
+# Retain the lock and state outcome while dropping feedback for a timed-out sign-out.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -23163,7 +23163,6 @@
+     syncPaint();
+   }
+   if (!await syncDrop("sync.signedOutDone", scope)) {
+-    if (syncFeedbackFits(scope, syncLoad())) syncSay("sync.signOutRetry", undefined, undefined, scope);
+     return;
+   }
+   const sc = scope.sidecar;

@@ -1,0 +1,15 @@
+# kills: ND-ACCOUNT-FRESH-ACK initializes only on explicit send and never sends a retired action
+# suite: node --test --test-name-pattern ND-ACCOUNT-FRESH-ACK tests/sync.test.js
+# Refs TRI-122.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -23309,7 +23309,7 @@ async function noteDotsSession() {
+   if (!current()) return { kind: "stale" };
+   const sidecar = syncSidecar();
+   if (eligible === "unavailable" || !sidecar) return { kind: "unavailable" };
+-  if (sidecar.raw === null) return { kind: "signed-out" };
++  if (sidecar.raw === null) { await initializeSavedCollection(); return { kind: "signed-out" }; }
+   if (sidecar.sidecar?.refreshing || sidecar.sidecar?.deleting) {
+     await syncRecoverRetired();
+     if (noteDotsLive && syncSidecar()?.raw === null) return { kind: "signed-out" };

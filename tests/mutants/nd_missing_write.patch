@@ -1,0 +1,18 @@
+# kills: an absent or uncertain write response cannot show joined and offers a focused retry
+# suite: node --test --test-name-pattern=an.absent.or.uncertain.write.response.cannot.show.joined.and.offers.a.focused.retry tests/note-dots-waitlist.test.js
+diff --git a/dots/waitlist.js b/dots/waitlist.js
+--- a/dots/waitlist.js
++++ b/dots/waitlist.js
+@@ -238,6 +238,12 @@ function mountWaitlist({window, document, account}) {
+     const result = await invoke(() => account.saveEnrollment(accountScope, request, current));
+     if (!current()) return;
+     busy = "";
++    if (!result) {
++      showRow({sizes:request.sizes,version:(request.expectedVersion ?? 0) + 1,consentRevision:request.consentRevision});
++      render();
++      choiceStatus.focus();
++      return;
++    }
+     if (result?.kind === "saved" && validRow(result.row)
+         && result.row.consentRevision === request.consentRevision
+         && result.row.version === (request.expectedVersion ?? 0) + 1
