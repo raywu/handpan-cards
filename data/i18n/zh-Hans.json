@@ -93,6 +93,7 @@
   "panel.res_101.aria": "手碟入门",
   "panel.about": "关于",
   "panel.explore": "探索音阶",
+  "share.invalidReadable": "无法打开分享的音阶。请检查链接。",
   "share.copied": "已复制链接",
   "share.shared": "已分享链接",
   "share.select": "请选择链接并复制",

@@ -4,7 +4,7 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -11796,7 +11796,7 @@ function customScaleGuideEntry(url) {
+@@ -13177,7 +13177,7 @@ function customScaleGuideEntry(url) {
    const languages = url.searchParams.getAll("lang");
    const [lang] = languages;
    const supportedRoute = url.pathname === "/" && (url.hash === "#add" || /^#s=.+/.test(url.hash));
@@ -12,4 +12,4 @@ diff --git a/index.html b/index.html
 +  return { lang: null };
  }
  // Practice history preserves the search string while changing the scale hash.
- const ftueEntryHash = location.hash;
+ // A readable description has no checksum. Admit it only if Standard reproduces

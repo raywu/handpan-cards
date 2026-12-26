@@ -1,0 +1,14 @@
+# kills: RPL-U3 early classification preserves path, locale, state and warning priority
+# suite: node --test --test-name-pattern ^RPL-U3. tests/app.test.js
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -13240,7 +13240,7 @@ function normalizeReadableRoute(initial = false) {
+ }
+
+ const originalEntryHash = location.hash;
+-if (originalEntryHash.startsWith(PLAY_PREFIX)) normalizeReadableRoute(true);
++if (false) normalizeReadableRoute(true);
+ const ftueEntryHash = location.hash;
+ const entryUrl = new URL(location.href);
+ const customGuideEntry = customScaleGuideEntry(entryUrl);
