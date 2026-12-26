@@ -3,12 +3,12 @@
 diff --git a/de/dots/waitlist/index.html b/de/dots/waitlist/index.html
 --- a/de/dots/waitlist/index.html
 +++ b/de/dots/waitlist/index.html
-@@ -27,7 +27,7 @@
+@@ -6437,7 +6437,7 @@ noteDotsAccountBoot();
      <fieldset>
        <legend id="choice-legend">Wähle einen oder beide Bögen</legend>
        <div class="inline-sheet">
 -        <a class="sheet-image-link" aria-label="Details zu Compact 24 Note Dots ansehen" href="/de/dots/compact-24/"><img src="/dots/assets/compact-24.webp" width="49" height="56" alt=""></a>
 +        <a class="sheet-image-link" aria-label="Details zu Compact 24 Note Dots ansehen" href="/dots/compact-24/"><img src="/dots/assets/compact-24.webp" width="49" height="56" alt=""></a>
-         <label><span><strong>Compact 24</strong><small>Für Akkorde und ausgewählte Noten auf einer Handpan.</small></span><input type="checkbox" name="size" value="compact-24" disabled></label>
+         <label><span><strong>Compact 24</strong><small>Für Akkorde und einzelne Töne auf einer Handpan.</small></span><input type="checkbox" name="size" value="compact-24" disabled></label>
        </div>
        <div class="inline-sheet">
