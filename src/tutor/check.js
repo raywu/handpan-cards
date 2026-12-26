@@ -115,7 +115,7 @@ TUTOR.check = (function () {
   }
 
   function claimed(rest) {
-    var words = rest.split(/\s+/).filter(Boolean).slice(0, 6).join(" ");
+    var words = rest.split(/\s+/).filter(function (w) { return /[A-Za-z0-9]/.test(w); }).slice(0, 6).join(" ");
     var m = INTERVAL_RE.exec(words);
     if (!m) {
       var short = SHORT_RE.exec(words);
