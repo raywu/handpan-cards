@@ -10,7 +10,7 @@ const {assertNoUncaught, findBrowser, launch} = require("./helpers/cdp.js");
 const root = path.join(__dirname, "..");
 const compact = 'input[name="size"][value="compact-24"]';
 const large = 'input[name="size"][value="large-72"]';
-const consentRevision = "note-dots-v5";
+const consentRevision = "note-dots-v6";
 const statuses = [
   ["", "You've joined the waitlist for Compact 24.", "You're no longer on the waitlist."],
   ["de", "Du stehst auf der Warteliste für Compact 24.", "Du stehst nicht mehr auf der Warteliste."],
@@ -23,17 +23,17 @@ const statuses = [
 ];
 
 function fakeAccount(config) {
-  const revision = "note-dots-v5";
+  const revision = "note-dots-v6";
   const countryRevision = "note-dots-country-v1";
   const scope = {};
   const savedKey = "e2e-note-dots-row-" + config.fixture;
-  const signedIn = config.mode !== "signed-out" && config.mode !== "delay-verify";
+  const signedIn = config.mode !== "signed-out" && config.mode !== "restore-out" && config.mode !== "delay-verify";
   let row = JSON.parse(sessionStorage.getItem(savedKey)) ??
-    (config.mode === "no-row" || !signedIn ? null : {sizes: ["compact-24"], version: 1, consentRevision: revision, countryCode: "CA", countryDisclosureRevision: countryRevision});
+    (config.mode === "no-row" || config.mode === "held-no-row" || !signedIn ? null : {sizes: ["compact-24"], version: 1, consentRevision: revision, countryCode: "CA", countryDisclosureRevision: countryRevision});
   let active = signedIn;
   let verifyCurrent;
   const state = {
-    calls: [], pageShow: null, resumeVerification: null, nextSave: null,
+    calls: [], details: [], pageShow: null, resumeVerification: null, nextSave: null,
     checkedAfterRestore: null,
   };
   window.noteDotsBrowserTest = state;
@@ -43,8 +43,9 @@ function fakeAccount(config) {
       state.calls.push("session");
       return active ? {kind: "ready", email: "visitor@example.test", scope} : {kind: "signed-out"};
     },
-    async sendCode() { state.calls.push("send"); return {kind: "sent"}; },
+    async sendCode(email) { state.details.push(["send",email]); state.calls.push("send"); return {kind: "sent"}; },
     async verifyCode(email, code, current) {
+      state.details.push(["verify",email,code]);
       state.calls.push("verify");
       if (config.mode === "delay-verify") {
         verifyCurrent = current;
@@ -58,10 +59,12 @@ function fakeAccount(config) {
     async readEnrollment(currentScope) {
       if (scope !== currentScope) throw new Error("wrong Account scope");
       state.calls.push("read");
+      if (config.mode === "held-no-row") await new Promise(resolve => { state.releaseRead = resolve; });
       return {kind: "ready", row, consentRevision: revision, countryDisclosureRevision: countryRevision, open: true};
     },
     async saveEnrollment(currentScope, request) {
       if (scope !== currentScope) throw new Error("wrong Account scope");
+      state.details.push(["save",request]);
       state.calls.push([request.action, request.sizes, request.expectedVersion]);
       if (state.nextSave) {
         const result = state.nextSave;
@@ -113,6 +116,9 @@ if (!findBrowser()) {
         if (url.searchParams.get("mode") === "old-controller") {
           body = body.replace(countryScript, '<script defer src="/dots/waitlist.js"></script>');
         }
+      }
+      if (["restore-out", "held-no-row"].includes(url.searchParams.get("mode"))) {
+        response.setHeader("Content-Security-Policy", "default-src 'self' 'unsafe-inline' data:");
       }
       response.writeHead(200, {"Content-Type": type}).end(body);
     });
@@ -170,6 +176,7 @@ if (!findBrowser()) {
   }
 
   async function send() {
+    if (!await value("#opt-in", ".checked")) await click("#opt-in");
     await type("#inline-email", "visitor@example.test");
     await click("#inline-submit");
     await wait("document.activeElement === document.querySelector('#inline-code')", "verification input focus");
@@ -327,9 +334,31 @@ if (!findBrowser()) {
       assert.equal(await value(compact, ".checked"), false);
       await click(compact);
       await chooseCountry("CA");
+      await click("#opt-in");
       await click("#join");
       await status(enrolled);
       assert.deepEqual(await reads(), ["session", "read", ["join", ["compact-24"], 2]]);
+    });
+  }
+
+  for (const [width, locale] of [[320, ""], [375, "de"], [390, "fr"], [1440, ""]]) {
+    test("waitlist explains the cleared consent box after an email edit at " + width + " CSS px " + (locale || "en"), async () => {
+      await open({width, locale, mode: "signed-out", size: "compact-24"});
+      await chooseCountry("CA");
+      await type("#inline-email", "visitor@example.test");
+      await click("#opt-in");
+      assert.equal(await value("#opt-in", ".checked"), true);
+      assert.equal(await value("#opt-reset", ".hidden"), true);
+      await type("#inline-email", "other@example.test");
+      assert.equal(await value("#opt-in", ".checked"), false);
+      assert.equal(await value("#inline-submit", ".disabled"), true);
+      assert.equal(await value("#opt-reset", ".hidden"), false);
+      assert.notEqual(await value("#opt-reset", ".textContent.trim()"), "");
+      assert.equal(await value("#opt-reset", ".parentElement.getAttribute('role')"), "status");
+      assert.equal(await browser.eval("return document.documentElement.scrollWidth <= document.documentElement.clientWidth"), true);
+      assert.equal(await browser.eval("const r = document.querySelector('#opt-reset').getBoundingClientRect(); return r.right <= document.documentElement.clientWidth && r.left >= 0"), true);
+      await click("#opt-in");
+      assert.equal(await value("#opt-reset", ".hidden"), true);
     });
   }
 
@@ -372,7 +401,8 @@ if (!findBrowser()) {
   test("waitlist stale consent disables actions and moves focus to disclosure", async () => {
     await open({mode: "no-row", size: "compact-24"});
     await chooseCountry("CA");
-    await browser.eval(`noteDotsBrowserTest.nextSave = {kind:"stale-consent", consentRevision:"note-dots-v6"};`);
+    await click("#opt-in");
+    await browser.eval(`noteDotsBrowserTest.nextSave = {kind:"stale-consent", consentRevision:"note-dots-v7"};`);
     await click("#join");
     await status("The waitlist terms changed. Reload this page to review them.");
     assert.equal(await isFocused("#waitlist-disclosure"), true);
@@ -426,5 +456,90 @@ if (!findBrowser()) {
     assert.equal(await value("#inline-code-step", ".hidden"), true);
     assert.equal(await value("#account-status", ".textContent"), "");
     assert.deepEqual(await reads(), ["session", "send", "verify", "session"]);
+  });
+
+  test("waitlist restored checkbox requires fresh activation", async () => {
+    const {join} = require("./fixtures/note-dots-opt-in.json").requests;
+    const email = "visitor@example.test";
+    const failures = [];
+    for (const mode of ["restore-out", "held-no-row"]) {
+      const out = mode === "restore-out";
+      const button = out ? "#inline-submit" : "#join";
+      const startup = out ? ["session"] : ["session","read"];
+      for (const probe of ["country", "direct", "synthetic", "country-choice-form", "inline-sign-in"]) {
+        await open({mode, width:380, size:"compact-24"});
+        if (!out) {
+          await wait("typeof noteDotsBrowserTest.releaseRead === 'function'", "pending account lookup");
+          await browser.eval("noteDotsBrowserTest.releaseRead()");
+        }
+        await wait(`(() => {
+          const opt = document.querySelector('#opt-in');
+          opt.scrollIntoView({block:"center", behavior:"instant"});
+          const r = opt.getBoundingClientRect();
+          return !opt.disabled && r.width > 0 && r.height > 0 && getComputedStyle(opt).visibility === "visible"
+            && document.elementFromPoint(r.x + r.width/2, r.y + r.height/2) === opt;
+        })()`, "visible, enabled signup checkbox");
+        assert.equal(await value(compact, ".checked"), true);
+        if (out) await type("#inline-email", email);
+        if (probe === "country") await browser.eval("document.querySelector('#opt-in').checked = true");
+        await chooseCountry("CA");
+        if (probe === "country-choice-form" || probe === "inline-sign-in") {
+          await click("label.opt span");
+          assert.equal(await value(button, ".disabled"), false);
+        }
+        // Inject the restored property and force submission in the same task as reset.
+        const before = await browser.eval(`
+          const opt = document.querySelector("#opt-in");
+          const button = document.querySelector("${button}");
+          const probe = "${probe}";
+          if (probe === "direct" || probe === "synthetic") opt.checked = true;
+          if (probe === "synthetic") opt.dispatchEvent(new Event("change", {bubbles:true}));
+          if (probe === "country-choice-form" || probe === "inline-sign-in") {
+            document.getElementById(probe).reset();
+            document.querySelector('${compact}').checked = true;
+            document.querySelector("#waitlist-country").value = "CA";
+            document.querySelector("#inline-email").value = "${email}";
+          }
+          const state = {disabled:button.disabled, checked:opt.checked};
+          button.disabled = false;
+          button.form.dispatchEvent(new Event("submit", {bubbles:true, cancelable:true}));
+          return state;
+        `);
+        await browser.settle();
+        try {
+          if (probe !== "direct") assert.deepEqual(before, {disabled:true, checked:false});
+          assert.deepEqual(await reads(), startup);
+          assert.equal(await value("#opt-in", ".checked"), false);
+          assert.equal(await value(button, ".disabled"), true);
+        } catch (error) {
+          failures.push([mode, probe, await reads(), error.stack]);
+          continue;
+        }
+        if (out) await click("label.opt span");
+        else {
+          await browser.eval("document.querySelector('#opt-in').focus()");
+          assert.ok(await isFocused("#opt-in"));
+          const space = {key: " ", code: "Space", windowsVirtualKeyCode: 32};
+          await browser.send("Input.dispatchKeyEvent", {type: "rawKeyDown", ...space});
+          await browser.send("Input.dispatchKeyEvent", {type: "char", text: " ", unmodifiedText: " ", ...space});
+          await browser.send("Input.dispatchKeyEvent", {type: "keyUp", ...space});
+        }
+        assert.equal(await value("#opt-in", ".checked"), true, mode + " " + probe + " activation");
+        assert.equal(await value(button, ".disabled"), false);
+        await click(button);
+        if (out) {
+          await wait("document.activeElement === document.querySelector('#inline-code')", "verification focus");
+          await type("#inline-code", "123456");
+          await click(button);
+        }
+        await status(statuses[0][1]);
+        assert.equal(await value("#choice-status", ".getClientRects().length > 0"), true);
+        assert.equal(await value("#opt-in", ".checked"), false);
+        assert.deepEqual(await reads(), [...startup, ...(out ? ["send","verify","read"] : []), ["join",join.sizes,null]]);
+        assert.deepEqual(await browser.eval("return noteDotsBrowserTest.details"),
+          [...(out ? [["send",email],["verify",email,"123456"]] : []), ["save",join]]);
+      }
+    }
+    assert.deepEqual(failures, []);
   });
 }

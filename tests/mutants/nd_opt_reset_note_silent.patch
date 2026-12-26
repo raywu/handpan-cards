@@ -1,0 +1,10 @@
+# kills: ND-OPT-RESET explains why an email edit clears the consent tick
+# suite: node --test --test-name-pattern=^ND-OPT-RESET.explains tests/note-dots-waitlist.test.js
+diff --git a/src/note-dots/waitlist-country.js b/src/note-dots/waitlist-country.js
+--- a/src/note-dots/waitlist-country.js
++++ b/src/note-dots/waitlist-country.js
+@@ -693,3 +693,3 @@
+       resetSignup();
+-      explainOptReset(!permission);
++      explainOptReset(false);
+     }

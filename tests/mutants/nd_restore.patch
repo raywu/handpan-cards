@@ -1,0 +1,10 @@
+# kills: ND-RESTORE refuses restored checkbox state before either signup path
+# suite: node --test --test-name-pattern=ND-RESTORE.refuses.restored.checkbox.state.before.either.signup.path tests/note-dots-waitlist.test.js
+diff --git a/src/note-dots/waitlist-country.js b/src/note-dots/waitlist-country.js
+--- a/src/note-dots/waitlist-country.js
++++ b/src/note-dots/waitlist-country.js
+@@ -652,3 +652,3 @@ function mountWaitlist({window, document, account, analytics}) {
+   opt.addEventListener("change", event => {
+-    if (!event.isTrusted || !opt.checked || opt.disabled || element("opt-row").hidden) return resetSignup();
++    if (!opt.checked || opt.disabled || element("opt-row").hidden) return resetSignup();
+     permission = {expiresAt: Infinity, address: signupAddress()};
