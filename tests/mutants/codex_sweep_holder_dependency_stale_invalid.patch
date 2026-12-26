@@ -1,0 +1,14 @@
+# suite: python3 -m unittest -k test_claim_transitions tests.test_codex_sweep
+# kills: test_claim_transitions
+diff --git a/tools/check_codex_sweep.py b/tools/check_codex_sweep.py
+--- a/tools/check_codex_sweep.py
++++ b/tools/check_codex_sweep.py
+@@ -405,7 +405,7 @@ def lanes_check(s, ledger, sources, records):
+                 require(unresolved)
+             elif kind == "dependency":
+                 require(deps[name])
+-                stale |= not unmet
++                require(unmet)
+             elif kind == "access":
+                 require(any(src["category"] == "access" and src["proof"] == proof for src in rows))
+             elif kind == "denied":
