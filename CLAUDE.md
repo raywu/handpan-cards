@@ -63,6 +63,7 @@ A chord-card system for handpans, two outputs from one data source:
 - **Card copy is English-only** (`tools/validate.py` check 3).
 - **No file-plus-line-number refs** in this file or code comments
   (`tests/test_readme_currency.py`); use symbol anchors.
+- **Tutor pilot page and server function (DEV only).** `tutor.html` is GENERATED from `src/tutor/*`, `src/engine/core.js` and `data/decks.json` by `python3 tools/build_tutor_page.py` (`--check` reports drift; `tests/tutor_page.test.js` fails on it); re-run it after editing any of those, never hand-edit. `tools/publish.sh` copies it and `_routes.json` only when `CF_PAGES_BRANCH` is `dev` and both files exist; neither is ever published on handpantheory.com. `functions/api/tutor/` is the only server code: a Cloudflare Pages Function that Pages compiles from the repo root on every deploy of a branch that contains it, on both projects; it answers 404 unless DEV-only env vars enable it. Never add `wrangler.toml`. `index.html` never depends on either.
 
 ## Release safety
 
