@@ -317,3 +317,37 @@ test("no visible text or literal in src/tutor says 'deck', and '#deck=' routes a
   assert.strictEqual(scanWord('"/#deck=d-kurd-10"'), false);
   assert.strictEqual(scanWord('"/#deck=d-kurd-10 deck"'), true);
 });
+
+/* ---- the message window against the real handler (lane F's fakes) --------- */
+
+test("message window: a 60-message stored transcript becomes a window the real handler accepts", async () => {
+  const fakes = require("./helpers/tutor_fakes.js");
+  const stored = [];
+  for (let i = 0; i < 60; i++) {
+    stored.push(i % 2 === 0
+      ? { role: "user", content: "learner " + i }
+      : { role: "assistant", content: (i === 59 ? "Good. 30. Which note sits above D4?" : "reply " + i + " ") + "x".repeat(3900) });
+  }
+  const windowed = run("TUTOR.check.selectMessages(stored, 'next question')", { stored });
+  assert.ok(windowed.length <= 40);
+  assert.strictEqual(windowed[0].role, "user");
+  assert.strictEqual(windowed.at(-1).content, "next question");
+  assert.ok(windowed.some((m) => m.content.startsWith("Good. 30.")), "the probe-30 reply is inside the window");
+
+  const env = fakes.makeEnv();
+  const original = globalThis.fetch;
+  globalThis.fetch = fakes.makeFetch();
+  try {
+    const onRequest = await fakes.loadHandler();
+    const res = await onRequest({
+      request: fakes.request("POST", "/api/tutor/turn", {
+        token: fakes.TOKEN, body: { scale: "kurd", pending: 30, messages: windowed },
+      }),
+      env,
+    });
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(env.AI.calls.length, 1);
+  } finally {
+    globalThis.fetch = original;
+  }
+});

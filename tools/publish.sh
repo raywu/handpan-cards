@@ -202,3 +202,7 @@ fi
 if [ "${CF_PAGES_BRANCH:-}" = "claude/rc-upgrade" ] && [ -f buy-me-a-coffee-options.html ]; then
   cp buy-me-a-coffee-options.html "$out/buy-me-a-coffee-options.html"
 fi
+if [ "${CF_PAGES_BRANCH:-}" = "dev" ] && [ -f tutor.html ] && [ -f _routes.json ]; then
+  cp tutor.html "$out/tutor.html"
+  cp _routes.json "$out/_routes.json"
+fi
