@@ -1,0 +1,12 @@
+# kills: /me reports remaining, cap 100, the next UTC midnight and the model
+# suite: node --test --test-name-pattern me.+reports.+remaining.+cap.+100.+the.+next.+UTC.+midnight.+and.+the.+model tests/tutor_function.test.js
+# The one cap constant is 99.
+diff --git a/functions/api/tutor/[[path]].js b/functions/api/tutor/[[path]].js
+--- a/functions/api/tutor/[[path]].js
++++ b/functions/api/tutor/[[path]].js
+@@ -1,4 +1,4 @@
+-const CAP = 100;
++const CAP = 99;
+ const DEFAULT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
+ const MAX_MESSAGES = 40;
+ const MAX_USER_BYTES = 2000;

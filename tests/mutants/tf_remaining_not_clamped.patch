@@ -1,0 +1,15 @@
+# kills: after the kill-switch row /me reports remaining 0, never negative, and the next turn is refused
+# suite: node --test --test-name-pattern after.+the.+kill.+switch.+row.+me.+reports.+remaining.+0.+never.+negative.+and.+the.+next.+turn.+is.+refused tests/tutor_function.test.js
+# remaining is reported unclamped, so the kill switch shows a negative number.
+diff --git a/functions/api/tutor/[[path]].js b/functions/api/tutor/[[path]].js
+--- a/functions/api/tutor/[[path]].js
++++ b/functions/api/tutor/[[path]].js
+@@ -88,7 +88,7 @@ async function onMe(request, env) {
+   }
+   const used = row ? row.n : 0;
+   return reply(200, {
+-    remaining: Math.max(0, CAP - used),
++    remaining: CAP - used,
+     cap: CAP,
+     resetsAt: nextMidnight(now),
+     model: env.TUTOR_MODEL || DEFAULT_MODEL,

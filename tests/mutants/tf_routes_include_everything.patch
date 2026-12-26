@@ -1,0 +1,9 @@
+# kills: _routes.json routes only /api/tutor and keeps the probe path static
+# suite: node --test --test-name-pattern routes.+json.+routes.+only.+api.+tutor.+and.+keeps.+the.+probe.+path.+static tests/tutor_function.test.js
+# The routes file sends every path to the function.
+diff --git a/_routes.json b/_routes.json
+--- a/_routes.json
++++ b/_routes.json
+@@ -1 +1 @@
+-{"version":1,"include":["/api/tutor","/api/tutor/*"],"exclude":["/api/tutor/routes-probe"]}
++{"version":1,"include":["/*"],"exclude":["/api/tutor/routes-probe"]}

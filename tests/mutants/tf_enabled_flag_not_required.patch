@@ -1,0 +1,15 @@
+# kills: each missing piece of the env keeps the function inert, and only AI is not enough
+# suite: node --test --test-name-pattern each.+missing.+piece.+of.+the.+env.+keeps.+the.+function.+inert.+and.+only.+AI.+is.+not.+enough tests/tutor_function.test.js
+# The TUTOR_ENABLED switch is no longer required.
+diff --git a/functions/api/tutor/[[path]].js b/functions/api/tutor/[[path]].js
+--- a/functions/api/tutor/[[path]].js
++++ b/functions/api/tutor/[[path]].js
+@@ -168,7 +168,7 @@ async function onTurn(request, env) {
+ const ROUTES = { "/api/tutor/me": ["GET", onMe], "/api/tutor/turn": ["POST", onTurn] };
+ 
+ export async function onRequest({ request, env }) {
+-  const live = env && env.TUTOR_ENABLED === "1" && env.AI && env.TUTOR_DB && env.TUTOR_OWNER_ID &&
++  const live = env && env.AI && env.TUTOR_DB && env.TUTOR_OWNER_ID &&
+     env.TUTOR_SUPABASE_URL && env.TUTOR_SUPABASE_KEY;
+   if (!live) return reply(404);
+   const route = ROUTES[new URL(request.url).pathname];

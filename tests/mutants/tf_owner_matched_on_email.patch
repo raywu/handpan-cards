@@ -1,0 +1,15 @@
+# kills: the owner is matched on the Supabase user id, never the email
+# suite: node --test --test-name-pattern the.+owner.+is.+matched.+on.+the.+Supabase.+user.+id.+never.+the.+email tests/tutor_function.test.js
+# The owner is matched on the email field.
+diff --git a/functions/api/tutor/[[path]].js b/functions/api/tutor/[[path]].js
+--- a/functions/api/tutor/[[path]].js
++++ b/functions/api/tutor/[[path]].js
+@@ -73,7 +73,7 @@ async function ownerGate(request, env) {
+   } catch (error) {
+     return reply(503, { error: "signin" });
+   }
+-  return user && user.id === env.TUTOR_OWNER_ID ? null : reply(403);
++  return user && user.email === env.TUTOR_OWNER_ID ? null : reply(403);
+ }
+ 
+ async function onMe(request, env) {

@@ -337,6 +337,13 @@ test("a 600-character CJK message is estimated by its UTF-8 bytes and old messag
   assert.strictEqual(sent[1].role, "user", "the window starts on a learner message");
 });
 
+test("a window that is one assistant question and the learner's answer is sent whole", async () => {
+  const env = makeEnv();
+  const messages = [msg("assistant", "2. Which note is the root?"), msg("user", "D4")];
+  await call(turn(good({ pending: 2, messages })), env);
+  assert.deepStrictEqual(env.AI.calls[0].input.messages.slice(1), messages);
+});
+
 test("an English window under the estimate is sent whole", async () => {
   const env = makeEnv();
   await call(turn(good({ messages: alternating(39), pending: 2 })), env);

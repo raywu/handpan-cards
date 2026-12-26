@@ -1,0 +1,15 @@
+# kills: body limits that are allowed: 40 messages, a 4,000-byte assistant message, a 600-character CJK message
+# suite: node --test --test-name-pattern body.+limits.+that.+are.+allowed.+40.+messages.+a.+4.+000.+byte.+assistant.+message.+a.+600.+character.+CJK.+message tests/tutor_function.test.js
+# The learner byte limit also applies to assistant messages.
+diff --git a/functions/api/tutor/[[path]].js b/functions/api/tutor/[[path]].js
+--- a/functions/api/tutor/[[path]].js
++++ b/functions/api/tutor/[[path]].js
+@@ -104,7 +104,7 @@ function validBody(body) {
+     if (!m || typeof m.content !== "string") return false;
+     if (m.role !== "user" && m.role !== "assistant") return false;
+     if (i > 0 && list[i - 1].role === m.role) return false;
+-    return bytes(m.content) <= (m.role === "user" ? MAX_USER_BYTES : MAX_ASSISTANT_BYTES);
++    return bytes(m.content) <= (MAX_USER_BYTES);
+   }) && list[list.length - 1].role === "user";
+ }
+ 

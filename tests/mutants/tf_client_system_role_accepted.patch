@@ -1,0 +1,15 @@
+# kills: body limits: 41 messages, long messages, bad roles, bad pending and a non-user last message are 400
+# suite: node --test --test-name-pattern body.+limits.+41.+messages.+long.+messages.+bad.+roles.+bad.+pending.+and.+a.+non.+user.+last.+message.+are.+400 tests/tutor_function.test.js
+# A client system role is accepted.
+diff --git a/functions/api/tutor/[[path]].js b/functions/api/tutor/[[path]].js
+--- a/functions/api/tutor/[[path]].js
++++ b/functions/api/tutor/[[path]].js
+@@ -102,7 +102,7 @@ function validBody(body) {
+   if (!Array.isArray(list) || list.length < 1 || list.length > MAX_MESSAGES) return false;
+   return list.every((m, i) => {
+     if (!m || typeof m.content !== "string") return false;
+-    if (m.role !== "user" && m.role !== "assistant") return false;
++    if (m.role !== "user" && m.role !== "assistant" && m.role !== "system") return false;
+     if (i > 0 && list[i - 1].role === m.role) return false;
+     return bytes(m.content) <= (m.role === "user" ? MAX_USER_BYTES : MAX_ASSISTANT_BYTES);
+   }) && list[list.length - 1].role === "user";
