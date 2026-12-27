@@ -101,7 +101,7 @@ function harness(options = {}) {
   const document = {documentElement:{lang:"en"}, getElementById: id => elements[id] ?? null};
   mountWaitlist({window, document, account, analytics: options.analytics});
   return {
-    calls, box: boxes, at: id => elements[id], focus: () => focused,
+    calls, box: boxes, at: id => elements[id], setLang: lang => { document.documentElement.lang = lang; }, focus: () => focused,
     sizes: () => boxes.filter(box => box.checked).map(box => box.value),
     async select(index, checked) {
       boxes[index].checked = checked;
@@ -1331,4 +1331,34 @@ test("ND-OPT-RESET hides the explanation when the form resets", async () => {
   await page.event("pagehide");
   assert.equal(page.at("opt-reset").hidden, true);
   assert.equal(page.at("opt-reset").textContent, "");
+});
+
+test("ND-TRANSLATED rewriting the page language after the tick keeps consent and sends the served locale once", async () => {
+  const page = countryHarness({query:"?size=compact-24"});
+  await settle();
+  await chooseCountry(page, "CA");
+  page.at("inline-email").value = email;
+  await page.at("inline-email").dispatch("input");
+  await agree(page);
+  page.setLang("de");
+  await page.send();
+  assert.equal(page.at("opt-in").checked, true);
+  assert.equal(page.calls.filter(([name])=>name==="send").length, 1);
+  await page.verify();
+  assert.equal(page.saveCalls()[0][1].locale, "en");
+});
+
+test("ND-TRANSLATED consent still fails when the email changes after the language is rewritten", async () => {
+  const page = countryHarness({query:"?size=compact-24"});
+  await settle();
+  await chooseCountry(page, "CA");
+  page.at("inline-email").value = email;
+  await page.at("inline-email").dispatch("input");
+  await agree(page);
+  page.setLang("de");
+  page.at("inline-email").value = "other@example.com";
+  await page.at("inline-email").dispatch("input");
+  assert.equal(page.at("opt-in").checked, false);
+  await page.send();
+  assert.equal(page.calls.filter(([name])=>name==="send").length, 0);
 });

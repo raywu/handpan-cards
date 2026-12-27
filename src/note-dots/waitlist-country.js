@@ -88,7 +88,7 @@ function mountWaitlist({window, document, account, analytics}) {
 
   function agreed(proof = permission) {
     return !!proof && proof === permission && opt.checked && !managing && !confirmed?.sizes.length &&
-      present && !blocked && document.documentElement.lang === locale &&
+      present && !blocked && proof.locale === locale &&
       (!proof.address || proof.address === signupAddress()) &&
       choices.dataset.consentRevision === currentRevision && displayedRevision === currentRevision &&
       choices.dataset.countryDisclosureRevision === countryRevision && Date.now() < proof.expiresAt;
@@ -524,7 +524,7 @@ function mountWaitlist({window, document, account, analytics}) {
   function validIntent(intent) {
     return intent.managing === managing && (managing || (agreed(intent.proof) &&
       signupAddress() === intent.email.toLowerCase() &&
-      intent.locale === document.documentElement.lang && intent.revision === choices.dataset.consentRevision &&
+      intent.locale === locale && intent.revision === choices.dataset.consentRevision &&
       intent.countryRevision === choices.dataset.countryDisclosureRevision &&
       intent.country === country.value && sameSizes(intent.sizes, selected())));
   }
@@ -667,7 +667,7 @@ function mountWaitlist({window, document, account, analytics}) {
   });
   opt.addEventListener("change", event => {
     if (!event.isTrusted || !opt.checked || opt.disabled || element("opt-row").hidden) return resetSignup();
-    permission = {expiresAt: Infinity, address: signupAddress()};
+    permission = {expiresAt: Infinity, address: signupAddress(), locale};
     explainOptReset(false);
     pendingJoin = undefined;
     if (busy === "send" || challenge) return retireCode("selection_changed");
