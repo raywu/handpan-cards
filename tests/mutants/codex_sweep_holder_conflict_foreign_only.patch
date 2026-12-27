@@ -1,0 +1,14 @@
+# suite: python3 -m unittest -k test_claim_transitions tests.test_codex_sweep
+# kills: test_claim_transitions
+diff --git a/tools/check_codex_sweep.py b/tools/check_codex_sweep.py
+--- a/tools/check_codex_sweep.py
++++ b/tools/check_codex_sweep.py
+@@ -489,7 +489,7 @@ def conflict(q, records, lanes, me):
+     action = q["action"]
+     if key(action) in records:
+         return True
+-    rows = claims(lanes, records)
++    rows = [r for r in claims(lanes, records) if r[0] not in {lane["dispatch"]["key"] for lane in lanes if lane["dispatch"]}]
+     if any(holder(rows, k, q[k], me) == "live" for k in ("lease", "capacity")):
+         return True
+     for rec in records.values():

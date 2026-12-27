@@ -1,0 +1,14 @@
+# suite: python3 -m unittest -k test_redaction_stop tests.test_codex_sweep
+# kills: test_redaction_stop
+diff --git a/tools/check_codex_stop.py b/tools/check_codex_stop.py
+--- a/tools/check_codex_stop.py
++++ b/tools/check_codex_stop.py
+@@ -45,7 +45,7 @@
+     event = sweep.decode(sys.stdin.buffer.read(sweep.LIMIT + 1))
+     sweep.validate(event, "event", defs)
+     thread, turn = os.environ["CODEX_THREAD_ID"], os.environ["CODEX_TURN_ID"]
+-    if event["stop_hook_active"] or (thread, turn) != (event["session_id"], event["turn_id"]):
++    if (thread, turn) != (event["session_id"], event["turn_id"]):
+         return {}
+     root = Path(__file__).resolve().parents[1]
+     if not in_scope(root):
