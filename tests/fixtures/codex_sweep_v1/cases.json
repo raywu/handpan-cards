@@ -415,5 +415,166 @@
     ],
     "exit": 0,
     "due": 0
+  },
+  {
+    "name": "unproven_lease",
+    "base": "ready",
+    "edits": [
+      [
+        "@tabs.state",
+        "blocked"
+      ],
+      [
+        "lanes.2.block",
+        {
+          "kind": "lease",
+          "proof": "made/up"
+        }
+      ]
+    ],
+    "exit": 2,
+    "due": null
+  },
+  {
+    "name": "unproven_capacity",
+    "base": "ready",
+    "edits": [
+      [
+        "@tabs.state",
+        "blocked"
+      ],
+      [
+        "lanes.2.block",
+        {
+          "kind": "capacity",
+          "proof": "made/up"
+        }
+      ]
+    ],
+    "exit": 2,
+    "due": null
+  },
+  {
+    "name": "unproven_uncertainty",
+    "base": "ready",
+    "edits": [
+      [
+        "@tabs.state",
+        "blocked"
+      ],
+      [
+        "lanes.2.block",
+        {
+          "kind": "uncertainty",
+          "proof": "made/up"
+        }
+      ]
+    ],
+    "exit": 2,
+    "due": null
+  },
+  {
+    "name": "unproven_failure",
+    "base": "ready",
+    "edits": [
+      [
+        "@tabs.state",
+        "blocked"
+      ],
+      [
+        "lanes.2.block",
+        {
+          "kind": "failure",
+          "proof": "made/up"
+        }
+      ]
+    ],
+    "exit": 2,
+    "due": null
+  },
+  {
+    "name": "held_lease",
+    "base": "ready",
+    "edits": [
+      [
+        "@tabs.state",
+        "blocked"
+      ],
+      [
+        "lanes.2.block",
+        {
+          "kind": "lease",
+          "proof": "made/up"
+        }
+      ],
+      [
+        "lanes.2.lease",
+        "labels"
+      ]
+    ],
+    "exit": 1,
+    "due": 0
+  },
+  {
+    "name": "held_capacity",
+    "base": "ready",
+    "edits": [
+      [
+        "@tabs.state",
+        "blocked"
+      ],
+      [
+        "lanes.2.block",
+        {
+          "kind": "capacity",
+          "proof": "made/up"
+        }
+      ],
+      [
+        "lanes.2.capacity",
+        "labels"
+      ]
+    ],
+    "exit": 1,
+    "due": 0
+  },
+  {
+    "name": "parked_on_host_wait",
+    "base": "ready",
+    "edits": [
+      [
+        "@labels.state",
+        "waiting"
+      ],
+      [
+        "lanes.0.ledger.state",
+        "waiting"
+      ],
+      [
+        "lanes.0.block",
+        null
+      ],
+      [
+        "lanes.0.wait",
+        {
+          "job": "run",
+          "wake": "host",
+          "deadline": "2099-01-01T00:00:00Z"
+        }
+      ],
+      [
+        "afk.state",
+        "on"
+      ],
+      [
+        "sources.1.disposition",
+        "parked"
+      ],
+      [
+        "decisions.1"
+      ]
+    ],
+    "exit": 2,
+    "due": null
   }
 ]
