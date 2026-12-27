@@ -1,0 +1,12 @@
+{
+  "standard": {
+    "title": "Synthetic Standard",
+    "code": "6/(D3)_A3_D4_E4_F4_G4_C5_uF5/Synthetic+Standard/393ec8",
+    "sha256": "46f3378c9f56b849cdd5198c1f4c3fd8ce303a317a793f2611519e83ce90a87f"
+  },
+  "neotone": {
+    "title": "Synthetic Neotone",
+    "code": "7/(G2)_uC3_D3_F3_G3_A3_B3_D4_F4_uG4/Synthetic+Neotone/pair-r50.r53.r55.r57.r59.r62.r65.-.-.b48.-.-.-.-.-.-.-.b67/c026ff",
+    "sha256": "3d3469a30b06d9c3eaa03f99f591d6eb57f59eb126cc547d1e24c6e1e8be3998"
+  }
+}
