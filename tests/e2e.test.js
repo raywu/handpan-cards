@@ -18617,10 +18617,10 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     const { runSharingJourney } = require("./helpers/sharing_journey.js");
     const sealed = JSON.parse(fs.readFileSync(path.join(REPO, "tests/fixtures/tri124_sharing_examples.json"), "utf8"));
     const example = (id) => sealed.examples.find((e) => e.id === id);
-    test("TRI-124 sharing: Practice A \u00b7 Standard saves the sealed link and a cold recipient imports it", async () => {
+    test("TRI-124 sharing: Practice A · Standard saves the sealed link and a cold recipient imports it", async () => {
       await runSharingJourney(b, { origin: new globalThis.URL(URL).origin, example: example("standard") });
     });
-    test("TRI-124 sharing: Practice B \u00b7 Neotone saves the sealed link and a cold recipient imports it", async () => {
+    test("TRI-124 sharing: Practice B · Neotone saves the sealed link and a cold recipient imports it", async () => {
       await runSharingJourney(b, { origin: new globalThis.URL(URL).origin, example: example("neotone") });
     });
   }

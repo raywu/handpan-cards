@@ -1,5 +1,5 @@
-# kills: TRI-124 sharing: the real Save stores the sealed record, name included
-# suite: node --test --test-name-pattern ^TRI-124.sharing: tests/e2e.test.js
+# kills: TRI-124 sharing: Practice A · Standard saves the sealed link and a cold recipient imports it
+# suite: node --test --test-name-pattern ^TRI-124.sharing:.Practice.A...Standard.saves.the.sealed.link.and.a.cold.recipient.imports.it$ tests/e2e.test.js
 # fault: scaleRecord drops options.name, so the saved record loses the scale's name and the sender's stored record differs from the sealed senderRecord.
 diff --git a/index.html b/index.html
 --- a/index.html
