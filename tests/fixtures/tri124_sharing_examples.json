@@ -1,0 +1,460 @@
+{
+  "base": "2da84f7584a60babe564a0a2a4162b7423f40ba1",
+  "engineSha256": "e2d2013ef3b5519c1e0bae34e93499a0ec9cda2457af3143ba431b518784ca7f",
+  "examples": [
+    {
+      "add": [
+        {
+          "click": "#strip-add"
+        },
+        {
+          "click": "#editor-type-standard"
+        },
+        {
+          "click": "#editor-line"
+        },
+        {
+          "text": "(D3) A3 Bb3 C4 D4 E4 F4 G4 A4",
+          "type": "#editor-line"
+        },
+        {
+          "click": "#editor-name"
+        },
+        {
+          "text": "Practice A · Standard",
+          "type": "#editor-name"
+        },
+        {
+          "click": "#editor-save"
+        }
+      ],
+      "chords": 49,
+      "commitOptions": {
+        "guided": {
+          "rim": {
+            "seats": [
+              4,
+              3,
+              5,
+              2,
+              6,
+              1,
+              7,
+              0
+            ],
+            "size": 8
+          }
+        },
+        "mirror": false,
+        "name": "Practice A · Standard",
+        "palette": 0,
+        "parent": null
+      },
+      "fragment": "#s=B/(D3)_A3_Bb3_C4_D4_E4_F4_G4_A4/Practice+A+%C2%B7+Standard/grid-rim-8.4.3.5.2.6.1.7.0/de99a6",
+      "id": "standard",
+      "name": "Practice A · Standard",
+      "recipientRecord": {
+        "o": {
+          "anchor": "one",
+          "guided": {
+            "rim": {
+              "seats": [
+                4,
+                3,
+                5,
+                2,
+                6,
+                1,
+                7,
+                0
+              ],
+              "size": 8
+            }
+          },
+          "mirror": false,
+          "mirrorBottom": false,
+          "name": "Practice A · Standard",
+          "palette": 0,
+          "parent": null
+        },
+        "s": "(D3) A3 Bb3 C4 D4 E4 F4 G4 A4",
+        "v": 9
+      },
+      "recordDelta": null,
+      "seed": {
+        "fields": {
+          "0": [
+            "D",
+            3,
+            50,
+            "ding",
+            null,
+            "Ding"
+          ],
+          "1": [
+            "A",
+            3,
+            57,
+            "rim",
+            270,
+            "1"
+          ],
+          "2": [
+            "Bb",
+            3,
+            58,
+            "rim",
+            225,
+            "2"
+          ],
+          "3": [
+            "C",
+            4,
+            60,
+            "rim",
+            315,
+            "3"
+          ],
+          "4": [
+            "D",
+            4,
+            62,
+            "rim",
+            180,
+            "4"
+          ],
+          "5": [
+            "E",
+            4,
+            64,
+            "rim",
+            0,
+            "5"
+          ],
+          "6": [
+            "F",
+            4,
+            65,
+            "rim",
+            135,
+            "6"
+          ],
+          "7": [
+            "G",
+            4,
+            67,
+            "rim",
+            45,
+            "7"
+          ],
+          "8": [
+            "A",
+            4,
+            69,
+            "rim",
+            90,
+            "8"
+          ]
+        },
+        "options": {
+          "anchor": "one",
+          "guided": {
+            "rim": {
+              "seats": [
+                4,
+                3,
+                5,
+                2,
+                6,
+                1,
+                7,
+                0
+              ],
+              "size": 8
+            }
+          },
+          "mirror": false,
+          "mirrorBottom": false,
+          "name": "Practice A · Standard",
+          "palette": 0,
+          "parent": null
+        }
+      },
+      "senderRecord": {
+        "o": {
+          "anchor": "one",
+          "guided": {
+            "rim": {
+              "seats": [
+                4,
+                3,
+                5,
+                2,
+                6,
+                1,
+                7,
+                0
+              ],
+              "size": 8
+            }
+          },
+          "mirror": false,
+          "mirrorBottom": false,
+          "name": "Practice A · Standard",
+          "palette": 0,
+          "parent": null
+        },
+        "s": "(D3) A3 Bb3 C4 D4 E4 F4 G4 A4",
+        "v": 9
+      }
+    },
+    {
+      "add": [
+        {
+          "click": "#strip-add"
+        },
+        {
+          "click": "#editor-type-neotone"
+        },
+        {
+          "click": "#editor-line"
+        },
+        {
+          "text": "[Bb2] [C3] (D3) A3 Bb3 C4 D4 E4 F4 G4 A4",
+          "type": "#editor-line"
+        },
+        {
+          "click": "#editor-name"
+        },
+        {
+          "text": "Practice B · Neotone",
+          "type": "#editor-name"
+        },
+        {
+          "click": "#editor-save"
+        }
+      ],
+      "chords": 56,
+      "commitOptions": {
+        "name": "Practice B · Neotone",
+        "palette": 0,
+        "profile": {
+          "id": "paired",
+          "map": [
+            "r57",
+            "r58",
+            "r60",
+            "r62",
+            "r64",
+            "r65",
+            "r67",
+            "r69",
+            null,
+            "b46",
+            "b48",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "rev": 3
+        }
+      },
+      "fragment": "#s=A/uBb2_uC3_(D3)_A3_Bb3_C4_D4_E4_F4_G4_A4/Practice+B+%C2%B7+Neotone/pair-r57.r58.r60.r62.r64.r65.r67.r69.-.b46.b48.-.-.-.-.-.-.-/007c6c",
+      "id": "neotone",
+      "name": "Practice B · Neotone",
+      "recipientRecord": {
+        "o": {
+          "name": "Practice B · Neotone",
+          "palette": 0,
+          "parent": null,
+          "profile": {
+            "id": "paired",
+            "map": [
+              "r57",
+              "r58",
+              "r60",
+              "r62",
+              "r64",
+              "r65",
+              "r67",
+              "r69",
+              null,
+              "b46",
+              "b48",
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "rev": 3
+          }
+        },
+        "s": "[Bb2] [C3] (D3) A3 Bb3 C4 D4 E4 F4 G4 A4",
+        "v": 8
+      },
+      "recordDelta": null,
+      "seed": {
+        "fields": {
+          "0": [
+            "D",
+            3,
+            50,
+            "ding",
+            null,
+            "Ding"
+          ],
+          "1": [
+            "A",
+            3,
+            57,
+            "rim",
+            270,
+            "1"
+          ],
+          "2": [
+            "Bb",
+            3,
+            58,
+            "rim",
+            225,
+            "2"
+          ],
+          "3": [
+            "C",
+            4,
+            60,
+            "rim",
+            315,
+            "3"
+          ],
+          "4": [
+            "D",
+            4,
+            62,
+            "rim",
+            180,
+            "4"
+          ],
+          "5": [
+            "E",
+            4,
+            64,
+            "rim",
+            0,
+            "5"
+          ],
+          "6": [
+            "F",
+            4,
+            65,
+            "rim",
+            135,
+            "6"
+          ],
+          "7": [
+            "G",
+            4,
+            67,
+            "rim",
+            45,
+            "7"
+          ],
+          "8": [
+            "A",
+            4,
+            69,
+            "rim",
+            90,
+            "8"
+          ],
+          "101": [
+            "Bb",
+            2,
+            46,
+            "bottom",
+            0,
+            "M1"
+          ],
+          "102": [
+            "C",
+            3,
+            48,
+            "bottom",
+            180,
+            "M2"
+          ]
+        },
+        "options": {
+          "name": "Practice B · Neotone",
+          "palette": 0,
+          "parent": null,
+          "profile": {
+            "id": "paired",
+            "map": [
+              "r57",
+              "r58",
+              "r60",
+              "r62",
+              "r64",
+              "r65",
+              "r67",
+              "r69",
+              null,
+              "b46",
+              "b48",
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "rev": 3
+          }
+        }
+      },
+      "senderRecord": {
+        "o": {
+          "name": "Practice B · Neotone",
+          "palette": 0,
+          "parent": null,
+          "profile": {
+            "id": "paired",
+            "map": [
+              "r57",
+              "r58",
+              "r60",
+              "r62",
+              "r64",
+              "r65",
+              "r67",
+              "r69",
+              null,
+              "b46",
+              "b48",
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "rev": 3
+          }
+        },
+        "s": "[Bb2] [C3] (D3) A3 Bb3 C4 D4 E4 F4 G4 A4",
+        "v": 8
+      }
+    }
+  ],
+  "schema": 1
+}
