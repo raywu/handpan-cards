@@ -18611,4 +18611,19 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     await replayTutorial();
   });
 
+  // TRI-124: the real Add screen and Save must produce the engine-sealed link and
+  // record, and a cold recipient must import exactly that link. The expectations
+  // are the sealed fixture, never read back from the app (tests/helpers/sharing_journey.js).
+  {
+    const { runSharingJourney } = require("./helpers/sharing_journey.js");
+    const sealed = JSON.parse(fs.readFileSync(path.join(REPO, "tests/fixtures/tri124_sharing_examples.json"), "utf8"));
+    const example = (id) => sealed.examples.find((e) => e.id === id);
+    test("TRI-124 sharing: Practice A · Standard saves the sealed link and a cold recipient imports it", async () => {
+      await runSharingJourney(b, { origin: new globalThis.URL(URL).origin, example: example("standard") });
+    });
+    test("TRI-124 sharing: Practice B · Neotone saves the sealed link and a cold recipient imports it", async () => {
+      await runSharingJourney(b, { origin: new globalThis.URL(URL).origin, example: example("neotone") });
+    });
+  }
+
 }

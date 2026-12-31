@@ -1,0 +1,15 @@
+# kills: TRI-124 sharing: Practice A · Standard saves the sealed link and a cold recipient imports it
+# suite: node --test --test-name-pattern ^TRI-124.sharing:.Practice.A...Standard.saves.the.sealed.link.and.a.cold.recipient.imports.it$ tests/e2e.test.js
+# fault: scaleRecord drops options.name, so the saved record loses the scale's name and the sender's stored record differs from the sealed senderRecord.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -13599,7 +13599,7 @@ function openShare(text, route) {
+ 
+ 
+ function scaleRecord(seed) {
+-  return { v: HPE.share.recordVersion(seed), s: HPE.core.formatSeed(seed.fields), o: seed.options };
++  return { v: HPE.share.recordVersion(seed), s: HPE.core.formatSeed(seed.fields), o: Object.fromEntries(Object.entries(seed.options).filter(([k]) => k !== "name")) };
+ }
+ // The reader for a stored record's scale string, chosen by the record's own
+ // version: 4 and up read the canonical grammar (parseSeed), anything older the
