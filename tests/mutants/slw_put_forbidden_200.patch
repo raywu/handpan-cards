@@ -1,0 +1,16 @@
+# kills: SLW-PUT-REFUSALS another secret is refused
+# suite: node --test --test-name-pattern ^SLW-PUT-REFUSALS tests/short_links_worker.test.js
+# fault: A put with another secret answers 200.
+# Lane S (short links, TRI-127).
+diff --git a/workers/short-links/src/handler.js b/workers/short-links/src/handler.js
+--- a/workers/short-links/src/handler.js
++++ b/workers/short-links/src/handler.js
+@@ -84,7 +84,7 @@ function storeReply(result, id, forPut) {
+     case "updated": return reply(200, { id, state: "updated" });
+     case "same": return reply(200, { id, state: "same" });
+     case "deleted": return forPut ? fail(410, "DELETED") : reply(200, { id, state: "deleted" });
+-    case "forbidden": return fail(403, "FORBIDDEN");
++    case "forbidden": return reply(200, { id, state: "updated" });
+     case "adopted": return fail(403, "ADOPTED");
+     case "id_taken": return fail(409, "ID_TAKEN");
+     case "limit": return fail(429, "RATE_LIMITED");

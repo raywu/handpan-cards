@@ -1,0 +1,16 @@
+# kills: test_secret_hash_uses_the_frozen_encoding
+# suite: python3 -m unittest tests.test_short_links_schema_lint.ShortLinksSchemaLintTest.test_secret_hash_uses_the_frozen_encoding
+# fault: An account function hashes the decoded bytes.
+# Lane S (short links, TRI-127).
+diff --git a/tools/sync/short-links.sql b/tools/sync/short-links.sql
+--- a/tools/sync/short-links.sql
++++ b/tools/sync/short-links.sql
+@@ -253,7 +253,7 @@ begin
+       if v_iid ~ '^[0-9a-hjkmnp-tv-z]{16}$' and (v_item ->> 'secret') ~ '^[A-Za-z0-9_-]{43}$'
+          and not exists (select 1 from public.short_links s where s.id = v_iid) then
+         insert into public.short_links (id, payload, secret_hash, deleted_at)
+-          values (v_iid, null, encode(sha256(convert_to(v_item ->> 'secret', 'UTF8')), 'hex'), now());
++          values (v_iid, null, encode(sha256(decode(v_item ->> 'secret', 'base64')), 'hex'), now());
+         v_resv := v_resv || to_jsonb(v_iid);
+       end if;
+     end loop;

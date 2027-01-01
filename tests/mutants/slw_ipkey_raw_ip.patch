@@ -1,0 +1,16 @@
+# kills: SLW-IPKEY the store gets a keyed hash, never the address
+# suite: node --test --test-name-pattern ^SLW-IPKEY tests/short_links_worker.test.js
+# fault: The store receives the raw client address.
+# Lane S (short links, TRI-127).
+diff --git a/workers/short-links/src/handler.js b/workers/short-links/src/handler.js
+--- a/workers/short-links/src/handler.js
++++ b/workers/short-links/src/handler.js
+@@ -19,7 +19,7 @@ async function ipKey(env, request, now) {
+   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+   const day = now().toISOString().slice(0, 10);
+   const key = await crypto.subtle.importKey("raw", encoder.encode(env.IP_KEY_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+-  return "ip:" + hex(await crypto.subtle.sign("HMAC", key, encoder.encode(`${ip}:${day}`)));
++  return "ip:" + ip;
+ }
+ 
+ async function rateKey(env, request) {

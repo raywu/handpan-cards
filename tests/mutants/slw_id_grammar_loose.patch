@@ -1,0 +1,16 @@
+# kills: SLW-ROUTES the id grammar excludes i, l, o, u
+# suite: node --test --test-name-pattern ^SLW-ROUTES tests/short_links_worker.test.js
+# fault: The id grammar accepts uppercase letters.
+# Lane S (short links, TRI-127).
+diff --git a/workers/short-links/src/handler.js b/workers/short-links/src/handler.js
+--- a/workers/short-links/src/handler.js
++++ b/workers/short-links/src/handler.js
+@@ -2,7 +2,7 @@ import { decode } from "./engine.gen.js";
+ import { ENGINE_HASH } from "./engine-hash.gen.js";
+ 
+ const API = "/api/l";
+-const ID_RE = /^[0-9a-hjkmnp-tv-z]{16}$/;
++const ID_RE = /^[0-9a-zA-Z]{16}$/;
+ const SECRET_RE = /^[A-Za-z0-9_-]{43}$/;
+ const PAYLOAD_RE = /^[0-9A-Za-z%()*+,./;_~-]+$/;
+ const MAX_BODY = 8192;

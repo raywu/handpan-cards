@@ -1,0 +1,15 @@
+# kills: test_adoption_is_one_conditional_update_returning
+# suite: python3 -m unittest tests.test_short_links_schema_lint.ShortLinksSchemaLintTest.test_adoption_is_one_conditional_update_returning
+# fault: Adoption reads the row, then updates it.
+# Lane S (short links, TRI-127).
+diff --git a/tools/sync/short-links.sql b/tools/sync/short-links.sql
+--- a/tools/sync/short-links.sql
++++ b/tools/sync/short-links.sql
+@@ -292,6 +292,7 @@ begin
+     if v_iid !~ '^[0-9a-hjkmnp-tv-z]{16}$' or (v_item ->> 'secret') !~ '^[A-Za-z0-9_-]{43}$' then continue; end if;
+     v_hash := encode(sha256(convert_to(v_item ->> 'secret', 'UTF8')), 'hex');
+     v_hit := null;
++    select id into v_hit from public.short_links where id = v_iid and secret_hash = v_hash and owner_id is null;
+     update public.short_links
+        set owner_id = v_uid, scale_id = p_scale, attached_at = coalesce(attached_at, now())
+      where id = v_iid and secret_hash = v_hash and deleted_at is null

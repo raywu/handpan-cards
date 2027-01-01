@@ -1,0 +1,16 @@
+# kills: SLW-WATCH the watch is read-only
+# suite: node --test --test-name-pattern ^SLW-WATCH tests/short_links_worker.test.js
+# fault: The watch workflow sends a POST.
+# Lane S (short links, TRI-127).
+diff --git a/.github/workflows/short-links-watch.yml b/.github/workflows/short-links-watch.yml
+--- a/.github/workflows/short-links-watch.yml
++++ b/.github/workflows/short-links-watch.yml
+@@ -15,7 +15,7 @@ jobs:
+       - name: Read /_status and fail on a cap hit or a closed issue
+         run: |
+           set -eu
+-          body=$(curl --fail --silent --show-error --max-time 20 https://handpantheory.com/api/l/_status)
++          body=$(curl -X POST --fail --silent --show-error --max-time 20 https://handpantheory.com/api/l/_status)
+           echo "$body"
+           today=$(date -u +%F)
+           yesterday=$(date -u --date=yesterday +%F)

@@ -1,0 +1,16 @@
+# kills: test_delete_check_and_kill_evidence_use_deleted_at_never_rev
+# suite: python3 -m unittest tests.test_short_links_schema_lint.ShortLinksSchemaLintTest.test_delete_check_and_kill_evidence_use_deleted_at_never_rev
+# fault: The deleted_at check compares rev.
+# Lane S (short links, TRI-127).
+diff --git a/tools/sync/short-links.sql b/tools/sync/short-links.sql
+--- a/tools/sync/short-links.sql
++++ b/tools/sync/short-links.sql
+@@ -379,7 +379,7 @@ begin
+   select * into v_sav from public.saved_scales where user_id = v_uid and scale_id = p_scale;
+   if found then
+     if not v_sav.deleted then return jsonb_build_object('state', 'live'); end if;
+-    if p_deleted_at is not null and p_deleted_at is distinct from v_sav.deleted_at then
++    if p_deleted_at is not null and p_deleted_at is distinct from v_sav.rev then
+       return jsonb_build_object('state', 'moved');
+     end if;
+   end if;

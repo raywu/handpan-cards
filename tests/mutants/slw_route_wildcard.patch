@@ -1,0 +1,16 @@
+# kills: SLW-TOML the routes are exactly /api/l and /api/l/*
+# suite: node --test --test-name-pattern ^SLW-TOML tests/short_links_worker.test.js
+# fault: The second route pattern is /api/l* and would also catch /api/lx.
+# Lane S (short links, TRI-127).
+diff --git a/workers/short-links/wrangler.toml b/workers/short-links/wrangler.toml
+--- a/workers/short-links/wrangler.toml
++++ b/workers/short-links/wrangler.toml
+@@ -39,7 +39,7 @@ name = "hpt-short-links"
+ workers_dev = false
+ routes = [
+   { pattern = "handpantheory.com/api/l", zone_name = "handpantheory.com" },
+-  { pattern = "handpantheory.com/api/l/*", zone_name = "handpantheory.com" },
++  { pattern = "handpantheory.com/api/l*", zone_name = "handpantheory.com" },
+ ]
+ 
+ [env.prod.vars]

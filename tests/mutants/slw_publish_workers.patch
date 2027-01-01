@@ -1,0 +1,16 @@
+# kills: SL-PUBLISH workers/ is never published
+# suite: node --test --test-name-pattern ^SL-PUBLISH tests/short_links_worker.test.js
+# fault: tools/publish.sh copies workers/ into the site.
+# Lane S (short links, TRI-127).
+diff --git a/tools/publish.sh b/tools/publish.sh
+--- a/tools/publish.sh
++++ b/tools/publish.sh
+@@ -112,7 +112,7 @@ mkdir -p "$out"
+ for f in index.html 404.html sitemap.xml robots.txt llms.txt _headers _redirects og.png apple-touch-icon.png favicon.ico; do
+   cp "$f" "$out/$f"
+ done
+-for d in scales handpan-101 brand; do
++for d in scales handpan-101 brand workers; do
+   cp -R "$d" "$out/$d"
+ done
+ # Keep the existing localized trees. The new guide family admits only index.html.

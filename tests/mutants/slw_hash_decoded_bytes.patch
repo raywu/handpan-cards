@@ -1,0 +1,16 @@
+# kills: SLW-HASH the secret is hashed as its 43 ASCII bytes
+# suite: node --test --test-name-pattern ^SLW-HASH tests/short_links_worker.test.js
+# fault: The Worker hashes the decoded 32 bytes of the secret.
+# Lane S (short links, TRI-127).
+diff --git a/workers/short-links/src/handler.js b/workers/short-links/src/handler.js
+--- a/workers/short-links/src/handler.js
++++ b/workers/short-links/src/handler.js
+@@ -12,7 +12,7 @@ const encoder = new TextEncoder();
+ const hex = (buffer) => [...new Uint8Array(buffer)].map((b) => b.toString(16).padStart(2, "0")).join("");
+ 
+ export async function hashSecret(secret) {
+-  return hex(await crypto.subtle.digest("SHA-256", encoder.encode(secret)));
++  return hex(await crypto.subtle.digest("SHA-256", Uint8Array.from(atob(secret.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0))));
+ }
+ 
+ async function ipKey(env, request, now) {

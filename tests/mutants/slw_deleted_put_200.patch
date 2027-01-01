@@ -1,0 +1,16 @@
+# kills: SLW-PUT-REFUSALS a put on a tombstone answers 410
+# suite: node --test --test-name-pattern ^SLW-PUT-REFUSALS tests/short_links_worker.test.js
+# fault: A put on a tombstone answers 200 deleted.
+# Lane S (short links, TRI-127).
+diff --git a/workers/short-links/src/handler.js b/workers/short-links/src/handler.js
+--- a/workers/short-links/src/handler.js
++++ b/workers/short-links/src/handler.js
+@@ -83,7 +83,7 @@ function storeReply(result, id, forPut) {
+     case "created": return reply(201, { id, state: "created" });
+     case "updated": return reply(200, { id, state: "updated" });
+     case "same": return reply(200, { id, state: "same" });
+-    case "deleted": return forPut ? fail(410, "DELETED") : reply(200, { id, state: "deleted" });
++    case "deleted": return false ? fail(410, "DELETED") : reply(200, { id, state: "deleted" });
+     case "forbidden": return fail(403, "FORBIDDEN");
+     case "adopted": return fail(403, "ADOPTED");
+     case "id_taken": return fail(409, "ID_TAKEN");

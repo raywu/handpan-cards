@@ -1,0 +1,15 @@
+# kills: test_account_functions_raise_without_a_user_and_take_the_scale_lock_first
+# suite: python3 -m unittest tests.test_short_links_schema_lint.ShortLinksSchemaLintTest.test_account_functions_raise_without_a_user_and_take_the_scale_lock_first
+# fault: short_link_scale_put drops the scale lock.
+# Lane S (short links, TRI-127).
+diff --git a/tools/sync/short-links.sql b/tools/sync/short-links.sql
+--- a/tools/sync/short-links.sql
++++ b/tools/sync/short-links.sql
+@@ -230,7 +230,6 @@ declare
+   v_abs     integer;
+ begin
+   if v_uid is null then raise exception 'not authenticated'; end if;
+-  perform pg_advisory_xact_lock(hashtextextended(auth.uid()::text || ':' || p_scale::text, 0));
+   if (p_payload is null) <> (p_proposed is null) then raise exception 'payload and proposed id go together'; end if;
+   if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) > 20 then
+     raise exception 'items must be an array of at most 20';
