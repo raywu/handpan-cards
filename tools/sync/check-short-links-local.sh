@@ -125,7 +125,7 @@ const SERVICE = new Set(["short_link_put", "short_link_delete", "short_link_reso
 const ACCOUNT = new Set(["short_link_scale_put", "short_link_scale_delete", "push_scales"]);
 const TABLES = ["short_links", "short_link_config", "short_link_budget", "short_link_scale_kills"];
 
-function stepSql(idx, step) {
+function stepSql(idx, step, last) {
   const a = step.args ?? {};
   const role = step.as_role ?? (SERVICE.has(step.call) ? "service_role" : ACCOUNT.has(step.call) ? "authenticated" : "postgres");
   const claims = step.as ? JSON.stringify({ sub: userOf[step.as] }) : "";
@@ -143,7 +143,7 @@ function stepSql(idx, step) {
   else if (step.call === "table_insert") body = `insert into public.${a.table} default values; ${reply(`jsonb_build_object('state', 'ok')`)}`;
   else if (step.call === "short_link_takedown") body = `select public.short_link_takedown(${lit(a.id)}); ${reply(`jsonb_build_object('state', 'ok')`)}`;
   else throw new Error(`unknown call ${step.call}`);
-  return `${pre} ${body}${step.hold_s ? ` select pg_sleep(${step.hold_s});` : ""}`;
+  return `${pre} ${body}${step.hold_s && last ? ` select pg_sleep(${step.hold_s});` : ""}`;
 }
 
 function subst(v, vars) {
@@ -175,7 +175,7 @@ function match(want, have, vars, ctx) {
 }
 
 async function runUnit(db, unit, vars, ctx, record) {
-  const sql = `begin; ${unit.map(([i, s]) => stepSql(i, s)).join(" ")} commit;`;
+  const sql = `begin; ${unit.map(([i, s], k) => stepSql(i, s, k === unit.length - 1)).join(" ")} commit;`;
   let out = "";
   try {
     out = await run(db, sql);
