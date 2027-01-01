@@ -267,7 +267,7 @@ bottom`. `chords[].fields` is the canonical voicing in spelling order.
   replacement). A test picking a custom deck by chip index targets older customs with `+ 1`.
 - **Seeded decks:** SAVE writes a custom record with `replaces: "<seed id>"`;
   DELETE adds the id to `hidden` in the `hpfc` blob; RESET SEEDED SCALES clears both.
-- `analyticsAllowed()` is false on `.pages.dev`, `file:`, `localhost`, `127.0.0.1`, `[::1]`, webdriver and the `G-XXXXXXXXXX` placeholder id (`tests/app.test.js` "analyticsAllowed is false for the DEV host on Cloudflare Pages: no gtag script, no config, no event" and its sibling per-condition titles).
+- `analyticsAllowed()` is false on `.pages.dev`, `file:`, `localhost`, `127.0.0.1`, `[::1]`, webdriver and the `G-XXXXXXXXXX` placeholder id (`tests/app.test.js` "analyticsAllowed is false for the DEV host on Cloudflare Pages: no gtag script, no config, no event" and its sibling per-condition titles). A short link is never analytics input: `page_location` stays origin plus path, and no event parameter carries a short id, `#l=`, `/api/l` or a payload (`tools/qa/short_links_ga_capture.cjs` fails on such a hit and on a second `page_view` per load; its offline self-test holds both known-bads).
 - **DOWNLOAD PDF is a menu** (PDF tier options D1-D9): `#print-download` toggles `#print-menu` with
   three cumulative items, EASY, EASY + MEDIUM, ALL (`HPE.sequence.tierCards`, computed once per
   scale and cached in `pdfTierSets`). Nothing is remembered. The menu stays inside `.prints`, opens

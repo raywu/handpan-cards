@@ -1120,6 +1120,31 @@ Wire note: a v6 link spells index n as `palette-(n+1)`, read for `palette-2` to 
   ring when `allowInnerAngle`, on the 5-degree step; `occupiedBy` is the id of
   the note already there or too close (under the touching floor).
 
+### Short links (`#l=`)
+
+- DECIDED(plan 2026-12-25, short links) A short link `#l=<id>` is a pointer, not an encoding: the id names a
+  server row that holds the scale's latest `#s=` code, and the row follows edits, so one address keeps
+  showing the newest layout. `#s=` links stay readable forever and stay the only form in saved records,
+  backups, Share text outside the bar and embeds. The resolver puts the fetched code into the fragment
+  and never stores a received id; an id appears only in the API path.
+- The frozen contract is `tests/fixtures/short_links_contract_v2.json`, held by
+  `tests/short_links_contract.test.js`: the `#l=` prefix; id grammar `^[0-9a-hjkmnp-tv-z]{16}$`; secret
+  grammar `^[A-Za-z0-9_-]{43}$` (32 random bytes, base64url); `secret_hash` is the lowercase hex SHA-256 of
+  the 43 ASCII bytes of the secret string (the shared vector in the fixture, and the digest of the
+  decoded bytes as its known-bad); the device and account reply tables, record field lists, numbers
+  and messages; a payload is at most 4096 characters.
+- DECIDED(plan 2026-12-25, A14) The server checks a payload only by length and character class. The class
+  is every character `share.encode` can emit plus the base64url set of the packed versions 1 to 4:
+  `A-Z a-z 0-9 - . _ ~ % + / * ( ) , ;`. The test derives it from the encoder and holds every corpus
+  link to it; a link outside it is refused, a string inside it that does not decode is stored and
+  handled by the resolver as a bad `#s=`. A payload canonical under an older encoder is stored as sent.
+- DECIDED(plan 2026-12-25, D5) Delete on a saved scale deletes its short links, on every device signed
+  into the account; Reset sends no link call, so a reset scale's link stays live with its last layout and
+  can no longer change. Scenario data for the server rules (rule G on create, rule L and the `deleted_at`
+  check on account delete, adoption, the probe and its kill evidence, budgets and the breaker) is
+  `tests/fixtures/short_links_scenarios_v1.json`, replayed by `tests/helpers/short_links_model.js`; the
+  device-side state machine is checked by `tests/short_links_device_model.test.js`.
+
 ## 15. UI element ids
 
 The sandbox `ELEMENT_IDS` in `tools/sandbox.js` (re-exported by `tests/helpers/sandbox.js`) is the registry of
