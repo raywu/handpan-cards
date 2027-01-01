@@ -49,7 +49,7 @@
   "SQL-BUDGET",
   "SQL-GRANTS"
  ],
- "scenario_count": 43,
+ "scenario_count": 44,
  "how_to_replay": {
   "setup": "short_links rows (created_s/attached_s are seconds relative to the scenario start), config (short_link_config), budget rows (day is today, yesterday or today-N), saved_bulk (N live scales for a user), history_bulk (N scale_history rows), then setup.steps.",
   "steps": "Executed in serialization order. A step with the same txn as the previous step runs in that transaction; hold_s keeps the transaction open with pg_sleep after the call; sleep_before_ms delays the start of a session's step. session names a psql session. as is the synthetic user (request.jwt.claims), as_role the set role (default: service_role for service functions, authenticated for account functions and push_scales, postgres otherwise).",
@@ -829,6 +829,132 @@
       "owner": "U",
       "scale": "R",
       "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07"
+     }
+    ],
+    "short_link_scale_kills": []
+   }
+  },
+  {
+   "id": "SQL-GUARD-revived-creates",
+   "sql_case": "SQL-GUARD",
+   "note": "With R revived by a live push_scales, scale_put creates.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "push_scales",
+     "args": {
+      "rows": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "base_rev": 1,
+        "record": null,
+        "deleted": true
+       }
+      ]
+     },
+     "expect": [
+      {
+       "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+       "rev": 2,
+       "deleted_at": "$ts:D1"
+      }
+     ],
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay1",
+      "p_proposed": "k000000000000005",
+      "p_items": []
+     },
+     "expect": {
+      "state": "deleted"
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "push_scales",
+     "args": {
+      "rows": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "base_rev": 2,
+        "record": {
+         "n": 2
+        },
+        "deleted": false
+       }
+      ]
+     },
+     "expect": [
+      {
+       "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+       "rev": 3,
+       "deleted_at": null
+      }
+     ],
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay1",
+      "p_proposed": "k000000000000005",
+      "p_items": []
+     },
+     "expect": {
+      "state": "ok",
+      "id": "k000000000000005",
+      "changed": true,
+      "adopted": [],
+      "foreign": []
+     },
+     "as": "U"
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000005",
+      "state": "live",
+      "payload": "pay1",
+      "owner": "U",
+      "scale": "R",
+      "secret_hash": null
      }
     ],
     "short_link_scale_kills": []
@@ -2543,6 +2669,10 @@
        {
         "id": "k000000000000001",
         "secret": "S1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+       },
+       {
+        "id": "k000000000000002",
+        "secret": "S2bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
        }
       ]
      },
@@ -2551,7 +2681,9 @@
       "killed": [
        "k000000000000001"
       ],
-      "reserved": []
+      "reserved": [
+       "k000000000000002"
+      ]
      },
      "as": "U"
     }
@@ -2565,6 +2697,14 @@
       "owner": null,
       "scale": null,
       "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07"
+     },
+     {
+      "id": "k000000000000002",
+      "state": "tombstone",
+      "payload": null,
+      "owner": null,
+      "scale": null,
+      "secret_hash": "2a715d41dcdb022a10213109f5550e457b348b2b72d11b9c39eee6dcc7868179"
      }
     ],
     "short_link_scale_kills": [
