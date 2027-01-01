@@ -154,7 +154,7 @@ class ShortLinksSchemaLintTest(unittest.TestCase):
         self.assertIn("deleted_at is null", where)
         self.assertIn("(owner_id is null or (owner_id = v_uid and scale_id = p_scale))", where)
         before = put[: claim.start()]
-        self.assertNotRegex(before[before.rfind("for v_item"):], r"select [^;]*from public\.short_links[^;]*into")
+        self.assertNotRegex(before[before.rfind("for v_item"):], r"from public\.short_links")
 
     def test_secret_hash_uses_the_frozen_encoding(self):
         text = sql()

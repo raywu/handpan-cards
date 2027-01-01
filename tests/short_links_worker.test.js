@@ -117,11 +117,13 @@ test("SLW-ROUTES: exactly four routes answer; every other path is a 404 with the
     new Request(`${API}/_status`, { method: "POST", headers: { Origin: APP } }), new Request(`${API}/${ID}`, { method: "DELETE", headers: { Origin: APP } }),
     new Request(`${API}/NOTANID`), new Request(`${API}/ABCDEFGHJKMNPQRS`), new Request(`${API}/abcdefghjkmnpqr`), new Request(`${API}/ilouabcdefghjkmn`),
   ];
+  const idle = memoryStore();
   for (const r of none) {
-    const res = await call(r);
+    const res = await call(r, { store: idle });
     assert.equal(res.status, 404, `${r.method} ${new URL(r.url).pathname}`);
     assert.equal(res.headers.get("Cache-Control"), "no-store");
   }
+  assert.equal(idle.calls.length, 0, "no refused path reaches the store");
 });
 
 test("SLW-HEADERS: every response carries the four frozen headers, X-HPT-Engine included", async () => {
