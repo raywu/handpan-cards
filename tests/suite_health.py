@@ -100,6 +100,8 @@ FLOORS = {
     "tests/scale.test.js": 15,
     "tests/persist.test.js": 11,
     "tests/pgenv.test.js": 3,
+    "tests/short_links_contract.test.js": 67,
+    "tests/short_links_device_model.test.js": 62,
 }
 
 # The e2e suites are the only ones allowed to vanish: they skip themselves
