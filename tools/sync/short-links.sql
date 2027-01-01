@@ -396,7 +396,7 @@ begin
 end;
 $$;
 
-create or replace function public.short_link_takedown(p_id text)
+create or replace function public.short_link_takedown(id text)
 returns void
 language plpgsql
 volatile
@@ -404,7 +404,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  update public.short_links set payload = null, deleted_at = coalesce(deleted_at, now()), updated_at = now() where id = p_id;
+  update public.short_links as l set payload = null, deleted_at = coalesce(l.deleted_at, now()), updated_at = now() where l.id = short_link_takedown.id;
 end;
 $$;
 

@@ -46,6 +46,7 @@ fi
 # W4 / SQL-PUSH-REPLY receipt: the reply's deleted_at equals the row's, as text, in the jsonb rendering,
 # for a value with a nonzero sub-millisecond part (repeated on a fresh scale until one is drawn).
 psql -c 'create database w4 template tpl' >/dev/null
+psql -d w4 -c "insert into auth.users values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')"
 psql -d w4 -v ON_ERROR_STOP=1 <<'SQL'
 set "request.jwt.claims" = '{"sub":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"}';
 do $$
@@ -70,6 +71,9 @@ begin
   if (select deleted_at::text from public.saved_scales where scale_id = v_sid) = v_row then
     raise exception 'W4: the ::text rendering must differ from the jsonb rendering';
   end if;
+  v_kill := public.short_link_scale_delete(v_sid, date_trunc('milliseconds', (v_reply -> 0 ->> 'deleted_at')::timestamptz));
+  raise notice 'W4 scale_delete with a millisecond-truncated value: %', v_kill;
+  if v_kill ->> 'state' <> 'moved' then raise exception 'W4: a millisecond-truncated deleted_at must answer moved'; end if;
   v_kill := public.short_link_scale_delete(v_sid, (v_reply -> 0 ->> 'deleted_at')::timestamptz);
   raise notice 'W4 scale_delete with the reply string: %', v_kill;
   if v_kill ->> 'state' <> 'deleted' then raise exception 'W4: scale_delete did not accept the reply string'; end if;
@@ -83,22 +87,29 @@ import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 const container = process.env.CONTAINER;
-const fixture = JSON.parse(readFileSync(process.env.SCENARIOS, "utf8"));
-const scenarios = fixture.scenarios ?? fixture;
-const USERS = { U: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", V: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", W: "cccccccc-cccc-4ccc-8ccc-cccccccccccc" };
+const fx = JSON.parse(readFileSync(process.env.SCENARIOS, "utf8"));
+const scenarios = fx.scenarios;
+const userOf = fx.users;
+const labelOf = (map) => Object.fromEntries(Object.entries(map).map(([k, v]) => [v, k]));
+const userLabel = labelOf(userOf), scaleLabel = labelOf(fx.scales);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const q = (v) => (v === null || v === undefined ? "null" : `$q$${typeof v === "string" ? v : JSON.stringify(v)}$q$`);
+const lit = (v) => (v === null || v === undefined ? "null" : `$q$${typeof v === "string" ? v : JSON.stringify(v)}$q$`);
+const CODES = { "42501": "insufficient_privilege", "23514": "check_violation", P0001: "raise_exception" };
 
 function run(db, sql) {
   return new Promise((resolve, reject) => {
-    const p = spawn("docker", ["exec", "-i", container, "psql", "-X", "-q", "-At", "-U", "postgres", "-d", db, "-v", "ON_ERROR_STOP=1"]);
+    const p = spawn("docker", ["exec", "-i", container, "psql", "-X", "-q", "-At", "-U", "postgres", "-d", db, "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=verbose"]);
     let out = "", err = "";
     p.stdout.on("data", (d) => (out += d));
     p.stderr.on("data", (d) => (err += d));
-    p.on("close", (code) => (code === 0 ? resolve(out.trim()) : reject(new Error(err.trim() || `psql exit ${code}`))));
+    p.on("close", (code) => (code === 0 ? resolve(out.trim()) : reject(Object.assign(new Error(err.trim()), { out }))));
     p.stdin.end(sql);
   });
 }
+const errName = (e) => {
+  const m = /ERROR:\s+([0-9A-Z]{5}):/.exec(String(e.message));
+  return m ? CODES[m[1]] ?? m[1] : String(e.message).split("\n")[0];
+};
 
 const SIGS = {
   short_link_put: ["p_id", "p_payload", "p_secret_hash", "p_ip_key"],
@@ -111,49 +122,119 @@ const SIGS = {
 };
 const CASTS = { p_scale: "uuid", p_items: "jsonb", p_deleted_at: "timestamptz", rows: "jsonb" };
 const SERVICE = new Set(["short_link_put", "short_link_delete", "short_link_resolve", "short_link_status"]);
+const ACCOUNT = new Set(["short_link_scale_put", "short_link_scale_delete", "push_scales"]);
+const TABLES = ["short_links", "short_link_config", "short_link_budget", "short_link_scale_kills"];
 
-function callSql(step) {
-  const names = SIGS[step.call];
-  if (!names) throw new Error(`unknown call ${step.call}`);
-  const args = Array.isArray(step.args) ? step.args : names.map((n) => (step.args ?? {})[n]);
-  const list = names.map((n, i) => `${q(args[i])}::${CASTS[n] ?? "text"}`).join(", ");
-  const role = step.role ?? (SERVICE.has(step.call) ? "service_role" : "authenticated");
-  const who = SERVICE.has(step.call) && !step.as && !step.user
-    ? `set local role ${role};`
-    : `set local role ${role}; select set_config('request.jwt.claims', json_build_object('sub','${USERS[step.as ?? step.user ?? "U"]}')::text, true);`;
-  const pause = step.hold_ms ? `select pg_sleep(${step.hold_ms / 1000});` : "";
-  return `begin; ${who} select 'REPLY ' || (public.${step.call}(${list}))::text; ${pause} commit;`;
+function stepSql(idx, step) {
+  const a = step.args ?? {};
+  const role = step.as_role ?? (SERVICE.has(step.call) ? "service_role" : ACCOUNT.has(step.call) ? "authenticated" : "postgres");
+  const claims = step.as ? JSON.stringify({ sub: userOf[step.as] }) : "";
+  const pre = `reset role; select set_config('request.jwt.claims', '${claims}', true); ${role === "postgres" ? "" : `set local role ${role};`}`;
+  const reply = (expr) => `select 'REPLY ${idx} ' || (${expr})::text;`;
+  let body;
+  if (SIGS[step.call]) {
+    const list = SIGS[step.call].map((n) => `${lit(a[n])}::${CASTS[n] ?? "text"}`).join(", ");
+    body = reply(`public.${step.call}(${list})`);
+  } else if (step.call === "secret_hash") body = reply(`jsonb_build_object('hash', encode(sha256(convert_to(${lit(a.secret)}, 'UTF8')), 'hex'))`);
+  else if (step.call === "rows_checksum") {
+    body = reply(`jsonb_build_object('checksum', md5((select coalesce(string_agg(x, '|' order by x), '') from (${TABLES.map((t) => `select '${t}:' || r::text as x from public.${t} r`).join(" union all ")}) s)))`);
+  } else if (step.call === "delete_user") body = `delete from auth.users where id = '${userOf[a.user]}'; ${reply(`jsonb_build_object('state', 'ok')`)}`;
+  else if (step.call === "table_select") body = `select count(*) from public.${a.table}; ${reply(`jsonb_build_object('state', 'ok')`)}`;
+  else if (step.call === "table_insert") body = `insert into public.${a.table} default values; ${reply(`jsonb_build_object('state', 'ok')`)}`;
+  else if (step.call === "short_link_takedown") body = `select public.short_link_takedown(${lit(a.id)}); ${reply(`jsonb_build_object('state', 'ok')`)}`;
+  else throw new Error(`unknown call ${step.call}`);
+  return `${pre} ${body}${step.hold_s ? ` select pg_sleep(${step.hold_s});` : ""}`;
 }
 
-async function replaySteps(db, steps) {
+function subst(v, vars) {
+  if (typeof v === "string" && v.startsWith("$ref:")) return vars[v.slice(5)];
+  if (Array.isArray(v)) return v.map((x) => subst(x, vars));
+  if (v && typeof v === "object") {
+    if (Object.keys(v).length === 1 && "$pad" in v) return "x".repeat(v.$pad);
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, subst(x, vars)]));
+  }
+  return v;
+}
+const ISO = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,6})?\+00:00$/;
+function match(want, have, vars, ctx) {
+  if (typeof want === "string" && want.startsWith("$")) {
+    if (want === "$any") return true;
+    if (want === "$today") return have === ctx.today;
+    if (want === "$id16") return typeof have === "string" && /^[0-9a-hjkmnp-tv-z]{16}$/.test(have);
+    if (want.startsWith("$ts:")) { if (typeof have === "string" && ISO.test(have)) { vars[want.slice(4)] = have; return true; } return false; }
+    if (want.startsWith("$save:")) { vars[want.slice(6)] = have; return true; }
+    if (want.startsWith("$ref:")) return have === vars[want.slice(5)];
+  }
+  if (Array.isArray(want)) return Array.isArray(have) && want.length === have.length && want.every((w, i) => match(w, have[i], vars, ctx));
+  if (want && typeof want === "object") {
+    if (!have || typeof have !== "object" || Array.isArray(have)) return false;
+    const a = Object.keys(want).sort(), b = Object.keys(have).sort();
+    return JSON.stringify(a) === JSON.stringify(b) && a.every((k) => match(want[k], have[k], vars, ctx));
+  }
+  return want === have;
+}
+
+async function runUnit(db, unit, vars, ctx, record) {
+  const sql = `begin; ${unit.map(([i, s]) => stepSql(i, s)).join(" ")} commit;`;
+  let out = "";
+  try {
+    out = await run(db, sql);
+  } catch (e) {
+    const done = (e.out ?? "").split("\n").map((l) => /^REPLY (\d+) (.*)$/.exec(l)).filter(Boolean);
+    done.forEach((m) => record(Number(m[1]), JSON.parse(m[2])));
+    const failed = unit.find(([i]) => !done.some((m) => Number(m[1]) === i));
+    if (failed) record(failed[0], { error: errName(e) });
+    return;
+  }
+  for (const l of out.split("\n").filter((x) => x.startsWith("REPLY "))) {
+    const m = /^REPLY (\d+) (.*)$/.exec(l);
+    record(Number(m[1]), JSON.parse(m[2]));
+  }
+}
+
+function unitsOf(steps) {
   const bySession = new Map();
   steps.forEach((s, i) => {
     const k = s.session ?? "s1";
     if (!bySession.has(k)) bySession.set(k, []);
-    bySession.get(k).push([i, s]);
+    const units = bySession.get(k);
+    const last = units[units.length - 1];
+    if (s.txn && last && last[last.length - 1][1].txn === s.txn) last.push([i, s]);
+    else units.push([[i, s]]);
   });
-  const replies = new Array(steps.length);
-  await Promise.all([...bySession.values()].map(async (list) => {
-    for (const [i, s] of list) {
-      if (s.sleep_before_ms) await sleep(s.sleep_before_ms);
-      try {
-        const out = await run(db, callSql(s));
-        const line = out.split("\n").find((l) => l.startsWith("REPLY "));
-        replies[i] = { ok: true, value: JSON.parse(line.slice(6)) };
-      } catch (e) {
-        replies[i] = { ok: false, error: String(e.message).split("\n")[0] };
-      }
-    }
-  }));
-  return replies;
+  return [...bySession.values()];
 }
 
-const canon = (v) => (Array.isArray(v) ? v.map(canon) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v);
-const same = (a, b) => JSON.stringify(canon(a)) === JSON.stringify(canon(b));
+async function replay(db, steps, vars, ctx, problems, base) {
+  await Promise.all(unitsOf(steps).map(async (units) => {
+    for (const unit of units) {
+      const delay = unit[0][1].sleep_before_ms;
+      if (delay) await sleep(delay);
+      const live = unit.map(([i, s]) => [i, { ...s, args: subst(s.args, vars) }]);
+      await runUnit(db, live, vars, ctx, (i, reply) => {
+        const want = steps[i].expect;
+        if (want !== undefined && !match(want, reply, vars, ctx)) problems.push(`step ${base + i} ${steps[i].call}: got ${JSON.stringify(reply).slice(0, 240)} want ${JSON.stringify(want).slice(0, 240)}`);
+      });
+    }
+  }));
+}
 
-async function rowsOf(db) {
-  const rows = await run(db, `select coalesce(jsonb_agg(jsonb_build_object('id', id, 'payload', payload, 'owner_id', owner_id, 'scale_id', scale_id, 'secret_hash', secret_hash, 'deleted', deleted_at is not null) order by id), '[]') from public.short_links`);
-  return JSON.parse(rows);
+const dayLabel = (d, today) => { const n = Math.round((Date.parse(today) - Date.parse(d)) / 86400000); return n === 0 ? "today" : n === 1 ? "yesterday" : `today-${n}`; };
+const dayDate = (label, today) => { const n = label === "today" ? 0 : label === "yesterday" ? 1 : Number(label.split("-")[1]); return new Date(Date.parse(today) - n * 86400000).toISOString().slice(0, 10); };
+
+async function finalState(db, ctx) {
+  const q = async (sql) => JSON.parse(await run(db, `select coalesce(jsonb_agg(t), '[]') from (${sql}) t`));
+  const lab = (map, v) => (v === null ? null : map[v] ?? v);
+  return {
+    short_links: (await q(`select id, deleted_at is null as live, payload, owner_id, scale_id, secret_hash from public.short_links order by id`)).map((r) => ({ id: r.id, state: r.live ? "live" : "tombstone", payload: r.payload, owner: lab(userLabel, r.owner_id), scale: lab(scaleLabel, r.scale_id), secret_hash: r.secret_hash })),
+    short_link_scale_kills: (await q(`select owner_id, scale_id, to_jsonb(saved_deleted_at) #>> '{}' as saved_deleted_at from public.short_link_scale_kills`))
+      .map((r) => ({ owner: lab(userLabel, r.owner_id), scale: lab(scaleLabel, r.scale_id), saved_deleted_at: r.saved_deleted_at }))
+      .sort((a, b) => (a.owner + a.scale < b.owner + b.scale ? -1 : 1)),
+    short_link_budget: (await q(`select day::text as day, key, kind, n from public.short_link_budget`))
+      .map((r) => ({ day: dayLabel(r.day, ctx.today), key: r.key, kind: r.kind, n: r.n }))
+      .sort((a, b) => ((a.day + "|" + a.key + "|" + a.kind) < (b.day + "|" + b.key + "|" + b.kind) ? -1 : 1)),
+    short_link_config: (await q(`select issue_open, daily_cap, cap_hit_on::text as cap_hit_on from public.short_link_config`)),
+  };
 }
 
 let replayed = 0, failed = 0, n = 0;
@@ -163,47 +244,50 @@ for (const sc of scenarios) {
   n += 1;
   const db = `scn${n}`;
   await run("postgres", `create database ${db} template tpl`);
-  let problem = null;
+  const problems = [];
+  const vars = {};
   try {
-    const setup = sc.setup ?? {};
-    if (setup.config) {
-      const c = setup.config;
-      await run(db, `update public.short_link_config set issue_open = coalesce(${q(c.issue_open)}::boolean, issue_open), daily_cap = coalesce(${q(c.daily_cap)}::integer, daily_cap), cap_hit_on = ${q(c.cap_hit_on)}::date`);
+    const today = await run(db, "select current_date::text");
+    const ctx = { today };
+    await run(db, `insert into auth.users (id) values ${Object.values(userOf).map((u) => `('${u}')`).join(", ")}`);
+    const su = sc.setup ?? {};
+    if (su.config) {
+      const c = su.config;
+      await run(db, `update public.short_link_config set issue_open = coalesce(${lit(c.issue_open)}::boolean, issue_open), daily_cap = coalesce(${lit(c.daily_cap)}::integer, daily_cap), cap_hit_on = ${lit(c.cap_hit_on)}::date`);
     }
-    for (const r of setup.short_links ?? []) {
-      await run(db, `insert into public.short_links (id, payload, secret_hash, owner_id, scale_id, attached_at, created_at, deleted_at) values (${q(r.id)}, ${q(r.payload)}, ${q(r.secret_hash)}, ${q(r.owner_id)}::uuid, ${q(r.scale_id)}::uuid, ${q(r.attached_at)}::timestamptz, coalesce(${q(r.created_at)}::timestamptz, now()), ${q(r.deleted_at)}::timestamptz)`);
+    for (const r of su.short_links ?? []) {
+      const at = (s) => (s === undefined ? "null" : `now() + make_interval(secs => ${Number(s)})`);
+      await run(db, `insert into public.short_links (id, payload, secret_hash, owner_id, scale_id, attached_at, created_at, deleted_at) values (${lit(r.id)}, ${r.state === "tombstone" ? "null" : lit(r.payload)}, ${lit(r.secret_hash)}, ${r.owner ? `'${userOf[r.owner]}'` : "null"}, ${r.scale ? `'${fx.scales[r.scale]}'` : "null"}, ${r.owner ? (r.attached_s === undefined ? "now()" : at(r.attached_s)) : "null"}, ${r.created_s === undefined ? "now()" : at(r.created_s)}, ${r.state === "tombstone" ? "now()" : "null"})`);
     }
-    for (const r of setup.short_link_budget ?? []) {
-      await run(db, `insert into public.short_link_budget values (${q(r.day)}::date, ${q(r.key)}, ${q(r.kind)}, ${Number(r.n)})`);
+    for (const r of su.budget ?? []) {
+      await run(db, `insert into public.short_link_budget values (${lit(dayDate(r.day, today))}::date, ${lit(r.key)}, ${lit(r.kind)}, ${Number(r.n)})`);
     }
-    for (const s of setup.steps ?? []) await replaySteps(db, [s]);
-    const steps = sc.steps ?? [];
-    const got = await replaySteps(db, steps);
-    steps.forEach((s, i) => {
-      const want = s.expect ?? s.reply;
-      if (want === undefined) return;
-      const have = got[i].ok ? got[i].value : { error: got[i].error };
-      const refused = want && typeof want.error === "string" && typeof have.error === "string" && have.error.includes(want.error);
-      if (!refused && !same(have, want)) problem ??= `step ${i} ${s.call}: got ${JSON.stringify(have)} want ${JSON.stringify(want)}`;
-    });
-    const wantRows = sc.final?.short_links ?? sc.expect_final?.short_links;
-    if (wantRows && !process.env.SHORT_LINKS_REPLIES_ONLY) {
-      const norm = (r) => ({ id: r.id, payload: r.payload ?? null, owner_id: r.owner_id ?? null, scale_id: r.scale_id ?? null, secret_hash: r.secret_hash ?? null, deleted: r.deleted ?? r.tombstone ?? false });
-      const a = (await rowsOf(db)).map(norm);
-      const b = [...wantRows].map(norm).sort((x, y) => (x.id < y.id ? -1 : 1));
-      if (!same(a, b)) problem ??= `rows: got ${JSON.stringify(a)} want ${JSON.stringify(b)}`;
+    for (const r of su.saved_bulk ?? []) {
+      await run(db, `insert into public.sync_users (user_id, last_rev) values ('${userOf[r.user]}', ${r.live}) on conflict (user_id) do update set last_rev = excluded.last_rev; insert into public.saved_scales (user_id, scale_id, rev, record, deleted) select '${userOf[r.user]}', gen_random_uuid(), g, '{"n":1}', false from generate_series(1, ${r.live}) g`);
+    }
+    for (const r of su.history_bulk ?? []) {
+      await run(db, `insert into public.scale_history (user_id, scale_id, record) select '${userOf[r.user]}', gen_random_uuid(), '{"n":1}' from generate_series(1, ${r.n})`);
+    }
+    for (const [i, s] of (su.steps ?? []).entries()) await replay(db, [s], vars, ctx, problems, -1 - i);
+    await replay(db, sc.steps ?? [], vars, ctx, problems, 0);
+    if (!process.env.SHORT_LINKS_REPLIES_ONLY) {
+      const have = await finalState(db, ctx);
+      for (const t of TABLES) {
+        if (sc.final?.[t] === undefined) continue;
+        if (!match(sc.final[t], have[t], vars, ctx)) problems.push(`${t}: got ${JSON.stringify(have[t]).slice(0, 400)} want ${JSON.stringify(sc.final[t]).slice(0, 400)}`);
+      }
     }
   } catch (e) {
-    problem = `error: ${String(e.message).split("\n")[0]}`;
+    problems.push(`error: ${String(e.message).split("\n")[0]}`);
   }
   replayed += 1;
-  if (problem) { failed += 1; console.log(`not ok ${sc.id}: ${problem}`); } else console.log(`ok ${sc.id}`);
+  if (problems.length) { failed += 1; console.log(`not ok ${sc.id}: ${problems[0]}`); } else console.log(`ok ${sc.id}`);
   await run("postgres", `drop database ${db} with (force)`);
 }
 
 const want = scenarios.length;
-console.log(`replayed ${replayed} of ${want} scenarios, ${failed} failed`);
-if (failed > 0 || replayed !== want) {
+console.log(`replayed ${replayed} of ${want} scenarios (fixture says ${fx.scenario_count}), ${failed} failed`);
+if (failed > 0 || replayed !== want || replayed !== fx.scenario_count) {
   if (replayed !== want) console.log(`not ok count: replayed ${replayed}, fixture holds ${want}`);
   process.exit(1);
 }
