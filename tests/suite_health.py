@@ -104,7 +104,7 @@ FLOORS = {
     "tests/short_links_worker.test.js": 25,
     "tests/short_links_contract.test.js": 68,
     "tests/short_links_device_model.test.js": 62,
-    "tests/short_links_app.test.js": 52,
+    "tests/short_links_app.test.js": 58,
     "tests/e2e_short_links.test.js": 5,
 }
 

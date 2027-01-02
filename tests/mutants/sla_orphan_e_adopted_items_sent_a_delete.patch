@@ -1,0 +1,16 @@
+# kills: the test(s) selected by the suite line below: ORPHAN (e) adopted items sent a delete
+# suite: node --test --test-name-pattern SL-ORPHAN.{2}e tests/short_links_app.test.js
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22587,7 +22587,7 @@ async function slProbes(scope) {
+       const reply = res.ok && res.json ? res.json : null;
+       if (!reply || reply.state === "limit") continue;
+       const dead = new Set([...(reply.killed || []), ...(reply.reserved || [])]);
+-      for (const x of items) slSetState(x, dead.has(x.id) ? "gone" : "delete-only");
++      for (const x of items) slSetState(x, dead.has(x.id) ? "gone" : "deleting");
+     } finally { shortProbing.delete(r.tie); }
+   }
+ }
+

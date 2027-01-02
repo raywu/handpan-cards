@@ -1,0 +1,23 @@
+# kills: the test(s) selected by the suite line below: ORPHAN (c) r dropped when no items remain
+# suite: node --test --test-name-pattern SL-ORPHAN.{2}c tests/short_links_app.test.js
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22575,12 +22575,13 @@ async function slAccountDeletes(scope) {
+ }
+ async function slProbes(scope) {
+   const sc = scope.sidecar;
+-  for (const [, r] of slOfKind("removed")) {
++  for (const [rk, r] of slOfKind("removed")) {
+     if (r.userId !== sc.userId || shortProbing.has(r.tie)) continue;
+     if (slAll().some(([, x]) => x.tie === r.tie && x.kind === "deleted")) continue;
+     if (savedState && savedState.entries.some(e => e.instanceId === r.tie)) continue;
+     const items = slLinks(r.tie).map(([, x]) => x).filter(x => x.state === "active").slice(0, SL.adopt);
+-    if (!items.length || !syncUsableAccess(sc)) continue;
++    if (!items.length) { slDel(rk); continue; }
++    if (!syncUsableAccess(sc)) continue;
+     shortProbing.add(r.tie);
+     try {
+       const res = await slAccountFetch("rpc/short_link_scale_put", { p_scale: r.rid, p_payload: null, p_proposed: null, p_items: items.map(x => ({ id: x.id, secret: x.secret })) }, sc.access);
+

@@ -44,6 +44,15 @@ function start(opts = {}) {
     return stub.fetch(url, init);
   };
   app.origin = origin; app.stub = stub;
+  const locks = app.sandbox.navigator.locks;
+  if (locks) {
+    const real = locks.request.bind(locks);
+    locks.request = (name, options, callback) => {
+      if (typeof options === "function") { callback = options; options = {}; }
+      if (options && options.ifAvailable) return locks.query().then((q) => callback(q.held.some((h) => h.name === name) ? null : { name, mode: "exclusive" }));
+      return real(name, options, callback);
+    };
+  }
   return app;
 }
 async function ready(app) { await app.waitFor("typeof booted !== 'undefined' && booted === true", { timeout: 3000 }); return app; }
@@ -1034,4 +1043,124 @@ describe("short links: sync hook, revival and orphan legs", () => {
     assert.ok(model(app).state.links.get(X).deleted_at !== null, "the probe found the kill evidence and the link is dead");
   });
 
+});
+
+describe("short links: orphan and lock legs", () => {
+  const J = JSON.stringify;
+  // a device-linked twin that a pull removed (r record, gone from savedState), A's delete accepted on the server;
+  // `stale` is a second tab booted before the removal, so it still holds the twin
+  const orphan = async (app, { kill, stale }) => {
+    const tie = await generate(app);
+    await settle(app);
+    const X = hash(app).slice(3);
+    const other = stale ? await ready(start({ origin: app.origin, stub: app.stub, ...stale })) : null;
+    const rid = plain(app.get(`HPE.sync.remoteOf(syncLoad(), ${J(tie)})`));
+    app.run(`slSet(slKey("r", ${J(tie)}), { kind: "removed", tie: ${J(tie)}, userId: ${J(U_A)}, rid: ${J(rid)}, at: Date.now() })`);
+    await app.getAsync(`commitSaved({type:"delete",collectionId:savedState.collectionId,instanceId:${J(tie)},expectedRevision:savedState.entries.find(e=>e.instanceId===${J(tie)}).revision})`);
+    await generate(app, KURD);
+    const made = model(app).call({ call: "push_scales", args: { rows: [{ scale_id: rid, base_rev: null, record: { v: 5, n: "x", s: "y" }, deleted: false }] }, as: "a" }, app.stub.ctx);
+    const gone = model(app).call({ call: "push_scales", args: { rows: [{ scale_id: rid, base_rev: made[0].rev, record: { v: 5, n: "x", s: "y" }, deleted: true }] }, as: "a" }, app.stub.ctx);
+    if (kill) model(app).call({ call: "short_link_scale_delete", args: { p_scale: rid, p_deleted_at: gone[0].deleted_at }, as: "a" }, app.stub.ctx);
+    return { tie, X, rid, other };
+  };
+  const lagging = (other, tie) => other.getAsync(`slSendDevice(${J(tie)}, ${J(encodeSeed(AMARA))}, { kind: "device", scope: null })`);
+  const states = (app, tie) => plain(app.get(`slLinks(${J(tie)}).map(([, r]) => [r.id, r.state])`));
+
+  test("SL-ORPHAN (c): a lagging tab mints a link for the gone twin after the probe answered; the next cycle probes it and it dies", async () => {
+    const app = await signedIn();
+    const { tie, X, other } = await orphan(app, { kill: true, stale: {} });
+    await cycle(app); await tick(30);
+    assert.ok(model(app).state.links.get(X).deleted_at !== null);
+    assert.equal(states(app, tie).length, 0, "the answered item is gone");
+    await cycle(app); await tick(30);
+    assert.equal(plain(app.get(`slOfKind("removed").length`)), 1, "an empty cycle keeps the r record");
+    await lagging(other, tie); await tick(20);
+    const made = states(app, tie);
+    assert.equal(made.length, 1, "the lagging tab's record is in the shared store");
+    const Z = made[0][0];
+    assert.ok(model(app).state.links.get(Z).deleted_at === null, "the late mint is live until probed");
+    await cycle(app); await tick(30);
+    assert.ok(model(app).state.links.get(Z).deleted_at !== null, "the next cycle's probe kills it");
+  });
+
+  test("SL-ORPHAN (d): with the records 31 days old the r record and the link records are kept and probed", async () => {
+    const app = await signedIn();
+    const { tie } = await orphan(app, { kill: false });
+    app.run(`for (const [k, r] of slAll()) slSet(k, { ...r, at: Date.now() - 31 * 864e5 })`);
+    assert.ok(plain(app.get(`slOfKind("removed").every(([, r]) => Date.now() - r.at > 30 * 864e5)`)), "the records really are old");
+    assert.equal(plain(app.get(`slOfKind("removed").length`)), 1, "the r record survives 31 days");
+    assert.equal(states(app, tie).length, 1, "so does the link record");
+    const before = rpcs(app, "short_link_scale_put").length;
+    await cycle(app); await tick(30);
+    assert.ok(rpcs(app, "short_link_scale_put").length > before, "and it is probed");
+    assert.deepEqual(states(app, tie).map(([, s]) => s), ["delete-only"]);
+  });
+
+  test("SL-ORPHAN (e): when the removal was a Reset on A (no scale_delete) the probe adopts and nothing dies", async () => {
+    const app = await signedIn();
+    const { tie, X } = await orphan(app, { kill: false });
+    await cycle(app); await tick(30);
+    await cycle(app); await tick(30);
+    assert.deepEqual(states(app, tie).map(([, s]) => s), ["delete-only"]);
+    assert.ok(model(app).state.links.get(X).deleted_at === null, "the adopted link is live");
+    assert.equal(deletes(app).length, 0, "and no delete was sent");
+  });
+
+  test("SL-ORPHAN (f): a create for the twin still in flight when the probe is answered is reserved, gets 410 and its record is removed", async () => {
+    let gate, hold = false;
+    const wait = new Promise((r) => { gate = r; });
+    const app = await signedIn();
+    const { tie, other } = await orphan(app, { kill: false, stale: { fetchHook: async (url, init) => { if (hold && init?.method === "PUT") await wait; return null; } } });
+    await cycle(app); await tick(30);
+    hold = true;
+    const sending = lagging(other, tie);
+    await tick(10);
+    const Z = states(app, tie).find(([, s]) => s === "active")?.[0];
+    assert.ok(Z, "the create is in flight with an active record");
+    await cycle(app); await tick(30);
+    assert.equal(states(app, tie).filter(([id]) => id === Z).length, 0, "the probe reserved the id and the record is removed");
+    gate(); await sending; await tick(30);
+    const row = model(app).state.links.get(Z);
+    assert.ok(!row || row.deleted_at !== null, "the create did not land live (410)");
+    assert.equal(states(app, tie).filter(([id]) => id === Z).length, 0);
+  });
+
+  test("SL-DELETE (boot-scope leg i): a live writer's intent survives another tab's boot and nothing is deleted", async () => {
+    const origin = createOrigin();
+    const one = await ready(start({ origin }));
+    const tie = await generate(one);
+    await settle(one);
+    one.run(`slDeleteStart(${J(tie)})`);
+    const two = await ready(start({ origin, stub: one.stub }));
+    await settle(two, 1500); await tick(30);
+    assert.equal(plain(two.get(`slOfKind("delete-intent").filter(([, r]) => r.tie === ${J(tie)}).length`)), 1, "the live writer's intent is kept");
+    assert.equal(deletes(two).length, 0);
+    assert.equal(liveRows(two).length, 1);
+  });
+
+  test("SL-DELETE (crash leg iv): a dead writer's intent waits for SAVED_LOCK; the commit lands; the fresh read finds the tie gone and the link dies", async () => {
+    const origin = createOrigin();
+    const one = await ready(start({ origin }));
+    const tie = await generate(one);
+    await settle(one);
+    const X = [...model(one).state.links.keys()][0];
+    await generate(one, KURD);
+    const two = await ready(start({ origin, stub: one.stub }));
+    one.run(`slSet(slKey("i", ${J(tie)}, "dead"), { kind: "delete-intent", tie: ${J(tie)}, userId: null, rid: null, tabId: "dead", at: Date.now() })`);
+    one.run(`globalThis.__held = navigator.locks.request(SAVED_LOCK, { mode: "exclusive" }, async () => {
+      await new Promise(r => { globalThis.__release = r; });
+      const opened = await existingSavedDatabase(); const snapshot = await readSavedSnapshot(opened.db); const staged = stageSavedSnapshot(snapshot);
+      const command = { type: "delete", collectionId: savedState.collectionId, instanceId: ${J(tie)}, expectedRevision: savedState.entries.find(e => e.instanceId === ${J(tie)}).revision };
+      const candidate = savedCandidateFor(command);
+      return savedTransaction(opened.db, "readwrite", (fresh, store) => { const applied = applySavedCommand(staged, command, candidate); if (applied.ok && applied.changed) store.put(JSON.stringify(applied.envelope), SAVED_RECORD); return applied; });
+    })`);
+    await tick(20);
+    const resolving = two.getAsync(`slResolveIntents()`);
+    await tick(60);
+    assert.equal(deletes(two).length, 0, "the clean-up waits while the commit holds the lock");
+    one.run(`__release()`);
+    await resolving; await tick(60);
+    assert.equal(deletes(two).length, 1, "after the commit lands the tie is gone and the intent is promoted");
+    assert.ok(model(two).state.links.get(X).deleted_at !== null);
+  });
 });
