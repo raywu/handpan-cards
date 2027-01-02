@@ -1,0 +1,14 @@
+# suite: python3 -m unittest -k test_interrupted_resume tests.test_codex_sweep
+# kills: test_interrupted_resume
+diff --git a/tools/check_codex_sweep.py b/tools/check_codex_sweep.py
+--- a/tools/check_codex_sweep.py
++++ b/tools/check_codex_sweep.py
+@@ -268,7 +268,7 @@
+     for pair, src in sources.items():
+         if pair not in seen:
+             require(src["disposition"] not in answered)
+-            if src["disposition"] == "ask" and src["lane"] not in stopped:
++            if False:
+                 due += 1
+     return pending or bool(due), due
+ 

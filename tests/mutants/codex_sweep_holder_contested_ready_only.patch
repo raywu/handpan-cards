@@ -1,0 +1,14 @@
+# suite: python3 -m unittest -k test_cross_thread tests.test_codex_sweep
+# kills: test_cross_thread
+diff --git a/tools/check_codex_sweep.py b/tools/check_codex_sweep.py
+--- a/tools/check_codex_sweep.py
++++ b/tools/check_codex_sweep.py
+@@ -330,7 +330,7 @@ def mine(lane):
+ def contested(s, records):
+     """Queued lanes whose claim would conflict. A wait with no dispatch only holds its lease and capacity."""
+     rows = claims(s["lanes"], records)
+-    return [lane["name"] for lane in s["lanes"] if queued(lane) and (
++    return [lane["name"] for lane in s["lanes"] if lane["ledger"]["state"] == "ready" and (
+         conflict(lane, records, s["lanes"], mine(lane)) if lane["ledger"]["state"] == "ready"
+         else any(holder(rows, k, lane[k], mine(lane)) == "live" for k in ("lease", "capacity")))]
+ 

@@ -1,0 +1,29 @@
+{
+  "module": "tests.test_codex_sweep",
+  "count": 23,
+  "tests": [
+    "test_fixture_hashes",
+    "test_fixture_cases",
+    "test_interrupted_resume",
+    "test_fresh_cycle",
+    "test_gates_afk",
+    "test_answers_holds",
+    "test_denial_replay",
+    "test_outage_readbacks",
+    "test_alert_and_access",
+    "test_blocked_to_ready",
+    "test_lane_conditions",
+    "test_wait_timeout",
+    "test_strict_json",
+    "test_private_paths",
+    "test_cross_thread",
+    "test_redaction_stop",
+    "test_common_dir",
+    "test_claim_transitions",
+    "test_concurrent_claim",
+    "test_crash_recovery",
+    "test_terminal_replay",
+    "test_review_brief",
+    "test_authorized_retry"
+  ]
+}
