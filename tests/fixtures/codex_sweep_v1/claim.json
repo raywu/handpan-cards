@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "repo": "raywu/handpan-cards",
+  "root": "c0e1cddf601e8f7ce72c9f235527a2752bf284d510739e1586d2b3fcff71003a",
+  "thread": "00000000-0000-4000-8000-000000000001",
+  "turn": "00000000-0000-4000-8000-000000000002",
+  "cycle": "00000000-0000-4000-8000-000000000003",
+  "generation": 1,
+  "action": {
+    "repo": "raywu/handpan-cards",
+    "action": "labels",
+    "target": "sample/labels",
+    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "review": null,
+    "retry_of": null
+  },
+  "owner": "sample",
+  "lease": "labels",
+  "capacity": "labels",
+  "authority": "owner/answer",
+  "evidence": "jobs/clear",
+  "lane": "labels",
+  "ledger_sha": "b87aad51de276174e3db760c1af91312922255780879a36b31a6543894b14a6f",
+  "snapshot_sha": "8c1b561df1ef69bbbca06716751bf4d6045d5c38ee40666fac825f888d91ed84",
+  "token": null,
+  "job": null,
+  "proof": null,
+  "result": null,
+  "dead": null
+}
