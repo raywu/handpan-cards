@@ -22292,7 +22292,7 @@ function slConfirm(tie, code, id, uid) {
 }
 // ---- the scheduler (6.3 step 1, IR-TRIGGER) ----
 function shortLinkSchedule() {
-  if (!slApi() || navigator.onLine === false || !booted) return;
+  if (!slApi() || navigator.onLine === false) return;
   let d;
   try { d = deck(); } catch (e) { return; }
   if (isBuiltIn(d.id)) return;
@@ -22563,7 +22563,7 @@ async function slAccountDeletes(scope) {
   const sc = scope.sidecar;
   for (const [key, s] of slOfKind("scale-delete")) {
     if (s.userId !== sc.userId) continue;
-    const mapped = savedState && savedState.entries.some(e => HPE.sync.remoteOf(sc, e.id) === s.rid);
+    const mapped = savedState && savedState.entries.some(e => HPE.sync.remoteOf(sc, e.instanceId) === s.rid);
     if (mapped) { slDel(key); continue; }
     const p = slGet(slKey("p", s.userId, s.rid));
     if (!p || Object.prototype.hasOwnProperty.call(sc.base || {}, s.rid) || !syncUsableAccess(sc)) continue;
@@ -22595,7 +22595,7 @@ async function shortLinksAfterSyncWork() {
   const sc = scope ? scope.sidecar : null;
   if (sc && savedState) {
     for (const e of savedState.entries) {
-      if (shortTouched.has(HPE.sync.remoteOf(sc, e.id))) shortMarks.set(e.instanceId, { ...(shortMarks.get(e.instanceId) || {}), stale: true });
+      if (shortTouched.has(HPE.sync.remoteOf(sc, e.instanceId))) shortMarks.set(e.instanceId, { ...(shortMarks.get(e.instanceId) || {}), stale: true });
     }
   }
   const tie = slTie();
@@ -22638,7 +22638,7 @@ async function shortLinksBoot() {
     await slResolveIntents();
     const sc = SYNC_CFG ? syncLoad() : null;
     if (sc) for (const [key, r] of [...slOfKind("scale-delete"), ...slOfKind("tombstone")]) {
-      if (r.userId === sc.userId && savedState.entries.some(e => HPE.sync.remoteOf(sc, e.id) === r.rid)) slDel(key);
+      if (r.userId === sc.userId && savedState.entries.some(e => HPE.sync.remoteOf(sc, e.instanceId) === r.rid)) slDel(key);
     }
     slSweep();
     await slSendDeleting();

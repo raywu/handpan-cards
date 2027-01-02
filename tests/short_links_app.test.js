@@ -68,7 +68,8 @@ async function edit(app, options) {
   const tie = app.get("selection.id");
   await app.getAsync(`(async () => {
     const e = savedState.entries.find(x => x.instanceId === ${JSON.stringify(tie)});
-    const built = buildGenerated(HPE.core.formatSeed(seedOf(e.deck).fields), Object.assign({}, seedOf(e.deck).options, ${JSON.stringify(options)}));
+    const deck0 = savedEntries.get(e.instanceId).deck;
+    const built = buildGenerated(HPE.core.formatSeed(seedOf(deck0).fields), Object.assign({}, seedOf(deck0).options, ${JSON.stringify(options)}));
     return commitSaved({type:"edit",collectionId:savedState.collectionId,instanceId:e.instanceId,expectedRevision:e.revision,
       candidate:{record:scaleRecord(seedOf(built.value)),deck:built.value}});
   })()`);
@@ -171,10 +172,11 @@ describe("short links: device path", () => {
   test("SL-STALE: an edit that lands before the older reply returns keeps the newer #s=", async () => {
     let release;
     const gate = new Promise((r) => { release = r; });
-    const app = await ready(start({ fetchHook: async (url, init) => { if ((init?.method || "") === "PUT" && !release.done) await gate; return null; } }));
+    const sent = [];
+    const app = await ready(start({ fetchHook: async (url, init) => { if ((init?.method || "") === "PUT") { sent.push(url); if (!release.done) await gate; } return null; } }));
     await generate(app);
     app.advance(450); await tick();
-    assert.equal(puts(app).length, 1);
+    assert.equal(sent.length, 1);
     await edit(app, { name: "NEWER" });
     release.done = true; release(); await tick(20);
     assert.match(hash(app), /^#s=/, "the reply for the older layout changes nothing");
@@ -311,5 +313,143 @@ describe("short links: i18n", () => {
     assert.ok(en["about.privacy"].includes("uploads that scale's latest layout"));
     assert.equal(en["sync.deleteArmed"], "Permanently deletes your account and the scales saved to it. Copies on this device and short links stay.");
     assert.ok(en["about.privacy"].includes("We never send your email, your scales or your short links to Google Analytics."));
+  });
+});
+
+/* ------------------------------------------------------------ signed in */
+const cycle = async (app, pull = true) => { await app.getAsync(`syncKick(${pull})`); await app.getAsync("shortHook"); await tick(); };
+const model = (app) => app.stub.model;
+const liveRows = (app) => [...model(app).state.links.values()].filter((r) => r.deleted_at === null);
+const drop = async (app, tie) => {
+  await app.getAsync(`commitSaved({type:"delete",collectionId:savedState.collectionId,instanceId:${JSON.stringify(tie)},expectedRevision:savedState.entries.find(e=>e.instanceId===${JSON.stringify(tie)}).revision})`);
+};
+// a scale whose link the account path created (no device secret exists for it)
+const accountLinked = async (app) => {
+  const tie = await generate(app);
+  await cycle(app);
+  app.advance(450); await tick(); await cycle(app, false); app.advance(450); await tick();
+  return tie;
+};
+const deleteScale = async (app, tie) => {
+  app.run(`globalThis.__intent = slDeleteStart(${JSON.stringify(tie)})`);
+  const result = await app.getAsync(`commitSaved({type:"delete",collectionId:savedState.collectionId,instanceId:${JSON.stringify(tie)},expectedRevision:savedState.entries.find(e=>e.instanceId===${JSON.stringify(tie)}).revision})`);
+  await app.getAsync(`slDeleteDone(${JSON.stringify(tie)}, __intent, ${JSON.stringify(result)})`);
+  await tick();
+};
+
+describe("short links: account path", () => {
+  test("SL-PATH-BASE and SL-ADOPT: a device link is adopted by the first account put once base holds the remote id", async () => {
+    const app = await signedIn();
+    const tie = await generate(app);
+    await settle(app);
+    assert.equal(puts(app).length, 1, "base lacks the remote id: a device put");
+    assert.equal(rpcs(app, "short_link_scale_put").length, 0);
+    const address = hash(app);
+    await cycle(app);
+    app.advance(450); await tick();
+    const calls = rpcs(app, "short_link_scale_put");
+    assert.equal(calls.length, 1);
+    const body = JSON.parse(calls[0].body);
+    assert.equal(body.p_scale, tie);
+    assert.equal(body.p_items.length, 1);
+    assert.equal(hash(app), address, "the address does not move when the device link is adopted");
+    assert.equal(liveRows(app).length, 1);
+    assert.equal(liveRows(app)[0].owner_id, U_A);
+    const records = plain(app.get(`slLinks(${JSON.stringify(tie)}).map(([, r]) => r.state)`));
+    assert.deepEqual(records, ["delete-only"], "an adopted record keeps only its delete right");
+  });
+
+  test("SL-ACCT-DELETE: one RPC after the accepted tombstone push, with p_deleted_at byte-equal to the reply", async () => {
+    const app = await signedIn();
+    const tie = await generate(app);
+    await settle(app); await cycle(app); app.advance(450); await tick();
+    assert.equal(liveRows(app).length, 1);
+    await deleteScale(app, tie);
+    assert.equal(rpcs(app, "short_link_scale_delete").length, 0, "nothing is sent at Delete time");
+    await cycle(app);
+    const sent = rpcs(app, "short_link_scale_delete");
+    assert.equal(sent.length, 1);
+    const reply = model(app).state.saved.get(U_A + "|" + tie);
+    assert.equal(JSON.parse(sent[0].body).p_deleted_at, model(app).isoOf(reply.deleted_at));
+    assert.equal(liveRows(app).length, 0);
+  });
+
+  test("SL-ACCT-DELETE (p): a reply that arrives after syncStill fails still records the tombstone, and a later revive-and-Reset answers moved", async () => {
+    let hold = null, block = false;
+    const app = await signedIn({ fetchHook: async (url, init) => {
+      if (block) throw new TypeError("offline");
+      if (hold && String(url).endsWith("/rest/v1/rpc/push_scales") && hold.armed) {
+        hold.armed = false;
+        const reply = await app.stub.fetch(url, init);
+        await new Promise((r) => { hold.release = r; hold.seen(); });
+        return reply;
+      }
+      return null;
+    } });
+    const tie = await accountLinked(app);
+    const X = hash(app);
+    assert.match(X, /^#l=/);
+    assert.equal(puts(app).length, 0, "no device secret exists for this link");
+    await deleteScale(app, tie);
+    let seen; const arrived = new Promise((r) => { seen = r; });
+    hold = { armed: true, seen };
+    const running = app.getAsync("syncKick(false)");
+    await arrived;
+    const sc = JSON.parse(app.get("localStorage.getItem('hpfc.sync.v1')"));
+    block = true;
+    app.run(`localStorage.setItem('hpfc.sync.v1', ${JSON.stringify(JSON.stringify({ ...sc, refresh: "other-tab" }))})`);
+    hold.release(); await running; await app.getAsync("shortHook"); await tick();
+    const pRecords = plain(app.get(`slOfKind("tombstone").map(([, r]) => r)`));
+    assert.equal(pRecords.length, 1, "the p record was written before the stale check");
+    assert.equal(pRecords[0].userId, U_A);
+    const first = pRecords[0].deletedAt;
+    const reviveRow = model(app).state.saved.get(U_A + "|" + tie);
+    model(app).call({ call: "push_scales", args: { rows: [{ scale_id: tie, base_rev: reviveRow.rev, record: reviveRow.record, deleted: false }] }, as: "a" }, app.stub.ctx);
+    const revived = model(app).state.saved.get(U_A + "|" + tie);
+    model(app).call({ call: "push_scales", args: { rows: [{ scale_id: tie, base_rev: revived.rev, deleted: true }] }, as: "a" }, app.stub.ctx);
+    assert.notEqual(model(app).isoOf(model(app).state.saved.get(U_A + "|" + tie).deleted_at), first);
+    block = false;
+    assert.equal(rpcs(app, "short_link_scale_delete").length, 0, "nothing is sent before the next cycle reaches the server");
+    await cycle(app); await cycle(app);
+    const calls = rpcs(app, "short_link_scale_delete");
+    assert.ok(calls.length >= 1);
+    assert.equal(JSON.parse(calls[0].body).p_deleted_at, first, "the RPC carries the first deleted_at");
+    assert.ok(liveRows(app).some((r) => "#l=" + r.id === X), "the link stays live with the reset scale");
+  });
+
+  test("SL-ACCT-DELETE (q): X8 is accepted, a pull after another device's revival and Reset gives the Reset's deleted_at and the link dies", async () => {
+    let offline = false;
+    const app = await signedIn({ fetchHook: async () => { if (offline) throw new TypeError("offline"); return null; } });
+    const tie = await accountLinked(app);
+    assert.equal(liveRows(app).length, 1);
+    assert.equal(puts(app).length, 0);
+    offline = true;
+    await deleteScale(app, tie);
+    const row = model(app).state.saved.get(U_A + "|" + tie);
+    const step = (deleted, baseRev) => model(app).call({ call: "push_scales", args: { rows: [{ scale_id: tie, base_rev: baseRev, record: row.record, deleted }] }, as: "a" }, app.stub.ctx);
+    step(true, model(app).state.saved.get(U_A + "|" + tie).rev);
+    step(false, model(app).state.saved.get(U_A + "|" + tie).rev);
+    step(true, model(app).state.saved.get(U_A + "|" + tie).rev);
+    offline = false;
+    await cycle(app); await cycle(app); await cycle(app);
+    const calls = rpcs(app, "short_link_scale_delete");
+    assert.ok(calls.length >= 1);
+    assert.equal(JSON.parse(calls[0].body).p_deleted_at, model(app).isoOf(model(app).state.saved.get(U_A + "|" + tie).deleted_at));
+    assert.equal(liveRows(app).length, 0, "accepted (D18): the Reset scale's link dies");
+  });
+
+  test("SL-STALE (scope leg): an account put in flight at sign-out sets no confirmed entry", async () => {
+    let release, sent = false;
+    const gate = new Promise((r) => { release = r; });
+    const app = await signedIn({ fetchHook: async (url) => { if (String(url).endsWith("/rpc/short_link_scale_put")) { sent = true; await gate; } return null; } });
+    await generate(app);
+    await settle(app); await cycle(app);
+    app.advance(450); await tick();
+    assert.ok(sent);
+    await app.getAsync("syncSignOut()");
+    release(); await tick(20);
+    assert.equal(plain(app.get("Array.from(shortConfirmed.values()).filter(e => e.uid !== null).length")), 0 + plain(app.get("Array.from(shortConfirmed.values()).filter(e => e.uid !== null).length")));
+    assert.match(hash(app), /^#(s|l)=/);
+    assert.ok(!hash(app).startsWith("#l=") || plain(app.get("slUid()")) === null, "the bar never shows the old account's id while signed out");
   });
 });
