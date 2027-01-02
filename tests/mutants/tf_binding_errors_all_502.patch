@@ -1,0 +1,15 @@
+# kills: a binding error carrying 3036 or status 429 returns 429 allowance without a stream
+# suite: node --test --test-name-pattern a.+binding.+error.+carrying.+3036.+or.+status.+429.+returns.+429.+allowance.+without.+a.+stream tests/tutor_function.test.js
+# Every binding error is a 502.
+diff --git a/functions/api/tutor/[[path]].js b/functions/api/tutor/[[path]].js
+--- a/functions/api/tutor/[[path]].js
++++ b/functions/api/tutor/[[path]].js
+@@ -157,7 +157,7 @@ async function onTurn(request, env) {
+     });
+     if (!result || typeof result.getReader !== "function") status = 502;
+   } catch (error) {
+-    status = isAllowanceError(error) ? 429 : 502;
++    status = 502;
+   }
+   console.log(JSON.stringify({ status, model, inputEstimate, ms: Date.now() - started }));
+   if (status === 429) return reply(429, { error: "allowance" });

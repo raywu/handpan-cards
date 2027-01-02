@@ -1,0 +1,15 @@
+# kills: the system prompt carries the D Kurd 10 pitches from data/decks.json and the pending line
+# suite: node --test --test-name-pattern the.+system.+prompt.+carries.+the.+D.+Kurd.+10.+pitches.+from.+data.+decks.+json.+and.+the.+pending.+line tests/tutor_function.test.js
+# The pending question number is no longer told to the model.
+diff --git a/functions/api/tutor/[[path]].js b/functions/api/tutor/[[path]].js
+--- a/functions/api/tutor/[[path]].js
++++ b/functions/api/tutor/[[path]].js
+@@ -22,7 +22,7 @@ const GUIDE = [
+ const systemPrompt = (pending) =>
+   GUIDE + "\n\n" + (pending === 0
+     ? "There is no pending question yet. The first question is 1. Your last numbered line must be 1."
+-    : "The pending question number is " + pending + ". Your last numbered line must be " + pending +
++    : "Pending " + pending + ". Your last numbered line must be " + pending +
+       " (same question) or " + (pending + 1) + " (next question).");
+ 
+ const encoder = new TextEncoder();

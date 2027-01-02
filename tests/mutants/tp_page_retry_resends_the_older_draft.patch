@@ -1,0 +1,15 @@
+# kills: TUTOR-PAGE: Try again re-sends the latest attempted draft, not an older failed one
+# suite: node --test --test-name-pattern Try.again.re-sends.the.latest tests/e2e.test.js
+# Try again re-sends the older failed draft.
+diff --git a/tutor.html b/tutor.html
+--- a/tutor.html
++++ b/tutor.html
+@@ -2326,7 +2326,7 @@ TUTOR.sse = (function () {
+   });
+ 
+   $("notice-retry").addEventListener("click", function () {
+-    var value = lastDraft !== null ? lastDraft : reply.value.trim();
++    var value = failDraft !== null ? failDraft : reply.value.trim();
+     if (!value || replyPending) return;
+     sendTurn(value);
+   });

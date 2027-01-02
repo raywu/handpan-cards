@@ -1,0 +1,15 @@
+# kills: the 101st turn of a UTC day returns 429 without the model; the next date starts again
+# suite: node --test --test-name-pattern the.+101st.+turn.+of.+a.+UTC.+day.+returns.+429.+without.+the.+model.+the.+next.+date.+starts.+again tests/tutor_function.test.js
+# The debit allows n equal to the cap, so a 101st turn passes.
+diff --git a/functions/api/tutor/[[path]].js b/functions/api/tutor/[[path]].js
+--- a/functions/api/tutor/[[path]].js
++++ b/functions/api/tutor/[[path]].js
+@@ -6,7 +6,7 @@ const MAX_ASSISTANT_BYTES = 4000;
+ const MAX_INPUT_ESTIMATE = 16000;
+ const MAX_BEARER_BYTES = 4096;
+ const DEBIT =
+-  "INSERT INTO tutor_cap(day,n) VALUES(?1,1) ON CONFLICT(day) DO UPDATE SET n=n+1 WHERE n < ?2 RETURNING n";
++  "INSERT INTO tutor_cap(day,n) VALUES(?1,1) ON CONFLICT(day) DO UPDATE SET n=n+1 WHERE n <= ?2 RETURNING n";
+ const READ = "SELECT n FROM tutor_cap WHERE day = ?1";
+ 
+ const KURD10 = "D3 A3 B\u266d3 C4 D4 E4 F4 G4 A4 C5";

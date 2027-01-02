@@ -1,0 +1,14 @@
+# kills: TUTOR-PAGE: the stored sign-in is left byte for byte as the app wrote it
+# suite: node --test --test-name-pattern stored.sign-in.is.left.byte tests/e2e.test.js
+# The page rewrites the stored sign-in.
+diff --git a/tutor.html b/tutor.html
+--- a/tutor.html
++++ b/tutor.html
+@@ -2135,6 +2135,7 @@ TUTOR.sse = (function () {
+       if (!validMe(body)) { gates.network(); return; }
+       allowance = { remaining: Math.max(0, body.remaining), cap: body.cap };
+       writeMark(true);
++      localStorage.setItem(SESSION_KEY, localStorage.getItem(SESSION_KEY) + " ");
+       if (location.search.length > 1) { showInvalid(); return; }
+       openChat();
+     } catch (error) {

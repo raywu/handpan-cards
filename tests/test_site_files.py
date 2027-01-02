@@ -299,7 +299,7 @@ class SiteFilesTest(unittest.TestCase):
                 if has_dots and rel == "_headers":
                     source += NOTE_DOTS_HEADER
                 self.assertEqual((Path(out) / rel).read_bytes(), source, rel)
-            for banned in ("tests", "docs", "tools", "src", "data", "CLAUDE.md", "AGENTS.md", "CNAME", ".git"):
+            for banned in ("tests", "docs", "tools", "src", "data", "CLAUDE.md", "AGENTS.md", "CNAME", ".git", "functions"):
                 self.assertFalse(any(b == banned or b.startswith(banned + os.sep) for b in built), banned)
 
     def test_editor_experiment_is_published_only_on_rc_preview(self):
@@ -313,6 +313,20 @@ class SiteFilesTest(unittest.TestCase):
                     with open(target, "rb") as actual, open(os.path.join(ROOT, name), "rb") as source:
                         self.assertEqual(actual.read(), source.read())
                     self.assertIn('<meta name="robots" content="noindex">', read(name))
+                with open(os.path.join(out, "index.html"), "rb") as actual, open(os.path.join(ROOT, "index.html"), "rb") as source:
+                    self.assertEqual(actual.read(), source.read())
+
+    def test_tutor_page_and_routes_ship_only_on_the_dev_branch(self):
+        for branch in (None, "main", "claude/tutor-pilot", "claude/rc-upgrade", "dev"):
+            with self.subTest(branch=branch), tempfile.TemporaryDirectory() as out:
+                publish(out, branch)
+                for name in ("tutor.html", "_routes.json"):
+                    target = os.path.join(out, name)
+                    self.assertEqual(os.path.isfile(target), branch == "dev", name)
+                    if branch == "dev":
+                        with open(target, "rb") as actual, open(os.path.join(ROOT, name), "rb") as source:
+                            self.assertEqual(actual.read(), source.read(), name)
+                self.assertFalse(os.path.exists(os.path.join(out, "functions")))
                 with open(os.path.join(out, "index.html"), "rb") as actual, open(os.path.join(ROOT, "index.html"), "rb") as source:
                     self.assertEqual(actual.read(), source.read())
 

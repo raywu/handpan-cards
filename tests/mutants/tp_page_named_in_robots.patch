@@ -1,0 +1,11 @@
+# kills: the page is not discoverable: sitemap, llms.txt and robots.txt never name it
+# suite: node --test --test-name-pattern page.is.not.discoverable tests/tutor_page.test.js
+# A discovery file names the Tutor page.
+diff --git a/robots.txt b/robots.txt
+--- a/robots.txt
++++ b/robots.txt
+@@ -1,3 +1,4 @@
++# https://handpan-cards-dev.pages.dev/tutor
+ User-agent: *
+ Allow: /
+ 

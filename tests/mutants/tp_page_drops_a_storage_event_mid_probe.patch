@@ -1,0 +1,15 @@
+# kills: TUTOR-PAGE: a storage event during an in-flight owner check is re-probed once it settles
+# suite: node --test --test-name-pattern storage.event.during.an.in-flight tests/e2e.test.js
+# A storage event during an in-flight owner check is dropped.
+diff --git a/tutor.html b/tutor.html
+--- a/tutor.html
++++ b/tutor.html
+@@ -2148,7 +2148,7 @@ TUTOR.sse = (function () {
+   }
+ 
+   function again() {
+-    if (probing) { reprobe = true; return; }
++    if (probing) return;
+     if (screen === "signin" || screen === "network") start();
+   }
+ 

@@ -1,0 +1,15 @@
+# kills: trimming never starts the window on an assistant message
+# suite: node --test --test-name-pattern trimming.+never.+starts.+the.+window.+on.+an.+assistant.+message tests/tutor_function.test.js
+# The trim stops on size alone, so the window can open on an assistant message.
+diff --git a/functions/api/tutor/[[path]].js b/functions/api/tutor/[[path]].js
+--- a/functions/api/tutor/[[path]].js
++++ b/functions/api/tutor/[[path]].js
+@@ -112,7 +112,7 @@ function trim(system, list) {
+   let start = 0;
+   const total = () => estimate({ content: system }) + list.slice(start).reduce((n, m) => n + estimate(m), 0);
+   const protectedFrom = Math.max(0, list.length - 2);
+-  while (start < protectedFrom && (total() > MAX_INPUT_ESTIMATE || list[start].role !== "user")) start++;
++  while (start < protectedFrom && (total() > MAX_INPUT_ESTIMATE)) start++;
+   return list.slice(start);
+ }
+ 

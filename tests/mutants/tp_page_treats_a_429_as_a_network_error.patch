@@ -1,0 +1,15 @@
+# kills: TUTOR-PAGE: a daily-limit or allowance 429 disables the composer, a network failure offers Try again
+# suite: node --test --test-name-pattern daily-limit.or.allowance.429 tests/e2e.test.js
+# A 429 is not recognised as the daily limit.
+diff --git a/tutor.html b/tutor.html
+--- a/tutor.html
++++ b/tutor.html
+@@ -2241,7 +2241,7 @@ TUTOR.sse = (function () {
+     if (res.status === 401) { reply.value = value; repaint(); gates.signin(); return; }
+     if (res.status === 403) { writeMark(false); reply.value = value; gates.owner(); return; }
+     if (res.status === 404) { reply.value = value; gates.off(); return; }
+-    if (res.status === 429) {
++    if (res.status === 4290) {
+       reply.value = value;
+       repaint();
+       allowance.remaining = 0;

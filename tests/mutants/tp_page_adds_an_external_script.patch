@@ -1,0 +1,14 @@
+# kills: the page has no <script src, is noindex and its CSP only connects to itself
+# suite: node --test --test-name-pattern page.has.no..script.src tests/tutor_page.test.js
+# An external script element is added.
+diff --git a/tutor.html b/tutor.html
+--- a/tutor.html
++++ b/tutor.html
+@@ -5,6 +5,7 @@
+ <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+ <meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+ <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'"><link rel="stylesheet" href="/fonts/fonts.css">
++<script src="/x.js"></script>
+ <title>Tutor · Handpan Theory</title>
+ <link rel="icon" href="/favicon.ico">
+ <style>

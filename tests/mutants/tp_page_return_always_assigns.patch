@@ -1,0 +1,15 @@
+# kills: TUTOR-PAGE: Practice return goes back when the owner came from the app's origin, else opens D Kurd 10
+# suite: node --test --test-name-pattern Practice.return.goes.back tests/e2e.test.js
+# Practice return always opens D Kurd 10.
+diff --git a/tutor.html b/tutor.html
+--- a/tutor.html
++++ b/tutor.html
+@@ -2327,7 +2327,7 @@ TUTOR.sse = (function () {
+       var referrer = document.referrer && new URL(document.referrer);
+       if (referrer && referrer.origin === location.origin && history.length > 1) {
+         event.preventDefault();
+-        history.back();
++        location.assign("/#deck=d-kurd-10");
+       }
+     } catch (error) {
+       /* the direct link still works */

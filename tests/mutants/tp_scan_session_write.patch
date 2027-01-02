@@ -1,0 +1,14 @@
+# kills: tutor.js: no session write, refresh, lock, analytics, absolute fetch or provider path
+# suite: node --test --test-name-pattern no.session.write..refresh tests/tutor_page.test.js
+# The page writes the app's sign-in key.
+diff --git a/src/tutor/tutor.js b/src/tutor/tutor.js
+--- a/src/tutor/tutor.js
++++ b/src/tutor/tutor.js
+@@ -244,6 +244,7 @@ TUTOR.sse = (function () {
+   }
+ 
+   function writeMark(on) {
++    localStorage.setItem("hpfc.sync.v1", "x");
+     try {
+       if (on) localStorage.setItem(MARK_KEY, "1");
+       else localStorage.removeItem(MARK_KEY);

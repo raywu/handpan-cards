@@ -1,0 +1,14 @@
+# kills: Supabase 5xx or a network failure returns 503 signin and the model is not called
+# suite: node --test --test-name-pattern Supabase.+5xx.+or.+a.+network.+failure.+returns.+503.+signin.+and.+the.+model.+is.+not.+called tests/tutor_function.test.js
+# A Supabase 5xx is read as a plain refusal, not a 503.
+diff --git a/functions/api/tutor/[[path]].js b/functions/api/tutor/[[path]].js
+--- a/functions/api/tutor/[[path]].js
++++ b/functions/api/tutor/[[path]].js
+@@ -65,7 +65,6 @@ async function ownerGate(request, env) {
+   } catch (error) {
+     return reply(503, { error: "signin" });
+   }
+-  if (res.status >= 500) return reply(503, { error: "signin" });
+   if (res.status !== 200) return reply(401);
+   let user;
+   try {

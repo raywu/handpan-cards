@@ -1,0 +1,15 @@
+# kills: TUTOR-PAGE: a sign-in 45 s from expiry is accepted, as the app would use it
+# suite: node --test --test-name-pattern sign-in.45.s.from.expiry tests/e2e.test.js
+# The expiry margin is 60 s, not the app's 30 s.
+diff --git a/tutor.html b/tutor.html
+--- a/tutor.html
++++ b/tutor.html
+@@ -1777,7 +1777,7 @@ TUTOR.sse = (function () {
+   var STATS_KEY = "hpfc.tutor.v1.stats";
+   var STORE_KEY = "hpfc.tutor.v1." + TUTOR.check.fingerprint(TUTOR_KURD.fields);
+   var MAX_STORED = 120;
+-  var MARGIN_MS = 30000;
++  var MARGIN_MS = 60000;
+   var KINDS = ["notes", "interval", "numbering", "truncated", "length"];
+ 
+   var $ = function (id) { return document.getElementById(id); };

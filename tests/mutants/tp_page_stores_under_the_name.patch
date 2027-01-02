@@ -1,0 +1,15 @@
+# kills: TUTOR-PAGE: the transcript is stored under the layout's midi fingerprint and the page makes no analytics call
+# suite: node --test --test-name-pattern stored.under.the.layout tests/e2e.test.js
+# The transcript key comes from the display name.
+diff --git a/tutor.html b/tutor.html
+--- a/tutor.html
++++ b/tutor.html
+@@ -1775,7 +1775,7 @@ TUTOR.sse = (function () {
+   var SESSION_KEY = "hpfc.sync.v1";
+   var MARK_KEY = "hpfc.tutor.v1.owner";
+   var STATS_KEY = "hpfc.tutor.v1.stats";
+-  var STORE_KEY = "hpfc.tutor.v1." + TUTOR.check.fingerprint(TUTOR_KURD.fields);
++  var STORE_KEY = "hpfc.tutor.v1." + TUTOR_KURD.name;
+   var MAX_STORED = 120;
+   var MARGIN_MS = 30000;
+   var KINDS = ["notes", "interval", "numbering", "truncated", "length"];

@@ -1,0 +1,15 @@
+# kills: a throwing D1 returns 503 store on /turn and /me and the model is called 0 times
+# suite: node --test --test-name-pattern a.+throwing.+D1.+returns.+503.+store.+on.+turn.+and.+me.+and.+the.+model.+is.+called.+0.+times tests/tutor_function.test.js
+# A debit error is swallowed and the model is called anyway.
+diff --git a/functions/api/tutor/[[path]].js b/functions/api/tutor/[[path]].js
+--- a/functions/api/tutor/[[path]].js
++++ b/functions/api/tutor/[[path]].js
+@@ -141,7 +141,7 @@ async function onTurn(request, env) {
+   try {
+     debit = await env.TUTOR_DB.prepare(DEBIT).bind(now.toISOString().slice(0, 10), CAP).first();
+   } catch (error) {
+-    return reply(503, { error: "store" });
++    debit = { n: 0 };
+   }
+   if (!debit) return reply(429, { error: "cap", resetsAt: nextMidnight(now) });
+ 

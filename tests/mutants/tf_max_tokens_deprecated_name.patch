@@ -1,0 +1,15 @@
+# kills: the binding gets max_completion_tokens 350, no max_tokens, stream true and thinking off
+# suite: node --test --test-name-pattern the.+binding.+gets.+max.+completion.+tokens.+350.+no.+max.+tokens.+stream.+true.+and.+thinking.+off tests/tutor_function.test.js
+# The deprecated max_tokens name is sent.
+diff --git a/functions/api/tutor/[[path]].js b/functions/api/tutor/[[path]].js
+--- a/functions/api/tutor/[[path]].js
++++ b/functions/api/tutor/[[path]].js
+@@ -152,7 +152,7 @@ async function onTurn(request, env) {
+     result = await env.AI.run(model, {
+       messages,
+       stream: true,
+-      max_completion_tokens: 350,
++      max_tokens: 350,
+       chat_template_kwargs: { enable_thinking: false },
+     });
+     if (!result || typeof result.getReader !== "function") status = 502;

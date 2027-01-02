@@ -1,0 +1,14 @@
+# kills: tutor.html matches its generator
+# suite: node --test --test-name-pattern tutor.html.matches.its.generator tests/tutor_page.test.js
+# A source line is added without regenerating tutor.html.
+diff --git a/src/tutor/tutor.js b/src/tutor/tutor.js
+--- a/src/tutor/tutor.js
++++ b/src/tutor/tutor.js
+@@ -6,6 +6,7 @@
+  * textContent after the engine check passes. It never writes the app's keys.
+  */
+ var TUTOR = (typeof TUTOR !== "undefined") ? TUTOR : {};
++var STALE = 1;
+ 
+ const TUTOR_HOST = "handpan-cards-dev.pages.dev";
+ const TUTOR_PROJECT = "https://cknlvnxyjwcjzzrmlhum.supabase.co";

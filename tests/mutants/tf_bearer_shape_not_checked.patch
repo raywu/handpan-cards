@@ -1,0 +1,15 @@
+# kills: a malformed or oversized bearer returns 401 with no Supabase subrequest
+# suite: node --test --test-name-pattern a.+malformed.+or.+oversized.+bearer.+returns.+401.+with.+no.+Supabase.+subrequest tests/tutor_function.test.js
+# Every bearer is sent to Supabase, whatever its shape.
+diff --git a/functions/api/tutor/[[path]].js b/functions/api/tutor/[[path]].js
+--- a/functions/api/tutor/[[path]].js
++++ b/functions/api/tutor/[[path]].js
+@@ -50,7 +50,7 @@ function bearerOf(request) {
+   const match = /^Bearer (\S+)$/.exec(header);
+   if (!match || match[1].length > MAX_BEARER_BYTES) return null;
+   const parts = match[1].split(".");
+-  return parts.length === 3 && parts.every((p) => BEARER_SEGMENT.test(p)) ? match[1] : null;
++  return match[1];
+ }
+ 
+ // Returns a Response to send, or null when the caller is the owner.
