@@ -14985,13 +14985,14 @@ const listingRoutePending = () => {
   if (hash === lastAcknowledgedRouteHash) return false;
   if (hash.startsWith(SHARE_PREFIX)) {
     if (listingSettledShareOwned() && !listingSettledShare.publication) return false;
-    const current = routeFor(selectedDeck());
+    const current = currentShareRoute(selectedDeck());
     if (hash === current) return false;
     const seed = HPE.share.decode(hash.slice(SHARE_PREFIX.length));
     if (!seed.ok) return false;
     const canonical = HPE.share.encode(seed.value);
     return !canonical.ok || SHARE_PREFIX + canonical.value !== current;
   }
+  if (hash.startsWith(SHORT_PREFIX)) return pendingShortResolve?.hash === hash;
   if (hash.startsWith(DECK_ROUTE)) return routedDeckId() !== null && hash !== routeFor(selectedDeck());
   // Only raw fragments that can take over Practice may retire the download.
   return !pendingPop && (hash === ADD_ROUTE || hash === EXPORT_ROUTE ||
@@ -20743,7 +20744,9 @@ async function deleteDeck(id) {
   if(wouldEmpty(target.id)){say(t("sheet.del_refusal",{name:base.deck.name}),"warn");return;}
   const command=target.kind === "saved" ? {type:"delete",instanceId:target.id,expectedRevision:base.revision,...base.scope} :
     {type:"hide-builtin",seedId:target.id,expectedSlotStateRevision:base.slotStateRevision,expectedOwnerId:base.ownerId};
+  const intent=command.type==="delete"?slDeleteStart(target.id):null;
   const result=await commitSaved({...command,collectionId:base.collectionId});
+  if(intent)slDeleteDone(target.id,intent,result).catch(()=>{});
   if(generation!==sheetGeneration)return;
   if(!result.ok){
     if(result.kind==="conflict")await reconcileSavedCollection();
@@ -20817,7 +20820,7 @@ savedSnapshotListener=event=>{
     // A navigation fragment can precede its hashchange handler. Snapshot
     // publication must not replace that destination with the previous scale.
     const pendingRoute = location.hash !== lastAcknowledgedRouteHash &&
-      (location.hash.indexOf(DECK_ROUTE) === 0 || location.hash.indexOf(SHARE_PREFIX) === 0 ||
+      (location.hash.indexOf(DECK_ROUTE) === 0 || location.hash.indexOf(SHARE_PREFIX) === 0 || pendingShortResolve?.hash === location.hash ||
        (listingShareImport && listingRoutePending()));
     if (!pendingRoute) syncRoute();
   }
@@ -21662,7 +21665,7 @@ if (canObserveFullscreenFit) {
 
 function practiceRouteAllowsFullscreen() {
   return !pageOpen && !panelOpen && !aboutOpen && !subpage &&
-    (!location.hash || location.hash.startsWith(DECK_ROUTE) || location.hash.startsWith(SHARE_PREFIX));
+    (!location.hash || location.hash.startsWith(DECK_ROUTE) || location.hash.startsWith(SHARE_PREFIX) || isCurrentCustomRoute(location.hash));
 }
 
 function syncPracticeFullscreen() {
@@ -22099,6 +22102,554 @@ function track(name, params) {
 // built-in id is ever sent; a custom deck is just "custom".
 const deckKind = (d) => isBuiltIn(d.id) ? "seeded" : "custom";
 
+/* ---------------- short links (TRI-127, plan rev 12) ---------------- */
+// Every custom scale gets one first-party short link "#l=<id>" that keeps its address through edits.
+// Records live one localStorage key each under hpfc.short-links.v1: (no write rewrites another record).
+// Nothing here writes hpfc.saved-scales.v1, the sync sidecar, the envelope or the backup text.
+const SHORT_PREFIX = "#l=";
+const SHORT_LINK_ORIGINS = {"https://handpantheory.com": "https://handpantheory.com/api/l", "https://handpan-cards-dev.pages.dev": "https://hpt-short-links-dev.raymond-cj-wu.workers.dev/api/l"};
+const SL_PREFIX = "hpfc.short-links.v1:";
+const SL_ID_RE = /^[0-9a-hjkmnp-tv-z]{16}$/;
+const SL_HASH_RE = /^#l=[0-9a-hjkmnp-tv-z]{16}$/;
+const SL_ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";
+const SL = {settle: 400, putTimeout: 4000, attempts: 3, backoff: [500, 1000], resolveTimeout: 8000, adopt: 20, maxRecords: 1000, maxBytes: 262144, confirmedPerTie: 8, flush: 2000};
+const shortConfirmed = new Map();      // tie -> {id, code, uid}: confirmed this page load
+const shortNullConfirmed = new Map();  // code -> {id, secret}: scales with no tie (one link per layout, memory only)
+const shortMarks = new Map();          // tie -> {stale, retry}
+const shortTouched = new Set();        // remote ids a sync cycle fetched or pushed
+const shortMem = new Map();            // key -> record: records localStorage would not take (this tab only)
+const shortDeletedTies = new Set();
+const shortPendingDeletes = new Set();
+const shortInflight = new Map();
+const shortTabId = (() => { try { const b = new Uint8Array(8); crypto.getRandomValues(b); return Array.from(b, x => x.toString(16).padStart(2, "0")).join(""); } catch (e) { return String(Math.random()).slice(2, 18); } })();
+let shortTimer = 0, shortScheduleGen = 0, shortDeferTimer = 0, shortFullShown = false, shortBarCode = null;
+let pendingShortResolve = null, shortResolveGeneration = 0, unresolvedShort = null, unresolvedGeneration = -1;
+let shortHook = null, shortProbing = new Set(), shortSending = new Set();
+try { if (navigator.locks && typeof navigator.locks.request === "function") navigator.locks.request("hpfc.tab." + shortTabId, () => new Promise(() => {})).catch(() => {}); } catch (e) {}
+
+const slApi = () => Object.prototype.hasOwnProperty.call(SHORT_LINK_ORIGINS, location.origin) ? SHORT_LINK_ORIGINS[location.origin] : null;
+const slTie = () => selection.kind === "saved" ? selection.id : null;
+let slUidRaw = undefined, slUidValue = null;
+function slUid() {
+  let raw = null;
+  try { raw = localStorage.getItem("hpfc.sync.v1"); } catch (e) {}
+  if (raw !== slUidRaw) {
+    slUidRaw = raw; slUidValue = null;
+    try { const sc = raw === null ? null : JSON.parse(raw); if (sc && typeof sc.userId === "string") slUidValue = sc.userId; } catch (e) {}
+  }
+  return slUidValue;
+}
+// ---- the record store ----
+function slKeys() {
+  const out = new Set(shortMem.keys());
+  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(SL_PREFIX)) out.add(k); } } catch (e) {}
+  return [...out];
+}
+function slGet(key) {
+  if (shortMem.has(key)) return shortMem.get(key);
+  try { const raw = localStorage.getItem(key); return raw === null ? null : JSON.parse(raw); } catch (e) { return null; }
+}
+const slAll = () => slKeys().map(k => [k, slGet(k)]).filter(([, r]) => r && typeof r === "object");
+const slOfKind = kind => slAll().filter(([, r]) => r.kind === kind);
+const slLinks = tie => slOfKind("link").filter(([, r]) => r.tie === tie);
+function slSet(key, rec) {
+  try { localStorage.setItem(key, JSON.stringify(rec)); shortMem.delete(key); return true; }
+  catch (e) { shortMem.set(key, rec); return false; }
+}
+function slStored(key) { try { return localStorage.getItem(key) !== null; } catch (e) { return false; } }
+function slDel(key) { shortMem.delete(key); try { localStorage.removeItem(key); } catch (e) {} }
+const slKey = (...parts) => SL_PREFIX + parts.join(":");
+// IR-QUOTA: the budget applies to evictable writes only (a new active link, a confirmed-id record).
+function slRoom() {
+  const all = slKeys();
+  let bytes = 0;
+  for (const k of all) { try { bytes += k.length + (localStorage.getItem(k) || "").length; } catch (e) {} }
+  return all.length < SL.maxRecords && bytes < SL.maxBytes;
+}
+function slMakeRoom() {
+  if (slRoom()) return true;
+  const tieState = tie => !!savedState && savedState.entries.some(e => e.instanceId === tie);
+  const pinned = new Set();
+  for (const [, r] of slAll()) if (r.kind === "deleted" || r.kind === "removed" || r.kind === "delete-intent") pinned.add(r.tie);
+  const cs = slOfKind("confirmed").sort((a, b) => a[1].at - b[1].at);
+  for (const [k] of cs) { slDel(k); if (slRoom()) return true; }
+  const ls = slOfKind("link").filter(([, r]) => (r.state === "active" || r.state === "delete-only") && !tieState(r.tie) && !pinned.has(r.tie)).sort((a, b) => a[1].at - b[1].at);
+  for (const [k] of ls) { slDel(k); if (slRoom()) return true; }
+  return false;
+}
+function slRandom(n) { const b = new Uint8Array(n); crypto.getRandomValues(b); return b; }
+function slMintId() { let s = ""; for (const x of slRandom(16)) s += SL_ALPHABET[x & 31]; return s; }
+function slMintSecret() { let s = ""; for (const x of slRandom(32)) s += String.fromCharCode(x); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
+// ---- transport ----
+async function slFetch(url, init, ms) {
+  const ctl = typeof AbortController === "function" ? new AbortController() : null;
+  const timer = ctl ? setTimeout(() => ctl.abort(), ms) : null;
+  try {
+    const res = await fetch(url, { ...init, signal: ctl ? ctl.signal : undefined });
+    let json = null;
+    try { json = await res.json(); } catch (e) {}
+    return { status: res.status, ok: res.ok, json };
+  } catch (e) { return { status: 0, ok: false, json: null }; }
+  finally { if (timer) clearTimeout(timer); }
+}
+const slJson = body => ({ method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+async function slRetry(send) {
+  let res;
+  for (let i = 0; i < SL.attempts; i++) {
+    res = await send();
+    if (res.status !== 0 && res.status !== 429 && res.status !== 503) return res;
+    if (i < SL.attempts - 1) await new Promise(r => setTimeout(r, SL.backoff[i]));
+  }
+  return res;
+}
+const slAccountFetch = (path, body, token) => slFetch(SYNC_CFG.url + "/rest/v1/" + path, {
+  method: "POST", headers: { apikey: SYNC_CFG.key, "content-type": "application/json", authorization: "Bearer " + token }, body: JSON.stringify(body) }, SL.putTimeout);
+// ---- which path a scale uses (6.2) ----
+function slPath(tie) {
+  if (tie === null) return { kind: "null" };
+  const scope = SYNC_CFG ? syncScope() : null;
+  if (scope) {
+    const rid = HPE.sync.remoteOf(scope.sidecar, tie);
+    if (Object.prototype.hasOwnProperty.call(scope.sidecar.base || {}, rid)) return syncUsableAccess(scope.sidecar) ? { kind: "account", scope, rid } : { kind: "wait", rid };
+    return { kind: "device", scope };
+  }
+  return { kind: "device", scope: null };
+}
+// ---- the delete guard (6.3 step 2) ----
+function slBlocked(tie) {
+  if (tie === null) return false;
+  if (shortPendingDeletes.has(tie) || shortDeletedTies.has(tie)) return true;
+  if (!savedState || !savedState.entries.some(e => e.instanceId === tie)) return true;
+  return slAll().some(([, r]) => r.tie === tie && (r.kind === "delete-intent" || r.kind === "deleted" || (r.kind === "link" && r.state === "deleting")));
+}
+async function slWriterAlive(tabId) {
+  try {
+    if (!navigator.locks || typeof navigator.locks.request !== "function") return true;
+    return !(await navigator.locks.request("hpfc.tab." + tabId, { ifAvailable: true }, lock => lock !== null));
+  } catch (e) { return true; }
+}
+async function slFreshTie(tie) {
+  try {
+    const opened = await openSavedDatabase(false);
+    if (!opened.ok || opened.absent) return "unknown";
+    let snap;
+    try { snap = await readSavedSnapshot(opened.db); } finally { opened.db.close(); }
+    if (!snap.ok || !snap.present) return "unknown";
+    const staged = stageSavedSnapshot(snap);
+    if (!staged.ok) return "unknown";
+    const e = staged.envelope;
+    if (e.entries.some(r => r.instanceId === tie)) return "live";
+    return e.usedInstanceIds.includes(tie) ? "gone" : "unknown";
+  } catch (e) { return "unknown"; }
+}
+// A dead writer's intent: under SAVED_LOCK (no durable commit in flight) read the collection afresh.
+async function slResolveIntents() {
+  for (const [key, rec] of slOfKind("delete-intent")) {
+    if (rec.tabId === shortTabId) continue;
+    if (await slWriterAlive(rec.tabId)) continue;
+    const decide = async () => {
+      const state = await slFreshTie(rec.tie);
+      if (state === "gone") shortLinksDeleteFor(rec.tie, rec.userId, rec.rid);
+      else slDel(key);
+    };
+    try {
+      if (navigator.locks && typeof navigator.locks.request === "function") await navigator.locks.request(SAVED_LOCK, { mode: "exclusive" }, decide);
+      else await decide();
+    } catch (e) {}
+  }
+}
+// ---- confirmation and the route (6.3 steps 4 to 8) ----
+function slConfirmedId(code) {
+  const tie = slTie();
+  if (tie === null) { const e = shortNullConfirmed.get(code); return e ? e.id : null; }
+  const e = shortConfirmed.get(tie);
+  return e && e.code === code && e.uid === slUid() ? e.id : null;
+}
+function currentShareRoute(d) {
+  const code = shareCode(d);
+  return code.ok && !isBuiltIn(d.id) ? SHARE_PREFIX + code.value : routeFor(d);
+}
+function isCurrentCustomRoute(hash) {
+  const d = deck();
+  if (hash === currentShareRoute(d)) return true;
+  const code = isBuiltIn(d.id) ? null : shareCode(d);
+  return !!code && code.ok && hash.startsWith(SHORT_PREFIX) && slConfirmedId(code.value) === hash.slice(SHORT_PREFIX.length);
+}
+function slConfirm(tie, code, id, uid) {
+  const fresh = !isBuiltIn(deck().id) && shareCode(deck()).ok && shareCode(deck()).value === code && slTie() === tie && slUid() === uid && !slBlocked(tie);
+  if (!fresh) return false;
+  if (tie === null) shortNullConfirmed.set(code, { id });
+  else {
+    shortConfirmed.set(tie, { id, code, uid });
+    const cs = slOfKind("confirmed").filter(([, r]) => r.tie === tie).sort((a, b) => a[1].at - b[1].at);
+    if (!cs.some(([, r]) => r.id === id) && slMakeRoom()) {
+      slSet(slKey("c", tie, id), { kind: "confirmed", tie, id, at: Date.now() });
+      while (cs.length >= SL.confirmedPerTie) slDel(cs.shift()[0]);
+    }
+  }
+  syncRoute();
+  return true;
+}
+// ---- the scheduler (6.3 step 1, IR-TRIGGER) ----
+function shortLinkSchedule() {
+  if (!slApi() || navigator.onLine === false || !booted) return;
+  let d;
+  try { d = deck(); } catch (e) { return; }
+  if (isBuiltIn(d.id)) return;
+  clearTimeout(shortTimer);
+  const gen = ++shortScheduleGen;
+  shortTimer = setTimeout(() => { if (gen === shortScheduleGen) shortLinkRun().catch(() => {}); }, SL.settle);
+}
+async function shortLinkRun() {
+  if (!slApi() || navigator.onLine === false) return;
+  const d = deck();
+  if (isBuiltIn(d.id) || pageOpen) return;
+  const res = shareCode(d);
+  if (!res.ok) return;
+  const code = res.value, tie = slTie();
+  if (tie !== null) await slResolveIntents();
+  if (slBlocked(tie)) return;
+  const marks = shortMarks.get(tie) || {};
+  const have = tie === null ? shortNullConfirmed.get(code) : shortConfirmed.get(tie);
+  if (have && (tie === null || (have.code === code && have.uid === slUid())) && !marks.stale) return;
+  const key = tie === null ? "null:" + code : tie;
+  if (shortInflight.has(key)) { shortInflight.get(key).again = true; return; }
+  const flight = { again: false };
+  shortInflight.set(key, flight);
+  try {
+    const path = slPath(tie);
+    if (path.kind === "wait") { shortMarks.set(tie, { ...marks, retry: true, retryRid: path.rid, retryToken: true }); if (syncHolder) syncKick(false); return; }
+    shortMarks.set(tie, { ...marks, stale: false });
+    if (path.kind === "account") await slSendAccount(tie, code, path);
+    else await slSendDevice(tie, code, path);
+  } finally {
+    shortInflight.delete(key);
+    if (flight.again) shortLinkSchedule();
+  }
+}
+const shortNullSecrets = new Map(); // code -> {id, secret}: one link per distinct layout, never persisted
+function slMint(tie, code) {
+  const id = slMintId(), secret = slMintSecret();
+  if (tie === null) { shortNullSecrets.set(code, { id, secret }); return { id, secret, tie: null, memory: true }; }
+  if (!slMakeRoom()) {
+    if (!shortFullShown) { shortFullShown = true; say(t("short.full"), "warn"); }
+    return null;
+  }
+  const rec = { kind: "link", tie, id, secret, at: Date.now(), state: "active" };
+  const stored = slSet(slKey("l", tie, id), rec);
+  if (!stored && savedMode !== "session") { slDel(slKey("l", tie, id)); return null; }
+  return rec;
+}
+function slActiveRecords(tie, code) {
+  if (tie === null) { const e = shortNullSecrets.get(code); return e ? [{ id: e.id, secret: e.secret, tie: null, memory: true, state: "active" }] : []; }
+  return slLinks(tie).map(([, r]) => r).filter(r => r.state === "active").sort((a, b) => a.at - b.at);
+}
+function slSetState(rec, state) {
+  if (rec.tie === null) { if (state === "gone") for (const [c, e] of shortNullSecrets) if (e.id === rec.id) shortNullSecrets.delete(c); return; }
+  const key = slKey("l", rec.tie, rec.id), cur = slGet(key);
+  if (!cur) return;
+  if (state === "gone") slDel(key); else slSet(key, { ...cur, state });
+}
+async function slSendDevice(tie, code, path) {
+  const uid = path.scope ? path.scope.sidecar.userId : null, api = slApi();
+  let recs = slActiveRecords(tie, code);
+  if (!recs.length) {
+    if (slBlocked(tie)) return;
+    const minted = slMint(tie, code);
+    if (!minted) return;
+    recs = [minted];
+  }
+  let winner = null, again = false;
+  for (const rec of recs) {
+    let current = rec;
+    for (let pass = 0; pass < 2; pass++) {
+      if (slBlocked(tie)) return;
+      if (tie !== null && !slGet(slKey("l", tie, current.id))) break;
+      const res = await slRetry(() => slFetch(api + "/" + current.id, { ...slJson({ payload: code, secret: current.secret }), method: "PUT" }, SL.putTimeout));
+      if (res.ok) { winner = winner || current; break; }
+      const err = res.json && res.json.error;
+      if (res.status === 409 && pass === 0) {
+        const fresh = { ...current, id: slMintId() };
+        if (tie !== null) { slDel(slKey("l", tie, current.id)); slSet(slKey("l", tie, fresh.id), { kind: "link", tie, id: fresh.id, secret: fresh.secret, at: Date.now(), state: "active" }); }
+        else shortNullSecrets.set(code, { id: fresh.id, secret: fresh.secret });
+        current = fresh; continue;
+      }
+      if (res.status === 410) { slSetState(current, "gone"); again = true; }
+      else if (res.status === 403 && err === "ADOPTED") { slSetState(current, "delete-only"); again = true; }
+      else if (res.status === 403) slSetState(current, "gone");
+      break;
+    }
+  }
+  if (winner) slConfirm(tie, code, winner.id, uid);
+  else if (again) shortLinkSchedule();
+}
+async function slSendAccount(tie, code, path) {
+  const { scope, rid } = path, uid = scope.sidecar.userId, token = scope.sidecar.access;
+  const sent = slActiveRecords(tie, code).slice(0, SL.adopt);
+  const body = { p_scale: rid, p_payload: code, p_proposed: slMintId(), p_items: sent.map(r => ({ id: r.id, secret: r.secret })) };
+  const res = await slRetry(() => slAccountFetch("rpc/short_link_scale_put", body, token));
+  const reply = res.ok && res.json ? res.json : null;
+  if (!reply) return;
+  if (reply.state === "ok") {
+    for (const rec of sent) if ((reply.adopted || []).includes(rec.id) || (reply.foreign || []).includes(rec.id)) slSetState(rec, "delete-only");
+    slConfirm(tie, code, reply.id, uid);
+  } else if (reply.state === "deleted") {
+    shortMarks.set(tie, { ...(shortMarks.get(tie) || {}), retry: true, retryRid: rid });
+    if (shortConfirmed.has(tie)) { shortConfirmed.delete(tie); if (slTie() === tie) syncRoute(); }
+  }
+}
+// ---- IR-DEFER: a swap waits while something compares the bar with a route ----
+function slBusy() { return sharePending || !shareUrl.hasAttribute("hidden") || practiceFullscreen || !!history.state?.practiceFullscreen || embedPending; }
+function slDeferRoute(route) {
+  const cur = location.hash;
+  if (route === cur) return false;
+  const toShort = route.startsWith(SHORT_PREFIX);
+  const dropFromShort = cur.startsWith(SHORT_PREFIX) && route.startsWith(SHARE_PREFIX) && !isBuiltIn(deck().id) && shortBarCode !== null && shareCode(deck()).ok && shareCode(deck()).value === shortBarCode;
+  if (!toShort && !dropFromShort) return false;
+  if (!slBusy()) return false;
+  if (!shortDeferTimer) shortDeferTimer = setTimeout(() => { shortDeferTimer = 0; syncRoute(); }, 250);
+  return true;
+}
+// ---- opening a short link (6.7, IR-RESOLVE) ----
+function slResolveCurrent(token) {
+  return pendingShortResolve === token && navigationGeneration === token.generation && location.hash === token.hash;
+}
+function slClearOpening() { if (announce.textContent === t("short.opening")) say("", ""); }
+function slResolveStop(token) { if (pendingShortResolve === token) pendingShortResolve = null; slClearOpening(); }
+function slOwnTie(id) {
+  for (const [, r] of slOfKind("confirmed")) if (r.id === id && savedState && savedState.entries.some(e => e.instanceId === r.tie)) return r.tie;
+  return null;
+}
+async function slResolveHash() {
+  const hash = location.hash, id = hash.slice(SHORT_PREFIX.length), api = slApi();
+  const token = { id, hash, generation: navigationGeneration, request: ++shortResolveGeneration };
+  pendingShortResolve = token; unresolvedShort = null;
+  say(t("short.opening"));
+  let res;
+  if (!SL_ID_RE.test(id)) res = { status: 404, ok: false, json: null };
+  else if (!api || navigator.onLine === false) res = { status: 0, ok: false, json: null };
+  else res = await slFetch(api + "/" + id, { method: "GET" }, SL.resolveTimeout);
+  if (!slResolveCurrent(token)) { if (pendingShortResolve === token) pendingShortResolve = null; slClearOpening(); return; }
+  if (res.status === 404 || res.status === 410) {
+    slResolveStop(token);
+    say(t(res.status === 404 ? "short.not_found" : "short.deleted"), "warn");
+    syncRoute();
+    return;
+  }
+  const payload = res.ok && res.json && typeof res.json.payload === "string" ? res.json.payload : null;
+  if (payload === null) {
+    pendingShortResolve = null;
+    unresolvedShort = hash; unresolvedGeneration = navigationGeneration;
+    say(t("short.unavailable"), "err");
+    syncRoute();
+    return;
+  }
+  pendingShortResolve = null;
+  const read = HPE.share.decode(payload);
+  const again = read.ok ? HPE.share.encode(read.value) : null;
+  if (!again || !again.ok) { slClearOpening(); await openShare(payload); syncRoute(); return; }
+  const own = slOwnTie(id);
+  if (own !== null) {
+    if (own !== slTie()) selectDeck({ kind: "saved", id: own }, false);
+    slClearOpening();
+    const d = deck(), code = shareCode(d);
+    if (code.ok && code.value === again.value) {
+      shortConfirmed.set(own, { id, code: code.value, uid: slUid() });
+      shortMarks.set(own, { ...(shortMarks.get(own) || {}), stale: true });
+    }
+    syncRoute();
+    return;
+  }
+  if (SHARE_PREFIX + again.value === currentShareRoute(deck())) { slClearOpening(); syncRoute(); return; }
+  history.replaceState(history.state, "", location.pathname + location.search + SHARE_PREFIX + payload);
+  slClearOpening();
+  await routeFromHash();
+}
+// ---- Delete (6.5) ----
+const slDeleteStart = tie => {
+  shortPendingDeletes.add(tie);
+  const sc = SYNC_CFG ? syncLoad() : null;
+  const rec = { kind: "delete-intent", tie, userId: sc ? sc.userId : null, rid: sc ? HPE.sync.remoteOf(sc, tie) : null, tabId: shortTabId, at: Date.now() };
+  slSet(slKey("i", tie, shortTabId), rec);
+  return rec;
+};
+async function slDeleteDone(tie, intent, result) {
+  shortPendingDeletes.delete(tie);
+  if (result.ok) { shortLinksDeleteFor(tie, intent.userId, intent.rid); return; }
+  const state = await slFreshTie(tie);
+  if (state === "gone") shortLinksDeleteFor(tie, intent.userId, intent.rid);
+  else slDel(slKey("i", tie, shortTabId));
+}
+function shortLinksDeleteFor(tie, userId, rid) {
+  shortDeletedTies.add(tie);
+  shortConfirmed.delete(tie); shortMarks.delete(tie);
+  const dKey = slKey("d", tie);
+  slSet(dKey, { kind: "deleted", tie, at: Date.now() });
+  for (const [key, rec] of slLinks(tie)) if (rec.state === "active" || rec.state === "delete-only") slSet(key, { ...rec, state: "deleting" });
+  const sc = SYNC_CFG ? syncLoad() : null;
+  const pairs = new Set();
+  if (userId && rid) pairs.add(userId + ":" + rid);
+  if (sc) pairs.add(sc.userId + ":" + HPE.sync.remoteOf(sc, tie));
+  for (const pair of pairs) { const [u, r] = pair.split(":"); slSet(slKey("s", u, tie, r), { kind: "scale-delete", userId: u, tie, rid: r, at: Date.now() }); }
+  if (slStored(dKey)) for (const [key, rec] of slOfKind("delete-intent")) if (rec.tie === tie) slDel(key);
+  slSendDeleting();
+  if (slTie() === tie) syncRoute();
+}
+async function slSendDeleting() {
+  const api = slApi();
+  if (!api) return;
+  for (const [key, rec] of slOfKind("link")) {
+    if (rec.state !== "deleting" || shortSending.has(key)) continue;
+    shortSending.add(key);
+    slFetch(api + "/" + rec.id + "/delete", slJson({ secret: rec.secret }), SL.putTimeout).then(res => {
+      shortSending.delete(key);
+      if (res.status === 200 || res.status === 403 || res.status === 422) slDel(key);
+    });
+  }
+}
+// The sweep (C2): a link a lagging tab minted after another tab's Delete dies too.
+function slSweep() {
+  const gone = new Set(shortDeletedTies);
+  for (const [, r] of slOfKind("deleted")) gone.add(r.tie);
+  for (const [key, rec] of slOfKind("link")) if (gone.has(rec.tie) && rec.state !== "deleting") slSet(key, { ...rec, state: "deleting" });
+}
+// ---- the sync touch points (6.6) ----
+function slPrecord(uid, rid, rev, deletedAt, ties, force) {
+  const key = slKey("p", uid, rid);
+  if (!force && slGet(key)) return;
+  slSet(key, { kind: "tombstone", userId: uid, rid, rev, deletedAt, ties });
+}
+function shortLinksNotePull(scope, rows, plan) {
+  try {
+    for (const row of rows) if (row && row.scale_id) shortTouched.add(row.scale_id);
+    const uid = scope.sidecar.userId, base = scope.sidecar.base || {}, alias = scope.sidecar.alias || {};
+    for (const op of plan.ops || []) if (op.op === "remove") slSet(slKey("r", op.id), { kind: "removed", tie: op.id, rid: op.remoteId, userId: uid, at: Date.now() });
+    return { base: { ...base }, alias: { ...alias } };
+  } catch (e) { return { base: {}, alias: {} }; }
+}
+function shortLinksAfterPull(scope, rows, plan, before) {
+  try {
+    const uid = scope.sidecar.userId, removed = new Set((plan.ops || []).filter(o => o.op === "remove").map(o => o.remoteId));
+    const local = syncLocal();
+    const sidecar = syncLoad() || scope.sidecar;
+    const sRids = new Set(slOfKind("scale-delete").filter(([, r]) => r.userId === uid).map(([, r]) => r.rid));
+    for (const row of rows) {
+      if (!row || !row.scale_id) continue;
+      const rid = row.scale_id;
+      const mapped = local.some(e => HPE.sync.remoteOf(sidecar, e.id) === rid);
+      if (row.deleted === false || mapped) { slDel(slKey("p", uid, rid)); for (const [k, r] of slOfKind("scale-delete")) if (r.userId === uid && r.rid === rid && mapped) slDel(k); continue; }
+      if (row.deleted === true && typeof row.deleted_at === "string" && (Object.prototype.hasOwnProperty.call(before.base, rid) || removed.has(rid) || sRids.has(rid))) {
+        const ties = Object.entries(before.alias).filter(([, v]) => v === rid).map(([k]) => k);
+        slPrecord(uid, rid, row.rev, row.deleted_at, ties.length ? ties : [rid], false);
+      }
+    }
+  } catch (e) {}
+}
+function shortLinksNotePush(scope, batch, replies) {
+  try {
+    const uid = scope.sidecar.userId, alias = scope.sidecar.alias || {};
+    batch.forEach((sent, i) => {
+      const row = replies[i];
+      if (!row || !row.scale_id) return;
+      shortTouched.add(row.scale_id);
+      if (sent.deleted !== true) return;
+      const ties = Object.entries(alias).filter(([, v]) => v === row.scale_id).map(([k]) => k);
+      if (row.refused === "unknown") slPrecord(uid, row.scale_id, null, null, ties.length ? ties : [row.scale_id], true);
+      else if (typeof row.rev === "number" && typeof row.deleted_at === "string") slPrecord(uid, row.scale_id, row.rev, row.deleted_at, ties.length ? ties : [row.scale_id], true);
+    });
+  } catch (e) {}
+}
+async function slAccountDeletes(scope) {
+  const sc = scope.sidecar;
+  for (const [key, s] of slOfKind("scale-delete")) {
+    if (s.userId !== sc.userId) continue;
+    const mapped = savedState && savedState.entries.some(e => HPE.sync.remoteOf(sc, e.id) === s.rid);
+    if (mapped) { slDel(key); continue; }
+    const p = slGet(slKey("p", s.userId, s.rid));
+    if (!p || Object.prototype.hasOwnProperty.call(sc.base || {}, s.rid) || !syncUsableAccess(sc)) continue;
+    const res = await slAccountFetch("rpc/short_link_scale_delete", { p_scale: s.rid, p_deleted_at: p.deletedAt }, sc.access);
+    const state = res.ok && res.json ? res.json.state : null;
+    if (state === "deleted" || state === "live" || state === "moved") slDel(key);
+  }
+}
+async function slProbes(scope) {
+  const sc = scope.sidecar;
+  for (const [, r] of slOfKind("removed")) {
+    if (r.userId !== sc.userId || shortProbing.has(r.tie)) continue;
+    if (slAll().some(([, x]) => x.tie === r.tie && x.kind === "deleted")) continue;
+    if (savedState && savedState.entries.some(e => e.instanceId === r.tie)) continue;
+    const items = slLinks(r.tie).map(([, x]) => x).filter(x => x.state === "active").slice(0, SL.adopt);
+    if (!items.length || !syncUsableAccess(sc)) continue;
+    shortProbing.add(r.tie);
+    try {
+      const res = await slAccountFetch("rpc/short_link_scale_put", { p_scale: r.rid, p_payload: null, p_proposed: null, p_items: items.map(x => ({ id: x.id, secret: x.secret })) }, sc.access);
+      const reply = res.ok && res.json ? res.json : null;
+      if (!reply || reply.state === "limit") continue;
+      const dead = new Set([...(reply.killed || []), ...(reply.reserved || [])]);
+      for (const x of items) slSetState(x, dead.has(x.id) ? "gone" : "delete-only");
+    } finally { shortProbing.delete(r.tie); }
+  }
+}
+async function shortLinksAfterSyncWork() {
+  const scope = SYNC_CFG ? syncScope() : null;
+  const sc = scope ? scope.sidecar : null;
+  if (sc && savedState) {
+    for (const e of savedState.entries) {
+      if (shortTouched.has(HPE.sync.remoteOf(sc, e.id))) shortMarks.set(e.instanceId, { ...(shortMarks.get(e.instanceId) || {}), stale: true });
+    }
+  }
+  const tie = slTie();
+  const marks = tie === null ? null : shortMarks.get(tie);
+  if (tie !== null && marks && (marks.stale || (marks.retry && (marks.retryToken || (sc && shortTouched.has(marks.retryRid)))))) {
+    if (marks.retryToken) shortMarks.set(tie, { ...marks, retryToken: false });
+    shortLinkSchedule();
+  }
+  await slResolveIntents();
+  slSweep();
+  if (scope) {
+    await slAccountDeletes(scope);
+    await slProbes(scope);
+  }
+  await slSendDeleting();
+  shortTouched.clear();
+}
+function shortLinksAfterSync() {
+  shortHook = shortLinksAfterSyncWork().catch(() => {}).then(() => { shortHook = null; });
+  return shortHook;
+}
+async function shortLinksBeforeSignOut() {
+  const work = (async () => {
+    for (const [key, rec] of slOfKind("delete-intent")) {
+      const state = await slFreshTie(rec.tie);
+      if (state === "gone") shortLinksDeleteFor(rec.tie, rec.userId, rec.rid);
+    }
+    const scope = SYNC_CFG ? syncScope(true) : null;
+    if (scope) await slAccountDeletes(scope);
+  })().catch(() => {});
+  await Promise.race([work, new Promise(r => setTimeout(r, SL.flush))]);
+}
+// ---- boot (6.5 Boot) ----
+async function shortLinksBoot() {
+  try {
+    if (savedMode !== "durable" || !savedState) return;
+    const used = new Set(savedState.usedInstanceIds), live = new Set(savedState.entries.map(e => e.instanceId));
+    const gone = tie => used.has(tie) && !live.has(tie);
+    for (const [, rec] of slOfKind("delete-intent")) if (gone(rec.tie)) shortLinksDeleteFor(rec.tie, rec.userId, rec.rid);
+    await slResolveIntents();
+    const sc = SYNC_CFG ? syncLoad() : null;
+    if (sc) for (const [key, r] of [...slOfKind("scale-delete"), ...slOfKind("tombstone")]) {
+      if (r.userId === sc.userId && savedState.entries.some(e => HPE.sync.remoteOf(sc, e.id) === r.rid)) slDel(key);
+    }
+    slSweep();
+    await slSendDeleting();
+    const pinned = new Set(slAll().filter(([, r]) => r.kind === "deleted" || r.kind === "removed" || r.kind === "delete-intent").map(([, r]) => r.tie));
+    for (const [key, r] of slAll()) if ((r.kind === "link" || r.kind === "confirmed") && r.state !== "deleting" && gone(r.tie) && !pinned.has(r.tie)) slDel(key);
+    const scope = SYNC_CFG ? syncScope() : null;
+    if (scope) await slProbes(scope);
+  } catch (e) {}
+}
+window.addEventListener("online", () => { shortLinkSchedule(); slSendDeleting(); });
+
 /* ---------------- deck route ---------------- */
 // "#deck=<slug>" opens a built-in deck from a link (a post, a landing page, the
 // about section). Slugs are the stable public names; the values are the seed ids.
@@ -22121,7 +22672,9 @@ function routeInfo(d) {
     return { route: slug ? DECK_ROUTE + slug : "", reason: "" };
   }
   const code = shareCode(d);
-  return code.ok ? { route: SHARE_PREFIX + code.value, reason: "" } : { route: "", reason: reasonText(code) };
+  if (!code.ok) return { route: "", reason: reasonText(code) };
+  const short = slConfirmedId(code.value);
+  return { route: short ? SHORT_PREFIX + short : SHARE_PREFIX + code.value, reason: "" };
 }
 const routeFor = d => routeInfo(d).route;
 let routeRefused = false;
@@ -22136,12 +22689,24 @@ function syncRoute() {
     syncListingImage();
     return;
   }
+  if (pendingShortResolve !== null && pendingShortResolve.hash === location.hash) return;
+  if (unresolvedShort !== null && unresolvedShort === location.hash && unresolvedGeneration === navigationGeneration) {
+    shareCopy.disabled = true;
+    shareCopy.title = t("short.unavailable");
+    if (announce.textContent !== t("short.unavailable")) say(t("short.unavailable"), "err");
+    observeLinkRoute();
+    return;
+  }
+  unresolvedShort = null;
   const { route, reason } = routeInfo(deck());
+  if (slDeferRoute(route)) return;
   const want = location.pathname + location.search + route;
   if (location.pathname + location.search + location.hash !== want) {
     history.replaceState(history.state, "", want);
   }
   lastAcknowledgedRouteHash = location.hash;
+  shortBarCode = route.startsWith(SHORT_PREFIX) ? shareCode(deck()).value : null;
+  shortLinkSchedule();
   observeLinkRoute();
   const refused = route === "";
   shareCopy.disabled = refused;
@@ -22268,7 +22833,8 @@ function routeToDeck(routed) {
   track("deck_route",{deck_id:routed});return deck().id;
 }
 
-window.addEventListener("hashchange", async event => {
+window.addEventListener("hashchange", event => { unresolvedShort = null; return routeFromHash(event); });
+async function routeFromHash(event) {
   observeLinkRoute();
   const changedHash = event?.newURL ? new URL(event.newURL, location.href).hash : location.hash;
   if (listingSettledShare && (!listingSettledShareOwned() || changedHash !== listingSettledShare.hash)) {
@@ -22291,13 +22857,18 @@ window.addEventListener("hashchange", async event => {
   }
   if (location.hash === routeFor(deck())) {
     lastAcknowledgedRouteHash = location.hash;
+    shortLinkSchedule();
+    return;
+  }
+  if (SL_HASH_RE.test(location.hash)) {
+    await slResolveHash();
     return;
   }
   if (location.hash.indexOf(SHARE_PREFIX) === 0) {
     const code = location.hash.slice(SHARE_PREFIX.length);
     const read = HPE.share.decode(code);
     const again = read.ok ? HPE.share.encode(read.value) : null;
-    if (!(again && again.ok && SHARE_PREFIX + again.value === routeFor(deck()))) {
+    if (!(again && again.ok && SHARE_PREFIX + again.value === currentShareRoute(deck()))) {
       if (!read.ok) {
         await openShare(code);
       } else {
@@ -22306,7 +22877,7 @@ window.addEventListener("hashchange", async event => {
         cancelListingImage();
         try {
           await openShare(code, incoming.hash);
-          if (listingShareImport !== incoming || (location.hash !== incoming.hash && location.hash !== routeFor(deck()))) return;
+          if (listingShareImport !== incoming || (location.hash !== incoming.hash && !isCurrentCustomRoute(location.hash))) return;
         } finally {
           if (listingShareImport === incoming) {
             const superseded = location.hash !== incoming.hash || incoming.generation !== navigationGeneration;
@@ -22328,7 +22899,7 @@ window.addEventListener("hashchange", async event => {
   if (location.hash.indexOf(DECK_ROUTE) !== 0) return;
   routeToDeck(routedDeckId());
   syncRoute();
-});
+}
 
 /* ---------------- saved-scale handoff (armed: old host offers the move) ---------------- */
 const MOVE_FROM = "handpan.raywu.org";
@@ -22778,7 +23349,7 @@ async function syncRemotePages(cursor, token, scope = syncScope()) {
   const rows = [];
   for (let page = 0; page < 200; page++) {
     if (!syncStill(scope) || syncHalted(scope)) return null;
-    const r = await syncFetch("/rest/v1/saved_scales?select=scale_id,rev,record,deleted&rev=gt." + cursor + "&order=rev&limit=200", { token });
+    const r = await syncFetch("/rest/v1/saved_scales?select=scale_id,rev,record,deleted,deleted_at&rev=gt." + cursor + "&order=rev&limit=200", { token });
     if (!syncStill(scope) || syncHalted(scope) || !r.ok || !Array.isArray(r.json)) return null;
     rows.push(...r.json);
     if (r.json.length < 200) return rows;
@@ -22805,7 +23376,9 @@ async function syncPull(scope = syncScope()) {
     const rows = await syncRemotePages(scope.sidecar.cursor, token, scope);
     if (!rows || !syncStill(scope)) return false;
     const plan = HPE.sync.planPull({ remote: rows, local: syncLocal(), sidecar: scope.sidecar, ctx: syncCtx() });
+    const before = shortLinksNotePull(scope, rows, plan);
     const applied = await syncApply(scope, plan);
+    if (applied) shortLinksAfterPull(scope, rows, plan, before);
     if (!syncStill(scope)) return false;
     if (!applied) continue;
     const deferred = HPE.sync.planDeferred({ local: syncLocal(), sidecar: scope.sidecar, ctx: syncCtx() });
@@ -22833,6 +23406,7 @@ async function syncPush(scope = syncScope()) {
     for (const batch of plan.batches) {
       if (!syncStill(scope) || syncHalted(scope)) return false;
       const r = await syncFetch("/rest/v1/rpc/push_scales", { method: "POST", token, body: { rows: batch } });
+      if (r.ok && Array.isArray(r.json)) shortLinksNotePush(scope, batch, r.json);
       if (!syncStill(scope)) return false;
       if (!r.ok || !Array.isArray(r.json)) { reached = false; break; }
       results.push(...r.json);
@@ -22893,6 +23467,7 @@ function syncKick(pull, wake = true) {
   const scope = syncScope();
   syncRunning = syncCycle(pull, scope).catch(() => {}).then(() => {
     syncRunning = null;
+    shortLinksAfterSync();
     if (syncReleaseAfter) { syncQueued = null; return syncReleaseNow(); }
     if (syncQueued !== null) { const again = syncQueued; syncQueued = null; return syncKick(again); }
     if (wake && scope?.commitWaitExpired) syncWakeOnCommit(scope);
@@ -23175,6 +23750,7 @@ function syncOtherEmail() {
 async function syncSignOut() {
   const scope = syncScope(true);
   if (!scope) return;
+  await shortLinksBeforeSignOut();
   if (syncDeleteArmed) {
     clearTimeout(syncDeleteArmed);
     syncDeleteArmed = null;
@@ -23187,6 +23763,7 @@ async function syncSignOut() {
   const sc = scope.sidecar;
   if (sc.access && !sc.deleting && !sc.refreshing) syncFetch("/auth/v1/logout", { method: "POST", token: sc.access });
   syncFocusFor(null);
+  syncRoute();
 }
 let syncDeleteOutcome = null;
 async function syncSettleDelete(scope, deleted) {
@@ -23828,7 +24405,7 @@ function finishSavedBoot() {
   const storedAtBoot=hadSavedCollectionAtBoot ? savedState?.preferredSelection?.id || null : legacyBootSelection;
   bootStored=storedAtBoot===null?null:selection.id;
   const routed=routedDeckId();
-  const incomingShare=location.hash.indexOf(SHARE_PREFIX)===0;
+  const incomingShare=location.hash.indexOf(SHARE_PREFIX)===0 || SL_HASH_RE.test(location.hash);
   const incomingAdd=location.hash===ADD_ROUTE;
   const incomingExport=location.hash===EXPORT_ROUTE;
   incomingAccount=location.hash===ACCOUNT_ROUTE;
@@ -23849,6 +24426,10 @@ function finishSavedBoot() {
       route:location.hash, selection:savedClone(selection), generation:navigationGeneration };
   };
   if(savedMode==="protected" && location.hash.indexOf(SHARE_PREFIX)===0){pendingRecoveryShare=location.hash.slice(SHARE_PREFIX.length);finish();return;}
+  if(SL_HASH_RE.test(location.hash)){
+    slResolveHash();
+    return finish();
+  }
   if(location.hash.indexOf(SHARE_PREFIX)===0){
     const result=openShare(location.hash.slice(SHARE_PREFIX.length));
     return result && typeof result.then === "function" ? result.then(finish) : finish(result);
@@ -23866,6 +24447,7 @@ const moveFlow=!MOVE_ARMED||movePayload===null ? null : Promise.resolve(initiali
 const savedReady=moveFlow ? moveFlow.then(flow=>Promise.resolve(finishSavedBoot()).then(()=>{moveReport(flow.result);renderMoveBanner();})) :
   (initialization&&typeof initialization.then==="function" ? initialization.then(finishSavedBoot) : Promise.resolve(finishSavedBoot())).then(boot=>{renderMoveBanner();return boot;});
 savedReady.then(syncBoot);
+savedReady.then(shortLinksBoot);
 savedReady.then(ftueStartIfEligible);
 
 </script>
