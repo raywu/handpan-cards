@@ -1,0 +1,16 @@
+# kills: test_every_function_is_a_volatile_definer_with_an_empty_search_path
+# suite: python3 -m unittest tests.test_short_links_schema_lint.ShortLinksSchemaLintTest.test_every_function_is_a_volatile_definer_with_an_empty_search_path
+# fault: short_link_scale_put is declared stable.
+# Lane S (short links, TRI-127).
+diff --git a/tools/sync/short-links.sql b/tools/sync/short-links.sql
+--- a/tools/sync/short-links.sql
++++ b/tools/sync/short-links.sql
+@@ -203,7 +203,7 @@ $$;
+ create or replace function public.short_link_scale_put(p_scale uuid, p_payload text, p_proposed text, p_items jsonb)
+ returns jsonb
+ language plpgsql
+-volatile
++stable
+ security definer
+ set search_path = ''
+ as $$

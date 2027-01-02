@@ -1,0 +1,14 @@
+# kills: SLW-DRIFT: engine.gen.js is the generated concatenation of src/engine
+# Previously: SLW-DRIFT the engine copy follows src/engine
+# suite: node --test --test-name-pattern ^SLW-DRIFT tests/short_links_worker.test.js
+# fault: One byte of src/engine/share.js changes without regenerating the Worker copy.
+# Lane S (short links, TRI-127).
+diff --git a/src/engine/share.js b/src/engine/share.js
+--- a/src/engine/share.js
++++ b/src/engine/share.js
+@@ -1,4 +1,4 @@
+-/* HPE.share - the versioned share encoding for a seed (ENGINE-SPEC 14).
++/* HPE.share  - the versioned share encoding for a seed (ENGINE-SPEC 14).
+  *
+  * Plain script, no module wrapper: index.html is a single self-contained file
+  * by contract, so this text has to be inlinable verbatim. `var`, not `const`,

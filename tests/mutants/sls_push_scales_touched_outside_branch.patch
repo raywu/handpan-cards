@@ -1,0 +1,28 @@
+# kills: test_push_scales_differs_from_main_only_in_the_accepted_branch
+# suite: python3 -m unittest tests.test_short_links_schema_lint.ShortLinksSchemaLintTest.test_push_scales_differs_from_main_only_in_the_accepted_branch
+# fault: push_scales changes outside the accepted branch, in both files.
+# Lane S (short links, TRI-127).
+diff --git a/tools/sync/schema.sql b/tools/sync/schema.sql
+--- a/tools/sync/schema.sql
++++ b/tools/sync/schema.sql
+@@ -117,7 +117,7 @@ begin
+         v_res := jsonb_build_object('scale_id', v_sid, 'refused', 'unknown');
+       elsif v_base is not null then
+         v_res := jsonb_build_object('scale_id', v_sid, 'conflict', true);
+-      elsif v_live >= 500 or v_total >= 5000 then
++      elsif v_live >= 501 or v_total >= 5000 then
+         v_res := jsonb_build_object('scale_id', v_sid, 'refused', 'cap');
+       else
+         v_rev := v_rev + 1;
+diff --git a/tools/sync/short-links.sql b/tools/sync/short-links.sql
+--- a/tools/sync/short-links.sql
++++ b/tools/sync/short-links.sql
+@@ -489,7 +489,7 @@ begin
+         v_res := jsonb_build_object('scale_id', v_sid, 'refused', 'unknown');
+       elsif v_base is not null then
+         v_res := jsonb_build_object('scale_id', v_sid, 'conflict', true);
+-      elsif v_live >= 500 or v_total >= 5000 then
++      elsif v_live >= 501 or v_total >= 5000 then
+         v_res := jsonb_build_object('scale_id', v_sid, 'refused', 'cap');
+       else
+         v_rev := v_rev + 1;

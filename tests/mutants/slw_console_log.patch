@@ -1,0 +1,18 @@
+# kills: SLW-NO-CONSOLE: the Worker source never calls console
+# Previously: SLW-NO-CONSOLE the Worker never calls console
+# suite: node --test --test-name-pattern ^SLW-NO-CONSOLE tests/short_links_worker.test.js
+# fault: A console.log lands in the handler.
+# Lane S (short links, TRI-127).
+diff --git a/workers/short-links/src/handler.js b/workers/short-links/src/handler.js
+--- a/workers/short-links/src/handler.js
++++ b/workers/short-links/src/handler.js
+@@ -153,7 +153,8 @@ export async function handle(request, env, deps) {
+     if (!decoded.ok) return fail(422, "INVALID_PAYLOAD", cors, { code: decoded.code });
+     const result = await deps.store.put(target.id, payload, await hashSecret(secret), await ipKey(env, request, now));
+     return withCors(storeReply(result, target.id, true), cors);
+-  } catch {
++  } catch (e) {
++    console.log(e);
+     return fail(503, "STORE_DOWN", cors);
+   }
+ }

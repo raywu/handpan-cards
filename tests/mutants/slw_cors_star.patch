@@ -1,0 +1,17 @@
+# kills: SLW-CORS: writes need the env's app origin; preflight answers exact origin; others 403
+# Previously: SLW-CORS the allowed origin is exact, never *
+# suite: node --test --test-name-pattern ^SLW-CORS tests/short_links_worker.test.js
+# fault: Preflight answers Access-Control-Allow-Origin: *.
+# Lane S (short links, TRI-127).
+diff --git a/workers/short-links/src/handler.js b/workers/short-links/src/handler.js
+--- a/workers/short-links/src/handler.js
++++ b/workers/short-links/src/handler.js
+@@ -97,7 +97,7 @@ export async function handle(request, env, deps) {
+   const now = deps.now || (() => new Date());
+   const origin = request.headers.get("Origin");
+   const cors = origin !== null && origin === env.APP_ORIGIN
+-    ? { "Access-Control-Allow-Origin": env.APP_ORIGIN, Vary: "Origin" }
++    ? { "Access-Control-Allow-Origin": "*", Vary: "Origin" }
+     : {};
+   const target = route(request);
+   if (target === null) return fail(404, "NOT_FOUND");

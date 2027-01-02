@@ -1,0 +1,17 @@
+# kills: SLW-PUT-REFUSALS: another secret 403 FORBIDDEN; an adopted row 403 ADOPTED; a tombstone 410; id taken 409
+# Previously: SLW-PUT-REFUSALS an adopted row answers ADOPTED
+# suite: node --test --test-name-pattern ^SLW-PUT-REFUSALS tests/short_links_worker.test.js
+# fault: A put on an adopted row answers 200 instead of 403 ADOPTED.
+# Lane S (short links, TRI-127).
+diff --git a/workers/short-links/src/handler.js b/workers/short-links/src/handler.js
+--- a/workers/short-links/src/handler.js
++++ b/workers/short-links/src/handler.js
+@@ -85,7 +85,7 @@ function storeReply(result, id, forPut) {
+     case "same": return reply(200, { id, state: "same" });
+     case "deleted": return forPut ? fail(410, "DELETED") : reply(200, { id, state: "deleted" });
+     case "forbidden": return fail(403, "FORBIDDEN");
+-    case "adopted": return fail(403, "ADOPTED");
++    case "adopted": return reply(200, { id, state: "updated" });
+     case "id_taken": return fail(409, "ID_TAKEN");
+     case "limit": return fail(429, "RATE_LIMITED");
+     case "closed": return fail(503, "ISSUE_CLOSED");
