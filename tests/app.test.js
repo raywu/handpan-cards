@@ -15581,3 +15581,43 @@ describe("add-scale pill: first child of the strip", () => {
     assert.ok(/:lang\(ja\)[^{]*#strip-add/.test(html) && /:lang\(zh-Hant\)[^{]*#strip-add/.test(html) && /:lang\(zh-Hans\)[^{]*#strip-add/.test(html), "CJK font rules list #strip-add");
   });
 });
+
+describe("short links: analytics (SL-GA, TRI-127 rule IR-GA)", () => {
+  const { createStub } = require("./helpers/short_links_model.js");
+  const U = "11111111-1111-4111-8111-111111111111";
+  const settleAll = async () => { for (let i = 0; i < 12; i += 1) await new Promise((r) => setImmediate(r)); };
+  const serialised = (app) => JSON.stringify(Array.from(app.get("window.dataLayer"))) +
+    JSON.stringify(app.head.children.map((c) => c.src || "")) + JSON.stringify(app.created.map((c) => c.src || ""));
+
+  test("SL-GA: the gtag queue and every script src carry no id, #l=, /api/l or payload after a boot at #l=, a swap and a Share", async () => {
+    const stub = createStub({ users: { a: U } });
+    const origin = require("./helpers/sandbox.js").createOrigin();
+    const app = boot({ origin, indexedDB: true, locks: true, isSecureContext: true, webdriver: false, href: "https://handpantheory.com/" });
+    app.sandbox.fetch = stub.fetch;
+    await app.waitFor("typeof booted !== 'undefined' && booted === true", { timeout: 3000 });
+    assert.strictEqual(app.get("analyticsAllowed()"), true, "analytics are on for this host before anything is asserted");
+    await makeCustom(app);
+    app.advance(500); await settleAll();
+    const bar = app.sandbox.location.hash;
+    assert.match(bar, /^#l=[0-9a-hjkmnp-tv-z]{16}$/);
+    const payloads = stub.calls.filter((c) => c.method === "PUT").map((c) => JSON.parse(c.body).payload);
+    assert.ok(payloads.length === 1);
+    app.els["share-copy"].click();
+    await settleAll();
+    const boot2 = boot({ origin, indexedDB: true, locks: true, isSecureContext: true, webdriver: false, href: "https://handpantheory.com/" + bar });
+    boot2.sandbox.fetch = stub.fetch;
+    await boot2.waitFor("typeof booted !== 'undefined' && booted === true", { timeout: 3000 });
+    await settleAll();
+    for (const a of [app, boot2]) {
+      const text = serialised(a);
+      assert.ok(!text.includes(bar.slice(3)), "the id never reaches analytics");
+      assert.ok(!text.includes("#l="), "no #l= in the queue or a script src");
+      assert.ok(!text.includes("/api/l"));
+      for (const p of payloads) assert.ok(!text.includes(p), "the payload never reaches analytics");
+      const shareCopies = Array.from(a.get("window.dataLayer")).filter((e) => e[0] === "event" && e[1] === "share_copy");
+      for (const e of shareCopies) assert.deepStrictEqual(Object.keys(e[2]).sort(), ["deck_kind", "method"]);
+      const views = Array.from(a.get("window.dataLayer")).filter((e) => e[0] === "config");
+      for (const c of views) assert.ok(!JSON.stringify(c).includes("#"), "page_location carries no hash");
+    }
+  });
+});
