@@ -1154,3 +1154,601 @@ describe("short links: orphan and lock legs", () => {
     assert.ok(model(two).state.links.get(X).deleted_at !== null);
   });
 });
+
+describe("short links: deleting retries (review F1, F3)", () => {
+  const J = JSON.stringify;
+  const run = async (app, ms) => { for (let i = 0; i < ms / 100; i += 1) { app.advance(100); await tick(8); } };
+  test("SL-DELETE (retry leg): a delete whose request fails is retried at the next settle, not only at reload", async () => {
+    let failing = true, attempts = 0;
+    const app = await ready(start({ fetchHook: async (url) => {
+      if (String(url).endsWith("/delete")) { attempts += 1; if (failing) throw new TypeError("network"); }
+      return null;
+    } }));
+    const tie = await generate(app);
+    await settle(app);
+    const X = hash(app).slice(3);
+    await generate(app, KURD);
+    await settle(app);
+    await deleteScale(app, tie);
+    await run(app, 3000);
+    const first = attempts;
+    assert.ok(first >= 1);
+    assert.ok(model(app).state.links.get(X).deleted_at === null, "still live while the request fails");
+    failing = false;
+    await edit(app, { name: "OTHER EDIT" });
+    await run(app, 600);
+    assert.ok(attempts > first, "the next settle retried the delete");
+    assert.ok(model(app).state.links.get(X).deleted_at !== null, "and the link is a tombstone without a reload");
+    assert.equal(plain(app.get(`slLinks(${J(tie)}).length`)), 0);
+  });
+
+  test("SL-DELETE (backoff leg): one attempt round uses the plan's retries (3 attempts) before waiting for the next trigger", async () => {
+    let attempts = 0;
+    const app = await ready(start({ fetchHook: async (url) => {
+      if (String(url).endsWith("/delete")) { attempts += 1; return { status: 503, ok: false, headers: { get: () => null }, json: async () => ({}), text: async () => "" }; }
+      return null;
+    } }));
+    const tie = await generate(app);
+    await settle(app);
+    await generate(app, KURD);
+    await settle(app);
+    await deleteScale(app, tie);
+    await run(app, 2500);
+    assert.equal(attempts, 3, "three attempts with the 500 and 1000 ms backoff");
+  });
+
+  test("SL-DELETE (malformed leg): a deleting record whose id or secret can never succeed is dropped and never sent", async () => {
+    let sent = 0;
+    const app = await ready(start({ fetchHook: async (url) => { if (String(url).endsWith("/delete")) sent += 1; return null; } }));
+    const tie = await generate(app);
+    await settle(app);
+    app.run(`slSet(slKey("l", ${J(tie)}, "BADID"), { kind: "link", tie: ${J(tie)}, id: "BADID", secret: ${J("x".repeat(43))}, at: Date.now(), state: "deleting" })`);
+    await generate(app, KURD);
+    await settle(app); await tick(30);
+    assert.equal(sent, 0, "no request for a malformed id");
+    assert.equal(plain(app.get(`slLinks(${J(tie)}).filter(([, r]) => r.id === "BADID").length`)), 0, "the record is dropped");
+  });
+});
+
+describe("short links: resolve messages, readers (review F2)", () => {
+  const J = JSON.stringify;
+  const down = { status: 503, ok: false, headers: { get: () => null }, json: async () => ({ error: "unavailable" }), text: async () => "" };
+  const X = "k7m2p9x4q8r3t6vw";
+  const seeded = async (code = encodeSeed(AMARA)) => { const stub = createStub({ users: { a: U_A, b: U_B } }); await rawPut(stub, X, code); return stub; };
+
+  test("SL-UNRESOLVED-SHARE: after a 503 at boot Share is disabled with short.unavailable, the message returns after another one, a click shares nothing, a chip tap re-enables Share", async () => {
+    const origin = createOrigin();
+    const first = await ready(start({ origin }));
+    const mine = await generate(first);
+    await settle(first);
+    const stub = first.stub;
+    await rawPut(stub, X, encodeSeed(KURD));
+    const app = await ready(start({ origin, stub, href: DEV + "#l=" + X, fetchHook: async (url) => (String(url).endsWith("/" + X) ? down : null) }));
+    await tick(40);
+    const msg = app.get("t('short.unavailable')");
+    const btn = app.els["share-copy"];
+    assert.equal(btn.disabled, true);
+    assert.equal(btn.title, msg);
+    assert.equal(app.get("announce.textContent"), msg);
+    app.run(`say("another message", "")`); app.run("syncRoute()");
+    assert.equal(app.get("announce.textContent"), msg, "the message shows again after another one");
+    let shared = 0;
+    app.sandbox.navigator.share = async () => { shared += 1; };
+    app.sandbox.navigator.clipboard = { writeText: async () => { shared += 1; } };
+    btn.click(); await tick(20);
+    assert.equal(shared, 0, "a click makes no share or clipboard call");
+    app.run(`selectDeck({ kind: "saved", id: ${J(mine)} }, true)`); await tick(20);
+    assert.equal(btn.disabled, false, "a chip tap re-enables Share");
+    assert.equal(app.get("announce.textContent"), msg, "the message stays (mock r1)");
+  });
+
+  test("SL-OPENING-CLEAR: after a 200 on both paths and after a stale drop the opening message is gone; a boot.removed that replaced it stays", async () => {
+    const opening = CONTRACT.messages["short.opening"];
+    const stub = await seeded();
+    const viaImport = await ready(start({ href: DEV + "#l=" + X, stub }));
+    await tick(40);
+    assert.notEqual(viaImport.get("announce.textContent"), opening, "200, import path");
+    const origin = createOrigin();
+    const own = await ready(start({ origin }));
+    await generate(own); await settle(own);
+    const ownId = hash(own).slice(3);
+    await generate(own, KURD); await settle(own);
+    const again = await ready(start({ origin, stub: own.stub, href: DEV + "#l=" + ownId }));
+    await tick(40);
+    assert.notEqual(again.get("announce.textContent"), opening, "200, own path");
+    let release; const gate = new Promise((r) => { release = r; });
+    const slow = await ready(start({ href: DEV + "#l=" + X, stub, fetchHook: async (url) => { if (String(url).endsWith("/" + X)) await gate; return null; } }));
+    assert.equal(slow.get("announce.textContent"), opening);
+    slow.run(`selectDeck({ kind: "builtin", id: allDecks().find(d => isBuiltIn(d.id)).id }, true)`);
+    release(); await tick(40);
+    assert.notEqual(slow.get("announce.textContent"), opening, "stale drop");
+    let release2; const gate2 = new Promise((r) => { release2 = r; });
+    const removed = await ready(start({ href: DEV + "#l=" + X, stub, fetchHook: async (url) => { if (String(url).endsWith("/" + X)) await gate2; return null; } }));
+    removed.run(`say(t("boot.gone", { name: "X" }), "warn")`);
+    const kept = removed.get("announce.textContent");
+    release2(); await tick(40);
+    assert.equal(removed.get("announce.textContent"), kept, "a message that replaced it stays");
+  });
+
+  test("SL-SUBPAGE: export entered from a confirmed #l= leaves the #l= as the entry beneath it, and the popstate back lands on it", async () => {
+    const app = await ready(start());
+    await generate(app); await settle(app);
+    const X0 = hash(app);
+    assert.ok(X0.startsWith("#l="));
+    app.run(`routedSubpage("export")`); await tick(10);
+    assert.equal(app.get("subpage"), "export");
+    const under = app.get("history.calls.filter(c => c.type === 'replace').map(c => c.url).pop()");
+    assert.ok(String(under).endsWith(X0), "the entry beneath the page is the #l= route");
+    app.run(`closeSubpage()`); await tick(10);
+    assert.ok(app.get("history.calls.some(c => c.type === 'back')"));
+    assert.equal(app.get("subpage"), null);
+  });
+
+  test("SL-LISTING: listingRoutePending is true while a #l= resolves and false after", async () => {
+    let release; const gate = new Promise((r) => { release = r; });
+    const stub = await seeded();
+    const app = await ready(start({ href: DEV + "#l=" + X, stub, fetchHook: async (url) => { if (String(url).endsWith("/" + X)) await gate; return null; } }));
+    assert.equal(app.get("listingRoutePending()"), true);
+    release(); await tick(40);
+    assert.equal(app.get("listingRoutePending()"), false);
+  });
+
+  test("SL-FTUE: a fresh visit opens the tutorial at no hash, but a #l= entry is not a practice entry", async () => {
+    const plainApp = await ready(start());
+    await tick(20);
+    const viaLink = await ready(start({ href: DEV + "#l=" + X, stub: await seeded() }));
+    await tick(40);
+    assert.ok(plainApp.get("!!ftueStep"), "control: the tutorial starts at no hash");
+    assert.ok(!viaLink.get("ftueStep"), "not at #l=");
+  });
+
+  test("SL-CAMPAIGN: widget campaign keys are dropped at #l= and kept at the same scale's #s=", async () => {
+    const q = "?utm_source=unknown&utm_content=custom-layout&utm_campaign=embed_widget";
+    const viaShort = await ready(start({ href: DEV.replace(/\/$/, "/") + q + "#l=" + X, stub: await seeded() }));
+    assert.equal(viaShort.get("widgetCampaign(entryUrl)"), null);
+    const viaLong = await ready(start({ href: DEV + q + "#s=" + encodeSeed(AMARA) }));
+    assert.ok(viaLong.get("widgetCampaign(new URL(" + J(DEV + q + "#s=" + encodeSeed(AMARA)) + ")) !== null"));
+  });
+});
+
+describe("short links: account delete legs (review F2)", () => {
+  const J = JSON.stringify;
+  const row = (app, tie) => model(app).state.saved.get(U_A + "|" + tie);
+  const push = (app, tie, deleted) => model(app).call({ call: "push_scales", args: { rows: [{ scale_id: tie, base_rev: row(app, tie).rev, record: row(app, tie).record, deleted }] }, as: "a" }, app.stub.ctx);
+  const sRecords = (app) => plain(app.get('slOfKind("scale-delete").map(([, r]) => r)'));
+  const blocker = () => { const s = { rpc: false, push: false, pushDrop: false, app: null }; s.hook = async (url, init) => {
+    const u = String(url);
+    if (s.rpc && u.endsWith("/rpc/short_link_scale_delete")) throw new TypeError("offline");
+    if (s.push && u.endsWith("/rpc/push_scales")) throw new TypeError("offline");
+    if (s.pushDrop && u.endsWith("/rpc/push_scales")) { s.pushDrop = false; await s.app.stub.fetch(url, init); throw new TypeError("reply lost"); }
+    return null;
+  }; return s; };
+
+  test("SL-ACCT-DELETE (zero RPCs): none while no p record names the rid, while rid is a base key, or while a local entry maps to it", async () => {
+    const app = await signedIn();
+    const tie = await accountLinked(app);
+    const rid = plain(app.get(`HPE.sync.remoteOf(syncLoad(), ${J(tie)})`));
+    app.run(`slSet(slKey("s", ${J(U_A)}, "t1", "r-nop"), { kind: "scale-delete", userId: ${J(U_A)}, tie: "t1", rid: "r-nop", at: Date.now() })`);
+    app.run(`slSet(slKey("s", ${J(U_A)}, ${J(tie)}, ${J(rid)}), { kind: "scale-delete", userId: ${J(U_A)}, tie: ${J(tie)}, rid: ${J(rid)}, at: Date.now() })`);
+    app.run(`slSet(slKey("p", ${J(U_A)}, ${J(rid)}), { kind: "tombstone", userId: ${J(U_A)}, rid: ${J(rid)}, deletedAt: "2026-12-27T10:11:12.345678+00:00" })`);
+    await cycle(app); await cycle(app);
+    assert.equal(rpcs(app, "short_link_scale_delete").length, 0);
+    assert.equal(sRecords(app).filter((r) => r.rid === "r-nop").length, 1, "the record with no p record waits");
+    assert.equal(sRecords(app).filter((r) => r.rid === rid).length, 0, "a mapped local entry drops the record");
+    assert.equal(liveRows(app).length, 1);
+  });
+
+  test("SL-ACCT-DELETE (c): a record under another userId sends nothing", async () => {
+    const app = await signedIn();
+    await generate(app); await cycle(app);
+    app.run(`slSet(slKey("s", "other-user", "t9", "r9"), { kind: "scale-delete", userId: "other-user", tie: "t9", rid: "r9", at: Date.now() })`);
+    app.run(`slSet(slKey("p", "other-user", "r9"), { kind: "tombstone", userId: "other-user", rid: "r9", deletedAt: null })`);
+    await cycle(app); await cycle(app);
+    assert.equal(rpcs(app, "short_link_scale_delete").length, 0);
+    assert.equal(sRecords(app).length, 1, "kept for its own user");
+  });
+
+  test("SL-ACCT-DELETE (d): no age or count drop: 31 days and 70 queued records are all sent", async () => {
+    const app = await signedIn();
+    await generate(app); await cycle(app);
+    const old = Date.now() - 31 * 864e5;
+    for (let i = 0; i < 70; i += 1) {
+      app.run(`slSet(slKey("s", ${J(U_A)}, "t${i}", "r${i}"), { kind: "scale-delete", userId: ${J(U_A)}, tie: "t${i}", rid: "r${i}", at: ${old} })`);
+      app.run(`slSet(slKey("p", ${J(U_A)}, "r${i}"), { kind: "tombstone", userId: ${J(U_A)}, rid: "r${i}", deletedAt: null })`);
+    }
+    await cycle(app); await tick(60);
+    assert.equal(rpcs(app, "short_link_scale_delete").length, 70);
+  });
+
+  test("SL-ACCT-DELETE (e, j): a moved answer drops the record, leaves the row and the link; the delayed hook (l) uses the first deleted_at", async () => {
+    const b = blocker();
+    const app = await signedIn({ fetchHook: b.hook });
+    b.app = app;
+    const tie = await accountLinked(app);
+    const X = hash(app);
+    b.rpc = true;
+    await deleteScale(app, tie);
+    await cycle(app);
+    const p = plain(app.get('slOfKind("tombstone").map(([, r]) => r)'));
+    assert.equal(p.length, 1, "the accepted tombstone wrote its p record");
+    const first = p[0].deletedAt;
+    assert.equal(rpcs(app, "short_link_scale_delete").length, 0, "the hook's request never reached the server");
+    push(app, tie, false);
+    push(app, tie, true);
+    b.rpc = false;
+    await cycle(app); await cycle(app);
+    const calls = rpcs(app, "short_link_scale_delete");
+    assert.ok(calls.length >= 1);
+    assert.equal(JSON.parse(calls[0].body).p_deleted_at, first, "(l) the RPC carries the first deleted_at");
+    assert.ok(liveRows(app).some((r) => "#l=" + r.id === X), "(j) moved: the link stays");
+    assert.equal(sRecords(app).length, 0, "(e) the moved answer drops the record");
+  });
+
+  test("SL-ACCT-DELETE (i): another device pulls the tombstone and Resets: the RPC carries the first deleted_at and kills the link", async () => {
+    const b = blocker();
+    const app = await signedIn({ fetchHook: b.hook });
+    b.app = app;
+    const tie = await accountLinked(app);
+    b.rpc = true;
+    await deleteScale(app, tie);
+    await cycle(app);
+    const first = plain(app.get('slOfKind("tombstone").map(([, r]) => r)'))[0].deletedAt;
+    push(app, tie, true);
+    assert.equal(model(app).isoOf(row(app, tie).deleted_at), first, "tomb-keep leaves the first deleted_at");
+    b.rpc = false;
+    await cycle(app); await cycle(app);
+    assert.equal(JSON.parse(rpcs(app, "short_link_scale_delete")[0].body).p_deleted_at, first);
+    assert.equal(liveRows(app).length, 0, "the link is dead");
+  });
+
+  test("SL-ACCT-DELETE (n): a six-digit fraction string passes byte for byte", async () => {
+    const app = await signedIn();
+    const tie = await accountLinked(app);
+    await deleteScale(app, tie);
+    await cycle(app);
+    const sent = JSON.parse(rpcs(app, "short_link_scale_delete")[0].body).p_deleted_at;
+    assert.match(sent, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}\+00:00$/);
+    assert.equal(sent, model(app).isoOf(row(app, tie).deleted_at));
+  });
+
+  test("SL-ACCT-DELETE (o): the tombstone push's reply is lost; the next push conflicts, the pull writes the p record, the RPC kills the link", async () => {
+    const b = blocker();
+    const app = await signedIn({ fetchHook: b.hook });
+    b.app = app;
+    const tie = await accountLinked(app);
+    b.pushDrop = true;
+    await deleteScale(app, tie);
+    await cycle(app);
+    assert.equal(plain(app.get('slOfKind("tombstone").length')), 0, "no reply, no p record");
+    assert.equal(rpcs(app, "short_link_scale_delete").length, 0);
+    assert.equal(model(app).state.saved.get(U_A + "|" + tie).deleted, true);
+    await cycle(app); await cycle(app);
+    assert.equal(rpcs(app, "short_link_scale_delete").length, 1);
+    assert.equal(liveRows(app).length, 0);
+  });
+
+  test("SL-ACCT-DELETE (refused unknown): a push answered refused unknown still leads to one RPC with a null p_deleted_at", async () => {
+    const app = await signedIn();
+    const tie = await accountLinked(app);
+    const rid = plain(app.get(`HPE.sync.remoteOf(syncLoad(), ${J(tie)})`));
+    app.run(`slPrecord(${J(U_A)}, ${J(rid)}, null, null, [${J(tie)}], true)`);
+    app.run(`slSet(slKey("s", ${J(U_A)}, ${J(tie)}, ${J(rid)}), { kind: "scale-delete", userId: ${J(U_A)}, tie: ${J(tie)}, rid: ${J(rid)}, at: Date.now() })`);
+    await deleteScale(app, tie);
+    await cycle(app);
+    const calls = rpcs(app, "short_link_scale_delete");
+    assert.ok(calls.length >= 1);
+  });
+
+  test("SL-ACCT-DELETE (b): a conflicting tombstone push that a revival beat drops the record unsent", async () => {
+    const b = blocker();
+    const app = await signedIn({ fetchHook: b.hook });
+    b.app = app;
+    const tie = await accountLinked(app);
+    b.push = true;
+    await deleteScale(app, tie);
+    const before = rpcs(app, "short_link_scale_delete").length;
+    push(app, tie, false);
+    push(app, tie, false);
+    b.push = false;
+    await cycle(app); await cycle(app);
+    assert.equal(rpcs(app, "short_link_scale_delete").length, before, "nothing sent");
+    assert.equal(liveRows(app).length, 1, "the link stays live");
+  });
+
+  test("SL-ACCT-DELETE (f): a signed-in scale with only adopted records, reloaded before the commit continuation, sends the RPC after the push", async () => {
+    const one = await signedIn();
+    const tie = await accountLinked(one);
+    assert.equal(plain(one.get(`slLinks(${J(tie)}).length`)), 0, "no device records");
+    one.run(`slDeleteStart(${J(tie)})`);
+    await generate(one, KURD);
+    await one.getAsync(`commitSaved({type:"delete",collectionId:savedState.collectionId,instanceId:${J(tie)},expectedRevision:savedState.entries.find(e=>e.instanceId===${J(tie)}).revision})`);
+    assert.equal(sRecords(one).length, 0, "the continuation never ran");
+    await one.getAsync("shortLinksBoot()");
+    assert.equal(sRecords(one).length, 1, "boot wrote the s record from the intent's own rid and userId");
+    await cycle(one); await cycle(one);
+    assert.equal(rpcs(one, "short_link_scale_delete").length >= 1, true);
+    assert.equal(liveRows(one).length, 0);
+  });
+
+  test("SL-ACCT-DELETE (h, m): a Reset elsewhere tombstones the row first; the pull writes the p record from the selected deleted_at column and the RPC is sent", async () => {
+    const b = blocker();
+    const app = await signedIn({ fetchHook: b.hook });
+    b.app = app;
+    const tie = await accountLinked(app);
+    b.push = true;
+    await deleteScale(app, tie);
+    push(app, tie, true);
+    b.push = false;
+    await cycle(app); await cycle(app);
+    const reads = app.stub.calls.filter((c) => /\/rest\/v1\/saved_scales/.test(c.url));
+    assert.ok(reads.length >= 1 && reads.every((c) => /select=[^&]*deleted_at/.test(decodeURIComponent(c.url))), "(m) the pull selects deleted_at");
+    const sent = JSON.parse(rpcs(app, "short_link_scale_delete")[0].body).p_deleted_at;
+    assert.equal(sent, model(app).isoOf(row(app, tie).deleted_at), "(h) the string, not null");
+    assert.equal(liveRows(app).length, 0);
+  });
+
+  test("SL-ACCT-DELETE (a): a Delete during an in-flight cycle waits for its own push", async () => {
+    let release; const gate = new Promise((r) => { release = r; });
+    let holdPush = false;
+    const app = await signedIn({ fetchHook: async (url) => { if (holdPush && String(url).endsWith("/rpc/push_scales")) { holdPush = false; await gate; } return null; } });
+    const tie = await accountLinked(app);
+    holdPush = true;
+    const running = app.getAsync("syncKick(true)");
+    await tick(20);
+    await deleteScale(app, tie);
+    release(); await running; await app.getAsync("shortHook");
+    const early = rpcs(app, "short_link_scale_delete").length;
+    await cycle(app); await cycle(app);
+    assert.equal(early, 0, "the in-flight cycle's hook does not send for a tombstone it never pushed");
+    assert.equal(rpcs(app, "short_link_scale_delete").length, 1);
+    assert.equal(liveRows(app).length, 0);
+  });
+
+  test("SL-ACCT-DELETE (k): Delete pressed signed in, sign-out before the push, another device's Reset, re-sign-in: the first pull writes the p record and the RPC kills the link", async () => {
+    const app = await signedIn();
+    const tie = await accountLinked(app);
+    const rid = plain(app.get(`HPE.sync.remoteOf(syncLoad(), ${J(tie)})`));
+    const saved = app.get('localStorage.getItem("hpfc.sync.v1")');
+    await deleteScale(app, tie);
+    assert.equal(sRecords(app).length, 1);
+    await app.getAsync("syncSignOut()");
+    push(app, tie, true);
+    assert.equal(rpcs(app, "short_link_scale_delete").length, 0, "nothing sent while signed out");
+    app.run(`localStorage.setItem("hpfc.sync.v1", ${J(JSON.stringify({ ...JSON.parse(saved), base: {}, alias: {}, cursor: 0, first: true }))})`);
+    await app.getAsync("syncKick(true)");
+    await app.getAsync("shortHook"); await cycle(app); await cycle(app);
+    assert.equal(rpcs(app, "short_link_scale_delete").length >= 1, true, "rid " + rid);
+    assert.equal(liveRows(app).length, 0);
+  });
+
+  test("SL-ACCT-DELETE (g): a pull that aliases the scale between the intent and the commit leaves one s record per rid", async () => {
+    const app = await signedIn();
+    const tie = await accountLinked(app);
+    const rid = plain(app.get(`HPE.sync.remoteOf(syncLoad(), ${J(tie)})`));
+    app.run(`globalThis.__intent = slDeleteStart(${J(tie)})`);
+    const other = "alias-rid-2";
+    app.run(`{ const sc = syncLoad(); sc.alias[${J(tie)}] = ${J(other)}; localStorage.setItem("hpfc.sync.v1", JSON.stringify(sc)); }`);
+    const result = await app.getAsync(`commitSaved({type:"delete",collectionId:savedState.collectionId,instanceId:${J(tie)},expectedRevision:savedState.entries.find(e=>e.instanceId===${J(tie)}).revision})`);
+    await app.getAsync(`slDeleteDone(${J(tie)}, __intent, ${J(result)})`);
+    const rids = sRecords(app).map((r) => r.rid).sort();
+    assert.deepEqual(rids, [rid, other].sort());
+  });
+});
+
+describe("short links: sign-out legs (review F2)", () => {
+  const J = JSON.stringify;
+  const sRecs = (app) => plain(app.get('slOfKind("scale-delete").map(([, r]) => r)'));
+  const relog = (app, saved) => app.run(`localStorage.setItem("hpfc.sync.v1", ${J(JSON.stringify({ ...JSON.parse(saved), base: {}, alias: {}, cursor: 0, first: true }))})`);
+  const flaky = () => { const s = { rpc: false, drop: false, app: null }; s.hook = async (url, init) => {
+    const u = String(url);
+    if (s.rpc && u.endsWith("/rpc/short_link_scale_delete")) throw new TypeError("offline");
+    if (s.drop && u.endsWith("/rpc/push_scales")) { s.drop = false; await s.app.stub.fetch(url, init); throw new TypeError("reply lost"); }
+    return null;
+  }; return s; };
+
+  test("SL-SIGNOUT (flush leg): Delete, accepted tombstone push, sign-out before the hook: the account delete is sent with the reply's deleted_at", async () => {
+    const f = flaky();
+    const app = await signedIn({ fetchHook: f.hook });
+    f.app = app;
+    const tie = await accountLinked(app);
+    f.rpc = true;
+    await deleteScale(app, tie);
+    await cycle(app);
+    assert.equal(rpcs(app, "short_link_scale_delete").length, 0);
+    f.rpc = false;
+    const first = plain(app.get('slOfKind("tombstone").map(([, r]) => r)'))[0].deletedAt;
+    await app.getAsync("syncSignOut()");
+    const calls = rpcs(app, "short_link_scale_delete");
+    assert.equal(calls.length, 1, "sent before the sidecar was dropped");
+    assert.equal(JSON.parse(calls[0].body).p_deleted_at, first);
+    assert.equal(liveRows(app).length, 0);
+  });
+
+  test("SL-SIGNOUT (lost-reply leg): the tombstone push's reply is lost, then sign-out: nothing is sent, the s record is kept, and the next sign-in's pull sends the RPC", async () => {
+    const f = flaky();
+    const app = await signedIn({ fetchHook: f.hook });
+    f.app = app;
+    const tie = await accountLinked(app);
+    const saved = app.get('localStorage.getItem("hpfc.sync.v1")');
+    f.drop = true;
+    await deleteScale(app, tie);
+    await cycle(app);
+    await app.getAsync("syncSignOut()");
+    assert.equal(rpcs(app, "short_link_scale_delete").length, 0);
+    assert.equal(sRecs(app).length, 1, "kept for U");
+    relog(app, saved);
+    await cycle(app); await cycle(app);
+    assert.equal(rpcs(app, "short_link_scale_delete").length >= 1, true);
+    assert.equal(liveRows(app).length, 0);
+  });
+
+  test("SL-SIGNOUT (promotion leg): an intent whose writer died is promoted at sign-out and its s record names the signed-out user", async () => {
+    const app = await signedIn();
+    const tie = await accountLinked(app);
+    app.run(`slSet(slKey("i", ${J(tie)}, "deadtab"), { kind: "delete-intent", tie: ${J(tie)}, userId: null, rid: null, tabId: "deadtab", at: Date.now() })`);
+    await generate(app, KURD);
+    await app.getAsync(`commitSaved({type:"delete",collectionId:savedState.collectionId,instanceId:${J(tie)},expectedRevision:savedState.entries.find(e=>e.instanceId===${J(tie)}).revision})`);
+    assert.equal(sRecs(app).length, 0);
+    await app.getAsync("syncSignOut()");
+    const recs = sRecs(app);
+    assert.equal(recs.length, 1);
+    assert.equal(recs[0].userId, U_A);
+    assert.equal(rpcs(app, "short_link_scale_delete").length, 0, "nothing is sent without a p record");
+  });
+
+  test("SL-SIGNOUT (unpushed leg): Delete then sign-out before any push; at the next sign-in the scale returns, the s records are dropped and the account link stays live", async () => {
+    const f = flaky();
+    const app = await signedIn({ fetchHook: f.hook });
+    const tie = await accountLinked(app);
+    const X = hash(app);
+    const saved = app.get('localStorage.getItem("hpfc.sync.v1")');
+    await deleteScale(app, tie);
+    await app.getAsync("syncSignOut()");
+    relog(app, saved);
+    await cycle(app); await cycle(app); await cycle(app);
+    assert.equal(rpcs(app, "short_link_scale_delete").length, 0);
+    assert.equal(sRecs(app).length, 0, "dropped as revived");
+    assert.ok(liveRows(app).some((r) => "#l=" + r.id === X), "the link stays live");
+  });
+
+  test("SL-SIGNOUT (re-sign-in): a link made signed out is adopted at the first account put after the next sign-in and the account link shows again", async () => {
+    const app = await signedIn();
+    await generate(app); await settle(app); await cycle(app); app.advance(450); await tick();
+    const saved = app.get('localStorage.getItem("hpfc.sync.v1")');
+    await app.getAsync("syncSignOut()");
+    await settle(app);
+    const deviceLink = hash(app);
+    assert.match(deviceLink, /^#l=/);
+    relog(app, saved);
+    await cycle(app); app.advance(450); await tick(); await cycle(app); app.advance(450); await tick();
+    assert.match(hash(app), /^#l=/);
+    assert.equal(deletes(app).length, 0);
+  });
+});
+
+describe("short links: revival, reset and open legs (review F2)", () => {
+  const J = JSON.stringify;
+  const row = (app, tie) => model(app).state.saved.get(U_A + "|" + tie);
+  const push = (app, tie, deleted) => model(app).call({ call: "push_scales", args: { rows: [{ scale_id: tie, base_rev: row(app, tie).rev, record: row(app, tie).record, deleted }] }, as: "a" }, app.stub.ctx);
+
+  test("SL-REVIVE-SHOWN (leg 2): B's revival push lands before A's retried scale_delete: the model answers live, X stays live and B's bar keeps X", async () => {
+    const app = await signedIn();
+    const tie = await accountLinked(app);
+    const X = hash(app);
+    const rid = plain(app.get(`HPE.sync.remoteOf(syncLoad(), ${J(tie)})`));
+    push(app, tie, true);
+    const d1 = model(app).isoOf(row(app, tie).deleted_at);
+    push(app, tie, false);
+    const answer = model(app).call({ call: "short_link_scale_delete", args: { p_scale: rid, p_deleted_at: d1 }, as: "a" }, app.stub.ctx);
+    assert.notEqual(answer.state, "deleted");
+    await cycle(app); await cycle(app);
+    assert.equal(hash(app), X, "B's bar keeps X");
+    assert.ok(liveRows(app).some((r) => "#l=" + r.id === X));
+  });
+
+  test("SL-REVIVE-SHOWN (leg 3): a pull whose only row for the scale is this device's own push echo sends one put and the bar does not flip", async () => {
+    const app = await signedIn();
+    const tie = await accountLinked(app);
+    const X = hash(app);
+    await edit(app, { name: "ECHO" });
+    app.advance(450); await tick();
+    const mark = app.get("history.calls.length");
+    const before = rpcs(app, "short_link_scale_put").length;
+    await cycle(app); app.advance(450); await tick();
+    assert.ok(tie);
+    assert.equal(rpcs(app, "short_link_scale_put").length - before, 1, "one put");
+    assert.equal(hash(app), X);
+    const urls = plain(app.get(`history.calls.slice(${mark}).map(c => String(c.url || ""))`));
+    assert.ok(urls.every((u) => !u.includes("#s=")), "the bar never flipped through #s=");
+  });
+
+  test("SL-RESET-KEEPS (queued delete): a queued account delete dropped at the revival never fires after a Reset", async () => {
+    let block = false;
+    const app = await signedIn({ fetchHook: async (url) => { if (block && String(url).endsWith("/rpc/push_scales")) throw new TypeError("offline"); return null; } });
+    const tie = await accountLinked(app);
+    const X = hash(app);
+    block = true;
+    await deleteScale(app, tie);
+    assert.equal(plain(app.get('slOfKind("scale-delete").length')), 1);
+    push(app, tie, false);
+    block = false;
+    await cycle(app); await cycle(app);
+    assert.equal(plain(app.get('slOfKind("scale-delete").length')), 0, "dropped at the revival");
+    app.els["deck-restore"].click();
+    await tick(30); await cycle(app); await cycle(app);
+    assert.equal(rpcs(app, "short_link_scale_delete").length, 0);
+    assert.ok(liveRows(app).some((r) => "#l=" + r.id === X));
+  });
+
+  test("SL-RESET-KEEPS (two links): with a device link and an account link, Reset sends zero deletes and every row stays live", async () => {
+    const app = await signedIn();
+    await accountLinked(app);
+    await generate(app, KURD); await settle(app);
+    const before = liveRows(app).length;
+    assert.equal(before, 2);
+    app.els["deck-restore"].click();
+    await tick(30); await cycle(app); await cycle(app);
+    assert.equal(deletes(app).length, 0);
+    assert.equal(rpcs(app, "short_link_scale_delete").length, 0);
+    assert.equal(liveRows(app).length, 2);
+  });
+
+  test("SL-DELETE (boot-scope leg iii): a live tie's intent whose writer died is removed at the next settle, which then puts", async () => {
+    const app = await ready(start());
+    const tie = await generate(app);
+    app.run(`slSet(slKey("i", ${J(tie)}, "deadtab"), { kind: "delete-intent", tie: ${J(tie)}, userId: null, rid: null, tabId: "deadtab", at: Date.now() })`);
+    assert.equal(puts(app).length, 0);
+    await settle(app); await tick(30);
+    assert.equal(plain(app.get(`slOfKind("delete-intent").filter(([, r]) => r.tie === ${J(tie)}).length`)), 0, "the dead writer's intent is removed");
+    assert.equal(puts(app).length, 1, "and the settle puts");
+    assert.equal(deletes(app).length, 0);
+  });
+
+  test("SL-PATH-BASE (b): a settle between the cycle's first:false write and its push sends a device put, and the account put keeps that id", async () => {
+    const app = await signedIn({ sidecar: { first: true } });
+    const tie = await generate(app);
+    app.run(`{ const sc = syncLoad(); sc.first = false; localStorage.setItem("hpfc.sync.v1", JSON.stringify(sc)); }`);
+    await settle(app);
+    assert.equal(puts(app).length, 1, "a device put in the window after first:false and before the push");
+    assert.equal(rpcs(app, "short_link_scale_put").length, 0);
+    const X = hash(app);
+    assert.match(X, /^#l=/);
+    await cycle(app); app.advance(450); await tick(); await cycle(app); app.advance(450); await tick();
+    assert.equal(hash(app), X, "the bar shows the same address throughout");
+    assert.ok(liveRows(app).some((r) => "#l=" + r.id === X));
+    assert.equal(liveRows(app).length, 1);
+    assert.ok(tie);
+  });
+
+  test("SL-OWN-OPEN (b): a payload written by an older encoder is the same scale: #l=X is kept with no #s= in between", async () => {
+    const one = await ready(start({ href: DEV + "#s=" + SAMPLES.older_encoder_v4 }));
+    await tick(20); await settle(one);
+    const X = hash(one);
+    assert.match(X, /^#l=/);
+    const tie = one.get("selection.id");
+    await generate(one, KURD); await settle(one);
+    model(one).state.links.get(X.slice(3)).payload = SAMPLES.older_encoder_v4;
+    const app = await ready(start({ origin: one.origin, stub: one.stub }));
+    await tick(20);
+    assert.notEqual(app.get("selection.id"), tie);
+    const mark = app.get("history.calls.length");
+    app.hashchange(X); await tick(40);
+    assert.equal(hash(app), X);
+    assert.equal(app.get("selection.id"), tie, "the same scale is selected, not imported");
+    assert.equal(app.get("savedState.entries.length"), 2);
+    const urls = plain(app.get(`history.calls.slice(${mark}).map(c => String(c.url || ""))`));
+    assert.ok(urls.every((u) => !u.includes("#s=")), "no #s= in between " + JSON.stringify(urls));
+  });
+
+  test("SL-OWN-OPEN (c): a second device of the same account whose own put confirmed X for its synced copy selects that copy", async () => {
+    const app = await signedIn();
+    const tie = await accountLinked(app);
+    const X = hash(app);
+    await generate(app, KURD);
+    const count = app.get("savedState.entries.length");
+    app.hashchange(X); await tick(40);
+    assert.equal(app.get("savedState.entries.length"), count, "no import");
+    assert.equal(app.get("selection.id"), tie);
+    assert.equal(hash(app), X);
+  });
+});

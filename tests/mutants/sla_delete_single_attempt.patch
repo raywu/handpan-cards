@@ -1,0 +1,32 @@
+# kills: SL-DELETE (backoff leg): one attempt round uses the plan's retries (3 attempts) before waiting for the next trigger
+# suite: node --test --test-name-pattern SL-DELETE.\(backoff.leg\) tests/short_links_app.test.js
+# Mutation: slSendDeleting makes one attempt with no backoff
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22111,6 +22111,7 @@ const SHORT_LINK_ORIGINS = {"https://handpantheory.com": "https://handpantheory.
+ const SL_PREFIX = "hpfc.short-links.v1:";
+ const SL_ID_RE = /^[0-9a-hjkmnp-tv-z]{16}$/;
+ const SL_HASH_RE = /^#l=[0-9a-hjkmnp-tv-z]{16}$/;
++const SL_SECRET_RE = /^[A-Za-z0-9_-]{43}$/;
+ const SL_ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";
+ const SL = {settle: 400, putTimeout: 4000, attempts: 3, backoff: [500, 1000], resolveTimeout: 8000, adopt: 20, maxRecords: 1000, maxBytes: 262144, confirmedPerTie: 8, flush: 2000};
+ const shortConfirmed = new Map();      // tie -> {id, code, uid}: confirmed this page load
+@@ -22302,6 +22303,8 @@ function shortLinkSchedule() {
+ }
+ async function shortLinkRun() {
+   if (!slApi() || navigator.onLine === false) return;
++  slSweep();
++  slSendDeleting();
+   const d = deck();
+   if (isBuiltIn(d.id) || pageOpen) return;
+   const res = shareCode(d);
+@@ -22501,6 +22504,7 @@ async function slSendDeleting() {
+   if (!api) return;
+   for (const [key, rec] of slOfKind("link")) {
+     if (rec.state !== "deleting" || shortSending.has(key)) continue;
++    if (!SL_ID_RE.test(rec.id) || !SL_SECRET_RE.test(rec.secret)) { slDel(key); continue; }
+     shortSending.add(key);
+     slFetch(api + "/" + rec.id + "/delete", slJson({ secret: rec.secret }), SL.putTimeout).then(res => {
+       shortSending.delete(key);

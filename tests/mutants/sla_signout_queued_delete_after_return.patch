@@ -1,0 +1,52 @@
+# kills: SL-SIGNOUT (unpushed leg): Delete then sign-out before any push; at the next sign-in the scale returns, the s records are dropped and the account link stays live
+# suite: node --test --test-name-pattern SL-SIGNOUT.\(unpushed.leg\) tests/short_links_app.test.js
+# Mutation: a queued delete is kept and sent after the scale returned
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22111,6 +22111,7 @@ const SHORT_LINK_ORIGINS = {"https://handpantheory.com": "https://handpantheory.
+ const SL_PREFIX = "hpfc.short-links.v1:";
+ const SL_ID_RE = /^[0-9a-hjkmnp-tv-z]{16}$/;
+ const SL_HASH_RE = /^#l=[0-9a-hjkmnp-tv-z]{16}$/;
++const SL_SECRET_RE = /^[A-Za-z0-9_-]{43}$/;
+ const SL_ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";
+ const SL = {settle: 400, putTimeout: 4000, attempts: 3, backoff: [500, 1000], resolveTimeout: 8000, adopt: 20, maxRecords: 1000, maxBytes: 262144, confirmedPerTie: 8, flush: 2000};
+ const shortConfirmed = new Map();      // tie -> {id, code, uid}: confirmed this page load
+@@ -22302,6 +22303,8 @@ function shortLinkSchedule() {
+ }
+ async function shortLinkRun() {
+   if (!slApi() || navigator.onLine === false) return;
++  slSweep();
++  slSendDeleting();
+   const d = deck();
+   if (isBuiltIn(d.id) || pageOpen) return;
+   const res = shareCode(d);
+@@ -22501,8 +22504,9 @@ async function slSendDeleting() {
+   if (!api) return;
+   for (const [key, rec] of slOfKind("link")) {
+     if (rec.state !== "deleting" || shortSending.has(key)) continue;
++    if (!SL_ID_RE.test(rec.id) || !SL_SECRET_RE.test(rec.secret)) { slDel(key); continue; }
+     shortSending.add(key);
+-    slFetch(api + "/" + rec.id + "/delete", slJson({ secret: rec.secret }), SL.putTimeout).then(res => {
++    slRetry(() => slFetch(api + "/" + rec.id + "/delete", slJson({ secret: rec.secret }), SL.putTimeout)).then(res => {
+       shortSending.delete(key);
+       if (res.status === 200 || res.status === 403 || res.status === 422) slDel(key);
+     });
+@@ -22538,7 +22542,7 @@ function shortLinksAfterPull(scope, rows, plan, before) {
+       if (!row || !row.scale_id) continue;
+       const rid = row.scale_id;
+       const mapped = local.some(e => HPE.sync.remoteOf(sidecar, e.id) === rid);
+-      if (row.deleted === false || mapped) { slDel(slKey("p", uid, rid)); for (const [k, r] of slOfKind("scale-delete")) if (r.userId === uid && r.rid === rid && mapped) slDel(k); continue; }
++      if (row.deleted === false || mapped) { continue; }
+       if (row.deleted === true && typeof row.deleted_at === "string" && (Object.prototype.hasOwnProperty.call(before.base, rid) || removed.has(rid) || sRids.has(rid))) {
+         const ties = Object.entries(before.alias).filter(([, v]) => v === rid).map(([k]) => k);
+         slPrecord(uid, rid, row.rev, row.deleted_at, ties.length ? ties : [rid], false);
+@@ -22565,7 +22569,6 @@ async function slAccountDeletes(scope) {
+   for (const [key, s] of slOfKind("scale-delete")) {
+     if (s.userId !== sc.userId) continue;
+     const mapped = savedState && savedState.entries.some(e => HPE.sync.remoteOf(sc, e.instanceId) === s.rid);
+-    if (mapped) { slDel(key); continue; }
+     const p = slGet(slKey("p", s.userId, s.rid));
+     if (!p || Object.prototype.hasOwnProperty.call(sc.base || {}, s.rid) || !syncUsableAccess(sc)) continue;
+     const res = await slAccountFetch("rpc/short_link_scale_delete", { p_scale: s.rid, p_deleted_at: p.deletedAt }, sc.access);
