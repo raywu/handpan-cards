@@ -14,3 +14,5 @@ handler is the pure `handle(request, env, deps)` in `src/handler.js`, the store 
   (`--check` fails on drift). A change to `engine.gen.js` needs "Worker redeploy required" in its PR.
 - Dry run: `npx wrangler@4.177.0 deploy --dry-run --outdir <tmp> --env dev`; record the bundle SHA-256.
 - Secret-key rotation: create the new key, gated `wrangler secret put`, revoke the old one.
+- The first `--dry-run` must also confirm the three rate-limit bindings (`RL_PUT`, `RL_DELETE`, `RL_RESOLVE`) exist in the
+  bundle: `limited()` in `src/handler.js` fails open when a binding is missing, so a misnamed binding disables the limit silently.

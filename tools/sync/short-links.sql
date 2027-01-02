@@ -228,6 +228,7 @@ declare
   v_live    boolean;
   v_changed boolean := false;
   v_abs     integer;
+  v_lost    integer;
 begin
   if v_uid is null then raise exception 'not authenticated'; end if;
   perform pg_advisory_xact_lock(hashtextextended(auth.uid()::text || ':' || p_scale::text, 0));
@@ -243,20 +244,43 @@ begin
      where (i.value ->> 'id') ~ '^[0-9a-hjkmnp-tv-z]{16}$' and (i.value ->> 'secret') ~ '^[A-Za-z0-9_-]{43}$'
        and not exists (select 1 from public.short_links s where s.id = i.value ->> 'id');
     if v_abs > 0 then
+      select * into v_cfg from public.short_link_config;
+      if not v_cfg.issue_open then return jsonb_build_object('state', 'limit'); end if;
+      v_n := null;
+      if v_abs <= v_cfg.daily_cap then
+        insert into public.short_link_budget as b (day, key, kind, n) values (v_day, 'global', 'create', v_abs)
+          on conflict (day, key, kind) do update set n = b.n + v_abs where b.n + v_abs <= v_cfg.daily_cap
+          returning b.n into v_n;
+      end if;
+      if v_n is null then
+        update public.short_link_config set cap_hit_on = v_day;
+        return jsonb_build_object('state', 'limit');
+      end if;
+      v_n := null;
       insert into public.short_link_budget as b (day, key, kind, n) values (v_day, 'u:' || v_uid::text, 'create', v_abs)
         on conflict (day, key, kind) do update set n = b.n + v_abs where b.n + v_abs <= 500
         returning b.n into v_n;
-      if v_n is null then return jsonb_build_object('state', 'limit'); end if;
+      if v_n is null then
+        update public.short_link_budget set n = n - v_abs where day = v_day and key = 'global' and kind = 'create';
+        return jsonb_build_object('state', 'limit');
+      end if;
     end if;
+    v_lost := 0;
     for v_item in select value from jsonb_array_elements(p_items) loop
       v_iid := v_item ->> 'id';
       if v_iid ~ '^[0-9a-hjkmnp-tv-z]{16}$' and (v_item ->> 'secret') ~ '^[A-Za-z0-9_-]{43}$'
          and not exists (select 1 from public.short_links s where s.id = v_iid) then
+        v_hit := null;
         insert into public.short_links (id, payload, secret_hash, deleted_at)
-          values (v_iid, null, encode(sha256(convert_to(v_item ->> 'secret', 'UTF8')), 'hex'), now());
-        v_resv := v_resv || to_jsonb(v_iid);
+          values (v_iid, null, encode(sha256(convert_to(v_item ->> 'secret', 'UTF8')), 'hex'), now())
+          on conflict (id) do nothing returning id into v_hit;
+        if v_hit is null then v_lost := v_lost + 1; else v_resv := v_resv || to_jsonb(v_iid); end if;
       end if;
     end loop;
+    if v_lost > 0 then
+      update public.short_link_budget set n = n - v_lost
+       where day = v_day and kind = 'create' and key in ('global', 'u:' || v_uid::text);
+    end if;
 
     select * into v_sav from public.saved_scales where user_id = v_uid and scale_id = p_scale;
     if not found then
