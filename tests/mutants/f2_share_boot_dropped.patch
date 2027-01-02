@@ -8,11 +8,11 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -21779,7 +21779,7 @@ function finishSavedBoot() {
+@@ -23946,7 +23946,7 @@ function finishSavedBoot() {
    };
    if(savedMode==="protected" && location.hash.indexOf(SHARE_PREFIX)===0){pendingRecoveryShare=location.hash.slice(SHARE_PREFIX.length);finish();return;}
    if(location.hash.indexOf(SHARE_PREFIX)===0){
--    const result=openShare(location.hash.slice(SHARE_PREFIX.length));
+-    const result=openShare(location.hash.slice(SHARE_PREFIX.length), bootRoute);
 +    const result=null;
      return result && typeof result.then === "function" ? result.then(finish) : finish(result);
    } else if (routed) selectDeck({kind:"builtin",id:routed},true,false);

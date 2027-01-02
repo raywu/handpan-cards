@@ -4,12 +4,12 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -21764,7 +21764,7 @@ function finishSavedBoot() {
+@@ -23928,7 +23928,7 @@ function finishSavedBoot() {
    incomingAccount=location.hash===ACCOUNT_ROUTE;
    const wanted=routed || storedAtBoot;
    const finish=(imported)=>{
--    setOrder();applyLang();paintLangSelect();setMode(mode,false);updateSavedStatus();syncRoute();
-+    setOrder();paintLangSelect();setMode(mode,false);updateSavedStatus();syncRoute();
+-    setOrder();applyLang();paintLangSelect();setMode(mode,false);updateSavedStatus();
++    setOrder();paintLangSelect();setMode(mode,false);updateSavedStatus();
+     if (location.hash === bootRoute) syncRoute();
      if(routed && routed!==storedAtBoot)track("deck_route",{deck_id:routed});
      if(savedState && !incomingShare && wanted && wanted!==deck().id &&
-         !(savedState?.slots[wanted] && savedState.slots[wanted]===selection.id) &&

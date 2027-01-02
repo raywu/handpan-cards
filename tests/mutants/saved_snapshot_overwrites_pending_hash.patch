@@ -4,10 +4,10 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -20657,7 +20657,7 @@
+@@ -20881,7 +20881,7 @@ savedSnapshotListener=event=>{
      const pendingRoute = location.hash !== lastAcknowledgedRouteHash &&
        (location.hash.indexOf(DECK_ROUTE) === 0 || location.hash.indexOf(SHARE_PREFIX) === 0 ||
-        (listingShareImport && listingRoutePending()));
+        location.hash.startsWith(PLAY_PREFIX) || (listingShareImport && listingRoutePending()));
 -    if (!pendingRoute) syncRoute();
 +    syncRoute();
    }

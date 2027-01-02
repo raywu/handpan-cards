@@ -1,0 +1,14 @@
+# kills: RPL-B4 raw readable navigation prevents a stale listing image handoff
+# suite: node --test --test-name-pattern ^RPL-B4. tests/e2e.test.js
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -15044,7 +15044,7 @@ const listingSharePending = () => listingShareImport?.generation === navigationG
+ const listingRoutePending = () => {
+   const hash = location.hash;
+   if (hash === lastAcknowledgedRouteHash) return false;
+-  if (hash.startsWith(PLAY_PREFIX)) return true;
++  if (hash.startsWith(PLAY_PREFIX)) return false;
+   if (hash.startsWith(SHARE_PREFIX)) {
+     if (listingSettledShareOwned() && !listingSettledShare.publication) return false;
+     const current = routeFor(selectedDeck());

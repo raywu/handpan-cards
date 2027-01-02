@@ -93,6 +93,7 @@
   "panel.res_101.aria": "Handpan 101",
   "panel.about": "À propos",
   "panel.explore": "Explorer les gammes",
+  "share.invalidReadable": "Impossible d’ouvrir la gamme partagée. Vérifiez le lien.",
   "share.copied": "LIEN COPIÉ",
   "share.shared": "LIEN PARTAGÉ",
   "share.select": "SÉLECTIONNEZ LE LIEN ET COPIEZ-LE",
