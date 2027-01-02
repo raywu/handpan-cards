@@ -5,12 +5,12 @@
 diff --git a/tools/sync/short-links.sql b/tools/sync/short-links.sql
 --- a/tools/sync/short-links.sql
 +++ b/tools/sync/short-links.sql
-@@ -253,7 +253,7 @@ begin
-       if v_iid ~ '^[0-9a-hjkmnp-tv-z]{16}$' and (v_item ->> 'secret') ~ '^[A-Za-z0-9_-]{43}$'
+@@ -272,7 +272,7 @@ begin
           and not exists (select 1 from public.short_links s where s.id = v_iid) then
+         v_hit := null;
          insert into public.short_links (id, payload, secret_hash, deleted_at)
--          values (v_iid, null, encode(sha256(convert_to(v_item ->> 'secret', 'UTF8')), 'hex'), now());
-+          values (v_iid, null, encode(sha256(decode(v_item ->> 'secret', 'base64')), 'hex'), now());
-         v_resv := v_resv || to_jsonb(v_iid);
+-          values (v_iid, null, encode(sha256(convert_to(v_item ->> 'secret', 'UTF8')), 'hex'), now())
++          values (v_iid, null, encode(sha256(decode(v_item ->> 'secret', 'base64')), 'hex'), now())
+           on conflict (id) do nothing returning id into v_hit;
+         if v_hit is null then v_lost := v_lost + 1; else v_resv := v_resv || to_jsonb(v_iid); end if;
        end if;
-     end loop;

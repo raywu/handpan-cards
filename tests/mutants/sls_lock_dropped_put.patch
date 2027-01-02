@@ -5,8 +5,8 @@
 diff --git a/tools/sync/short-links.sql b/tools/sync/short-links.sql
 --- a/tools/sync/short-links.sql
 +++ b/tools/sync/short-links.sql
-@@ -230,7 +230,6 @@ declare
-   v_abs     integer;
+@@ -231,7 +231,6 @@ declare
+   v_lost    integer;
  begin
    if v_uid is null then raise exception 'not authenticated'; end if;
 -  perform pg_advisory_xact_lock(hashtextextended(auth.uid()::text || ':' || p_scale::text, 0));
