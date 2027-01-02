@@ -1,0 +1,14 @@
+# kills: TUTOR-PAGE: the transcript keeps 120 messages, and a full store keeps the Tutor working for this visit
+# suite: node --test --test-name-pattern transcript.keeps.120.messages tests/e2e.test.js
+# The 120-message cap is gone.
+diff --git a/tutor.html b/tutor.html
+--- a/tutor.html
++++ b/tutor.html
+@@ -2190,7 +2190,6 @@ TUTOR.sse = (function () {
+ 
+   function commit(value, text) {
+     stored.push({ role: "user", content: value }, { role: "assistant", content: text });
+-    while (stored.length > MAX_STORED) stored.splice(0, 2);
+     save();
+     failDraft = null;
+     failCount = 0;

@@ -1,0 +1,15 @@
+# kills: TUTOR-PAGE: the page leaves no sign-in or Tutor key behind in the shared origin
+# suite: node --test --test-name-pattern page.leaves.no.sign-in.or.Tutor.key tests/e2e.test.js
+# The block's cleanup misses the Tutor keys.
+diff --git a/tests/e2e.test.js b/tests/e2e.test.js
+--- a/tests/e2e.test.js
++++ b/tests/e2e.test.js
+@@ -18719,7 +18719,7 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
+       b.off("Fetch.requestPaused", paused);
+       await b.clearKeyboard().catch(() => {});
+       await b.eval(`for (const k of Object.keys(localStorage)) {
+-          if (k === "hpfc.sync.v1" || k.startsWith("hpfc.tutor.")) localStorage.removeItem(k);
++          if (k === "hpfc.sync.v1") localStorage.removeItem(k);
+         }
+         return true;`).catch(() => {});
+       const leftover = await b.eval(`return Object.keys(localStorage).filter((k) => k === "hpfc.sync.v1" || k.startsWith("hpfc.tutor."));`).catch(() => ["unreadable"]);

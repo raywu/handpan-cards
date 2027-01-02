@@ -18610,4 +18610,570 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     await replayTutorial();
   });
 
+  /* ---------------------------------------------------------------- *
+   * TUTOR-PAGE: the DEV-only Tutor pilot page, served as /tutor.html.
+   * The page's host constant is rewritten in the served copy by CDP Fetch
+   * interception (the committed file is never edited), and fetch is stubbed
+   * by a script installed before the page's own scripts run.
+   * ---------------------------------------------------------------- */
+  const TUTOR_PROJECT_LITERAL = "https://cknlvnxyjwcjzzrmlhum.supabase.co";
+  const TUTOR_FINGERPRINT_KEY = "hpfc.tutor.v1.50-57-58-60-62-64-65-67-69-72";
+  const tutorSession = (expiresIn, extra = {}) => JSON.stringify({
+    v: 1, userId: "owner-1", refresh: "refresh-1", access: "token-A", accessExp: Date.now() + expiresIn,
+    project: TUTOR_PROJECT_LITERAL, ...extra,
+  });
+  const tutorMe = { remaining: 100, cap: 100, resetsAt: "2026-12-27T00:00:00.000Z", model: "stub" };
+  const responseFrames = (text) => ["data: " + JSON.stringify({ response: text }) + "\n\n", "data: [DONE]\n\n"];
+  const deltaFrames = (text, extra = {}) => [
+    "data: " + JSON.stringify({ choices: [{ delta: { content: text }, ...extra }] }) + "\n\n", "data: [DONE]\n\n"];
+  const goodReply = (n, extra = "Look at D4 and F4 on the card.") => extra + "\n" + n + ". Which note is the root of D minor?";
+  const TUTOR_STUB = `(() => {
+    const cfg = window.__tutorCfg = %CFG%;
+    window.__reqs = [];
+    window.__pageshows = [];
+    window.addEventListener("pageshow", (e) => window.__pageshows.push(e.persisted));
+    const enc = new TextEncoder();
+    const later = (ms, value) => new Promise((resolve) => setTimeout(() => resolve(value), ms));
+    window.fetch = async (url, init = {}) => {
+      const path = String(url);
+      const auth = (init.headers || {}).Authorization || null;
+      window.__reqs.push({ path, method: init.method || "GET", auth, body: init.body || null });
+      if (path === "/api/tutor/me") {
+        const me = window.__tutorCfg.me;
+        if (me.delay) await later(me.delay);
+        return new Response(me.raw !== undefined ? me.raw : JSON.stringify(me.body), { status: me.status });
+      }
+      if (path === "/api/tutor/turn") {
+        const turn = window.__tutorCfg.turns.shift() || { status: 500, chunks: [] };
+        if (turn.reject) throw new TypeError("network down");
+        if (turn.status !== 200) return new Response(JSON.stringify(turn.json || {}), { status: turn.status });
+        const stream = new ReadableStream({
+          async start(controller) {
+            for (const chunk of turn.chunks) {
+              controller.enqueue(enc.encode(chunk));
+              if (turn.gap) await later(turn.gap);
+            }
+            window.__streamEnd = performance.now();
+            controller.close();
+          },
+        });
+        return new Response(stream, { status: 200, headers: { "content-type": "text/event-stream" } });
+      }
+      throw new Error("unexpected request " + path);
+    };
+  })();`;
+  const tutorView = () => b.eval(`
+    const shown = (id) => !document.getElementById(id).hidden;
+    return {
+      gate: shown("gate") ? document.getElementById("gate-title").textContent : null,
+      composer: shown("composer"), resume: shown("resume"), invalid: shown("invalid"), transcript: shown("transcript"),
+      notice: shown("notice") ? document.getElementById("notice-text").textContent : null,
+      retry: shown("notice-retry"), heading: document.querySelector("h1").innerText.trim().replace(/\\s+/g, " "),
+    };`);
+  const tutorRequests = () => b.eval(`return window.__reqs.filter((r) => r.path.startsWith("/api/tutor/"));`);
+
+  async function withTutorPage(options, body) {
+    const origin = new globalThis.URL(URL).origin;
+    const cfg = { me: { status: 200, body: tutorMe }, turns: [], ...(options.cfg || {}) };
+    const tutorHtml = fs.readFileSync(path.join(REPO, "tutor.html"), "utf8");
+    const served = options.shippedHost ? tutorHtml
+      : tutorHtml.replace('const TUTOR_HOST = "handpan-cards-dev.pages.dev";', 'const TUTOR_HOST = "127.0.0.1";');
+    assert.ok(options.shippedHost || served !== tutorHtml, "the host constant was found in the served copy");
+    const errors = [];
+    const paused = ({ requestId }) => b.send("Fetch.fulfillRequest", {
+      requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "text/html; charset=utf-8" }],
+      body: Buffer.from(served).toString("base64"),
+    }).catch((error) => errors.push(error));
+    const viewport = options.viewport || [390, 844];
+    let stub = null;
+    const install = async () => {
+      if (stub) await b.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: stub.identifier });
+      stub = await b.send("Page.addScriptToEvaluateOnNewDocument", { source: TUTOR_STUB.replace("%CFG%", () => JSON.stringify(cfg)) });
+    };
+    await install();
+    const load = async (search = "") => {
+      await b.eval("window.__stale = true; return true;").catch(() => {});
+      await b.send("Page.navigate", { url: origin + "/tutor.html" + search });
+      await b.waitFor("!window.__stale && document.readyState === 'complete' && !!document.getElementById('gate')", { label: "the Tutor page" });
+    };
+    const seed = async (entries) => {
+      await b.send("Page.navigate", { url: origin + "/404.html" });
+      await b.waitFor("location.pathname === '/404.html' && document.readyState === 'complete'");
+      await b.eval(`const entries = ${JSON.stringify(entries)};
+        for (const k of Object.keys(localStorage)) if (k === "hpfc.sync.v1" || k.startsWith("hpfc.tutor.")) localStorage.removeItem(k);
+        for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v);
+        return true;`);
+    };
+    // The stub is baked into each new document, so a change to the scripted answers applies from the next navigation.
+    const update = async (patch) => { Object.assign(cfg, patch); await install(); };
+    const ctx = { origin, load, seed, errors, cfg, update };
+    try {
+      b.on("Fetch.requestPaused", paused);
+      await b.send("Fetch.enable", { patterns: [{ urlPattern: origin + "/tutor.html*" }] });
+      await b.setViewport(viewport[0], viewport[1], viewport[0] < 700);
+      await body(ctx);
+      assert.deepEqual(errors, []);
+    } finally {
+      if (stub) await b.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: stub.identifier }).catch(() => {});
+      await b.send("Fetch.disable").catch(() => {});
+      b.off("Fetch.requestPaused", paused);
+      await b.clearKeyboard().catch(() => {});
+      await b.eval(`for (const k of Object.keys(localStorage)) {
+          if (k === "hpfc.sync.v1" || k.startsWith("hpfc.tutor.")) localStorage.removeItem(k);
+        }
+        return true;`).catch(() => {});
+      const leftover = await b.eval(`return Object.keys(localStorage).filter((k) => k === "hpfc.sync.v1" || k.startsWith("hpfc.tutor."));`).catch(() => ["unreadable"]);
+      await b.setViewport(900, 900, false);
+      await freshLoad();
+      assert.deepEqual(leftover, [], "the Tutor block cleaned the shared origin before the next journey");
+    }
+  }
+  const tutorSend = async (text) => {
+    await b.eval(`const r = document.getElementById("reply"); r.value = ${JSON.stringify(text)};
+      r.dispatchEvent(new Event("input", { bubbles: true })); return true;`);
+    await b.click("#send");
+  };
+  const tutorSettled = () => b.waitFor(
+    'window.__reqs.some((r) => r.path === "/api/tutor/turn") && !document.getElementById("tutor-typing")',
+    { label: "the reply to settle" });
+  const opened = (ctx, session = tutorSession(3600000)) => ctx.seed({ "hpfc.sync.v1": session })
+    .then(() => ctx.load())
+    .then(() => b.waitFor('!document.getElementById("composer").hidden', { label: "the chat to open" }));
+
+  test("TUTOR-PAGE: another host shows 'Not available here' and sends no request", async () => {
+    await withTutorPage({ shippedHost: true }, async (ctx) => {
+      await ctx.seed({ "hpfc.sync.v1": tutorSession(3600000) });
+      await ctx.load();
+      assert.equal((await tutorView()).gate, "Not available here");
+      assert.equal((await tutorView()).composer, false);
+      await sleep(150);
+      assert.deepEqual(await tutorRequests(), []);
+    });
+  });
+
+  test("TUTOR-PAGE: no usable stored sign-in shows 'Sign in on Practice first' and sends no request", async () => {
+    await withTutorPage({}, async (ctx) => {
+      for (const [label, session] of [
+        ["none", null],
+        ["expired", tutorSession(-5000)],
+        ["inside the 30 s margin", tutorSession(20000)],
+        ["refreshing", tutorSession(3600000, { refreshing: true })],
+        ["being deleted", tutorSession(3600000, { deleting: true })],
+        ["another project", tutorSession(3600000, { project: "https://other.example.test" })],
+      ]) {
+        await ctx.seed(session ? { "hpfc.sync.v1": session } : {});
+        await ctx.load();
+        const view = await tutorView();
+        assert.equal(view.gate, "Sign in on Practice first", label);
+        assert.equal(view.composer, false, label);
+        assert.equal(await b.eval(`return document.getElementById("gate-link").hidden`), false, label);
+        await sleep(60);
+        assert.deepEqual(await tutorRequests(), [], label);
+      }
+    });
+  });
+
+  test("TUTOR-PAGE: a sign-in 45 s from expiry is accepted, as the app would use it", async () => {
+    await withTutorPage({}, async (ctx) => {
+      await opened(ctx, tutorSession(45000));
+      assert.equal((await tutorRequests()).length, 1);
+      assert.equal((await tutorRequests())[0].auth, "Bearer token-A");
+    });
+  });
+
+  test("TUTOR-PAGE: the sign-in is re-read before every request", async () => {
+    await withTutorPage({}, async (ctx) => {
+      await opened(ctx);
+      await b.eval(`localStorage.setItem("hpfc.sync.v1", ${JSON.stringify(tutorSession(3600000, { access: "token-B" }))});
+        window.__tutorCfg.turns.push({ status: 200, chunks: ${JSON.stringify(responseFrames(goodReply(1)))} }); return true;`);
+      await tutorSend("start");
+      await tutorSettled();
+      const turns = (await tutorRequests()).filter((r) => r.path === "/api/tutor/turn");
+      assert.equal(turns.length, 1);
+      assert.equal(turns[0].auth, "Bearer token-B");
+    });
+  });
+
+  test("TUTOR-PAGE: a fresh sign-in written in another tab brings the chat back", async () => {
+    await withTutorPage({}, async (ctx) => {
+      await ctx.seed({ "hpfc.sync.v1": tutorSession(-5000) });
+      await ctx.load();
+      assert.equal((await tutorView()).gate, "Sign in on Practice first");
+      const originalSession = b.sessionId;
+      const { targetId } = await b.send("Target.createTarget", { url: ctx.origin + "/404.html" }, false);
+      try {
+        const { sessionId } = await b.send("Target.attachToTarget", { targetId, flatten: true }, false);
+        b.sessionId = sessionId;
+        await b.waitFor("document.readyState === 'complete' && location.pathname === '/404.html'");
+        await b.eval(`localStorage.setItem("hpfc.sync.v1", ${JSON.stringify(tutorSession(3600000, { access: "token-C" }))}); return true;`);
+      } finally {
+        b.sessionId = originalSession;
+        await b.send("Target.closeTarget", { targetId }, false);
+      }
+      await b.waitFor('!document.getElementById("composer").hidden', { label: "the chat after the storage event" });
+      assert.equal((await tutorRequests()).at(-1).auth, "Bearer token-C");
+    });
+  });
+
+  test("TUTOR-PAGE: coming back to the page re-reads the sign-in (back, and a synthetic pageshow)", async () => {
+    await withTutorPage({}, async (ctx) => {
+      await ctx.seed({ "hpfc.sync.v1": tutorSession(-5000) });
+      await ctx.load();
+      assert.equal((await tutorView()).gate, "Sign in on Practice first");
+      await b.send("Page.navigate", { url: ctx.origin + "/404.html" });
+      await b.waitFor("location.pathname === '/404.html' && document.readyState === 'complete'");
+      await b.eval(`localStorage.setItem("hpfc.sync.v1", ${JSON.stringify(tutorSession(3600000, { access: "token-D" }))}); history.back(); return true;`);
+      await b.waitFor("location.pathname === '/tutor.html' && !!document.getElementById('composer') && !document.getElementById('composer').hidden",
+        { label: "the chat after Back" });
+      assert.equal((await tutorRequests()).at(-1).auth, "Bearer token-D");
+      await b.eval(`localStorage.setItem("hpfc.sync.v1", ${JSON.stringify(tutorSession(-5000))}); return true;`);
+      await ctx.load();
+      assert.equal((await tutorView()).gate, "Sign in on Practice first");
+      const before = (await tutorRequests()).length;
+      await b.eval(`localStorage.setItem("hpfc.sync.v1", ${JSON.stringify(tutorSession(3600000, { access: "token-E" }))});
+        window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })); return true;`);
+      await b.waitFor('!document.getElementById("composer").hidden', { label: "the chat after a pageshow" });
+      assert.equal((await tutorRequests()).length, before + 1);
+      assert.equal((await tutorRequests()).at(-1).auth, "Bearer token-E");
+    });
+  });
+
+  test("TUTOR-PAGE: each owner-check answer shows its own screen and only a valid 200 opens the chat", async () => {
+    for (const [status, body, raw, gate] of [
+      [401, {}, undefined, "Sign in on Practice first"],
+      [403, {}, undefined, "This page is for the pilot owner"],
+      [404, {}, undefined, "Tutor is off"],
+      [200, {}, undefined, "Couldn't reach the tutor"],
+      [200, null, "not json", "Couldn't reach the tutor"],
+      [503, {}, undefined, "Couldn't reach the tutor"],
+    ]) {
+      await withTutorPage({ cfg: { me: { status, body, raw } } }, async (ctx) => {
+        await ctx.seed({ "hpfc.sync.v1": tutorSession(3600000), "hpfc.tutor.v1.owner": "1" });
+        await ctx.load();
+        await b.waitFor("document.getElementById('gate-title').textContent !== 'Checking your sign-in'");
+        const view = await tutorView();
+        assert.equal(view.gate, gate, status + " " + String(raw));
+        assert.equal(view.composer, false);
+        assert.equal(view.transcript, false);
+        const mark = await b.eval(`return localStorage.getItem("hpfc.tutor.v1.owner");`);
+        assert.equal(mark, status === 403 ? null : "1", "the device mark after " + status);
+      });
+    }
+    await withTutorPage({}, async (ctx) => {
+      await opened(ctx);
+      assert.equal(await b.eval(`return localStorage.getItem("hpfc.tutor.v1.owner");`), "1");
+      assert.equal((await tutorView()).heading, "Tutor D Kurd 10");
+    });
+  });
+
+  test("TUTOR-PAGE: the stored sign-in is left byte for byte as the app wrote it", async () => {
+    await withTutorPage({}, async (ctx) => {
+      const session = tutorSession(3600000);
+      await opened(ctx, session);
+      await b.eval(`window.__tutorCfg.turns.push({ status: 200, chunks: ${JSON.stringify(responseFrames(goodReply(1)))} }); return true;`);
+      await tutorSend("start");
+      await tutorSettled();
+      assert.equal(await b.eval(`return localStorage.getItem("hpfc.sync.v1");`), session);
+      assert.deepEqual(await b.eval(`return Object.keys(localStorage).filter((k) => k.startsWith("hpfc.sync.")).sort();`), ["hpfc.sync.v1"]);
+    });
+  });
+
+  test("TUTOR-PAGE: extra query parameters show 'Lesson unavailable' only after a valid owner check", async () => {
+    await withTutorPage({}, async (ctx) => {
+      await ctx.seed({ "hpfc.sync.v1": tutorSession(3600000) });
+      await ctx.load("?scale=x");
+      await b.waitFor("!document.getElementById('invalid').hidden");
+      const view = await tutorView();
+      assert.equal(view.heading, "Lesson unavailable");
+      assert.equal(view.composer, false);
+      assert.equal(await b.eval(`return document.getElementById("return-practice").getAttribute("href")`), "/#deck=d-kurd-10");
+    });
+    await withTutorPage({ cfg: { me: { status: 403, body: {} } } }, async (ctx) => {
+      await ctx.seed({ "hpfc.sync.v1": tutorSession(3600000) });
+      await ctx.load("?scale=x");
+      await b.waitFor("document.getElementById('gate-title').textContent === 'This page is for the pilot owner'");
+      assert.equal((await tutorView()).invalid, false);
+    });
+  });
+
+  test("TUTOR-PAGE: a checked reply is shown, the request carries the plan's body, and the next turn follows its question", async () => {
+    await withTutorPage({}, async (ctx) => {
+      await ctx.update({ turns: [{ status: 200, chunks: responseFrames(goodReply(1, "**Welcome.** Think of D4.")) }] });
+      await opened(ctx);
+      await tutorSend("start");
+      await b.waitFor('document.querySelectorAll("#transcript .turn").length === 3');
+      const text = await b.eval(`return document.getElementById("transcript").innerText;`);
+      assert.match(text, /Welcome\. Think of D4\./);
+      assert.ok(!text.includes("**"), "emphasis markers are removed");
+      assert.equal(await b.eval(`return document.getElementById("pending-question").textContent`), "1. Which note is the root of D minor?");
+      await b.eval(`window.__tutorCfg.turns.push({ status: 200, chunks: ${JSON.stringify(deltaFrames(goodReply(2, "Good.")))} }); return true;`);
+      await tutorSend("D");
+      await b.waitFor('document.querySelectorAll("#transcript .turn").length === 5');
+      const turns = (await tutorRequests()).filter((r) => r.path === "/api/tutor/turn");
+      const first = JSON.parse(turns[0].body);
+      assert.deepEqual(first, { scale: "kurd", pending: 0, messages: [{ role: "user", content: "start" }] });
+      const second = JSON.parse(turns[1].body);
+      assert.equal(second.pending, 1);
+      assert.equal(second.messages.length, 3);
+      assert.equal(second.messages[1].content, goodReply(1, "**Welcome.** Think of D4."));
+      assert.equal(turns[1].auth, "Bearer token-A");
+    });
+  });
+
+  test("TUTOR-PAGE: a failing reply never reaches the page, the draft stays, and the notice is within 100 ms", async () => {
+    await withTutorPage({}, async (ctx) => {
+      await ctx.update({ turns: [{ status: 200, chunks: responseFrames("Play D5 now.\n1. Which note is the root?"), gap: 30 }] });
+      await opened(ctx);
+      await b.eval(`window.__noticeAt = null;
+        new MutationObserver(() => {
+          const n = document.getElementById("notice");
+          if (!n.hidden && window.__noticeAt === null) window.__noticeAt = performance.now();
+        }).observe(document.getElementById("notice"), { attributes: true, attributeFilter: ["hidden"] });
+        return true;`);
+      await tutorSend("start");
+      await b.waitFor('!document.getElementById("notice").hidden', { label: "the retry notice" });
+      await sleep(30);
+      const timing = await b.eval(`return { gap: window.__noticeAt - window.__streamEnd };`);
+      assert.ok(timing.gap >= 0 && timing.gap < 100, "notice " + timing.gap + " ms after the stream ended");
+      const view = await tutorView();
+      assert.equal(view.notice, "That reply didn't pass the note check.");
+      assert.equal(view.retry, true);
+      assert.equal(await b.eval(`return document.body.innerText.includes("Play D5 now")`), false);
+      assert.equal(await b.eval(`return document.getElementById("reply").value`), "start");
+      assert.equal(await b.eval(`return JSON.stringify(localStorage.getItem(${JSON.stringify(TUTOR_FINGERPRINT_KEY)}))`), "null");
+    });
+  });
+
+  test("TUTOR-PAGE: Try again re-sends the draft, and two failures in a row stop offering it", async () => {
+    await withTutorPage({}, async (ctx) => {
+      const bad = { status: 200, chunks: responseFrames("Play D5 now.\n1. Which note is the root?") };
+      await ctx.update({ turns: [bad, bad] });
+      await opened(ctx);
+      await tutorSend("start");
+      await b.waitFor('!document.getElementById("notice").hidden');
+      await b.click("#notice-retry");
+      await b.waitFor('document.getElementById("notice-text").textContent.startsWith("Couldn")');
+      const view = await tutorView();
+      assert.equal(view.notice, "Couldn't get a checked reply. Try rephrasing.");
+      assert.equal(view.retry, false);
+      const turns = (await tutorRequests()).filter((r) => r.path === "/api/tutor/turn");
+      assert.equal(turns.length, 2);
+      assert.equal(turns[0].body, turns[1].body);
+      assert.equal(await b.eval(`return document.getElementById("reply").value`), "start");
+    });
+  });
+
+  test("TUTOR-PAGE: both stream shapes parse, an unknown shape gives the no-reply notice, reasoning frames are counted", async () => {
+    await withTutorPage({}, async (ctx) => {
+      const thinking = "data: " + JSON.stringify({ choices: [{ delta: { reasoning_content: "hmm" } }] }) + "\n\n";
+      await ctx.update({ turns: [
+        { status: 200, chunks: [thinking, thinking, ...responseFrames(goodReply(1))] },
+        { status: 200, chunks: ["data: " + JSON.stringify({ zeta: 1, alpha: 2 }) + "\n\n", "data: [DONE]\n\n"] },
+        { status: 200, chunks: deltaFrames(goodReply(2)) }] });
+      await opened(ctx);
+      await tutorSend("start");
+      await b.waitFor('document.querySelectorAll("#transcript .turn").length === 3');
+      assert.match(await b.eval(`return document.getElementById("stats").textContent`), /reasoning frames 2/);
+      await tutorSend("again");
+      await b.waitFor('!document.getElementById("notice").hidden');
+      assert.equal((await tutorView()).notice, "No reply came through. Try again.");
+      assert.equal(await b.eval(`return JSON.stringify(JSON.parse(localStorage.getItem("hpfc.tutor.v1.stats")).unknown)`), '["alpha","zeta"]');
+      await b.click("#notice-retry");
+      await b.waitFor('document.querySelectorAll("#transcript .turn").length === 5');
+    });
+  });
+
+  test("TUTOR-PAGE: a daily-limit or allowance 429 disables the composer, a network failure offers Try again", async () => {
+    for (const error of ["cap", "allowance"]) {
+      await withTutorPage({}, async (ctx) => {
+        await ctx.update({ turns: [{ status: 429, json: { error, resetsAt: "2026-12-27T00:00:00.000Z" } }] });
+        await opened(ctx);
+        await tutorSend("start");
+        await b.waitFor('!document.getElementById("notice").hidden');
+        assert.equal((await tutorView()).notice, "Today's tutor limit is used. It resets at 00:00 UTC.");
+        assert.equal(await b.eval(`return document.getElementById("reply").disabled && document.getElementById("send").disabled`), true);
+      });
+    }
+    await withTutorPage({}, async (ctx) => {
+      await ctx.update({ turns: [{ reject: true }] });
+      await opened(ctx);
+      await tutorSend("start");
+      await b.waitFor('!document.getElementById("notice").hidden');
+      assert.equal((await tutorView()).notice, "Couldn't reach the tutor. Try again.");
+      assert.equal((await tutorView()).retry, true);
+    });
+  });
+
+  test("TUTOR-PAGE: the transcript is stored under the layout's midi fingerprint and the page makes no analytics call", async () => {
+    await withTutorPage({}, async (ctx) => {
+      await ctx.update({ turns: [{ status: 200, chunks: responseFrames(goodReply(1)) }] });
+      await opened(ctx);
+      await tutorSend("start");
+      await b.waitFor(`localStorage.getItem(${JSON.stringify(TUTOR_FINGERPRINT_KEY)}) !== null`);
+      const record = JSON.parse(await b.eval(`return localStorage.getItem(${JSON.stringify(TUTOR_FINGERPRINT_KEY)})`));
+      assert.deepEqual(record.messages.map((m) => m.role), ["user", "assistant"]);
+      assert.equal(await b.eval(`return typeof window.gtag + "/" + typeof window.dataLayer`), "undefined/undefined");
+    });
+  });
+
+  test("TUTOR-PAGE: Resume shows the newest passed reply's question and its chord topic, never a failed reply's", async () => {
+    const record = (cited, secondQuestion) => JSON.stringify({ v: 1, messages: [
+      { role: "user", content: "start" },
+      { role: "assistant", content: cited + "\n1. Which note is the root of D minor?" },
+      { role: "user", content: "D" },
+      { role: "assistant", content: "Right.\n" + secondQuestion }] });
+    for (const [cited, topic] of [["Think about the Dm chord.", "Dm chord"], ["Think about the E7 chord.", "D Kurd 10"]]) {
+      await withTutorPage({}, async (ctx) => {
+        await ctx.seed({ "hpfc.sync.v1": tutorSession(3600000), [TUTOR_FINGERPRINT_KEY]: record(cited, "2. Which note is the third?") });
+        await ctx.load();
+        await b.waitFor("!document.getElementById('resume').hidden");
+        assert.equal(await b.eval(`return document.getElementById("resume-topic").textContent`), topic);
+        assert.equal(await b.eval(`return document.getElementById("resume-question").textContent`), "2. Which note is the third?");
+        assert.equal((await tutorView()).composer, false);
+      });
+    }
+    await withTutorPage({}, async (ctx) => {
+      await ctx.seed({ "hpfc.sync.v1": tutorSession(3600000), [TUTOR_FINGERPRINT_KEY]: record("Think about the Dm chord.", "2. Which note is the third?") });
+      await ctx.update({ turns: [{ status: 200, chunks: responseFrames("Play D5 now.\n3. Which note?") }] });
+      await ctx.load();
+      await b.waitFor("!document.getElementById('resume').hidden");
+      await b.click("#resume-chat");
+      await tutorSend("hello");
+      await b.waitFor('!document.getElementById("notice").hidden');
+      await ctx.load();
+      await b.waitFor("!document.getElementById('resume').hidden");
+      assert.equal(await b.eval(`return document.getElementById("resume-question").textContent`), "2. Which note is the third?");
+    });
+  });
+
+  test("TUTOR-PAGE: reply text is rendered as text only", async () => {
+    await withTutorPage({}, async (ctx) => {
+      const markup = '<img src=x onerror="window.xss=1"> and <svg class="card"></svg>';
+      await ctx.update({ turns: [{ status: 200, chunks: responseFrames(markup + "\n1. Which note is the root?") }] });
+      await opened(ctx);
+      await tutorSend("start");
+      await b.waitFor('document.querySelectorAll("#transcript .turn").length === 3');
+      assert.equal(await b.eval(`return document.getElementById("transcript").innerText.includes(${JSON.stringify(markup)})`), true);
+      assert.equal(await b.eval(`return document.querySelectorAll("#transcript img, #transcript svg").length`), 0);
+      assert.equal(await b.eval(`return typeof window.xss`), "undefined");
+    });
+  });
+
+  test("TUTOR-PAGE: the transcript keeps 120 messages, and a full store keeps the Tutor working for this visit", async () => {
+    await withTutorPage({}, async (ctx) => {
+      const messages = [];
+      for (let i = 0; i < 130; i++) messages.push({ role: "user", content: "q" + i }, { role: "assistant", content: "a" + i + "\n" + (i + 1) + ". Next?" });
+      await ctx.seed({ "hpfc.sync.v1": tutorSession(3600000), [TUTOR_FINGERPRINT_KEY]: JSON.stringify({ v: 1, messages }) });
+      await ctx.load();
+      await b.waitFor("!document.getElementById('resume').hidden");
+      await b.click("#resume-chat");
+      await b.eval(`window.__tutorCfg.turns.push({ status: 200, chunks: ${JSON.stringify(responseFrames(goodReply(131)))} }); return true;`);
+      await tutorSend("go on");
+      await b.waitFor(`JSON.parse(localStorage.getItem(${JSON.stringify(TUTOR_FINGERPRINT_KEY)})).messages.at(-1).content.includes("131.")`);
+      const record = JSON.parse(await b.eval(`return localStorage.getItem(${JSON.stringify(TUTOR_FINGERPRINT_KEY)})`));
+      assert.equal(record.messages.length, 120);
+      assert.equal(record.messages[0].role, "user");
+      await b.eval(`const real = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (k, v) {
+          if (String(k).startsWith("hpfc.tutor.")) throw new DOMException("full", "QuotaExceededError");
+          return real.call(this, k, v);
+        };
+        window.__tutorCfg.turns.push({ status: 200, chunks: ${JSON.stringify(responseFrames(goodReply(132)))} });
+        return true;`);
+      await tutorSend("and then");
+      await b.waitFor('!document.getElementById("storage-note").hidden');
+      assert.match(await b.eval(`return document.getElementById("storage-note").textContent`), /^Temporary session/);
+      await b.waitFor('document.getElementById("transcript").innerText.includes("132. Which note")');
+    });
+  });
+
+  test("TUTOR-PAGE: Practice return goes back when the owner came from the app's origin, else opens D Kurd 10", async () => {
+    await withTutorPage({}, async (ctx) => {
+      await ctx.seed({ "hpfc.sync.v1": tutorSession(3600000) });
+      await b.eval(`location.assign("/tutor.html"); return true;`);
+      await b.waitFor("location.pathname === '/tutor.html' && !!document.getElementById('gate') && document.readyState === 'complete'");
+      assert.ok((await b.eval(`return document.referrer`)).startsWith(ctx.origin), "arrived with a same-origin referrer");
+      await b.click("#return-practice");
+      await b.waitFor("location.pathname === '/404.html'", { label: "history back to the previous page" });
+      await ctx.load();
+      assert.equal(await b.eval(`return document.referrer`), "");
+      await b.click("#return-practice");
+      await b.waitFor("location.pathname === '/' && location.hash === '#deck=d-kurd-10'", { label: "Practice on D Kurd 10" });
+    });
+  });
+
+  test("TUTOR-PAGE: no overflow and 44 px controls at 320x568, 390x844 and 1280x800, composer above the keyboard", async () => {
+    for (const [width, height] of [[320, 568], [390, 844], [1280, 800]]) {
+      await withTutorPage({ viewport: [width, height] }, async (ctx) => {
+        const messages = [];
+        for (let i = 0; i < 6; i++) {
+          messages.push({ role: "user", content: "question " + i + " " + "x".repeat(30) },
+            { role: "assistant", content: "A reply " + i + " about D4 and F4 that runs long enough to wrap across a few lines on a narrow phone screen.\n" + (i + 1) + ". Which note is the root?" });
+        }
+        await ctx.seed({ "hpfc.sync.v1": tutorSession(3600000), [TUTOR_FINGERPRINT_KEY]: JSON.stringify({ v: 1, messages }) });
+        await ctx.load();
+        await b.waitFor("!document.getElementById('resume').hidden");
+        const geometry = await b.eval(`
+          const rect = (s) => document.querySelector(s).getBoundingClientRect();
+          const root = document.documentElement;
+          const hit = (s) => { const r = rect(s); const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            return { w: r.width, h: r.height, ok: !!el && !!el.closest(s) }; };
+          return { overflow: root.scrollWidth - root.clientWidth, resume: hit("#resume-chat"), back: hit("#return-practice") };`);
+        assert.ok(geometry.overflow <= 0, `overflow ${geometry.overflow} at ${width}`);
+        for (const key of ["resume", "back"]) {
+          assert.ok(geometry[key].w >= 44 && geometry[key].h >= 44, `${key} is ${geometry[key].w}x${geometry[key].h}`);
+          assert.ok(geometry[key].ok, key + " is what sits at its own centre");
+        }
+        await b.click("#resume-chat");
+        await b.waitFor("!document.getElementById('composer').hidden");
+        await sleep(100);
+        const chat = await b.eval(`
+          const rect = (s) => document.querySelector(s).getBoundingClientRect();
+          const turns = [...document.querySelectorAll("#transcript .turn")];
+          const newest = turns.at(-1).getBoundingClientRect();
+          const box = rect("main");
+          const send = rect("#send");
+          const el = document.elementFromPoint(send.left + send.width / 2, send.top + send.height / 2);
+          return { newestBottom: newest.bottom, boxBottom: box.bottom, boxTop: box.top, column: rect(".title").width,
+            sendW: send.width, sendH: send.height, sendHit: !!el && !!el.closest("#send"),
+            overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };`);
+        assert.ok(chat.overflow <= 0, "no overflow with the chat open");
+        assert.ok(chat.newestBottom <= chat.boxBottom + 1 && chat.newestBottom > chat.boxTop, "the newest turn is visible");
+        assert.ok(chat.sendW >= 44 && chat.sendH >= 44 && chat.sendHit, "Send is a 44 px control that receives its own click");
+        assert.ok(chat.column <= 720, "reading column " + chat.column);
+        if (width < 700) {
+          await b.fakeKeyboard(300);
+          await sleep(100);
+          const kb = await b.eval(`
+            const composer = document.getElementById("composer").getBoundingClientRect();
+            const main = document.querySelector("main").getBoundingClientRect();
+            return { composerBottom: composer.bottom, mainBottom: main.bottom, composerTop: composer.top };`);
+          assert.ok(kb.composerBottom <= 300.5, `composer bottom ${kb.composerBottom} is inside the 300 px visual viewport`);
+          assert.ok(kb.mainBottom <= kb.composerTop + 0.5, "no transcript sits behind the composer");
+        }
+      });
+    }
+  });
+
+  test("TUTOR-PAGE: a Try again control is a 44 px hit area", async () => {
+    await withTutorPage({ viewport: [320, 568] }, async (ctx) => {
+      await ctx.update({ turns: [{ status: 200, chunks: responseFrames("Play D5 now.\n1. Which note is the root?") }] });
+      await opened(ctx);
+      await tutorSend("start");
+      await b.waitFor('!document.getElementById("notice-retry").hidden');
+      const hit = await b.eval(`
+        const r = document.getElementById("notice-retry").getBoundingClientRect();
+        const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return { w: r.width, h: r.height, ok: !!el && !!el.closest("#notice-retry") };`);
+      assert.ok(hit.w >= 44 && hit.h >= 44 && hit.ok, JSON.stringify(hit));
+    });
+  });
+
+  test("TUTOR-PAGE: the page leaves no sign-in or Tutor key behind in the shared origin", async () => {
+    await withTutorPage({}, async (ctx) => {
+      await opened(ctx);
+      assert.ok(await b.eval(`return Object.keys(localStorage).includes("hpfc.tutor.v1.owner");`), "the block had keys to clean");
+    });
+  });
+
 }

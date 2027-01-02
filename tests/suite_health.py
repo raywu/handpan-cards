@@ -60,7 +60,7 @@ FLOORS = {
     # node
     "tests/app.test.js": 851,
     "tests/gen_share_images.test.js": 29,  # static lead thumbnails and interrupted generation
-    "tests/e2e.test.js": 470,
+    "tests/e2e.test.js": 492,
     "tests/e2e_sync.test.js": 51,
     "tests/harness.test.js": 67,
     # pre-seeded for the scale-engine lanes; each lane raises its own row only.
@@ -94,6 +94,7 @@ FLOORS = {
     "tests/sync.test.js": 211,
     "tests/e2e_note_dots_waitlist.test.js": 18,
     "tests/e2e_note_dots_composed.test.js": 1,
+    "tests/tutor_page.test.js": 32,
     "tests/note-dots-waitlist.test.js": 30,
     "tests/sync_opaque_probe.test.js": 7,
     "tests/sync_v6_v7.test.js": 9,

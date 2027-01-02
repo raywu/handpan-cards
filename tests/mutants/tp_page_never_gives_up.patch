@@ -1,0 +1,15 @@
+# kills: TUTOR-PAGE: Try again re-sends the draft, and two failures in a row stop offering it
+# suite: node --test --test-name-pattern Try.again.re-sends.the.draft tests/e2e.test.js
+# Try again is always offered.
+diff --git a/tutor.html b/tutor.html
+--- a/tutor.html
++++ b/tutor.html
+@@ -2177,7 +2177,7 @@ TUTOR.sse = (function () {
+     failCount++;
+     reply.value = value;
+     repaint();
+-    var giveUp = failCount >= 2;
++    var giveUp = false;
+     showNotice(giveUp ? "Couldn't get a checked reply. Try rephrasing." : "That reply didn't pass the note check.", !giveUp);
+     paintStats();
+   }

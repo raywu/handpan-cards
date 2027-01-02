@@ -1,0 +1,16 @@
+# kills: TUTOR-PAGE: another host shows 'Not available here' and sends no request
+# suite: node --test --test-name-pattern another.host.shows tests/e2e.test.js
+# The host check is dropped, so any host runs the Tutor.
+diff --git a/tutor.html b/tutor.html
+--- a/tutor.html
++++ b/tutor.html
+@@ -2339,8 +2339,7 @@ TUTOR.sse = (function () {
+     if (event.key === SESSION_KEY) again();
+   });
+ 
+-  if (location.hostname !== TUTOR_HOST) gates.host();
+-  else start();
++  start();
+ })();
+ </script>
+ <!-- tutor:app end -->

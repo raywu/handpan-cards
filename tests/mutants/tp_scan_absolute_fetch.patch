@@ -1,0 +1,15 @@
+# kills: tutor.js: no session write, refresh, lock, analytics, absolute fetch or provider path
+# suite: node --test --test-name-pattern no.session.write..refresh tests/tutor_page.test.js
+# The page fetches an absolute URL.
+diff --git a/src/tutor/tutor.js b/src/tutor/tutor.js
+--- a/src/tutor/tutor.js
++++ b/src/tutor/tutor.js
+@@ -420,7 +420,7 @@ TUTOR.sse = (function () {
+       if (!session) { gates.signin(); return; }
+       var res;
+       try {
+-        res = await fetch("/api/tutor/me", { headers: { Authorization: "Bearer " + session.access }, cache: "no-store" });
++        res = await fetch("https://example.test/api/tutor/me", { headers: { Authorization: "Bearer " + session.access }, cache: "no-store" });
+       } catch (error) {
+         gates.network();
+         return;

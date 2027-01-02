@@ -1,0 +1,15 @@
+# kills: TUTOR-PAGE: a fresh sign-in written in another tab brings the chat back
+# suite: node --test --test-name-pattern written.in.another.tab tests/e2e.test.js
+# A sign-in written in another tab is ignored.
+diff --git a/tutor.html b/tutor.html
+--- a/tutor.html
++++ b/tutor.html
+@@ -2336,7 +2336,7 @@ TUTOR.sse = (function () {
+ 
+   window.addEventListener("pageshow", function () { readSession(); again(); });
+   window.addEventListener("storage", function (event) {
+-    if (event.key === SESSION_KEY) again();
++    if (false) again();
+   });
+ 
+   if (location.hostname !== TUTOR_HOST) gates.host();

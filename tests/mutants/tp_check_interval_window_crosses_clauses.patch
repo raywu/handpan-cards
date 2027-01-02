@@ -1,0 +1,15 @@
+# kills: check: a gap named in the next sentence is not an interval claim
+# suite: node --test --test-name-pattern gap.named.in.the.next.sentence tests/tutor_page.test.js
+# The clause split drops the full stop, so the next sentence's interval counts.
+diff --git a/src/tutor/check.js b/src/tutor/check.js
+--- a/src/tutor/check.js
++++ b/src/tutor/check.js
+@@ -17,7 +17,7 @@ TUTOR.check = (function () {
+   var CHORD_AFTER_RE = /^\s*(?:power\s+chord|chord|card)(?![A-Za-z0-9])/i;
+   var LABEL_RE = /outside this scale/i;
+   var RULE1_SPLIT = /[.!?,;\n]/;
+-  var RULE2_SPLIT = /[.;!?:\n]/;
++  var RULE2_SPLIT = /[;!?:\n]/;
+   var MAX_REPLY_BYTES = 4000;
+ 
+   var NAMED = {
