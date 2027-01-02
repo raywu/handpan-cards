@@ -1,0 +1,10 @@
+# kills: ND-REMOVE versioned withdrawal accepts changed wording but never a mismatched receipt
+# suite: node --test --test-name-pattern=ND-REMOVE tests/note-dots-waitlist.test.js
+diff --git a/src/note-dots/waitlist-country.js b/src/note-dots/waitlist-country.js
+--- a/src/note-dots/waitlist-country.js
++++ b/src/note-dots/waitlist-country.js
+@@ -410,3 +410,3 @@
+     if (result?.kind === "saved" && validRow(result.row)
+-        && (withdrawal(request) || result.row.consentRevision === request.consentRevision)
++        && (result.row.consentRevision === request.consentRevision)
+         && result.row.countryCode === request.countryCode

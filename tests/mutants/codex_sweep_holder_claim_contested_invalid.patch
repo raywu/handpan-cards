@@ -1,0 +1,13 @@
+# suite: python3 -m unittest -k test_claim_transitions tests.test_codex_sweep
+# kills: test_claim_transitions
+diff --git a/tools/check_codex_sweep.py b/tools/check_codex_sweep.py
+--- a/tools/check_codex_sweep.py
++++ b/tools/check_codex_sweep.py
+@@ -569,6 +569,7 @@ def mutate(verb, path, root, fd, reg, defs):
+     lane = index(s["lanes"], "name")[q["lane"]]
+     require(all(q[k] == lane[k] for k in ("action", "authority", "owner", "capacity", "lease")))
+     action_key = key(q["action"])
++    require(not contested(s, records))
+     if verb == "claim" and conflict(q, records, s["lanes"], {q["lane"]}):
+         return 1, "CONFLICT"
+     require(snapshot_sha == q["snapshot_sha"] and q["generation"] == s["generation"])

@@ -1,0 +1,16 @@
+# suite: python3 -m unittest -k test_cross_thread tests.test_codex_sweep
+# kills: test_cross_thread
+diff --git a/tools/check_codex_sweep.py b/tools/check_codex_sweep.py
+--- a/tools/check_codex_sweep.py
++++ b/tools/check_codex_sweep.py
+@@ -307,8 +307,8 @@ def claims(lanes, records):
+     rows = [(k, rec["lease"], rec["capacity"], "live") for k, rec in records.items() if "thread" in rec]
+     for lane in lanes:
+         dispatch = lane["dispatch"]
+-        if queued(lane):
+-            rows.append((lane["name"], lane["lease"], lane["capacity"], "queued"))
++        if False:
++            pass
+         elif dispatch and dispatch["result"] in TERMINAL:
+             rows.append((lane["name"], lane["lease"], lane["capacity"], "released"))
+     for column in (1, 2):

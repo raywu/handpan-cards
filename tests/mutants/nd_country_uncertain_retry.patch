@@ -3,7 +3,8 @@
 diff --git a/src/note-dots/waitlist-country.js b/src/note-dots/waitlist-country.js
 --- a/src/note-dots/waitlist-country.js
 +++ b/src/note-dots/waitlist-country.js
-@@ -354,3 +354,2 @@
-     render();
--    if (readBeforeSave && !await confirmBeforeRetry(request, current)) return;
-     const result = await invoke(() => account.saveEnrollment(accountScope, request, current));
+@@ -433,3 +433,3 @@ function mountWaitlist({window, document, account, analytics}) {
+       request.countryCode === country.value && sameSizes(request.sizes, selected())));
+-    if (readBeforeSave && !await confirmBeforeRetry(request, canSave)) {
++    if (false) {
+       if (current() && busy === "save") {

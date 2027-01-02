@@ -316,6 +316,39 @@ class SiteFilesTest(unittest.TestCase):
                 with open(os.path.join(out, "index.html"), "rb") as actual, open(os.path.join(ROOT, "index.html"), "rb") as source:
                     self.assertEqual(actual.read(), source.read())
 
+    def test_custom_preview_fixture_is_packaged_only_on_exact_dev(self):
+        fixtures = {
+            "standard": "46f3378c9f56b849cdd5198c1f4c3fd8ce303a317a793f2611519e83ce90a87f",
+            "neotone": "3d3469a30b06d9c3eaa03f99f591d6eb57f59eb126cc547d1e24c6e1e8be3998",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            for branch in ("dev", "main", "preview", None):
+                with self.subTest(branch=branch):
+                    out = Path(tmp) / str(branch)
+                    publish(out, branch)
+                    app = (out / "index.html").read_text()
+                    qa = out / "qa" / "custom-preview"
+                    self.assertEqual(app, read("index.html"))
+                    if branch != "dev":
+                        self.assertFalse(qa.exists())
+                        continue
+                    player = (qa / "play" / "index.html").read_text()
+                    self.assertIn("preview-qa", player)
+                    self.assertIn("https://handpan-cards-dev.pages.dev", player)
+                    for fixture, sha in fixtures.items():
+                        landing = (qa / fixture / "index.html").read_text()
+                        image = (qa / fixture / "preview.png").read_bytes()
+                        self.assertEqual(hashlib.sha256(image).hexdigest(), sha)
+                        self.assertEqual(image[16:24], bytes.fromhex("000004b000000276"))
+                        self.assertIn(
+                            f'https://handpan-cards-dev.pages.dev/qa/custom-preview/{fixture}/preview.png',
+                            landing,
+                        )
+                        self.assertIn('name="robots" content="noindex,nofollow"', landing)
+                        self.assertIn('href="/qa/custom-preview/play/?preview-qa=recipient#s=', landing)
+                    for path in ("sitemap.xml", "llms.txt"):
+                        self.assertNotIn("/qa/custom-preview", (out / path).read_text())
+
     def test_publish_script_refuses_an_output_dir_that_already_has_files(self):
         with tempfile.TemporaryDirectory() as out:
             open(os.path.join(out, "stale.txt"), "w").close()

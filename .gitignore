@@ -5,3 +5,5 @@ tests/__pycache__/
 .claude/persist-learnings.json
 _site/
 .context/linear-pending.jsonl
+/.context/codex-workstreams/
+/.context/codex-reservations/
