@@ -222,6 +222,9 @@
   },
   "service_rpcs": {
     "note": "Lane T's choice where the plan names no shape (service functions answer jsonb {state}); the scenario fixture is the oracle for these.",
+    "order_note": "short_link_put and short_link_delete test the row in this order: no row (reserve or create), tombstone (deleted, whatever the secret), wrong hash (forbidden), then the live rules. A wrong secret on a tombstone therefore answers deleted; the client drops the record on 403 or 410 alike. Held by SQL-GUARD-tombstone-before-hash.",
+    "probe_note": "A probe (scale_put with null payload and null proposed) reserves all of its absent ids or none: the whole set must fit the per-account create budget (500) and the global daily counter (20000), and issue_open must be true, else it answers limit and writes nothing. Reservations count in the global counter; a refusal at the global cap sets cap_hit_on. Held by SQL-PROBE-closed, SQL-PROBE-global-counter, SQL-PROBE-budget-all-or-nothing.",
+    "no_id_taken_note": "No server path emits 409 ID_TAKEN: plan 6.1 lists it but 7 gives no state that produces it. A collision (a create with an id that exists under another secret) answers 403 FORBIDDEN, and the client mints a new id at the next settle.",
     "short_link_put": {
       "args": [
         "p_id",
