@@ -156,6 +156,17 @@ class ShortLinksSchemaLintTest(unittest.TestCase):
         before = put[: claim.start()]
         self.assertNotRegex(before[before.rfind("for v_item"):], r"from public\.short_links")
 
+    def test_probe_checks_breaker_and_global_counter_before_any_reservation(self):
+        put = body("short_link_scale_put")
+        probe = put[put.index("if v_probe then"):]
+        first_write = probe.index("insert into public.short_links")
+        gate = probe[:first_write]
+        self.assertIn("if not v_cfg.issue_open then return jsonb_build_object('state', 'limit')", gate)
+        self.assertIn("values (v_day, 'global', 'create', v_abs)", gate)
+        self.assertIn("set cap_hit_on = v_day", gate)
+        self.assertIn("where b.n + v_abs <= v_cfg.daily_cap", gate)
+        self.assertIn("on conflict (id) do nothing", probe[first_write:])
+
     def test_secret_hash_uses_the_frozen_encoding(self):
         text = sql()
         self.assertIn("encode(sha256(convert_to(v_item ->> 'secret', 'utf8')), 'hex')", text)

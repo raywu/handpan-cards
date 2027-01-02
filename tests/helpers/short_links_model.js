@@ -84,8 +84,9 @@ function createModel(opts = {}) {
       countCreate([p_ip_key]);
       return { state: "created" };
     }
-    if (r.secret_hash !== p_secret_hash) return { state: "forbidden" };
+    if (bad.has("hashFirst") && r.secret_hash !== p_secret_hash) return { state: "forbidden" };
     if (r.deleted_at !== null) return { state: "deleted" };
+    if (r.secret_hash !== p_secret_hash) return { state: "forbidden" };
     if (r.owner_id !== null) return { state: "adopted" };
     if (r.payload === p_payload) return { state: "same" };
     r.payload = p_payload; r.updated_at = now();
@@ -101,6 +102,7 @@ function createModel(opts = {}) {
       countCreate([p_ip_key]);
       return { state: "deleted" };
     }
+    if (r.deleted_at !== null && !bad.has("hashFirst")) return { state: "deleted" };
     if (r.secret_hash !== p_secret_hash) return { state: "forbidden" };
     if (r.deleted_at === null) tombstone(r);
     return { state: "deleted" };
@@ -164,13 +166,21 @@ function createModel(opts = {}) {
   }
   function probe(uid, scale, items, sv) {
     const reserved = [];
-    for (const it of items) {
-      if (st.links.has(it.id)) continue;
-      if (!bad.has("noReservation")) {
-        if (createGate([["u:" + uid, N.per_account_daily_creates]])) return { state: "limit" };
-        st.links.set(it.id, { id: it.id, payload: null, secret_hash: it.hash, owner_id: null, scale_id: null, attached_at: null, created_at: now(), updated_at: now(), deleted_at: now() });
-        countCreate(["u:" + uid]);
-        reserved.push(it.id);
+    const absent = [...new Set(items.filter((it) => !st.links.has(it.id)).map((it) => it.id))];
+    const hashOf = new Map(items.map((it) => [it.id, it.hash]));
+    if (absent.length && !bad.has("noReservation")) {
+      const n = bad.has("probePartial") ? 1 : absent.length;
+      const closed = !bad.has("probeIgnoresBreaker") && !st.config.issue_open;
+      const overGlobal = bget("global", "create") + n > st.config.daily_cap;
+      if (overGlobal) st.config.cap_hit_on = today();
+      if (closed || overGlobal || bget("u:" + uid, "create") + n > N.per_account_daily_creates) {
+        if (!bad.has("probePartial")) return { state: "limit" };
+      }
+      for (const id of absent) {
+        if (bad.has("probePartial") && (closed || bget("global", "create") >= st.config.daily_cap || bget("u:" + uid, "create") >= N.per_account_daily_creates)) return { state: "limit" };
+        st.links.set(id, { id, payload: null, secret_hash: hashOf.get(id), owner_id: null, scale_id: null, attached_at: null, created_at: now(), updated_at: now(), deleted_at: now() });
+        if (bad.has("probeNoGlobal")) badd("u:" + uid, "create"); else countCreate(["u:" + uid]);
+        reserved.push(id);
       }
     }
     if (!sv) return { state: "deleted", killed: [], reserved };
