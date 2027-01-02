@@ -1,5 +1,6 @@
-# kills: the test(s) selected by the suite line below: BOOT-ISSUE trigger only on a replaceState write
+# kills: SL-BOOT-ISSUE: a boot at a long #s= of a stored scale, and a fresh long link, each put once after 400 ms with no user action
 # suite: node --test --test-name-pattern SL-BOOT-ISSUE tests/short_links_app.test.js
+# Mutation: BOOT-ISSUE trigger only on a replaceState write
 # Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
 diff --git a/index.html b/index.html
 --- a/index.html

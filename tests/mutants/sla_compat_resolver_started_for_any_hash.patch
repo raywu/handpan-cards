@@ -1,5 +1,6 @@
-# kills: the test(s) selected by the suite line below: COMPAT resolver started for any hash
-# suite: node --test --test-name-pattern SL-COMPAT tests/short_links_app.test.js
+# kills: SL-COMPAT: every frozen #s= link and #deck= slug opens with no resolver, no request and no opening message
+# suite: node --test --test-name-pattern SL-COMPAT:.every tests/short_links_app.test.js
+# Mutation: COMPAT resolver started for any hash
 # Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
 diff --git a/index.html b/index.html
 --- a/index.html

@@ -1,5 +1,6 @@
-# kills: the test(s) selected by the suite line below: ORPHAN (c) r dropped when no items remain
+# kills: SL-ORPHAN (c): a lagging tab mints a link for the gone twin after the probe answered; the next cycle probes it and it dies
 # suite: node --test --test-name-pattern SL-ORPHAN.{2}c tests/short_links_app.test.js
+# Mutation: ORPHAN (c) r dropped when no items remain
 # Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
 diff --git a/index.html b/index.html
 --- a/index.html

@@ -1,5 +1,6 @@
-# kills: the test(s) selected by the suite line below: SL-RESOLVE-ERR keep #l= on 410
+# kills: SL-RESOLVE-ERR (410): the bar leaves #l= and short.deleted shows
 # suite: node --test --test-name-pattern SL-RESOLVE-ERR..410 tests/short_links_app.test.js
+# Mutation: SL-RESOLVE-ERR keep #l= on 410
 # Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
 diff --git a/index.html b/index.html
 --- a/index.html

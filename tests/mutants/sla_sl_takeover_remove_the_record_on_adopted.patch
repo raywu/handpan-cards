@@ -1,5 +1,6 @@
-# kills: the test(s) selected by the suite line below: SL-TAKEOVER remove the record on ADOPTED
+# kills: SL-TAKEOVER: a second account adopts the device link; the next put gets ADOPTED, a new link is minted, and Delete kills both
 # suite: node --test --test-name-pattern SL-TAKEOVER tests/short_links_app.test.js
+# Mutation: SL-TAKEOVER remove the record on ADOPTED
 # Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
 diff --git a/index.html b/index.html
 --- a/index.html

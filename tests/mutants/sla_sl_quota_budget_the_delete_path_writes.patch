@@ -1,5 +1,6 @@
-# kills: the test(s) selected by the suite line below: SL-QUOTA budget the delete-path writes
+# kills: SL-QUOTA (delete-path): with the budget full of d records a Delete still writes its intent, d, deleting and s records
 # suite: node --test --test-name-pattern SL-QUOTA..delete-path. tests/short_links_app.test.js
+# Mutation: SL-QUOTA budget the delete-path writes
 # Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
 diff --git a/index.html b/index.html
 --- a/index.html

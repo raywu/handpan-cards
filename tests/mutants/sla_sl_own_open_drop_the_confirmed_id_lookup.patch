@@ -1,5 +1,6 @@
-# kills: the test(s) selected by the suite line below: SL-OWN-OPEN drop the confirmed-id lookup
-# suite: node --test --test-name-pattern SL-OWN-OPEN|SL-RELOAD-OWN tests/short_links_app.test.js
+# kills: SL-OWN-OPEN: opening one's own link while another scale is shown selects it (no import, no share_open)
+# suite: node --test --test-name-pattern SL-OWN-OPEN tests/short_links_app.test.js
+# Mutation: SL-OWN-OPEN drop the confirmed-id lookup
 # Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
 diff --git a/index.html b/index.html
 --- a/index.html

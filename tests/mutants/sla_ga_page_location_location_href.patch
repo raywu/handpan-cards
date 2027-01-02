@@ -1,5 +1,6 @@
-# kills: the test(s) selected by the suite line below: GA page_location=location.href
+# kills: SL-GA: the gtag queue and every script src carry no id, #l=, /api/l or payload after a boot at #l=, a swap and a Share
 # suite: node --test --test-name-pattern SL-GA tests/app.test.js
+# Mutation: GA page_location=location.href
 # Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
 diff --git a/index.html b/index.html
 --- a/index.html

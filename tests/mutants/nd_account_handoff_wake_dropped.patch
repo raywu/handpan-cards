@@ -3,8 +3,8 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -22782,7 +22782,6 @@ function syncKick(pull, wake = true) {
-     syncRunning = null;
+@@ -23472,7 +23472,6 @@ function syncKick(pull, wake = true) {
+     shortLinksAfterSync();
      if (syncReleaseAfter) { syncQueued = null; return syncReleaseNow(); }
      if (syncQueued !== null) { const again = syncQueued; syncQueued = null; return syncKick(again); }
 -    if (wake && scope?.commitWaitExpired) syncWakeOnCommit(scope);

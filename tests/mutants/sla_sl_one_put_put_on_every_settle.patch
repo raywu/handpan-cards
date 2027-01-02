@@ -1,5 +1,6 @@
-# kills: the test(s) selected by the suite line below: SL-ONE-PUT put on every settle
+# kills: SL-ONE-PUT: a second settle of an unchanged code sends nothing; a reload sends one put
 # suite: node --test --test-name-pattern SL-ONE-PUT tests/short_links_app.test.js
+# Mutation: SL-ONE-PUT put on every settle
 # Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
 diff --git a/index.html b/index.html
 --- a/index.html

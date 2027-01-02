@@ -1,5 +1,6 @@
-# kills: the test(s) selected by the suite line below: ORPHAN (e) adopted items sent a delete
+# kills: SL-ORPHAN (e): when the removal was a Reset on A (no scale_delete) the probe adopts and nothing dies
 # suite: node --test --test-name-pattern SL-ORPHAN.{2}e tests/short_links_app.test.js
+# Mutation: ORPHAN (e) adopted items sent a delete
 # Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
 diff --git a/index.html b/index.html
 --- a/index.html

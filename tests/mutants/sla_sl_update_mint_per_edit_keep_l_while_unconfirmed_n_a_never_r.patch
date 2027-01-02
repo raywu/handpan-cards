@@ -1,5 +1,6 @@
-# kills: the test(s) selected by the suite line below: SL-UPDATE mint per edit (keep #l= while unconfirmed n/a): never reuse record
+# kills: SL-UPDATE: three settled edits keep one id, each edit puts the new payload, the bar flips through #s= and back
 # suite: node --test --test-name-pattern SL-UPDATE tests/short_links_app.test.js
+# Mutation: SL-UPDATE mint per edit (keep #l= while unconfirmed n/a): never reuse record
 # Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
 diff --git a/index.html b/index.html
 --- a/index.html

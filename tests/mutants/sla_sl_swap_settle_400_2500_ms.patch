@@ -1,5 +1,6 @@
-# kills: the test(s) selected by the suite line below: SL-SWAP settle 400->2500 ms
+# kills: SL-SWAP: a settled custom scale swaps #s= for #l= within 1500 ms and the link is 16 characters
 # suite: node --test --test-name-pattern SL-SWAP tests/e2e_short_links.test.js
+# Mutation: SL-SWAP settle 400->2500 ms
 # Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
 diff --git a/index.html b/index.html
 --- a/index.html

@@ -1,5 +1,6 @@
-# kills: the test(s) selected by the suite line below: DELETE call after the published check
+# kills: SL-DELETE (publication leg): published false after ok still sends the delete
 # suite: node --test --test-name-pattern SL-DELETE.{2}publication tests/short_links_app.test.js
+# Mutation: DELETE call after the published check
 # Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
 diff --git a/index.html b/index.html
 --- a/index.html

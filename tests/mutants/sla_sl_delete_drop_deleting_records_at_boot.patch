@@ -1,5 +1,6 @@
-# kills: the test(s) selected by the suite line below: SL-DELETE drop deleting records at boot
+# kills: SL-DELETE (offline leg): an offline Delete is retried after a reload and the row ends a tombstone
 # suite: node --test --test-name-pattern SL-DELETE..offline.leg. tests/short_links_app.test.js
+# Mutation: SL-DELETE drop deleting records at boot
 # Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
 diff --git a/index.html b/index.html
 --- a/index.html

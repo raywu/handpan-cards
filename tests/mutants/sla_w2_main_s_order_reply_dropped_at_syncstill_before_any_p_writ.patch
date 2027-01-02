@@ -1,5 +1,6 @@
-# kills: the test(s) selected by the suite line below: W2 main's order: reply dropped at !syncStill before any p write
+# kills: SL-ACCT-DELETE (p): a reply that arrives after syncStill fails still records the tombstone, and a later revive-and-Reset answers moved
 # suite: node --test --test-name-pattern SL-ACCT-DELETE..p. tests/short_links_app.test.js
+# Mutation: W2 main's order: reply dropped at !syncStill before any p write
 # Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
 diff --git a/index.html b/index.html
 --- a/index.html

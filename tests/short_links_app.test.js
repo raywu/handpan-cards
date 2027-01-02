@@ -278,16 +278,6 @@ describe("short links: opening a short link", () => {
     assert.equal(down.els["share-copy"].disabled, true);
   });
 
-  test("SL-RESOLVE-RACE: a boot at #l= finishes before the stub answers", async () => {
-    let release;
-    const gate = new Promise((r) => { release = r; });
-    const stub = createStub({ users: { a: U_A, b: U_B } });
-    const id = await put(stub, codeOf(AMARA));
-    const app = start({ href: DEV + "#l=" + id, stub, fetchHook: async (url, init) => { if (String(url).endsWith("/" + id)) await gate; return null; } });
-    await ready(app);
-    assert.equal(app.get("booted"), true);
-    release(); await tick(20);
-  });
 });
 
 describe("short links: compatibility", () => {

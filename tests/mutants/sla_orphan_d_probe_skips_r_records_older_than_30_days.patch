@@ -1,5 +1,6 @@
-# kills: the test(s) selected by the suite line below: ORPHAN (d) probe skips r records older than 30 days
+# kills: SL-ORPHAN (d): with the records 31 days old the r record and the link records are kept and probed
 # suite: node --test --test-name-pattern SL-ORPHAN.{2}d tests/short_links_app.test.js
+# Mutation: ORPHAN (d) probe skips r records older than 30 days
 # Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
 diff --git a/index.html b/index.html
 --- a/index.html

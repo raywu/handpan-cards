@@ -1,5 +1,6 @@
-# kills: the test(s) selected by the suite line below: DELETE 422 retried
+# kills: SL-DELETE (422 leg): a 422 answer drops the record and is not retried
 # suite: node --test --test-name-pattern SL-DELETE.{2}422 tests/short_links_app.test.js
+# Mutation: DELETE 422 retried
 # Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
 diff --git a/index.html b/index.html
 --- a/index.html
