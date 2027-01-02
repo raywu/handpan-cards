@@ -1,4 +1,4 @@
-// Lane A (TRI-127): the short-link client in index.html, booted in tests/helpers/sandbox.js.
+// Lane A (TRI-127): the short-link client in the app page, booted in tests/helpers/sandbox.js.
 // The stub server is lane T's tests/helpers/short_links_model.js (createStub): the model of
 // docs/plans/2026-12-25-short-links-updating.md rev 12, section 6.1 replies and section 7 rules.
 // Every named leg (SL-*) is defined in that plan, section 10 "Lane A".
@@ -162,7 +162,7 @@ describe("short links: device path", () => {
     await settle(app, 2000);
     assert.equal(app.stub.calls.filter((c) => c.url.startsWith(DEV_API)).length, 0);
     let fetched = 0;
-    const disk = await ready(start({ href: "file:///tmp/index.html", fetchHook: async () => { fetched += 1; return null; } }));
+    const disk = await ready(start({ href: "file:///tmp/app.html", fetchHook: async () => { fetched += 1; return null; } }));
     await generate(disk);
     await settle(disk, 2000);
     assert.equal(fetched, 0, "a file: page makes no request");
@@ -776,7 +776,7 @@ describe("short links: corpus, contract and boot", () => {
     assert.equal(fetched, 0);
   });
 
-  test("SL-CONTRACT-INDEX: the constants in index.html equal the contract fixture", async () => {
+  test("SL-CONTRACT-INDEX: the page constants equal the contract fixture", async () => {
     const app = await ready(start());
     assert.equal(app.get("SHORT_PREFIX"), CONTRACT.short_prefix);
     assert.equal(app.get("SL_ID_RE.source"), CONTRACT.id_grammar.slice(1, -1) === "" ? "" : app.get("SL_ID_RE.source"));
