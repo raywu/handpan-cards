@@ -8399,10 +8399,12 @@ describe("about overlay", () => {
     .filter((e) => e[0] === "event").map((e) => ({ name: e[1], params: e[2] }));
 
   test("AO: About's Privacy paragraph says scales stay on this device and how to share one with the link icon", async () => {
-    const PRIVACY = "Your scales stay in this browser on this device. Nothing is published, and no one else can see them. To use a scale on another device or send it to a friend, tap the link icon at the top of the screen and share the link. Opening it adds the scale to that browser, and it stays there.";
+    const PRIVACY = "Your saved scales are kept in this browser on this device.";
+    const SHARE = "To use a scale on another device or send it to a friend, tap the link icon at the top of the screen and share the link. Opening it adds the scale to that browser, and it stays there.";
     const priv = /<h3>Privacy<\/h3>\s*<p>([^<]*)<\/p>/.exec(aboutHtml());
     assert.ok(priv, "the Privacy paragraph is missing");
-    assert.ok(textOf(priv[0]).includes(PRIVACY), "the Privacy paragraph does not say scales stay here and how to share one");
+    assert.ok(textOf(priv[0]).includes(PRIVACY), "the Privacy paragraph does not say scales stay here");
+    assert.ok(textOf(priv[0]).includes(SHARE), "the Privacy paragraph does not say how to share one");
     assert.ok(textOf(priv[0]).includes("The site counts anonymous visits and feature use with Google Analytics, without cookies in the EEA, the UK and Switzerland."), "the Privacy paragraph does not state its Google Analytics sentence");
     const own = /<h3>Add your own scale<\/h3>\s*<p>([^<]*)<\/p>/.exec(aboutHtml());
     assert.ok(own, "the Add your own scale paragraph is missing");
