@@ -1,0 +1,14 @@
+# kills: RPL-U6 pending snapshot and image cannot overtake queued destinations
+# suite: node --test --test-name-pattern ^RPL-U6. tests/app.test.js
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -20880,7 +20880,7 @@ savedSnapshotListener=event=>{
+     // publication must not replace that destination with the previous scale.
+     const pendingRoute = location.hash !== lastAcknowledgedRouteHash &&
+       (location.hash.indexOf(DECK_ROUTE) === 0 || location.hash.indexOf(SHARE_PREFIX) === 0 ||
+-       location.hash.startsWith(PLAY_PREFIX) || (listingShareImport && listingRoutePending()));
++       (listingShareImport && listingRoutePending()));
+     if (!pendingRoute) syncRoute();
+   }
+   if(focusedTag && !focusedRemoved){

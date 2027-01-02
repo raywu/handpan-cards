@@ -3,8 +3,8 @@
 diff --git a/src/note-dots/waitlist-country.js b/src/note-dots/waitlist-country.js
 --- a/src/note-dots/waitlist-country.js
 +++ b/src/note-dots/waitlist-country.js
-@@ -94,3 +94,3 @@
+@@ -129,3 +129,3 @@ function mountWaitlist({window, document, account, analytics}) {
      const rejected = draft.length && country.value === rejectedCountry;
--    join.disabled = !!blocked || !!busy || !!rejected || (editing ? unchanged : !active && !draft.length);
-+    join.disabled = !!blocked || !!busy || (editing ? unchanged : !active && !draft.length);
+-    join.disabled = !!blocked || !!busy || !!rejected || (editing ? unchanged || (intakeClosed && !!draft.length) : !active && (!draft.length || !permitted));
++    join.disabled = !!blocked || !!busy || (editing ? unchanged || (intakeClosed && !!draft.length) : !active && (!draft.length || !permitted));
      country.disabled = phase === "checking" || !!blocked || busy === "save" || (active && !editing);

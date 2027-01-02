@@ -1,0 +1,132 @@
+{
+  "oracle": "Independently reviewed VM prototype and C1 witnessed clean app receipt, frozen before DEV wrapper implementation",
+  "cases": [
+    {
+      "label": "C1 independently witnessed",
+      "query": "ding=D3&rim=A3,C4,D4,F4,G4,A4,C5&layout=standard",
+      "seed": "(D3) A3 C4 D4 F4 G4 A4 C5",
+      "location": "https://handpantheory.com/#s=6/(D3)_A3_C4_D4_F4_G4_A4_C5/*D+AEOLIAN+8/900cbf",
+      "count": 14,
+      "fields": [
+        [
+          "D3",
+          50,
+          "ding",
+          null
+        ],
+        [
+          "A3",
+          57,
+          "rim",
+          270
+        ],
+        [
+          "C4",
+          60,
+          "rim",
+          218.6
+        ],
+        [
+          "D4",
+          62,
+          "rim",
+          321.4
+        ],
+        [
+          "F4",
+          65,
+          "rim",
+          167.1
+        ],
+        [
+          "G4",
+          67,
+          "rim",
+          12.9
+        ],
+        [
+          "A4",
+          69,
+          "rim",
+          115.7
+        ],
+        [
+          "C5",
+          72,
+          "rim",
+          64.3
+        ]
+      ],
+      "sha256": "fd9e2ea161a0c525dd6031cc64d83739a1569fec23a0023517cf053a86a5e0fd",
+      "dm": [
+        "D4",
+        "F4",
+        "A4"
+      ]
+    },
+    {
+      "label": "Standard sharp holdout",
+      "query": "ding=D3&rim=A3,B3,C%234,D4,E4,F%234,G4,A4&layout=standard",
+      "seed": "(D3) A3 B3 C#4 D4 E4 F#4 G4 A4",
+      "location": "https://handpantheory.com/#s=6/(D3)_A3_B3_Cs4_D4_E4_Fs4_G4_A4/*D+IONIAN+9/9c00f3",
+      "count": 49,
+      "fields": [
+        [
+          "D3",
+          50,
+          "ding",
+          null
+        ],
+        [
+          "A3",
+          57,
+          "rim",
+          270
+        ],
+        [
+          "B3",
+          59,
+          "rim",
+          225
+        ],
+        [
+          "C#4",
+          61,
+          "rim",
+          315
+        ],
+        [
+          "D4",
+          62,
+          "rim",
+          180
+        ],
+        [
+          "E4",
+          64,
+          "rim",
+          0
+        ],
+        [
+          "F#4",
+          66,
+          "rim",
+          135
+        ],
+        [
+          "G4",
+          67,
+          "rim",
+          45
+        ],
+        [
+          "A4",
+          69,
+          "rim",
+          90
+        ]
+      ],
+      "sha256": "1935f03748ff36e6d7094719d2c463476875b179ee40702b0914eb8b4579227b"
+    }
+  ]
+}

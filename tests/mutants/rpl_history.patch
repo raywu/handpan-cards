@@ -1,0 +1,13 @@
+# kills: RPL-U3 early classification preserves path, locale, state and warning priority
+# suite: node --test --test-name-pattern ^RPL-U3. tests/app.test.js
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -13235,6 +13235,6 @@ function normalizeReadableRoute(initial = false) {
+   if (!canonical && !clear) return false;
+   if (clear) clearWidgetCampaign(target);
+   if (canonical) target.hash = canonical;
+-  history.replaceState(history.state, "", target.pathname + target.search + target.hash);
++  history.replaceState(history.state, "", target.pathname + target.hash);
+   return Boolean(canonical);
+ }

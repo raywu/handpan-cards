@@ -1,0 +1,10 @@
+# kills: waitlist restored checkbox requires fresh activation
+# suite: node --test --test-name-pattern=waitlist.restored.checkbox.requires.fresh.activation tests/e2e_note_dots_waitlist.test.js
+diff --git a/dots/waitlist-country-31edfd90776845591f38230ffc1cdb7bbe8d1923eeb7af642e6e52ef0b86348c.js b/dots/waitlist-country-31edfd90776845591f38230ffc1cdb7bbe8d1923eeb7af642e6e52ef0b86348c.js
+--- a/dots/waitlist-country-31edfd90776845591f38230ffc1cdb7bbe8d1923eeb7af642e6e52ef0b86348c.js
++++ b/dots/waitlist-country-31edfd90776845591f38230ffc1cdb7bbe8d1923eeb7af642e6e52ef0b86348c.js
+@@ -662,3 +662,3 @@ function mountWaitlist({window, document, account, analytics}) {
+   choices.addEventListener("reset", onReset);
+-  signIn.addEventListener("reset", onReset);
++  void signIn;
+   // A scripted click can otherwise cause a browser-generated change event.

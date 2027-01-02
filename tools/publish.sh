@@ -206,3 +206,6 @@ if [ "${CF_PAGES_BRANCH:-}" = "dev" ] && [ -f tutor.html ] && [ -f _routes.json 
   cp tutor.html "$out/tutor.html"
   cp _routes.json "$out/_routes.json"
 fi
+if [ "${CF_PAGES_BRANCH:-}" = "dev" ]; then
+  python3 tools/qa/build_custom_preview.py "$out"
+fi

@@ -1,0 +1,14 @@
+# kills: TRI-124 sharing: Practice B · Neotone saves the sealed link and a cold recipient imports it
+# suite: node --test --test-name-pattern ^TRI-124.sharing:.Practice.B...Neotone.saves.the.sealed.link.and.a.cold.recipient.imports.it$ tests/e2e.test.js
+# fault: openShare's finish skips selectDeck for the imported scale, so the recipient keeps the default deck selected and the route rewrites away from the link.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -13589,7 +13589,6 @@ function openShare(text, route) {
+       syncRoute();
+       return built;
+     }
+-    selectDeck({kind:"saved",id:built.instanceId}, false);
+     if (built.instanceId !== bootStored) track("share_open");
+     return built;
+   };

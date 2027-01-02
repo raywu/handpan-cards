@@ -10,7 +10,7 @@ const {APP_READY_EXPR, assertNoUncaught, findBrowser, launch} = require("./helpe
 
 const root = process.env.NOTE_DOTS_PUBLISHED_ROOT || path.join(__dirname, "..");
 const email = "waitlist-owner@example.test";
-const version = "note-dots-v5";
+const version = "note-dots-v6";
 const countryRevision = "note-dots-country-v1";
 const access = "isolated-waitlist-access";
 const sizes = ['compact-24', 'large-72'];
@@ -185,6 +185,9 @@ test("Note Dots composed Account joins, clears and rejoins through exact operati
     `);
     await browser.waitFor('typeof window.releaseSavedTestLock === "function"', { label: "held saved-store lock" });
     try {
+      assert.equal(await browser.eval('return document.querySelector("#opt-in").checked'), false);
+      assert.equal(await browser.eval('return document.querySelector("#inline-submit").disabled'), true);
+      await click(browser, "#opt-in");
       await input(browser, "#inline-email", email);
       await click(browser, "#inline-submit");
       await browser.waitFor('!document.querySelector("#waitlist-retry").hidden', { label: "retry after Send timeout" });
@@ -207,6 +210,9 @@ test("Note Dots composed Account joins, clears and rejoins through exact operati
     await click(browser, ".hero .waitlist-entry");
     await browser.waitFor('document.readyState === "complete" && !document.querySelector("#inline-sign-in").hidden');
     if (!await browser.eval(`return document.querySelector(${JSON.stringify(compact)}).checked;`)) await click(browser, compact);
+    assert.equal(await browser.eval('return document.querySelector("#opt-in").checked'), false);
+    assert.equal(await browser.eval('return document.querySelector("#inline-submit").disabled'), true);
+    await click(browser, "#opt-in");
     await input(browser, "#inline-email", email);
     await click(browser, "#inline-submit");
     await browser.waitFor('!document.querySelector("#inline-code-step").hidden');
@@ -254,6 +260,7 @@ test("Note Dots composed Account joins, clears and rejoins through exact operati
     assert.equal((await measurementEvents()).length, 2, "leaving produces no conversion");
     await click(browser, compact);
     await chooseCountry(browser, "FR");
+    await click(browser, "#opt-in");
     await click(browser, "#join");
     await browser.waitFor('document.querySelector("#choice-status").textContent.includes("joined the waitlist")');
     assert.deepEqual(await measurementEvents(), [
@@ -263,9 +270,9 @@ test("Note Dots composed Account joins, clears and rejoins through exact operati
     assert.ok(measurementRequests.every(url => url === "/__qa/gtag.js?id=G-QTYWB2HSSV"));
     assert.deepEqual(auth, ["/auth/v1/otp", "/auth/v1/otp", "/auth/v1/verify"]);
     assert.deepEqual(operations, [
-      {action: "join", sizes: sizes.slice(0, 1), consentRevision: version, expectedVersion: null, countryCode: "CA", countryDisclosureRevision: countryRevision},
+      {action: "join", emailOptIn:true, locale:"en", sizes: sizes.slice(0, 1), consentRevision: version, expectedVersion: null, countryCode: "CA", countryDisclosureRevision: countryRevision},
       {action: "edit", sizes: [], consentRevision: version, expectedVersion: 1, countryCode: null, countryDisclosureRevision: null},
-      {action: "join", sizes: sizes.slice(0, 1), consentRevision: version, expectedVersion: 2, countryCode: "FR", countryDisclosureRevision: countryRevision},
+      {action: "join", emailOptIn:true, locale:"en", sizes: sizes.slice(0, 1), consentRevision: version, expectedVersion: 2, countryCode: "FR", countryDisclosureRevision: countryRevision},
     ]);
     await browser.waitFor('document.querySelector("#practice-return")?.hidden === false', {label: "joined action"});
     await click(browser, "#practice-return");

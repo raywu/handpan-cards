@@ -193,10 +193,14 @@ class NoteDotsPublishTest(unittest.TestCase):
                 p.unlink()
                 p.symlink_to(source / 'index.html')
 
+            private = source / 'supabase/functions/note-dots-confirmation/index.mjs'
+            private.parent.mkdir(parents=True, exist_ok=True)
+            private.write_text('throw Error("server only")')
             result = subprocess.run(
                 ['sh', source / 'tools/publish.sh', output],
                 capture_output=True, text=True, env={**os.environ, 'CF_PAGES_BRANCH': branch},
             )
+            self.assertFalse((output / 'supabase').exists())
             if defect:
                 self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertFalse(output.exists(), result.stdout + result.stderr)
