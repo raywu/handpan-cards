@@ -102,7 +102,7 @@ FLOORS = {
     "tests/pgenv.test.js": 3,
     "tests/short_links_contract.test.js": 68,
     "tests/short_links_device_model.test.js": 62,
-    "tests/short_links_app.test.js": 33,
+    "tests/short_links_app.test.js": 52,
     "tests/e2e_short_links.test.js": 5,
 }
 
