@@ -20,6 +20,6 @@ diff --git a/index.html b/index.html
  async function shortLinkRun() {
 -  if (!slApi() || navigator.onLine === false) return;
 +  if (!slApi()) return;
+   slSweep();
+   slSendDeleting();
    const d = deck();
-   if (isBuiltIn(d.id) || pageOpen) return;
-   const res = shareCode(d);

@@ -1,5 +1,5 @@
 # kills: SL-REVIVE-SHOWN: a pull that touches the shown scale re-puts; a deleted answer drops the bar to #s= and the next cycle shows a new id
-# suite: node --test --test-name-pattern SL-REVIVE-SHOWN tests/short_links_app.test.js
+# suite: node --test --test-name-pattern SL-REVIVE-SHOWN: tests/short_links_app.test.js
 # Mutation: REVIVE-SHOWN drop the touched-scale stale mark
 # Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
 diff --git a/index.html b/index.html

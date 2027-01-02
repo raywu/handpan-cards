@@ -5,7 +5,7 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -22295,7 +22295,6 @@ function shortLinkSchedule() {
+@@ -22296,7 +22296,6 @@ function shortLinkSchedule() {
    if (!slApi() || navigator.onLine === false) return;
    let d;
    try { d = deck(); } catch (e) { return; }
@@ -13,9 +13,9 @@ diff --git a/index.html b/index.html
    clearTimeout(shortTimer);
    const gen = ++shortScheduleGen;
    shortTimer = setTimeout(() => { if (gen === shortScheduleGen) shortLinkRun().catch(() => {}); }, SL.settle);
-@@ -22303,7 +22302,7 @@ function shortLinkSchedule() {
- async function shortLinkRun() {
-   if (!slApi() || navigator.onLine === false) return;
+@@ -22306,7 +22305,7 @@ async function shortLinkRun() {
+   slSweep();
+   slSendDeleting();
    const d = deck();
 -  if (isBuiltIn(d.id) || pageOpen) return;
 +  if (pageOpen) return;

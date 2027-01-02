@@ -5,9 +5,9 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -22458,7 +22458,6 @@ async function slResolveHash() {
-       shortMarks.set(own, { ...(shortMarks.get(own) || {}), stale: true });
-     }
+@@ -22461,7 +22461,6 @@ async function slResolveHash() {
+     if (own !== slTie()) selectDeck({ kind: "saved", id: own }, false);
+     slClearOpening();
      syncRoute();
 -    syncPracticeFullscreen();
      return;
