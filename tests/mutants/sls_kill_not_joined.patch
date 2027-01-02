@@ -1,0 +1,16 @@
+# kills: test_delete_check_and_kill_evidence_use_deleted_at_never_rev
+# suite: python3 -m unittest tests.test_short_links_schema_lint.ShortLinksSchemaLintTest.test_delete_check_and_kill_evidence_use_deleted_at_never_rev
+# fault: Probe kills without the kill row at the current deleted_at.
+# Lane S (short links, TRI-127).
+diff --git a/tools/sync/short-links.sql b/tools/sync/short-links.sql
+--- a/tools/sync/short-links.sql
++++ b/tools/sync/short-links.sql
+@@ -264,7 +264,7 @@ begin
+     end if;
+     if v_sav.deleted and exists (
+          select 1 from public.short_link_scale_kills k
+-          where k.owner_id = v_uid and k.scale_id = p_scale and k.saved_deleted_at = v_sav.deleted_at) then
++          where k.owner_id = v_uid and k.scale_id = p_scale) then
+       for v_item in select value from jsonb_array_elements(p_items) loop
+         v_iid := v_item ->> 'id';
+         if v_iid ~ '^[0-9a-hjkmnp-tv-z]{16}$' and (v_item ->> 'secret') ~ '^[A-Za-z0-9_-]{43}$' then

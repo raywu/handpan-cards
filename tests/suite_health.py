@@ -57,6 +57,7 @@ FLOORS = {
     "tests/test_zh_scale_pages.py": 39,
     "tests/test_note_dots_publish.py": 6,
     "tests/test_romanian_hijaz_21.py": 11,
+    "tests/test_short_links_schema_lint.py": 14,
     # node
     "tests/app.test.js": 851,
     "tests/gen_share_images.test.js": 29,  # static lead thumbnails and interrupted generation
@@ -100,6 +101,9 @@ FLOORS = {
     "tests/scale.test.js": 15,
     "tests/persist.test.js": 11,
     "tests/pgenv.test.js": 3,
+    "tests/short_links_worker.test.js": 25,
+    "tests/short_links_contract.test.js": 76,
+    "tests/short_links_device_model.test.js": 62,
 }
 
 # The e2e suites are the only ones allowed to vanish: they skip themselves

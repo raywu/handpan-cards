@@ -1,0 +1,544 @@
+{
+  "contract": "short-links-contract-v2",
+  "plan": "docs/plans/2026-12-25-short-links-updating.md rev 12, section 6.1",
+  "short_prefix": "#l=",
+  "id_grammar": "^[0-9a-hjkmnp-tv-z]{16}$",
+  "secret_grammar": "^[A-Za-z0-9_-]{43}$",
+  "secret_hash": {
+    "encoding": "lowercase hex of SHA-256 over the 43 ASCII bytes of the secret string, not over the decoded 32 bytes",
+    "worker": "crypto.subtle.digest(\"SHA-256\", new TextEncoder().encode(secret)), hex",
+    "sql": "encode(sha256(convert_to(p_secret, 'UTF8')), 'hex')",
+    "vector": {
+      "secret": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "bytes": "0x00..0x1f",
+      "digest": "ea866a757e4c38babfa8127cbe9a409d3e1f93a00ff1488ff735fcf917afffd0"
+    },
+    "known_bad_decoded_bytes_digest": "630dcd2966c4336691125448bbb25b4ff412a49c732db2c8abc1b8581bd710dd"
+  },
+  "origins": {
+    "https://handpantheory.com": "https://handpantheory.com/api/l",
+    "https://handpan-cards-dev.pages.dev": "https://hpt-short-links-dev.raymond-cj-wu.workers.dev/api/l"
+  },
+  "origins_note": "The DEV subdomain is the hint recorded 2026-12-15 (docs/plans/2026-12-14-whatsapp-short-links-restart.md), NOT verified: G1 has not run. Re-check it at G1 and before lane A's merge.",
+  "device_put": {
+    "route": "PUT <api>/<id>",
+    "body": [
+      "payload",
+      "secret"
+    ],
+    "replies": [
+      {
+        "status": 201,
+        "body": {
+          "id": "<id>",
+          "state": "created"
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "id": "<id>",
+          "state": "updated"
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "id": "<id>",
+          "state": "same"
+        }
+      },
+      {
+        "status": 403,
+        "code": "FORBIDDEN",
+        "meaning": "another secret"
+      },
+      {
+        "status": 403,
+        "code": "ADOPTED",
+        "meaning": "the secret matches but the row is an account link: write right gone, delete right kept"
+      },
+      {
+        "status": 409,
+        "code": "ID_TAKEN",
+        "meaning": "create of an id held under another hash; the client mints again"
+      },
+      {
+        "status": 410,
+        "code": "DELETED"
+      },
+      {
+        "status": 422,
+        "code": "INVALID_PAYLOAD"
+      },
+      {
+        "status": 413
+      },
+      {
+        "status": 429
+      },
+      {
+        "status": 503,
+        "code": "STORE_DOWN"
+      },
+      {
+        "status": 503,
+        "code": "ISSUE_CLOSED"
+      }
+    ]
+  },
+  "device_delete": {
+    "route": "POST <api>/<id>/delete",
+    "body": [
+      "secret"
+    ],
+    "replies": [
+      {
+        "status": 200,
+        "meaning": "tombstoned, including an adopted row whose hash matches; already a tombstone; or unknown id, for which a tombstone is reserved so a late create gets 410"
+      },
+      {
+        "status": 403,
+        "meaning": "another secret"
+      },
+      {
+        "status": 422
+      },
+      {
+        "status": 429
+      },
+      {
+        "status": 503
+      }
+    ]
+  },
+  "resolve": {
+    "route": "GET|HEAD <api>/<id>",
+    "replies": [
+      {
+        "status": 200,
+        "body": {
+          "v": 1,
+          "payload": "<code>"
+        }
+      },
+      {
+        "status": 404
+      },
+      {
+        "status": 410
+      },
+      {
+        "status": 429
+      },
+      {
+        "status": 503
+      }
+    ]
+  },
+  "status": {
+    "route": "GET <api>/_status",
+    "reply": {
+      "status": 200,
+      "body": {
+        "issue_open": "bool",
+        "cap_hit_on": "YYYY-MM-DD|null"
+      }
+    }
+  },
+  "account_rpcs": {
+    "transport": "Supabase, role authenticated, syncFetch with the current access token, never a refresh (6.6)",
+    "short_link_scale_put": {
+      "route": "rpc/short_link_scale_put",
+      "args": {
+        "p_scale": "uuid",
+        "p_payload": "text|null",
+        "p_proposed": "text|null",
+        "p_items": "[{id, secret}], 0 to 20"
+      },
+      "replies": [
+        {
+          "state": "ok",
+          "id": "<id>",
+          "changed": "bool",
+          "adopted": "[ids]",
+          "foreign": "[ids]"
+        },
+        {
+          "state": "deleted"
+        },
+        {
+          "state": "limit"
+        },
+        {
+          "state": "closed"
+        }
+      ],
+      "probe_mode": {
+        "when": "p_payload null and p_proposed null",
+        "never": "creates a live row or writes a payload",
+        "replies": [
+          {
+            "state": "ok",
+            "adopted": "[ids]",
+            "reserved": "[ids]"
+          },
+          {
+            "state": "deleted",
+            "killed": "[ids]",
+            "reserved": "[ids]"
+          },
+          {
+            "state": "limit"
+          }
+        ]
+      }
+    },
+    "short_link_scale_delete": {
+      "route": "rpc/short_link_scale_delete",
+      "args": {
+        "p_scale": "uuid",
+        "p_deleted_at": "timestamptz|null, sent as the opaque string received from the server, never parsed into a Date (A20)"
+      },
+      "replies": [
+        {
+          "state": "deleted",
+          "n": "int"
+        },
+        {
+          "state": "live"
+        },
+        {
+          "state": "moved"
+        }
+      ]
+    },
+    "push_scales_reply_row_accepted": {
+      "scale_id": "uuid",
+      "rev": "int",
+      "deleted_at": "string|null (D17, V2)"
+    },
+    "pull": "GET rest/v1/saved_scales?select=scale_id,rev,record,deleted,deleted_at&...  (main's syncRemotePages select plus deleted_at); no other read"
+  },
+  "service_rpcs": {
+    "note": "Lane T's choice where the plan names no shape (service functions answer jsonb {state}); the scenario fixture is the oracle for these.",
+    "order_note": "short_link_put and short_link_delete test the row in this order: no row (reserve or create), tombstone (deleted, whatever the secret), wrong hash (forbidden), then the live rules. A wrong secret on a tombstone therefore answers deleted; the client drops the record on 403 or 410 alike. Held by SQL-GUARD-tombstone-before-hash.",
+    "probe_note": "A probe (scale_put with null payload and null proposed) reserves all of its absent ids or none: the whole set must fit the per-account create budget (500) and the global daily counter (20000), and issue_open must be true, else it answers limit and writes nothing. Reservations count in the global counter; a refusal at the global cap sets cap_hit_on. Held by SQL-PROBE-closed, SQL-PROBE-global-counter, SQL-PROBE-budget-all-or-nothing.",
+    "no_id_taken_note": "No server path emits 409 ID_TAKEN: plan 6.1 lists it but 7 gives no state that produces it. A collision (a create with an id that exists under another secret) answers 403 FORBIDDEN, and the client mints a new id at the next settle.",
+    "short_link_put": {
+      "args": [
+        "p_id",
+        "p_payload",
+        "p_secret_hash",
+        "p_ip_key"
+      ],
+      "states": [
+        "created",
+        "updated",
+        "same",
+        "forbidden",
+        "adopted",
+        "deleted",
+        "limit",
+        "closed"
+      ]
+    },
+    "short_link_delete": {
+      "args": [
+        "p_id",
+        "p_secret_hash",
+        "p_ip_key"
+      ],
+      "states": [
+        "deleted",
+        "forbidden",
+        "limit",
+        "closed"
+      ]
+    },
+    "short_link_resolve": {
+      "args": [
+        "p_id"
+      ],
+      "states": [
+        "ok",
+        "not_found",
+        "deleted"
+      ]
+    },
+    "short_link_status": {
+      "args": [],
+      "reply": {
+        "issue_open": "bool",
+        "cap_hit_on": "date|null"
+      }
+    }
+  },
+  "response_headers": {
+    "Cache-Control": "no-store",
+    "X-Robots-Tag": "noindex",
+    "Referrer-Policy": "no-referrer",
+    "X-HPT-Engine": "first 16 hex of sha256(engine.gen.js)"
+  },
+  "numbers": {
+    "link_max_chars": 60,
+    "confirmed_bar_ms": 1500,
+    "settle_debounce_ms": 400,
+    "put_timeout_ms": 4000,
+    "put_attempts": 3,
+    "put_backoff_ms": [
+      500,
+      1000
+    ],
+    "resolve_timeout_ms": 8000,
+    "adopt_items_per_put": 20,
+    "queued_account_deletes": "no count cap and no age limit",
+    "payload_max": 4096,
+    "body_max_bytes": 8192,
+    "local_store_max_records": 1000,
+    "local_store_max_bytes": 262144,
+    "per_ip_daily_creates": 200,
+    "per_account_daily_creates": 500,
+    "per_account_daily_payload_changes": 5000,
+    "global_daily_creates": 20000,
+    "sign_out_flush_ms": 2000,
+    "worker_per_ip_per_60s": {
+      "put": 60,
+      "delete": 20,
+      "resolve": 120
+    }
+  },
+  "messages": {
+    "short.opening": "Opening shared scale…",
+    "short.not_found": "This short link does not exist.",
+    "short.deleted": "This link was deleted.",
+    "short.unavailable": "Could not open this short link right now. Check your connection and reload.",
+    "short.full": "Short links are paused on this device. Long links still work."
+  },
+  "records": {
+    "key_prefix": "hpfc.short-links.v1:",
+    "link": {
+      "key": "l:<tie>:<id>",
+      "fields": [
+        "kind",
+        "tie",
+        "id",
+        "secret",
+        "at",
+        "state"
+      ],
+      "kind": "link",
+      "states": [
+        "active",
+        "delete-only",
+        "deleting"
+      ]
+    },
+    "confirmed": {
+      "key": "c:<tie>:<id>",
+      "fields": [
+        "kind",
+        "tie",
+        "id",
+        "at"
+      ],
+      "kind": "confirmed",
+      "max_per_tie": 8
+    },
+    "intent": {
+      "key": "i:<tie>:<tabId>",
+      "fields": [
+        "kind",
+        "tie",
+        "userId",
+        "rid",
+        "tabId",
+        "at"
+      ],
+      "kind": "delete-intent"
+    },
+    "deleted_tie": {
+      "key": "d:<tie>",
+      "fields": [
+        "kind",
+        "tie",
+        "at"
+      ],
+      "kind": "deleted"
+    },
+    "account_delete": {
+      "key": "s:<userId>:<tie>:<rid>",
+      "fields": [
+        "kind",
+        "userId",
+        "tie",
+        "rid",
+        "at"
+      ],
+      "kind": "scale-delete"
+    },
+    "observed_tombstone": {
+      "key": "p:<userId>:<rid>",
+      "fields": [
+        "kind",
+        "userId",
+        "rid",
+        "rev",
+        "deletedAt",
+        "ties"
+      ],
+      "kind": "tombstone"
+    },
+    "sync_removal": {
+      "key": "r:<tie>",
+      "fields": [
+        "kind",
+        "tie",
+        "rid",
+        "userId",
+        "at"
+      ],
+      "kind": "removed"
+    },
+    "delete_path_kinds": [
+      "d",
+      "r",
+      "s",
+      "p",
+      "i",
+      "deleting"
+    ]
+  },
+  "a14": {
+    "chars": "-%()*+,./0123456789;ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz~",
+    "derivation": "every character the encoder can emit (percent-encoded names, structural separators and option grammar of src/engine/share.js) plus the packed base64url set of the older encoders",
+    "sql_class_note": "payload ~ '^[' || chars || ']+$' with '-' first in the class; length <= 4096"
+  },
+  "samples": [
+    {
+      "label": "canonical_v6",
+      "code": "6/(D3)_A3_Bb3_C4_D4_E4_F4_G4_A4_C5/*D+AEOLIAN+10/642785",
+      "decode": "ok",
+      "in_a14_alphabet": true,
+      "length": 55,
+      "sql": "accepted",
+      "worker": {
+        "status": "accept"
+      },
+      "note": "corpus v6 entry 0"
+    },
+    {
+      "label": "canonical_v7_neotone",
+      "code": "7/(D3)_A3_Bb3_C4_D4_E4_F4_G4_A4_C5/*D+AEOLIAN+10/pair-r57.r58.r60.r62.r64.r65.r67.r69.r72.-.-.-.-.-.-.-.-.-/e4abb5",
+      "decode": "ok",
+      "in_a14_alphabet": true,
+      "length": 114,
+      "sql": "accepted",
+      "worker": {
+        "status": "accept"
+      },
+      "note": "corpus v7 entry 0 (profile)"
+    },
+    {
+      "label": "canonical_v8",
+      "code": "8/uC3_uDb3_uEb3_(F3)_G3_Ab3_uBb3_C4_uDb4_Eb4_F4_G4_Ab4_C5_Eb5_-_F5_G5_uAb5/*F+AEOLIAN+12/between/ai-110,/0f092b",
+      "decode": "ok",
+      "in_a14_alphabet": true,
+      "length": 111,
+      "sql": "accepted",
+      "worker": {
+        "status": "accept"
+      },
+      "note": "corpus v8 entry 0"
+    },
+    {
+      "label": "canonical_v11_guided",
+      "code": "B/uB2_uC3_(E3)_uFs3_uG3_A3_B3_C4_Ds4_E4_Fs4_G4_A4_B4_-_C5_Ds5_E5_uFs5_uG5_uA5_uB5/E+Romanian+Hijaz+21+Yishama+Pantam/between/at-225,315,165,10,140,45,110,70/grid-rim-9.5.4.6.3.7.2.8.1.0/grid-inner-3.2.1.0/703e4f",
+      "decode": "ok",
+      "in_a14_alphabet": true,
+      "length": 211,
+      "sql": "accepted",
+      "worker": {
+        "status": "accept"
+      },
+      "note": "scale_pages_v1 guided link (wire 11)"
+    },
+    {
+      "label": "older_encoder_v4",
+      "code": "4A4GpAI11Co12OZCWGpGWH3GWHJGWHZGWHpGWGJGWGpKAC0a9C0am2GeQBrnym",
+      "decode": "ok",
+      "in_a14_alphabet": true,
+      "length": 62,
+      "sql": "accepted",
+      "worker": {
+        "status": "accept"
+      },
+      "note": "canonical under an older encoder; stored as sent, no canonical-form check"
+    },
+    {
+      "label": "over_cap",
+      "code": "6/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "decode": "BAD_NOTE",
+      "in_a14_alphabet": true,
+      "length": 4097,
+      "sql": "refused",
+      "worker": {
+        "status": 422,
+        "code": "INVALID_PAYLOAD"
+      },
+      "note": "4097 characters; refused by the SQL length check and by the Worker"
+    },
+    {
+      "label": "bad_checksum",
+      "code": "6/(D3)_A3_Bb3_C4_D4_E4_F4_G4_A4_C5/*D+AEOLIAN+10/642780",
+      "decode": "BAD_NOTE",
+      "in_a14_alphabet": true,
+      "length": 55,
+      "sql": "accepted",
+      "worker": {
+        "status": 422,
+        "code": "INVALID_PAYLOAD"
+      },
+      "note": "last character flipped"
+    },
+    {
+      "label": "needs_newer_app",
+      "code": "C/(D3)_A3_Bb3_C4_D4_E4_F4_G4_A4_C5/*D+AEOLIAN+10/642785",
+      "decode": "NEEDS_NEWER_APP",
+      "in_a14_alphabet": true,
+      "length": 55,
+      "sql": "accepted",
+      "worker": {
+        "status": 422,
+        "code": "NEEDS_NEWER_APP"
+      },
+      "note": "version character above the newest this app reads"
+    },
+    {
+      "label": "outside_a14_alphabet",
+      "code": "6/(D3)_A3_|Bb3_C4_D4_E4_F4_G4_A4_C5/*D+AEOLIAN+10/642785",
+      "decode": "BAD_NOTE",
+      "in_a14_alphabet": false,
+      "length": 56,
+      "sql": "refused",
+      "worker": {
+        "status": 422,
+        "code": "INVALID_PAYLOAD"
+      },
+      "note": "one character outside the A14 alphabet; refused by the SQL check"
+    },
+    {
+      "label": "a14_alphabet_undecodable",
+      "code": "6/abc/def",
+      "decode": "BAD_NOTE",
+      "in_a14_alphabet": true,
+      "length": 9,
+      "sql": "accepted",
+      "worker": {
+        "status": 422,
+        "code": "INVALID_PAYLOAD"
+      },
+      "note": "accepted by SQL, refused by the Worker, handled by the resolver as main handles a bad #s="
+    }
+  ]
+}

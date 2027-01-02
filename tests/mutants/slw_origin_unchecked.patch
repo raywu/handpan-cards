@@ -1,0 +1,16 @@
+# kills: SLW-CORS: writes need the env's app origin; preflight answers exact origin; others 403
+# Previously: SLW-CORS a write needs the env origin
+# suite: node --test --test-name-pattern ^SLW-CORS tests/short_links_worker.test.js
+# fault: A PUT or POST from any origin reaches the store.
+# Lane S (short links, TRI-127).
+diff --git a/workers/short-links/src/handler.js b/workers/short-links/src/handler.js
+--- a/workers/short-links/src/handler.js
++++ b/workers/short-links/src/handler.js
+@@ -131,7 +131,6 @@ export async function handle(request, env, deps) {
+     const isPut = target.kind === "item" && method === "PUT";
+     const isDelete = target.kind === "delete" && method === "POST";
+     if (!isPut && !isDelete) return fail(404, "NOT_FOUND");
+-    if (origin !== env.APP_ORIGIN) return fail(403, "ORIGIN");
+     if (await limited(isPut ? env.RL_PUT : env.RL_DELETE, env, request)) return fail(429, "RATE_LIMITED", cors);
+ 
+     const body = await readJson(request);

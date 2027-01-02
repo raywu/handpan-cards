@@ -1,0 +1,15 @@
+# kills: test_saved_scales_is_read_only_where_the_plan_allows
+# suite: python3 -m unittest tests.test_short_links_schema_lint.ShortLinksSchemaLintTest.test_saved_scales_is_read_only_where_the_plan_allows
+# fault: short_link_resolve reads saved_scales.
+# Lane S (short links, TRI-127).
+diff --git a/tools/sync/short-links.sql b/tools/sync/short-links.sql
+--- a/tools/sync/short-links.sql
++++ b/tools/sync/short-links.sql
+@@ -175,6 +175,7 @@ as $$
+ declare
+   v_row public.short_links%rowtype;
+ begin
++  perform 1 from public.saved_scales;
+   select * into v_row from public.short_links where id = p_id;
+   if not found then return jsonb_build_object('state', 'not_found'); end if;
+   if v_row.deleted_at is not null then return jsonb_build_object('state', 'deleted'); end if;

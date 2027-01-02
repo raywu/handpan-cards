@@ -1,0 +1,23 @@
+name: short-links-watch
+# Daily read-only look at the short-links budget (IR-ABUSE). Inert until the repo variable
+# SHORT_LINKS_LIVE is set at G11; it gates nothing.
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  watch:
+    if: ${{ vars.SHORT_LINKS_LIVE }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read /_status and fail on a cap hit or a closed issue
+        run: |
+          set -eu
+          body=$(curl --fail --silent --show-error --max-time 20 https://handpantheory.com/api/l/_status)
+          echo "$body"
+          today=$(date -u +%F)
+          yesterday=$(date -u --date=yesterday +%F)
+          echo "$body" | jq -e --arg today "$today" --arg yesterday "$yesterday" \
+            '.issue_open == true and (.cap_hit_on == null or (.cap_hit_on != $today and .cap_hit_on != $yesterday))'

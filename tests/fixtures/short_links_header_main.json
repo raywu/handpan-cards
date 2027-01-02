@@ -1,0 +1,215 @@
+{
+ "fixture": "short-links-header-main-v1",
+ "source": {
+  "commit": "15d59700",
+  "note": "origin/main at the lane T base; measured by serving index.html from that tree and driving tests/helpers/cdp.js (web fonts blocked, as in CI)"
+ },
+ "state": "long-link state: the v6 corpus entry 0 link at #s=; the add state is #add. Rects are getBoundingClientRect() in CSS px; compare with a 1 px tolerance.",
+ "long_link": "6/(D3)_A3_Bb3_C4_D4_E4_F4_G4_A4_C5/*D+AEOLIAN+10/642785",
+ "widths": {
+  "320": {
+   "hash": "#s=6/(",
+   "header": {
+    "x": 12,
+    "y": 10,
+    "width": 296,
+    "height": 107.02
+   },
+   "shareCopy": {
+    "x": 12,
+    "y": 15.5,
+    "width": 44,
+    "height": 44
+   },
+   "editorRegion": null,
+   "editor": null,
+   "children": [
+    "div.hrow",
+    "input#share-url",
+    "nav#decks.decks",
+    "p#saved-status",
+    "button#saved-temporary-use.mode"
+   ],
+   "hrowChildren": [
+    "button#share-copy.mode",
+    "h1",
+    "button#settings-trigger.mode"
+   ],
+   "shareDisabled": false,
+   "addState": {
+    "hash": "#add",
+    "header": {
+     "x": 12,
+     "y": 10,
+     "width": 296,
+     "height": 107.02
+    },
+    "editor": {
+     "x": 0,
+     "y": 0,
+     "width": 320,
+     "height": 800
+    },
+    "editorRegion": {
+     "x": 12,
+     "y": 487,
+     "width": 296,
+     "height": 244
+    }
+   }
+  },
+  "375": {
+   "hash": "#s=6/(",
+   "header": {
+    "x": 12,
+    "y": 10,
+    "width": 351,
+    "height": 115.98
+   },
+   "shareCopy": {
+    "x": 12,
+    "y": 19.98,
+    "width": 44,
+    "height": 44
+   },
+   "editorRegion": null,
+   "editor": null,
+   "children": [
+    "div.hrow",
+    "input#share-url",
+    "nav#decks.decks",
+    "p#saved-status",
+    "button#saved-temporary-use.mode"
+   ],
+   "hrowChildren": [
+    "button#share-copy.mode",
+    "h1",
+    "button#settings-trigger.mode"
+   ],
+   "shareDisabled": false,
+   "addState": {
+    "hash": "#add",
+    "header": {
+     "x": 12,
+     "y": 10,
+     "width": 351,
+     "height": 115.98
+    },
+    "editor": {
+     "x": 0,
+     "y": 0,
+     "width": 375,
+     "height": 800
+    },
+    "editorRegion": {
+     "x": 12,
+     "y": 487,
+     "width": 351,
+     "height": 244
+    }
+   }
+  },
+  "390": {
+   "hash": "#s=6/(",
+   "header": {
+    "x": 12,
+    "y": 10,
+    "width": 366,
+    "height": 115.98
+   },
+   "shareCopy": {
+    "x": 12,
+    "y": 19.98,
+    "width": 44,
+    "height": 44
+   },
+   "editorRegion": null,
+   "editor": null,
+   "children": [
+    "div.hrow",
+    "input#share-url",
+    "nav#decks.decks",
+    "p#saved-status",
+    "button#saved-temporary-use.mode"
+   ],
+   "hrowChildren": [
+    "button#share-copy.mode",
+    "h1",
+    "button#settings-trigger.mode"
+   ],
+   "shareDisabled": false,
+   "addState": {
+    "hash": "#add",
+    "header": {
+     "x": 12,
+     "y": 10,
+     "width": 366,
+     "height": 115.98
+    },
+    "editor": {
+     "x": 0,
+     "y": 0,
+     "width": 390,
+     "height": 800
+    },
+    "editorRegion": {
+     "x": 12,
+     "y": 487,
+     "width": 366,
+     "height": 244
+    }
+   }
+  },
+  "1440": {
+   "hash": "#s=6/(",
+   "header": {
+    "x": 270,
+    "y": 10,
+    "width": 900,
+    "height": 119.98
+   },
+   "shareCopy": {
+    "x": 270,
+    "y": 19.98,
+    "width": 44,
+    "height": 44
+   },
+   "editorRegion": null,
+   "editor": null,
+   "children": [
+    "div.hrow",
+    "input#share-url",
+    "nav#decks.decks",
+    "p#saved-status",
+    "button#saved-temporary-use.mode"
+   ],
+   "hrowChildren": [
+    "button#share-copy.mode",
+    "h1",
+    "button#settings-trigger.mode"
+   ],
+   "shareDisabled": false,
+   "addState": {
+    "hash": "#add",
+    "header": {
+     "x": 270,
+     "y": 10,
+     "width": 900,
+     "height": 119.98
+    },
+    "editor": {
+     "x": 170,
+     "y": 0,
+     "width": 1100,
+     "height": 900
+    },
+    "editorRegion": {
+     "x": 918,
+     "y": 128,
+     "width": 344,
+     "height": 252
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,16 @@
+# kills: test_every_function_revokes_all_api_roles_then_grants_exactly_one
+# suite: python3 -m unittest tests.test_short_links_schema_lint.ShortLinksSchemaLintTest.test_every_function_revokes_all_api_roles_then_grants_exactly_one
+# fault: A service function keeps its default grants.
+# Lane S (short links, TRI-127).
+diff --git a/tools/sync/short-links.sql b/tools/sync/short-links.sql
+--- a/tools/sync/short-links.sql
++++ b/tools/sync/short-links.sql
+@@ -418,7 +418,7 @@ alter function public.short_link_takedown(text)                         owner to
+ 
+ revoke execute on function public.short_link_put(text, text, text, text)        from public, anon, authenticated, service_role;
+ revoke execute on function public.short_link_delete(text, text, text)           from public, anon, authenticated, service_role;
+-revoke execute on function public.short_link_resolve(text)                      from public, anon, authenticated, service_role;
++
+ revoke execute on function public.short_link_status()                           from public, anon, authenticated, service_role;
+ revoke execute on function public.short_link_scale_put(uuid, text, text, jsonb) from public, anon, authenticated, service_role;
+ revoke execute on function public.short_link_scale_delete(uuid, timestamptz)    from public, anon, authenticated, service_role;

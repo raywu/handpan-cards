@@ -1,0 +1,16 @@
+# kills: SLW-HEADERS: every response carries the four frozen headers, X-HPT-Engine included
+# Previously: SLW-HEADERS every response carries X-HPT-Engine
+# suite: node --test --test-name-pattern ^SLW-HEADERS tests/short_links_worker.test.js
+# fault: The X-HPT-Engine header is dropped.
+# Lane S (short links, TRI-127).
+diff --git a/workers/short-links/src/handler.js b/workers/short-links/src/handler.js
+--- a/workers/short-links/src/handler.js
++++ b/workers/short-links/src/handler.js
+@@ -32,7 +32,6 @@ function baseHeaders(extra) {
+     "Cache-Control": "no-store",
+     "X-Robots-Tag": "noindex",
+     "Referrer-Policy": "no-referrer",
+-    "X-HPT-Engine": ENGINE_HASH,
+     ...extra,
+   };
+ }

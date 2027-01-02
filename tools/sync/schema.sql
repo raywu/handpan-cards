@@ -81,6 +81,7 @@ declare
   v_cur   public.saved_scales%rowtype;
   v_found boolean;
   v_res   jsonb;
+  v_dat   timestamptz;
 begin
   if auth.uid() is null then raise exception 'not authenticated'; end if;
   if rows is null or jsonb_typeof(rows) <> 'array' then raise exception 'rows must be an array'; end if;
@@ -124,7 +125,8 @@ begin
           values (v_uid, v_sid, v_rev, v_rec, false, now());
         v_live := v_live + 1;
         v_total := v_total + 1;
-        v_res := jsonb_build_object('scale_id', v_sid, 'rev', v_rev);
+        v_dat := null;
+        v_res := jsonb_build_object('scale_id', v_sid, 'rev', v_rev, 'deleted_at', v_dat);
       end if;
     elsif v_base is null and not v_cur.deleted then
       v_res := jsonb_build_object('scale_id', v_sid, 'conflict', true);
@@ -144,15 +146,17 @@ begin
         update public.saved_scales
            set rev = v_rev, record = coalesce(v_rec, v_cur.record), deleted = true,
                deleted_at = case when v_cur.deleted then v_cur.deleted_at else now() end, updated_at = now()
-         where user_id = v_uid and scale_id = v_sid;
+         where user_id = v_uid and scale_id = v_sid
+        returning deleted_at into v_dat;
         if not v_cur.deleted then v_live := v_live - 1; end if;
       else
         update public.saved_scales
            set rev = v_rev, record = v_rec, deleted = false, deleted_at = null, updated_at = now()
-         where user_id = v_uid and scale_id = v_sid;
+         where user_id = v_uid and scale_id = v_sid
+        returning deleted_at into v_dat;
         if v_cur.deleted then v_live := v_live + 1; end if;
       end if;
-      v_res := jsonb_build_object('scale_id', v_sid, 'rev', v_rev);
+      v_res := jsonb_build_object('scale_id', v_sid, 'rev', v_rev, 'deleted_at', v_dat);
     end if;
 
     v_out := v_out || jsonb_build_array(v_res);

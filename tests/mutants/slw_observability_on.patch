@@ -1,0 +1,17 @@
+# kills: SLW-TOML: observability off, the two routes, env dev and prod, no KV, R2 or D1
+# Previously: SLW-TOML observability stays off
+# suite: node --test --test-name-pattern ^SLW-TOML tests/short_links_worker.test.js
+# fault: Worker observability is switched on.
+# Lane S (short links, TRI-127).
+diff --git a/workers/short-links/wrangler.toml b/workers/short-links/wrangler.toml
+--- a/workers/short-links/wrangler.toml
++++ b/workers/short-links/wrangler.toml
+@@ -3,7 +3,7 @@ main = "src/index.js"
+ compatibility_date = "2026-12-01"
+ 
+ [observability]
+-enabled = false
++enabled = true
+ 
+ # Secrets are never written here. Per env, set with a gated `wrangler secret put ... --env <env>`:
+ # SUPABASE_SECRET_KEY and IP_KEY_SECRET. SUPABASE_URL is public.
