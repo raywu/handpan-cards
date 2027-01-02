@@ -9915,12 +9915,13 @@ describe("I18N", () => {
       "country_unchanged", "country_verified", "country_reselect", "country_update",
       "country_featured", "country_more",
     ].map(key => "note_dots." + key);
-    const postBaselineKeys = [...savedKeys, ...addedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys, ...embedKeys, ...listingImageKeys, ...noteDotsKeys];
+    const shortKeys = ["opening", "not_found", "deleted", "unavailable", "full"].map(key => "short." + key);
+    const postBaselineKeys = [...savedKeys, ...addedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys, ...embedKeys, ...listingImageKeys, ...noteDotsKeys, ...shortKeys];
     assert.strictEqual(Object.keys(en).length,
       contract.keyCount + postBaselineKeys.length - retiredKeys.length - removedLegacyKeys.length,
       "frozen base plus approved additions and restorations, less retired keys");
     for (const key of restoredFieldKeys) assert.ok(Object.hasOwn(en, key), key + " is a restored field message");
-    for (const key of [...savedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys, ...embedKeys, ...listingImageKeys, ...noteDotsKeys])
+    for (const key of [...savedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys, ...embedKeys, ...listingImageKeys, ...noteDotsKeys, ...shortKeys])
       assert.strictEqual(typeof en[key], "string", key + " is a required scalar message");
     const baseKeys = Object.keys(en).filter(key => !postBaselineKeys.includes(key)).concat(retiredKeys,
       removedLegacyKeys.filter(key => !postBaselineKeys.includes(key)));
@@ -15103,7 +15104,7 @@ describe("login sync UI polish (TRI-28): copy and status contract", () => {
       "sync.signOutRetry": "Could not sign out. Try again.",
       "sync.signedOutDone": "Signed out. Your scales remain on this device.",
       "sync.delete": "Delete account",
-      "sync.deleteArmed": "Permanently deletes your account and the scales saved to it. Copies on this device stay.",
+      "sync.deleteArmed": "Permanently deletes your account and the scales saved to it. Copies on this device and short links stay.",
       "sync.deleteConfirm": "Confirm account deletion",
       "sync.err.deleteFailed": "Could not delete your account. Try again.",
       "backup.open": "Export scale links",

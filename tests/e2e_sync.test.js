@@ -663,7 +663,7 @@ function run() {
     const offline = await msg();
     await b.click("#sync-delete");
     await b.waitFor(`document.getElementById("sync-delete").textContent === "Confirm account deletion"`, { label: "the armed button" });
-    assert.strictEqual(await msg(), "Permanently deletes your account and the scales saved to it. Copies on this device stay.");
+    assert.strictEqual(await msg(), "Permanently deletes your account and the scales saved to it. Copies on this device and short links stay.");
     assert.strictEqual(await active(), "sync-delete", "focus stays on the confirmation button");
     assert.strictEqual(await q("#sync-msg", `$$.getAttribute("aria-live")`), "polite");
     assert.strictEqual((await log()).filter(l => l.path.indexOf("delete_my_account") >= 0).length, 0, "one press makes no request");

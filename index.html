@@ -22121,14 +22121,14 @@ const shortMem = new Map();            // key -> record: records localStorage wo
 const shortDeletedTies = new Set();
 const shortPendingDeletes = new Set();
 const shortInflight = new Map();
-const shortTabId = (() => { try { const b = new Uint8Array(8); crypto.getRandomValues(b); return Array.from(b, x => x.toString(16).padStart(2, "0")).join(""); } catch (e) { return String(Math.random()).slice(2, 18); } })();
+const shortTabId = Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
 let shortTimer = 0, shortScheduleGen = 0, shortDeferTimer = 0, shortFullShown = false, shortBarCode = null;
 let pendingShortResolve = null, shortResolveGeneration = 0, unresolvedShort = null, unresolvedGeneration = -1;
 let shortHook = null, shortProbing = new Set(), shortSending = new Set();
 try { if (navigator.locks && typeof navigator.locks.request === "function") navigator.locks.request("hpfc.tab." + shortTabId, () => new Promise(() => {})).catch(() => {}); } catch (e) {}
 
 const slApi = () => Object.prototype.hasOwnProperty.call(SHORT_LINK_ORIGINS, location.origin) ? SHORT_LINK_ORIGINS[location.origin] : null;
-const slTie = () => selection.kind === "saved" ? selection.id : null;
+function slTie() { return selection.kind === "saved" ? selection.id : null; }
 let slUidRaw = undefined, slUidValue = null;
 function slUid() {
   let raw = null;
@@ -23378,9 +23378,9 @@ async function syncPull(scope = syncScope()) {
     const plan = HPE.sync.planPull({ remote: rows, local: syncLocal(), sidecar: scope.sidecar, ctx: syncCtx() });
     const before = shortLinksNotePull(scope, rows, plan);
     const applied = await syncApply(scope, plan);
-    if (applied) shortLinksAfterPull(scope, rows, plan, before);
     if (!syncStill(scope)) return false;
     if (!applied) continue;
+    shortLinksAfterPull(scope, rows, plan, before);
     const deferred = HPE.sync.planDeferred({ local: syncLocal(), sidecar: scope.sidecar, ctx: syncCtx() });
     if (deferred.ops.length || deferred.baseDrops.length) {
       if (!await syncApply(scope, deferred)) return false;

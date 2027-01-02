@@ -453,3 +453,220 @@ describe("short links: account path", () => {
     assert.ok(!hash(app).startsWith("#l=") || plain(app.get("slUid()")) === null, "the bar never shows the old account's id while signed out");
   });
 });
+
+/* ------------------------------------------------------------ more legs */
+const SAMPLES = Object.fromEntries(CONTRACT.samples.map((s) => [s.label, s.code]));
+const encodeSeed = (text) => require("./helpers/engine.js").loadEngine(["core", "voicing", "layout", "naming", "select", "share"]).share.encode(CORE.parseSeed(text).value).value;
+const trackSpy = (app) => app.run(`globalThis.__tracks = []; (function(){ const t0 = track; track = function(n, p) { __tracks.push(n); return t0(n, p); }; })()`);
+const tracks = (app) => plain(app.get("__tracks"));
+const rawPut = async (stub, id, code) => {
+  const secret = crypto.randomBytes(32).toString("base64url");
+  const r = await stub.fetch(DEV_API + "/" + id, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ payload: code, secret }) });
+  assert.ok(r.ok);
+  return secret;
+};
+
+describe("short links: own links, takeover, storage", () => {
+  test("SL-OWN-OPEN: opening one's own link while another scale is shown selects it (no import, no share_open)", async () => {
+    const app = await ready(start());
+    trackSpy(app);
+    const s = await generate(app, AMARA);
+    await settle(app);
+    const X = hash(app);
+    assert.match(X, /^#l=/);
+    const t = await generate(app, KURD);
+    await settle(app);
+    assert.notEqual(hash(app), X);
+    const before = savedJson(app);
+    app.hashchange(X);
+    await tick(20);
+    assert.equal(app.get("selection.id"), s);
+    assert.equal(hash(app), X);
+    assert.equal(app.get("savedState.entries.length"), 2);
+    assert.equal(savedJson(app), before, "the envelope is unchanged");
+    assert.ok(!tracks(app).includes("share_open"));
+    assert.ok(t);
+  });
+
+  test("SL-RELOAD-OWN: a reload at one's own #l=X keeps #l=X with no #s= in between and no share_open", async () => {
+    const app = await ready(start());
+    await generate(app);
+    await settle(app);
+    const X = hash(app);
+    const again = start({ origin: app.origin, stub: app.stub, href: DEV + X });
+    trackSpy(again);
+    await ready(again);
+    assert.equal(hash(again), X);
+    const before = savedJson(again);
+    await tick(20);
+    assert.equal(hash(again), X);
+    const written = again.history.calls.filter((c) => c.type === "replace" && /#s=/.test(String(c.url || "")));
+    assert.equal(written.length, 0, "the bar never shows #s= in between");
+    assert.ok(!tracks(again).includes("share_open"));
+    assert.equal(savedJson(again), before);
+    await settle(again, 500);
+    assert.equal(hash(again), X);
+  });
+
+  test("SL-RESOLVE-BAD: a payload in the alphabet that does not decode imports nothing and shows main's own error", async () => {
+    const stub = createStub({ users: { a: U_A, b: U_B } });
+    const id = "k7m2p9x4q8r3t6vw";
+    await rawPut(stub, id, SAMPLES.a14_alphabet_undecodable);
+    const viaShort = await ready(start({ href: DEV + "#l=" + id, stub }));
+    await tick(20);
+    const viaLong = await ready(start({ href: DEV + "#s=" + SAMPLES.a14_alphabet_undecodable }));
+    await tick(20);
+    assert.equal(viaShort.get("savedState.entries.length"), 0);
+    assert.equal(viaShort.get("announce.textContent"), viaLong.get("announce.textContent"));
+    assert.ok(viaLong.get("announce.textContent").length > 0);
+  });
+
+  test("SL-TAKEOVER: a second account adopts the device link; the next put gets ADOPTED, a new link is minted, and Delete kills both", async () => {
+    const app = await ready(start());
+    const tie = await generate(app);
+    await settle(app);
+    const L = hash(app).slice(3);
+    const secret = plain(app.get(`slLinks(${JSON.stringify(tie)})[0][1].secret`));
+    const scale = crypto.randomUUID();
+    model(app).call({ call: "push_scales", args: { rows: [{ scale_id: scale, base_rev: null, record: { v: 5, n: "x", s: "y" }, deleted: false }] }, as: "b" }, app.stub.ctx);
+    const r = model(app).call({ call: "short_link_scale_put", args: { p_scale: scale, p_payload: model(app).state.links.get(L).payload, p_proposed: "aaaaaaaaaaaaaaaa", p_items: [{ id: L, secret }] }, as: "b" }, app.stub.ctx);
+    assert.deepEqual(r.adopted, [L]);
+    await edit(app, { name: "AFTER TAKEOVER" });
+    await settle(app);
+    await settle(app);
+    const states = plain(app.get(`slLinks(${JSON.stringify(tie)}).map(([, r]) => [r.id, r.state])`));
+    assert.ok(states.some(([id, s]) => id === L && s === "delete-only"), JSON.stringify(states));
+    const M = hash(app).slice(3);
+    assert.notEqual(M, L);
+    assert.match(hash(app), /^#l=/);
+    app.run(`shortLinksDeleteFor(${JSON.stringify(tie)}, null, null)`);
+    await tick(20);
+    assert.ok(model(app).state.links.get(L).deleted_at !== null);
+    assert.ok(model(app).state.links.get(M).deleted_at !== null);
+  });
+
+  test("SL-TWO-TAB: two tabs' link records for one tie both survive, and Delete deletes both", async () => {
+    const one = await ready(start());
+    const tie = await generate(one);
+    const two = await ready(start({ origin: one.origin, stub: one.stub }));
+    const code = one.get("shareCode(deck()).value");
+    one.run(`slMint(${JSON.stringify(tie)}, ${JSON.stringify(code)})`);
+    two.run(`slMint(${JSON.stringify(tie)}, ${JSON.stringify(code)})`);
+    assert.equal(plain(two.get(`slLinks(${JSON.stringify(tie)}).length`)), 2);
+    await one.getAsync(`slDeleteStart(${JSON.stringify(tie)})`).catch(() => {});
+    await one.getAsync(`shortLinksDeleteFor(${JSON.stringify(tie)}, null, null)`);
+    await tick(20);
+    const ids = plain(one.get(`slLinks(${JSON.stringify(tie)}).length`));
+    assert.equal(ids, 0, "both records were sent and dropped");
+    assert.equal(deletes(one).length, 2);
+  });
+
+  test("SL-QUOTA: a throwing setItem leaves the three stores byte-identical and makes no put; a full budget shows short.full once", async () => {
+    const origin = createOrigin();
+    const app = await ready(start({ origin, boot: { storageFault: ({ operation, key }) => (operation === "setItem" && String(key).startsWith("hpfc.short-links.v1:") ? new Error("quota") : null) } }));
+    const snapshot = () => JSON.stringify(["hpfc", "hpfc.sync.v1"].map((k) => app.get(`localStorage.getItem(${JSON.stringify(k)})`)));
+    await generate(app);
+    const before = snapshot(), saved = savedJson(app);
+    await settle(app);
+    assert.equal(puts(app).length, 0, "durable mode with an unwritable store: no put");
+    assert.match(hash(app), /^#s=/);
+    assert.equal(snapshot(), before);
+    assert.equal(savedJson(app), saved);
+    const fullOrigin = createOrigin();
+    const full = await ready(start({ origin: fullOrigin }));
+    for (let i = 0; i < 1000; i += 1) full.run(`localStorage.setItem("hpfc.short-links.v1:d:${i}", JSON.stringify({kind:"deleted",tie:"t${i}",at:1}))`);
+    await generate(full);
+    await settle(full);
+    assert.equal(puts(full).length, 0);
+    assert.equal(full.get("announce.textContent"), full.get("t('short.full')"));
+    await edit(full, { name: "SECOND" });
+    full.run('say("", "")');
+    await settle(full);
+    assert.equal(full.get("announce.textContent"), "", "short.full shows once per page load");
+  });
+
+  test("SL-QUOTA (delete-path): with the budget full of d records a Delete still writes its intent, d, deleting and s records", async () => {
+    const app = await signedIn();
+    const tie = await generate(app);
+    await settle(app);
+    for (let i = 0; i < 1000; i += 1) app.run(`localStorage.setItem("hpfc.short-links.v1:d:${i}", JSON.stringify({kind:"deleted",tie:"t${i}",at:1}))`);
+    app.run(`globalThis.__i = slDeleteStart(${JSON.stringify(tie)})`);
+    assert.ok(plain(app.get(`slOfKind("delete-intent").length`)) === 1);
+    app.run(`shortLinksDeleteFor(${JSON.stringify(tie)}, ${JSON.stringify(U_A)}, ${JSON.stringify(tie)})`);
+    assert.equal(plain(app.get(`slOfKind("deleted").filter(([, r]) => r.tie === ${JSON.stringify(tie)}).length`)), 1);
+    assert.equal(plain(app.get(`slOfKind("scale-delete").length`)), 1);
+    await tick(20);
+    assert.equal(deletes(app).length, 1);
+  });
+
+  test("SL-UNSAVED: a scale with no tie gets one link per layout, never persisted and never updated", async () => {
+    const app = await ready(start());
+    await generate(app);
+    app.run("slTie = () => null");
+    await app.getAsync("shortLinkRun()");
+    await tick();
+    assert.equal(puts(app).length, 1);
+    assert.deepEqual(slKeys(app), []);
+    assert.match(hash(app), /^#l=/);
+    await app.getAsync("shortLinkRun()");
+    assert.equal(puts(app).length, 1, "the same layout sends nothing more");
+  });
+
+  test("SL-REVIVE-NEW: a deleted answer keeps the long link and the next cycle shows a new id with no user action", async () => {
+    let refuse = true, refused = 0;
+    const app = await signedIn({ fetchHook: async (url) => {
+      if (refuse && String(url).endsWith("/rpc/short_link_scale_put")) { refuse = false; refused += 1; return { status: 200, ok: true, headers: { get: () => null }, json: async () => ({ state: "deleted" }), text: async () => "" }; }
+      return null;
+    } });
+    const tie = await generate(app);
+    await cycle(app);
+    app.advance(450); await tick();
+    assert.match(hash(app), /^#s=/, "the long link stays after a deleted answer");
+    assert.equal(refused, 1);
+    assert.equal(rpcs(app, "short_link_scale_put").length, 0);
+    await cycle(app);
+    app.advance(450); await tick();
+    assert.match(hash(app), /^#l=/);
+    assert.ok(tie);
+    assert.equal(rpcs(app, "short_link_scale_put").length, 1, "one retry after the cycle, not a loop");
+  });
+
+  test("SL-SIGNOUT: after sign-out the bar drops to #s=, the next settle makes a device link, and no delete is sent", async () => {
+    const app = await signedIn();
+    await generate(app);
+    await settle(app); await cycle(app); app.advance(450); await tick();
+    const X = hash(app);
+    await app.getAsync("syncSignOut()");
+    await tick();
+    assert.match(hash(app), /^#s=/);
+    await settle(app);
+    assert.match(hash(app), /^#l=/);
+    assert.equal(deletes(app).length, 0);
+    assert.equal(rpcs(app, "short_link_scale_delete").length, 0);
+    assert.ok(X);
+  });
+
+  test("SL-SHAREGUARD: a swap during a pending share waits", async () => {
+    const app = await ready(start());
+    await generate(app);
+    app.run("sharePending = true");
+    await settle(app);
+    assert.match(hash(app), /^#s=/, "the swap waits for the share");
+    app.run("sharePending = false");
+    app.advance(300); await tick();
+    assert.match(hash(app), /^#l=/);
+  });
+
+  test("SL-DELETE (queued-put leg): a put in flight when Delete is pressed leaves no live row", async () => {
+    let release; const gate = new Promise((r) => { release = r; });
+    const app = await ready(start({ fetchHook: async (url, init) => { if ((init?.method || "") === "PUT") await gate; return null; } }));
+    const tie = await generate(app);
+    app.advance(450); await tick();
+    await deleteScale(app, tie);
+    release(); await tick(30);
+    app.advance(2000); await tick(20);
+    assert.equal(liveRows(app).length, 0);
+    assert.equal(app.get("savedState.entries.length"), 0);
+    assert.equal(puts(app).length, 1, "nothing was minted or sent after the intent");
+  });
+});
