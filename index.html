@@ -13180,6 +13180,67 @@ function customScaleGuideEntry(url) {
   return { lang: entries.length === 1 && languages.length === 1 && LANGS.includes(lang) && supportedRoute ? lang : null };
 }
 // Practice history preserves the search string while changing the scale hash.
+// A readable description has no checksum. Admit it only if Standard reproduces
+// every requested field, then hand the ordinary checksummed link to routing.
+const PLAY_PREFIX = "#play=";
+function readableShare(hash) {
+  if (!hash.startsWith(PLAY_PREFIX)) return null;
+  const query = hash.slice(PLAY_PREFIX.length);
+  if (query.length > 511 || query.includes("#") || new TextEncoder().encode(query).length > 511) return null;
+  const input = Object.create(null);
+  for (const pair of query.split("&")) {
+    const parts = pair.split("=");
+    if (parts.length !== 2) return null;
+    let key, value;
+    try { [key, value] = parts.map(decodeURIComponent); } catch { return null; }
+    if (!["ding","rim","layout"].includes(key) || key in input || !value) return null;
+    input[key] = value;
+  }
+  if (!input.ding || !input.rim || input.layout !== "standard") return null;
+  const rim = input.rim.split(",");
+  if (rim.length > 20) return null;
+  const pitches = [];
+  for (const note of [input.ding, ...rim]) {
+    const token = /^([A-G])([#b]?)([0-9])$/.exec(note);
+    if (!token || token[0] !== note) return null;
+    const midi = HPE.core.midiFromName(token[1], token[2], Number(token[3]));
+    if (!Number.isInteger(midi) || midi < 0 || midi > 127 || midi <= pitches.at(-1)) return null;
+    pitches.push(midi);
+  }
+  const matches = fields => Object.keys(fields).length === pitches.length &&
+    pitches.every((midi, i) => fields[i]?.[2] === midi && fields[i][3] === (i ? "rim" : "ding"));
+  const built = HPE.select.materialize("(" + input.ding + ") " + rim.join(" "), {});
+  if (!built.ok) return null;
+  const {fields, options, geom, chords} = built.value;
+  if (!chords.length || geom.place || !matches(fields) ||
+      Object.keys(options).some(k => !["palette","mirror","mirrorBottom","anchor","parent"].includes(k)) ||
+      options.palette !== 0 || options.mirror || options.mirrorBottom || options.anchor !== "one" || options.parent) return null;
+  const encoded = HPE.share.encode({fields, options});
+  if (!encoded.ok) return null;
+  const read = HPE.share.decode(encoded.value);
+  if (!read.ok || !matches(read.value.fields) ||
+      HPE.core.formatSeed(read.value) !== HPE.core.formatSeed(fields)) return null;
+  const defaults = read.value.options;
+  if (defaults.palette !== 0 || defaults.parent !== null || defaults.name !== "" || defaults.mirror !== false ||
+      Object.keys(defaults).length !== 4) return null;
+  return "#s=" + encoded.value;
+}
+
+function normalizeReadableRoute(initial = false) {
+  const canonical = readableShare(location.hash);
+  const target = new URL(location.href);
+  // Initial attribution waits for the original arrival below. Warm navigation
+  // consumes stale tags before either conversion or fallback can re-use them.
+  const clear = !initial && readableCampaign(target);
+  if (!canonical && !clear) return false;
+  if (clear) clearWidgetCampaign(target);
+  if (canonical) target.hash = canonical;
+  history.replaceState(history.state, "", target.pathname + target.search + target.hash);
+  return Boolean(canonical);
+}
+
+const originalEntryHash = location.hash;
+if (originalEntryHash.startsWith(PLAY_PREFIX)) normalizeReadableRoute(true);
 const ftueEntryHash = location.hash;
 const entryUrl = new URL(location.href);
 const customGuideEntry = customScaleGuideEntry(entryUrl);
@@ -14983,6 +15044,7 @@ const listingSharePending = () => listingShareImport?.generation === navigationG
 const listingRoutePending = () => {
   const hash = location.hash;
   if (hash === lastAcknowledgedRouteHash) return false;
+  if (hash.startsWith(PLAY_PREFIX)) return true;
   if (hash.startsWith(SHARE_PREFIX)) {
     if (listingSettledShareOwned() && !listingSettledShare.publication) return false;
     const current = routeFor(selectedDeck());
@@ -20818,7 +20880,7 @@ savedSnapshotListener=event=>{
     // publication must not replace that destination with the previous scale.
     const pendingRoute = location.hash !== lastAcknowledgedRouteHash &&
       (location.hash.indexOf(DECK_ROUTE) === 0 || location.hash.indexOf(SHARE_PREFIX) === 0 ||
-       (listingShareImport && listingRoutePending()));
+       location.hash.startsWith(PLAY_PREFIX) || (listingShareImport && listingRoutePending()));
     if (!pendingRoute) syncRoute();
   }
   if(focusedTag && !focusedRemoved){
@@ -22054,10 +22116,25 @@ function widgetCampaign(url) {
   return null;
 }
 
+// A refused link may restore any previously selected scale. Recognize
+// campaign fields independently of that future destination.
+function readableCampaign(url) {
+  if (url.pathname !== "/") return false;
+  const content = readWidgetCampaign(url)?.campaign_content;
+  return content === "custom-layout" || Object.hasOwn(WIDGET_PRACTICE_HASHES, content);
+}
+
+function clearWidgetCampaign(url) {
+  for (const key of WIDGET_CAMPAIGN_FIELDS) url.searchParams.delete(key);
+}
+
 function consumeWidgetCampaign() {
-  const campaign = widgetCampaign(entryUrl);
-  if (!campaign) return null;
-  for (const key of WIDGET_CAMPAIGN_FIELDS) entryUrl.searchParams.delete(key);
+  const arrival = new URL(entryUrl.href);
+  arrival.hash = originalEntryHash;
+  const campaign = widgetCampaign(arrival);
+  // Only the original arrival can earn attribution, including D Kurd.
+  if (!campaign && !(originalEntryHash.startsWith(PLAY_PREFIX) && readableCampaign(entryUrl))) return null;
+  clearWidgetCampaign(entryUrl);
   history.replaceState(history.state, "", entryUrl.pathname + entryUrl.search + entryUrl.hash);
   return campaign;
 }
@@ -22269,8 +22346,15 @@ function routeToDeck(routed) {
 }
 
 window.addEventListener("hashchange", async event => {
+  let changedHash = event?.newURL ? new URL(event.newURL, location.href).hash : location.hash;
+  const readable = changedHash.startsWith(PLAY_PREFIX);
+  if ((readable || location.hash.startsWith(PLAY_PREFIX)) && changedHash !== location.hash) return;
+  // Initialization takes the current destination, including navigation that
+  // arrives before it has a collection to publish into.
+  if (readable && !booted && !bootRouteStarted) return;
+  const refused = readable && !normalizeReadableRoute();
+  if (readable) changedHash = location.hash;
   observeLinkRoute();
-  const changedHash = event?.newURL ? new URL(event.newURL, location.href).hash : location.hash;
   if (listingSettledShare && (!listingSettledShareOwned() || changedHash !== listingSettledShare.hash)) {
     listingSettledShare = undefined;
   }
@@ -22285,6 +22369,12 @@ window.addEventListener("hashchange", async event => {
       location.hash !== SHARE_PREFIX + pendingRecoveryShare) pendingRecoveryShare = null;
   syncListingImage();
   if (pageOpen || aboutOpen || subpage) return;
+  if (refused) {
+    pendingRecoveryShare = null;
+    syncRoute();
+    say(t("share.invalidReadable"), "err");
+    return;
+  }
   if (location.hash === EXPORT_ROUTE || location.hash === ACCOUNT_ROUTE) {
     routedSubpage(location.hash === EXPORT_ROUTE ? "export" : "account");
     return;
@@ -23831,7 +23921,11 @@ try {
   if(!hadSavedCollectionAtBoot && typeof store.deck==="string")legacyBootSelection=store.deck;
 } catch(e) {}
 let incomingAccount = false;
+let bootRouteStarted = false;
 function finishSavedBoot() {
+  bootRouteStarted = true;
+  if (location.hash.startsWith(PLAY_PREFIX) && location.hash !== ftueEntryHash) normalizeReadableRoute();
+  const bootRoute = location.hash;
   const fresh = ftueBootGeneration === navigationGeneration && ftueFreshBeforeRouting();
   const storedAtBoot=hadSavedCollectionAtBoot ? savedState?.preferredSelection?.id || null : legacyBootSelection;
   bootStored=storedAtBoot===null?null:selection.id;
@@ -23842,12 +23936,14 @@ function finishSavedBoot() {
   incomingAccount=location.hash===ACCOUNT_ROUTE;
   const wanted=routed || storedAtBoot;
   const finish=(imported)=>{
-    setOrder();applyLang();paintLangSelect();setMode(mode,false);updateSavedStatus();syncRoute();
+    setOrder();applyLang();paintLangSelect();setMode(mode,false);updateSavedStatus();
+    if (location.hash === bootRoute) syncRoute();
     if(routed && routed!==storedAtBoot)track("deck_route",{deck_id:routed});
     if(savedState && !incomingShare && wanted && wanted!==deck().id &&
         !(savedState?.slots[wanted] && savedState.slots[wanted]===selection.id) &&
         (wanted.indexOf("custom:")===0 || savedState?.hidden.includes(wanted)))
       say(t("boot.gone",{name:deck().name}),"warn");
+    if (bootRoute.startsWith(PLAY_PREFIX) && !announce.textContent) say(t("share.invalidReadable"), "err");
     booted=true;bootStored=null;
     paintScaleEmbed();
     if(incomingAdd && savedMode!=="protected")openScaleSheet(desktopMQ.matches ? addChip : settingsTrigger, "link");
@@ -23858,7 +23954,7 @@ function finishSavedBoot() {
   };
   if(savedMode==="protected" && location.hash.indexOf(SHARE_PREFIX)===0){pendingRecoveryShare=location.hash.slice(SHARE_PREFIX.length);finish();return;}
   if(location.hash.indexOf(SHARE_PREFIX)===0){
-    const result=openShare(location.hash.slice(SHARE_PREFIX.length));
+    const result=openShare(location.hash.slice(SHARE_PREFIX.length), bootRoute);
     return result && typeof result.then === "function" ? result.then(finish) : finish(result);
   } else if (routed) selectDeck({kind:"builtin",id:routed},true,false);
   return finish();
