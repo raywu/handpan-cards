@@ -152,10 +152,11 @@ describe("short links: device path", () => {
     const app = await ready(start({ href: DEV + "#deck=kurd" }));
     await settle(app, 2000);
     assert.equal(app.stub.calls.filter((c) => c.url.startsWith(DEV_API)).length, 0);
-    const disk = await ready(start({ href: "file:///tmp/index.html" }));
+    let fetched = 0;
+    const disk = await ready(start({ href: "file:///tmp/index.html", fetchHook: async () => { fetched += 1; return null; } }));
     await generate(disk);
     await settle(disk, 2000);
-    assert.equal(disk.stub.calls.length, 0);
+    assert.equal(fetched, 0, "a file: page makes no request");
   });
 
   test("SL-SAFE and SL-BACKUP: a put and the swap leave the saved collection and the backup text identical", async () => {
@@ -180,6 +181,8 @@ describe("short links: device path", () => {
     await edit(app, { name: "NEWER" });
     release.done = true; release(); await tick(20);
     assert.match(hash(app), /^#s=/, "the reply for the older layout changes nothing");
+    assert.equal(plain(app.get("shortConfirmed.size")), 0, "the older reply confirms nothing");
+    assert.equal(plain(app.get('slOfKind("confirmed").length')), 0, "and writes no confirmed-id record");
     await settle(app);
     assert.match(hash(app), /^#l=/, "the newer layout's own put confirms");
   });
@@ -443,14 +446,14 @@ describe("short links: account path", () => {
     const gate = new Promise((r) => { release = r; });
     const app = await signedIn({ fetchHook: async (url) => { if (String(url).endsWith("/rpc/short_link_scale_put")) { sent = true; await gate; } return null; } });
     await generate(app);
-    await settle(app); await cycle(app);
+    await cycle(app);
     app.advance(450); await tick();
     assert.ok(sent);
     await app.getAsync("syncSignOut()");
     release(); await tick(20);
-    assert.equal(plain(app.get("Array.from(shortConfirmed.values()).filter(e => e.uid !== null).length")), 0 + plain(app.get("Array.from(shortConfirmed.values()).filter(e => e.uid !== null).length")));
-    assert.match(hash(app), /^#(s|l)=/);
-    assert.ok(!hash(app).startsWith("#l=") || plain(app.get("slUid()")) === null, "the bar never shows the old account's id while signed out");
+    assert.equal(plain(app.get("shortConfirmed.size")), 0, "the late ok sets no entry");
+    assert.equal(plain(app.get('slOfKind("confirmed").length')), 0, "and writes no confirmed-id record");
+    assert.match(hash(app), /^#s=/, "the bar stays the long link");
   });
 });
 
@@ -668,5 +671,63 @@ describe("short links: own links, takeover, storage", () => {
     assert.equal(liveRows(app).length, 0);
     assert.equal(app.get("savedState.entries.length"), 0);
     assert.equal(puts(app).length, 1, "nothing was minted or sent after the intent");
+  });
+});
+
+describe("short links: guard, recipient and 410 legs", () => {
+  test("SL-DELETE (guard leg): once the intent is written a settle mints and sends nothing, even with the scale still shown", async () => {
+    const app = await ready(start());
+    const tie = await generate(app);
+    await settle(app);
+    const sent = puts(app).length;
+    await edit(app, { name: "AFTER INTENT" });
+    app.run(`slDeleteStart(${JSON.stringify(tie)})`);
+    await settle(app, 1000);
+    assert.equal(puts(app).length, sent, "no put after the intent");
+    assert.equal(plain(app.get(`slLinks(${JSON.stringify(tie)}).length`)), 1, "and nothing was minted");
+  });
+
+  test("SL-RECIPIENT: a reload at the sender's #l=X whose code equals the stored copy imports nothing, fires no share_open and moves to the recipient's own #l=Y", async () => {
+    const stub = createStub({ users: { a: U_A, b: U_B } });
+    const X = "k7m2p9x4q8r3t6vw";
+    await rawPut(stub, X, encodeSeed(AMARA));
+    const first = await ready(start({ href: DEV + "#l=" + X, stub }));
+    await tick(20); await settle(first, 500);
+    const Y = hash(first);
+    assert.match(Y, /^#l=/);
+    assert.notEqual(Y, "#l=" + X);
+    const entries = first.get("savedState.entries.length");
+    const again = start({ origin: first.origin, stub, href: DEV + "#l=" + X });
+    trackSpy(again);
+    await ready(again);
+    await tick(20); await settle(again, 500);
+    assert.equal(again.get("savedState.entries.length"), entries, "no second copy");
+    assert.ok(!tracks(again).includes("share_open"));
+    assert.equal(hash(again), Y);
+    assert.equal(plain(again.get(`slOfKind("confirmed").filter(([, r]) => r.id === ${JSON.stringify(X)}).length`)), 0, "a received id is never stored as confirmed");
+  });
+
+  test("SL-RESOLVE-ERR (410): the bar leaves #l= and short.deleted shows", async () => {
+    const stub = createStub({ users: { a: U_A, b: U_B } });
+    const X = "m7m2p9x4q8r3t6vw";
+    const secret = await rawPut(stub, X, encodeSeed(AMARA));
+    await stub.fetch(DEV_API + "/" + X + "/delete", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ secret }) });
+    const app = await ready(start({ href: DEV + "#l=" + X, stub }));
+    await tick(20);
+    assert.equal(app.get("announce.textContent"), app.get("t('short.deleted')"));
+    assert.ok(!hash(app).startsWith("#l="));
+    assert.equal(app.get("savedState.entries.length"), 0);
+  });
+
+  test("SL-SHEET-HASH: with a sheet open, a #l= hash starts no resolve", async () => {
+    const stub = createStub({ users: { a: U_A, b: U_B } });
+    const X = "k7m2p9x4q8r3t6vw";
+    await rawPut(stub, X, encodeSeed(AMARA));
+    const app = await ready(start({ stub }));
+    app.els["deck-add"].click();
+    const before = gets(app).length;
+    app.hashchange("#l=" + X);
+    await tick(20);
+    assert.equal(gets(app).length, before, "no resolve while the sheet is open");
   });
 });
