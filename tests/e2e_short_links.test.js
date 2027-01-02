@@ -1,6 +1,6 @@
 // TRI-127 lane A: the short-link client in a real browser. The page is served
 // with the dev origin row pointed at 127.0.0.1 and a fetch stub standing in for
-// the link API; no network call leaves the machine.
+// the link API (an in-memory server in this file); no network call leaves the machine.
 
 const { test, before, after, afterEach } = require("node:test");
 const assert = require("node:assert");
@@ -11,25 +11,8 @@ const { launch, findBrowser, assertNoUncaught } = require("./helpers/cdp.js");
 
 const REPO = path.resolve(__dirname, "..");
 const BROWSER = findBrowser();
-const API = "http://127.0.0.1/api/l";
 const KEYS = ["short.opening", "short.not_found", "short.deleted", "short.unavailable", "short.full"];
 const LANGS = ["en", "de", "es", "fr", "it", "ja", "zh-Hans", "zh-Hant"];
-
-const STUB = `<script>(function(){
-  var links = JSON.parse(localStorage.getItem("__links") || "{}");
-  window.__puts = [];
-  window.__mode = "ok";
-  window.fetch = function (url, opt) {
-    var u = String(url), m = u.match(/\\/api\\/l\\/([0-9a-z]{16})(\\/delete)?$/);
-    function reply(status, json) { return Promise.resolve({ status: status, ok: status < 300, json: function () { return Promise.resolve(json); }, headers: { get: function () { return null; } } }); }
-    if (!m) return Promise.reject(new TypeError("blocked " + u));
-    if (window.__mode === "down") return reply(503, { error: "unavailable" });
-    var method = (opt && opt.method) || "GET";
-    if (method === "PUT") { var b = JSON.parse(opt.body); window.__puts.push(m[1]); links[m[1]] = b.payload; localStorage.setItem("__links", JSON.stringify(links)); return reply(200, { ok: true }); }
-    if (m[2]) return reply(200, { ok: true });
-    return links[m[1]] ? reply(200, { payload: links[m[1]] }) : reply(404, { error: "not_found" });
-  };
-})();</script>`;
 
 if (!BROWSER) {
   const why = "e2e_short_links skipped: no Chromium binary found (set CHROME_BIN to enable). This is not a failure - see tests/CONTRACT.md.";
@@ -41,14 +24,29 @@ if (!BROWSER) {
 
 function run() {
   let server = null, b = null, URL = "", ORIGIN = "";
+  const links = new Map();
+  const puts = [];
+  let mode = "ok";
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const page = () => fs.readFileSync(path.join(REPO, "index.html"), "utf8")
-    .replace(/^const SHORT_LINK_ORIGINS = .*;$/m, () => `const SHORT_LINK_ORIGINS = {${JSON.stringify(ORIGIN)}: ${JSON.stringify(ORIGIN + "/api/l")}};`)
-    .replace("<head>", () => "<head>" + STUB);
+    .replace(/^const SHORT_LINK_ORIGINS = .*;$/m, () => `const SHORT_LINK_ORIGINS = {${JSON.stringify(ORIGIN)}: ${JSON.stringify(ORIGIN + "/api/l")}};`);
 
   before(async () => {
     server = http.createServer((req, res) => {
       const rel = decodeURIComponent((req.url || "/").split("?")[0]).replace(/^\/+/, "");
+      const api = rel.match(/^api\/l\/([0-9a-z]{16})(\/delete)?$/);
+      if (api) {
+        let body = "";
+        req.on("data", c => { body += c; });
+        req.on("end", () => {
+          const send = (status, json) => { res.writeHead(status, { "Content-Type": "application/json" }); res.end(JSON.stringify(json)); };
+          if (mode === "down") return send(503, { error: "unavailable" });
+          if (req.method === "PUT") { puts.push(api[1]); links.set(api[1], JSON.parse(body).payload); return send(200, { ok: true }); }
+          if (api[2]) return send(200, { ok: true });
+          return links.has(api[1]) ? send(200, { payload: links.get(api[1]) }) : send(404, { error: "not_found" });
+        });
+        return;
+      }
       if (rel === "" || rel === "index.html") {
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
         res.end(page());
@@ -70,6 +68,7 @@ function run() {
   afterEach(() => { assertNoUncaught(); });
 
   const fresh = async (hash = "") => {
+    mode = "ok"; links.clear(); puts.length = 0;
     await b.eval(`localStorage.clear(); sessionStorage.clear();`);
     await b.goto(URL + hash);
     await b.eval(`location.reload();`).catch(() => {});
@@ -89,7 +88,7 @@ function run() {
     const t0 = Date.now();
     await b.waitFor(`/^#l=[0-9a-hjkmnp-tv-z]{16}$/.test(location.hash)`, { timeout: 3000, label: "the short link" });
     assert.ok(Date.now() - t0 <= 1500, "swap took " + (Date.now() - t0) + " ms");
-    assert.strictEqual(await b.eval(`return __puts.length;`), 1);
+    assert.strictEqual(puts.length, 1);
   });
 
   test("SL-LEN: the Share link is 45 characters on prod, 58 with ?lang=zh-hant, 55 on DEV", async () => {
@@ -102,17 +101,21 @@ function run() {
     assert.strictEqual(("https://handpan-cards-dev.pages.dev" + tail.replace("/index.html", "/")).length, 55);
   });
 
-  test("SL-OPEN: a cold #l= open ends on the recipient's own id with no navigation redirect", async () => {
+  test("SL-OPEN: a cold recipient (fresh profile, empty storage) opens #l= with no redirect and ends on its own id", async () => {
     await fresh();
     await makeScale();
     await b.waitFor(`/^#l=/.test(location.hash)`, { timeout: 3000 });
     const sender = await b.eval(`return location.hash;`);
-    const links = await b.eval(`return localStorage.getItem("__links");`);
-    await b.eval(`localStorage.removeItem("hpfc.short-links.v1:placeholder"); return true;`);
-    const keep = links;
-    await b.goto(URL + sender);
-    await b.eval(`localStorage.setItem("__links", ${JSON.stringify(keep)});`);
-    assert.strictEqual(await b.eval(`return performance.getEntriesByType("navigation")[0].redirectCount;`), 0);
+    const name = await b.eval(`return deck().name;`);
+    const r = await launch({ foregroundSettle: true });
+    try {
+      await r.setViewport(375, 800, true);
+      await r.goto(URL + sender);
+      await r.waitFor(`/^#l=/.test(location.hash) && location.hash !== ${JSON.stringify(sender)}`, { timeout: 6000, label: "the recipient's own id" });
+      assert.strictEqual(await r.eval(`return performance.getEntriesByType("navigation")[0].redirectCount;`), 0);
+      assert.strictEqual(await r.eval(`return deck().name;`), name);
+      assert.strictEqual(await r.eval(`return savedState.entries.length;`), 1);
+    } finally { await r.close(); }
   });
 
   test("SL-LAYOUT: the header, the Share button and the editor keep their boxes in the long-link and short-link states", async () => {
@@ -121,9 +124,9 @@ function run() {
       await fresh();
       await makeScale();
       await b.waitFor(`/^#s=/.test(location.hash) || /^#l=/.test(location.hash)`, { timeout: 3000 });
-      await b.eval(`__mode = "down"; return true;`);
+      mode = "down";
       const long = await rects();
-      await b.eval(`__mode = "ok"; return true;`);
+      mode = "ok";
       await b.waitFor(`/^#l=/.test(location.hash)`, { timeout: 4000 }).catch(() => {});
       const short = await rects();
       assert.deepStrictEqual(short, long, "boxes differ at " + w);

@@ -22458,6 +22458,7 @@ async function slResolveHash() {
       shortMarks.set(own, { ...(shortMarks.get(own) || {}), stale: true });
     }
     syncRoute();
+    syncPracticeFullscreen();
     return;
   }
   if (SHARE_PREFIX + again.value === currentShareRoute(deck())) { slClearOpening(); syncRoute(); return; }
@@ -22702,7 +22703,8 @@ function syncRoute() {
   if (slDeferRoute(route)) return;
   const want = location.pathname + location.search + route;
   if (location.pathname + location.search + location.hash !== want) {
-    history.replaceState(history.state, "", want);
+    const kept = history.state?.practiceFullscreen === location.hash && (route.startsWith(SHORT_PREFIX) || location.hash.startsWith(SHORT_PREFIX));
+    history.replaceState(kept ? { ...history.state, practiceFullscreen: route } : history.state, "", want);
   }
   lastAcknowledgedRouteHash = location.hash;
   shortBarCode = route.startsWith(SHORT_PREFIX) ? shareCode(deck()).value : null;

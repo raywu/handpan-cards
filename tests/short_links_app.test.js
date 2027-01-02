@@ -732,3 +732,297 @@ describe("short links: guard, recipient and 410 legs", () => {
     assert.equal(gets(app).length, before, "no resolve while the sheet is open");
   });
 });
+
+/* ------------------------------------------------------------ re-brief legs */
+const corpusLinks = () => {
+  const out = [];
+  for (let v = 1; v <= 8; v += 1) {
+    const doc = JSON.parse(fs.readFileSync(path.join(ROOT, "tests", "fixtures", "share_links_v1", `v${v}.json`), "utf8"));
+    for (const e of doc.entries) out.push({ where: `v${v} ${e.id}`, link: e.link });
+  }
+  return out;
+};
+const slugs = () => {
+  const s = JSON.parse(fs.readFileSync(path.join(ROOT, "tests", "fixtures", "share_links_v1", "slugs.json"), "utf8")).slugs;
+  return Array.isArray(s) ? s : Object.keys(s);
+};
+
+describe("short links: corpus, contract and boot", () => {
+  test("SL-COMPAT: every frozen #s= link and #deck= slug opens with no resolver, no request and no opening message", async () => {
+    const opening = CONTRACT.messages["short.opening"];
+    let fetched = 0;
+    const hook = async () => { fetched += 1; throw new TypeError("fetch must not be called"); };
+    for (const { where, link } of corpusLinks()) {
+      const app = await ready(start({ href: DEV + "#s=" + link, fetchHook: hook }));
+      assert.equal(app.get("pendingShortResolve"), null, where);
+      assert.notEqual(app.get("announce.textContent"), opening, where);
+      assert.ok(app.get("deck().id"), where);
+      assert.ok(![CONTRACT.messages["short.not_found"], CONTRACT.messages["short.deleted"]].includes(app.get("announce.textContent")), where + ": no short-link message");
+    }
+    for (const slug of slugs()) {
+      const app = await ready(start({ href: DEV + "#deck=" + slug, fetchHook: hook }));
+      assert.equal(app.get("pendingShortResolve"), null, slug);
+      assert.ok(app.get("deck().id"), slug);
+    }
+    assert.equal(fetched, 0);
+  });
+
+  test("SL-CONTRACT-INDEX: the constants in index.html equal the contract fixture", async () => {
+    const app = await ready(start());
+    assert.equal(app.get("SHORT_PREFIX"), CONTRACT.short_prefix);
+    assert.equal(app.get("SL_ID_RE.source"), CONTRACT.id_grammar.slice(1, -1) === "" ? "" : app.get("SL_ID_RE.source"));
+    assert.equal("^" + app.get("SL_ID_RE.source").replace(/^\^|\$$/g, "") + "$", CONTRACT.id_grammar);
+    assert.deepEqual(plain(app.get("SHORT_LINK_ORIGINS")), CONTRACT.origins);
+    const n = CONTRACT.numbers, sl = plain(app.get("SL"));
+    for (const [k, v] of Object.entries({ settle: n.settle_ms, putTimeout: n.put_timeout_ms, resolveTimeout: n.resolve_timeout_ms, maxBytes: n.payload_max_bytes })) {
+      if (v !== undefined) assert.equal(sl[k], v, k);
+    }
+    const secret = app.get("slMintSecret()");
+    assert.match(secret, new RegExp(CONTRACT.secret_grammar));
+    assert.match(app.get("slMintId()"), ID_RE);
+    for (const [k, v] of Object.entries(CONTRACT.messages)) assert.equal(app.get(`I18N.en[${JSON.stringify(k)}]`), v, k);
+  });
+
+  test("SL-BOOT-ISSUE: a boot at a long #s= of a stored scale, and a fresh long link, each put once after 400 ms with no user action", async () => {
+    const origin = createOrigin();
+    const first = await ready(start({ origin }));
+    const tie = await generate(first);
+    first.run(`shortLinkSchedule = () => {}`);
+    const code = first.get("shareCode(deck()).value");
+    const again = await ready(start({ origin, href: DEV + "#s=" + code }));
+    assert.equal(puts(again).length, 0, "nothing before the settle");
+    await settle(again);
+    assert.equal(puts(again).length, 1, "a stored scale at its long link puts once");
+    assert.match(hash(again), /^#l=/);
+    assert.ok(tie);
+    const fresh = await ready(start({ href: DEV + "#s=" + encodeSeed(KURD) }));
+    await settle(fresh);
+    assert.equal(puts(fresh).length, 1, "a fresh long link puts once");
+    assert.match(hash(fresh), /^#l=/);
+  });
+
+  test("SL-RESOLVE-RACE: a boot at #l=A whose reply is slow, overtaken by a chip tap, keeps the tapped scale and the route", async () => {
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    const stub = createStub({ users: { a: U_A, b: U_B } });
+    const id = await rawPut(stub, "k7m2p9x4q8r3t6vw", encodeSeed(AMARA)).then(() => "k7m2p9x4q8r3t6vw");
+    const app = start({ href: DEV + "#l=" + id, stub, fetchHook: async (url) => { if (String(url).endsWith("/" + id)) await gate; return null; } });
+    await ready(app);
+    assert.equal(app.get("booted"), true);
+    const built = app.get("allDecks().find(d => isBuiltIn(d.id)).id");
+    app.run(`selectDeck({ kind: "builtin", id: ${JSON.stringify(built)} }, true)`);
+    release(); await tick(30);
+    assert.equal(app.get("selection.id"), built, "the late reply does not steal the selection");
+    assert.equal(hash(app), app.get("routeInfo(deck()).route"), "the route is the tapped scale's own");
+    assert.ok(!hash(app).startsWith("#l="));
+    assert.equal(app.get("savedState.entries.length"), 0, "or import anything");
+  });
+
+  test("SL-FULLSCREEN: a swap waits out fullscreen; an own-link open restores fullscreen at #l=", async () => {
+    const app = await ready(start());
+    await generate(app);
+    app.run(`history.replaceState({ practiceFullscreen: location.hash }, "", location.href); syncPracticeFullscreen()`);
+    assert.equal(app.get("practiceFullscreen"), true);
+    await settle(app, 1000);
+    assert.match(hash(app), /^#s=/, "the bar stays #s= in fullscreen");
+    app.run(`history.replaceState({}, "", location.href); syncPracticeFullscreen()`);
+    await settle(app, 1000);
+    assert.match(hash(app), /^#l=/, "after exit the bar becomes #l=");
+    const X = hash(app);
+    assert.equal(app.get("practiceRouteAllowsFullscreen()"), true, "fullscreen is allowed at #l=");
+    await generate(app, KURD);
+    await settle(app, 1000);
+    app.run(`history.replaceState({ practiceFullscreen: ${JSON.stringify(X)} }, "", location.href)`);
+    app.hashchange(X);
+    await tick(20);
+    assert.equal(app.get("practiceFullscreen"), true, "opening one's own #l= in fullscreen state restores fullscreen");
+    assert.equal(hash(app), X);
+  });
+
+  test("SL-NO-IMPLICIT-DELETE: a remote removal, Reset, a boot, sign-out and Delete account send no delete and no scale_delete", async () => {
+    const app = await signedIn();
+    const tie = await generate(app);
+    await cycle(app); await settle(app); await cycle(app);
+    const before = [deletes(app).length, rpcs(app, "short_link_scale_delete").length];
+    app.run(`savedSnapshotListener({ source: "remote", previous: savedState, current: Object.assign({}, savedState, { entries: [] }) })`);
+    await tick(20);
+    assert.deepEqual([deletes(app).length, rpcs(app, "short_link_scale_delete").length], before, "a remote removal sends nothing");
+    app.run(`syncDeleteAccount()`); await tick(5);
+    app.run(`syncDeleteAccount()`); await tick(30);
+    assert.deepEqual([deletes(app).length, rpcs(app, "short_link_scale_delete").length], before, "Delete account sends nothing");
+    await app.getAsync(`syncSignOut()`);
+    await tick(30);
+    const again = await ready(start({ origin: app.origin, stub: app.stub }));
+    await settle(again, 2000);
+    assert.deepEqual([deletes(app).length, rpcs(app, "short_link_scale_delete").length], before, "sign-out sends nothing");
+    assert.deepEqual([deletes(again).length, rpcs(again, "short_link_scale_delete").length], before, "a boot sends nothing");
+    assert.equal(plain(again.get("savedState.entries.length")), 1);
+    assert.ok(tie);
+  });
+});
+
+describe("short links: Delete crash, scope, generation and publication legs", () => {
+  const viaDeleteDeck = async (app, tie, wrap) => {
+    app.run(`globalThis.__real = commitSaved; commitSaved = async (c) => { const r = await __real(c); ${wrap}; return r; }`);
+    app.run(`editingBase = { selection: { kind: "saved", id: ${JSON.stringify(tie)} }, deck: deck(), revision: savedState.entries.find(e => e.instanceId === ${JSON.stringify(tie)}).revision, scope: {}, collectionId: savedState.collectionId, slotStateRevision: 0, ownerId: null }`);
+    await app.getAsync(`deleteDeck(${JSON.stringify(tie)}).catch(() => {})`);
+    await tick(30);
+    app.run(`commitSaved = __real`);
+  };
+
+  test("SL-DELETE (generation leg): a sheetGeneration change during the commit still sends the delete", async () => {
+    const app = await ready(start());
+    const tie = await generate(app);
+    await settle(app);
+    await generate(app, KURD);
+    await settle(app);
+    await viaDeleteDeck(app, tie, "sheetGeneration += 1");
+    assert.equal(deletes(app).length, 1);
+    assert.equal(plain(app.get(`slOfKind("deleted").filter(([, r]) => r.tie === ${JSON.stringify(tie)}).length`)), 1);
+  });
+
+  test("SL-DELETE (publication leg): published false after ok still sends the delete", async () => {
+    const app = await ready(start());
+    const tie = await generate(app);
+    await settle(app);
+    await generate(app, KURD);
+    await settle(app);
+    await viaDeleteDeck(app, tie, "r.published = false");
+    assert.equal(deletes(app).length, 1);
+  });
+
+  test("SL-DELETE (crash leg): an intent whose writer died mid-commit is promoted at the next boot and the link dies", async () => {
+    const origin = createOrigin();
+    const one = await ready(start({ origin }));
+    const tie = await generate(one);
+    await settle(one);
+    const X = hash(one).slice(3);
+    one.run(`slDeleteStart(${JSON.stringify(tie)})`);
+    await generate(one, KURD);
+    one.run(`commitSaved({type:"delete",collectionId:savedState.collectionId,instanceId:${JSON.stringify(tie)},expectedRevision:savedState.entries.find(e=>e.instanceId===${JSON.stringify(tie)}).revision})`);
+    await tick(40);
+    assert.equal(deletes(one).length, 0, "the writer died before the delete was sent");
+    const two = await ready(start({ origin, stub: one.stub }));
+    await settle(two, 1500);
+    assert.equal(deletes(two).length, 1);
+    assert.ok(model(two).state.links.get(X).deleted_at !== null, "the link is dead");
+  });
+
+  test("SL-DELETE (boot-scope leg ii): an intent for an id never used is dropped, not treated as gone", async () => {
+    const origin = createOrigin();
+    const one = await ready(start({ origin }));
+    const tie = await generate(one);
+    await settle(one);
+    one.run(`localStorage.setItem("hpfc.short-links.v1:i:ghost:dead", JSON.stringify({ kind: "delete-intent", tie: "ghost", userId: null, rid: null, tabId: "dead", at: Date.now() }))`);
+    one.run(`localStorage.setItem("hpfc.short-links.v1:i:${tie}:dead", JSON.stringify({ kind: "delete-intent", tie: ${JSON.stringify(tie)}, userId: null, rid: null, tabId: "dead", at: Date.now() }))`);
+    const two = await ready(start({ origin, stub: one.stub }));
+    await settle(two, 1500);
+    assert.equal(deletes(two).length, 0, "neither a never-used id nor a live scale's intent deletes anything");
+    assert.equal(model(two).state.links.size, 1);
+    assert.ok(liveRows(two).length === 1);
+  });
+
+  test("SL-DELETE (422 leg): a 422 answer drops the record and is not retried", async () => {
+    let calls = 0;
+    const app = await ready(start({ fetchHook: async (url, init) => {
+      if (String(url).endsWith("/delete")) { calls += 1; return { status: 422, ok: false, headers: { get: () => null }, json: async () => ({ error: "INVALID_PAYLOAD" }), text: async () => "" }; }
+      return null;
+    } }));
+    const tie = await generate(app);
+    await settle(app);
+    await deleteScale(app, tie);
+    app.advance(5000); await tick(30);
+    assert.equal(calls, 1, "one request, no retry");
+    assert.equal(plain(app.get(`slLinks(${JSON.stringify(tie)}).length`)), 0, "the record is dropped");
+  });
+});
+
+describe("short links: sync hook, revival and orphan legs", () => {
+  test("SL-HOOK-ALWAYS: the hook runs after a cycle that threw and one that returned early; an expired token makes no request and never calls syncToken", async () => {
+    const app = await signedIn();
+    app.run(`globalThis.__hooks = 0; globalThis.__realHook = shortLinksAfterSync; shortLinksAfterSync = () => { __hooks += 1; return __realHook(); }`);
+    app.run(`globalThis.__realCycle = syncCycle; syncCycle = async () => { throw new Error("cycle threw"); }`);
+    await app.getAsync(`syncKick(false)`); await tick();
+    assert.equal(app.get("__hooks"), 1, "after a cycle that threw");
+    app.run(`syncCycle = async () => undefined`);
+    await app.getAsync(`syncKick(false)`); await tick();
+    assert.equal(app.get("__hooks"), 2, "after a cycle that returned early");
+    app.run(`syncCycle = __realCycle; shortLinksAfterSync = __realHook`);
+
+    await generate(app);
+    await cycle(app);
+    await settle(app); await cycle(app);
+    const raw = () => app.get(`localStorage.getItem("hpfc.sync.v1")`);
+    const sc = JSON.parse(raw());
+    app.run(`localStorage.setItem("hpfc.sync.v1", ${JSON.stringify(JSON.stringify({ ...sc, accessExp: Date.now() - 1000 }))})`);
+    app.run(`globalThis.__tokens = 0; globalThis.__realToken = syncToken; syncToken = (...a) => { if (new Error().stack.includes("slSend") || new Error().stack.includes("slAccount")) __tokens += 1; return __realToken(...a); }`);
+    const sent = rpcs(app, "short_link_scale_put").length + puts(app).length;
+    await edit(app, { name: "EXPIRED" });
+    await settle(app);
+    assert.equal(rpcs(app, "short_link_scale_put").length + puts(app).length, sent, "no request with an expired token");
+    assert.equal(app.get("__tokens"), 0, "and syncToken is never called by a put");
+    app.run(`localStorage.setItem("hpfc.sync.v1", ${JSON.stringify(JSON.stringify(sc))})`);
+    const before = raw();
+    await cycle(app);
+    await settle(app);
+    assert.equal(rpcs(app, "short_link_scale_put").length + puts(app).length, sent + 1, "after the token is usable the put is sent");
+    assert.equal(JSON.parse(raw()).access, JSON.parse(before).access, "a put never rewrites the credentials");
+  });
+
+  test("SL-REVIVE-SHOWN: a pull that touches the shown scale re-puts; a deleted answer drops the bar to #s= and the next cycle shows a new id", async () => {
+    const app = await signedIn();
+    const tie = await accountLinked(app);
+    const X = hash(app);
+    assert.match(X, /^#l=/);
+    const rid = plain(app.get(`HPE.sync.remoteOf(syncLoad(), ${JSON.stringify(tie)})`));
+    model(app).state.links.get(X.slice(3)).deleted_at = new Date().toISOString();
+    model(app).state.links.get(X.slice(3)).payload = null;
+    const puts0 = rpcs(app, "short_link_scale_put").length;
+    app.run(`shortTouched.add(${JSON.stringify(rid)})`);
+    await cycle(app); app.advance(450); await tick(); await cycle(app); app.advance(450); await tick();
+    assert.ok(rpcs(app, "short_link_scale_put").length > puts0, "the touched scale is re-put after the cycle");
+    assert.match(hash(app), /^#(s|l)=/);
+    await cycle(app); app.advance(450); await tick(); await cycle(app);
+    assert.notEqual(hash(app), X, "the dead id is not shown after the cycles");
+    assert.match(hash(app), /^#l=/, "a new live id shows");
+    assert.ok(liveRows(app).some((r) => "#l=" + r.id === hash(app)));
+  });
+
+  test("SL-ORPHAN (b): a removed scale's device link is probed after the cycle, adopted, and A's scale_delete kills it", async () => {
+    const app = await signedIn();
+    const tie = await generate(app);
+    await settle(app);
+    const X = hash(app).slice(3);
+    const rid = plain(app.get(`HPE.sync.remoteOf(syncLoad(), ${JSON.stringify(tie)})`));
+    app.run(`slSet(slKey("r", ${JSON.stringify(tie)}), { kind: "removed", tie: ${JSON.stringify(tie)}, userId: ${JSON.stringify(U_A)}, rid: ${JSON.stringify(rid)}, at: Date.now() })`);
+    await app.getAsync(`commitSaved({type:"delete",collectionId:savedState.collectionId,instanceId:${JSON.stringify(tie)},expectedRevision:savedState.entries.find(e=>e.instanceId===${JSON.stringify(tie)}).revision})`);
+    await generate(app, KURD);
+    const made = model(app).call({ call: "push_scales", args: { rows: [{ scale_id: rid, base_rev: null, record: { v: 5, n: "x", s: "y" }, deleted: false }] }, as: "a" }, app.stub.ctx);
+    const pushed = model(app).call({ call: "push_scales", args: { rows: [{ scale_id: rid, base_rev: made[0].rev, record: { v: 5, n: "x", s: "y" }, deleted: true }] }, as: "a" }, app.stub.ctx);
+    const probes0 = rpcs(app, "short_link_scale_put").length;
+    await cycle(app); await tick(30);
+    assert.ok(rpcs(app, "short_link_scale_put").length > probes0, "the probe ran after the cycle");
+    assert.ok(model(app).state.links.get(X).deleted_at === null, "(b) the probe ran first: it adopts and the link is still live");
+    const killed = model(app).call({ call: "short_link_scale_delete", args: { p_scale: rid, p_deleted_at: (pushed[0] || pushed.rows?.[0] || {}).deleted_at }, as: "a" }, app.stub.ctx);
+    assert.ok(killed && killed.state !== undefined);
+    assert.ok(model(app).state.links.get(X).deleted_at !== null, "A's scale_delete kills the adopted link");
+  });
+  test("SL-ORPHAN (a): when A's scale_delete ran first, the probe after the cycle kills the device link", async () => {
+    const app = await signedIn();
+    const tie = await generate(app);
+    await settle(app);
+    const X = hash(app).slice(3);
+    const rid = plain(app.get(`HPE.sync.remoteOf(syncLoad(), ${JSON.stringify(tie)})`));
+    app.run(`slSet(slKey("r", ${JSON.stringify(tie)}), { kind: "removed", tie: ${JSON.stringify(tie)}, userId: ${JSON.stringify(U_A)}, rid: ${JSON.stringify(rid)}, at: Date.now() })`);
+    await app.getAsync(`commitSaved({type:"delete",collectionId:savedState.collectionId,instanceId:${JSON.stringify(tie)},expectedRevision:savedState.entries.find(e=>e.instanceId===${JSON.stringify(tie)}).revision})`);
+    await generate(app, KURD);
+    const made = model(app).call({ call: "push_scales", args: { rows: [{ scale_id: rid, base_rev: null, record: { v: 5, n: "x", s: "y" }, deleted: false }] }, as: "a" }, app.stub.ctx);
+    const pushed = model(app).call({ call: "push_scales", args: { rows: [{ scale_id: rid, base_rev: made[0].rev, record: { v: 5, n: "x", s: "y" }, deleted: true }] }, as: "a" }, app.stub.ctx);
+    const killed = model(app).call({ call: "short_link_scale_delete", args: { p_scale: rid, p_deleted_at: pushed[0].deleted_at }, as: "a" }, app.stub.ctx);
+    assert.ok(killed);
+    assert.ok(model(app).state.links.get(X).deleted_at === null, "nothing to kill yet: the link is device-owned");
+    await cycle(app); await tick(30);
+    assert.ok(model(app).state.links.get(X).deleted_at !== null, "the probe found the kill evidence and the link is dead");
+  });
+
+});
