@@ -4,15 +4,16 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -17328,10 +17328,7 @@ window.addEventListener("hashchange", async () => {
+@@ -22857,11 +22857,7 @@ async function routeFromHash(event) {
      routedSubpage(location.hash === EXPORT_ROUTE ? "export" : "account");
      return;
    }
 -  if (location.hash === routeFor(deck())) {
 -    lastAcknowledgedRouteHash = location.hash;
+-    shortLinkSchedule();
 -    return;
 -  }
 +  if (location.hash === routeFor(deck())) return;
-   if (location.hash.indexOf(SHARE_PREFIX) === 0) {
-     const code = location.hash.slice(SHARE_PREFIX.length);
-     const read = HPE.share.decode(code);
+   if (SL_HASH_RE.test(location.hash)) {
+     await slResolveHash();
+     return;

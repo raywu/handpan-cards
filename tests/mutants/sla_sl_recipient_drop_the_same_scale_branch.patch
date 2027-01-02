@@ -1,0 +1,15 @@
+# kills: SL-RECIPIENT: a reload at the sender's #l=X whose code equals the stored copy imports nothing, fires no share_open and moves to the recipient's own #l=Y
+# suite: node --test --test-name-pattern a.reload.at.the.sender tests/short_links_app.test.js
+# Mutation: SL-RECIPIENT drop the same-scale branch
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22461,7 +22461,6 @@ async function slResolveHash() {
+     syncPracticeFullscreen();
+     return;
+   }
+-  if (SHARE_PREFIX + again.value === currentShareRoute(deck())) { slClearOpening(); syncRoute(); return; }
+   history.replaceState(history.state, "", location.pathname + location.search + SHARE_PREFIX + payload);
+   slClearOpening();
+   await routeFromHash();

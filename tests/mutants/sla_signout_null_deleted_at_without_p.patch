@@ -1,0 +1,18 @@
+# kills: SL-SIGNOUT (lost-reply leg): the tombstone push's reply is lost, then sign-out: nothing is sent, the s record is kept, and the next sign-in's pull sends the RPC
+# suite: node --test --test-name-pattern SL-SIGNOUT.\(lost-reply.leg\) tests/short_links_app.test.js
+# Mutation: send an s record with a null p_deleted_at when no p record exists (and no base check)
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22570,8 +22570,8 @@ async function slAccountDeletes(scope) {
+     if (s.userId !== sc.userId) continue;
+     const mapped = savedState && savedState.entries.some(e => HPE.sync.remoteOf(sc, e.instanceId) === s.rid);
+     if (mapped) { slDel(key); continue; }
+-    const p = slGet(slKey("p", s.userId, s.rid));
+-    if (!p || Object.prototype.hasOwnProperty.call(sc.base || {}, s.rid) || !syncUsableAccess(sc)) continue;
++    const p = slGet(slKey("p", s.userId, s.rid)) || { deletedAt: null };
++    if (!syncUsableAccess(sc)) continue;
+     const res = await slAccountFetch("rpc/short_link_scale_delete", { p_scale: s.rid, p_deleted_at: p.deletedAt }, sc.access);
+     const state = res.ok && res.json ? res.json.state : null;
+     if (state === "deleted" || state === "live" || state === "moved") slDel(key);

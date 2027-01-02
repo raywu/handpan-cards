@@ -1,0 +1,15 @@
+# kills: SL-DELETE (crash leg): an intent whose writer died mid-commit is promoted at the next boot and the link dies
+# suite: node --test --test-name-pattern SL-DELETE.{2}crash.leg[)] tests/short_links_app.test.js
+# Mutation: DELETE crash: no boot intent promotion
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22635,7 +22635,6 @@ async function shortLinksBoot() {
+     if (savedMode !== "durable" || !savedState) return;
+     const used = new Set(savedState.usedInstanceIds), live = new Set(savedState.entries.map(e => e.instanceId));
+     const gone = tie => used.has(tie) && !live.has(tie);
+-    for (const [, rec] of slOfKind("delete-intent")) if (gone(rec.tie)) shortLinksDeleteFor(rec.tie, rec.userId, rec.rid);
+     await slResolveIntents();
+     const sc = SYNC_CFG ? syncLoad() : null;
+     if (sc) for (const [key, r] of [...slOfKind("scale-delete"), ...slOfKind("tombstone")]) {

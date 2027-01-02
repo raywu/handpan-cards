@@ -332,7 +332,7 @@
   "sync.signOutRetry": "Du konntest nicht abgemeldet werden. Versuche es erneut.",
   "sync.signedOutDone": "Abgemeldet. Deine Skalen bleiben auf diesem Gerät.",
   "sync.delete": "Konto löschen",
-  "sync.deleteArmed": "Löscht dein Konto und die darin gespeicherten Skalen dauerhaft. Kopien auf diesem Gerät bleiben erhalten.",
+  "sync.deleteArmed": "Löscht dein Konto und die darin gespeicherten Skalen dauerhaft. Kopien auf diesem Gerät und Kurzlinks bleiben erhalten.",
   "sync.deleteConfirm": "Kontolöschung bestätigen",
   "sync.err.badEmail": "Gib eine gültige E-Mail-Adresse ein.",
   "sync.err.badCode": "Dieser Code stimmt nicht. Prüfe ihn und versuche es erneut.",
@@ -384,7 +384,7 @@
   "about.chart": "{name}: Handpan-Akkorde",
   "about.all_charts": "Alle Akkordübersichten",
   "about.privacy_heading": "Datenschutz",
-  "about.privacy": "Deine Skalen bleiben in diesem Browser auf diesem Gerät. Sie werden nicht veröffentlicht und sind für andere nicht sichtbar. Wenn du eine Skala auf einem anderen Gerät nutzen oder jemandem schicken möchtest, tippe oben auf das Link-Symbol und teile den Link. Beim Öffnen wird die Skala in dem jeweiligen Browser hinzugefügt und bleibt dort gespeichert. Die Website zählt Besuche und die Nutzung von Funktionen anonym mit Google Analytics, im EWR, im Vereinigten Königreich und in der Schweiz ohne Cookies. Die Anmeldung ist freiwillig. Wenn du dich anmeldest, speichern wir deine E-Mail-Adresse und deine gespeicherten Skalen bei unserem Datenbankanbieter Supabase. So kannst du die Skalen auf anderen Geräten nutzen oder wiederherstellen, wenn dein Browser seine Daten löscht. Den Anmeldecode verschicken wir über Resend. Deine E-Mail-Adresse und deine Skalen geben wir nie an Google Analytics weiter. Beim Abmelden bleiben die Skalen auf diesem Gerät. Wenn du dein Konto löschst, werden deine E-Mail-Adresse und alle synchronisierten Skalen von unseren Servern entfernt.",
+  "about.privacy": "Deine gespeicherten Skalen bleiben in diesem Browser auf diesem Gerät. Wenn die App eine Skala zeigt, die du selbst erstellt oder über einen Link geöffnet hast, lädt sie deren aktuelles Layout (Töne, Anordnung, Farben und Name) in unsere Datenbank bei Supabase hoch, um einen Kurzlink zu erzeugen. Der Kurzlink behält beim Bearbeiten der Skala seine Adresse, wer ihn hat, sieht also immer deine neueste Version. Löschst du eine gespeicherte Skala mit „Löschen“, wird auch ihr Kurzlink gelöscht, auf allen Geräten, auf denen du angemeldet bist. Manche Kurzlinks lassen sich nicht mehr ändern oder löschen und zeigen weiter ihr letztes Layout: die von Skalen, die die App nicht speichern konnte, die von mitgelieferten Skalen, die du zurückgesetzt hast, die, die du ohne Anmeldung erstellt hast, wenn die Daten des Browsers später gelöscht wurden, und in seltenen Fällen die einer Skala, die du löschst, während der Speicher dieses Browsers voll ist, wenn die Seite sich schließt, bevor das Löschen gesendet wurde. Ein Kurzlink, der auf einem Gerät entstanden ist, das sich abgemeldet oder in ein anderes Konto eingeloggt hat, bevor es eine auf einem anderen Gerät gelöschte Skala synchronisiert hat, bleibt bestehen, bis sich dieses Gerät wieder in dein Konto einloggt. Löschst du eine Skala und meldest dich ab, bevor dieses Gerät synchronisiert hat, erreicht das Löschen dein Konto nicht: Meldest du dich hier wieder an, kommt die Skala zurück, und ihr Kurzlink bleibt bestehen. Wurde das Löschen synchronisiert, ließ sich der Kurzlink aber vor dem Abmelden nicht löschen, wird er gelöscht, sobald du dich hier das nächste Mal anmeldest. Um Missbrauch zu begrenzen, speichern wir bis zu zwei Tage lang einen verschlüsselten Tagescode deiner Netzwerkadresse. Wenn du eine Skala auf einem anderen Gerät nutzen oder jemandem schicken möchtest, tippe oben auf das Link-Symbol und teile den Link. Beim Öffnen wird die Skala in dem jeweiligen Browser hinzugefügt und bleibt dort gespeichert. Die Website zählt Besuche und die Nutzung von Funktionen anonym mit Google Analytics, im EWR, im Vereinigten Königreich und in der Schweiz ohne Cookies. Die Anmeldung ist freiwillig. Wenn du dich anmeldest, speichern wir deine E-Mail-Adresse und deine gespeicherten Skalen bei unserem Datenbankanbieter Supabase. So kannst du die Skalen auf anderen Geräten nutzen oder wiederherstellen, wenn dein Browser seine Daten löscht. Den Anmeldecode verschicken wir über Resend. Deine E-Mail-Adresse, deine Skalen und deine Kurzlinks geben wir nie an Google Analytics weiter. Beim Abmelden bleiben die Skalen auf diesem Gerät. Wenn du dein Konto löschst, werden deine E-Mail-Adresse und alle synchronisierten Skalen von unseren Servern entfernt. Kurzlinks werden dadurch nicht gelöscht, sie lassen sich weiter öffnen, solange jemand sie hat; um sie zu löschen, lösche vorher die zugehörigen Skalen.",
   "about.contact": "Kontakt",
   "about.back": "← ZURÜCK",
   "about.back.aria": "Zurück zum Üben",
@@ -521,5 +521,10 @@
   "note_dots.country_unchanged": "Deine gespeicherte Auswahl wurde nicht geändert.",
   "note_dots.country_verified": "Deine E-Mail-Adresse wurde bestätigt.",
   "note_dots.country_reselect": "Dieses Land konnte nicht gespeichert werden. Wähle ein anderes Land aus der Liste.",
-  "note_dots.country_update": "Lade diese Seite neu, um deine Auswahl für die Warteliste zu ändern."
+  "note_dots.country_update": "Lade diese Seite neu, um deine Auswahl für die Warteliste zu ändern.",
+  "short.opening": "Geteilte Skala wird geöffnet …",
+  "short.not_found": "Diesen Kurzlink gibt es nicht.",
+  "short.deleted": "Dieser Link wurde gelöscht.",
+  "short.unavailable": "Der Kurzlink lässt sich gerade nicht öffnen. Prüfe deine Verbindung und lade die Seite neu.",
+  "short.full": "Kurzlinks sind auf diesem Gerät pausiert. Lange Links funktionieren weiter."
 }

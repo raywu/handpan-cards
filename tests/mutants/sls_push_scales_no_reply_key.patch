@@ -1,0 +1,28 @@
+# kills: test_push_scales_differs_from_main_only_in_the_accepted_branch
+# suite: python3 -m unittest tests.test_short_links_schema_lint.ShortLinksSchemaLintTest.test_push_scales_differs_from_main_only_in_the_accepted_branch
+# fault: push_scales answers main's shape (no deleted_at), in both files.
+# Lane S (short links, TRI-127).
+diff --git a/tools/sync/schema.sql b/tools/sync/schema.sql
+--- a/tools/sync/schema.sql
++++ b/tools/sync/schema.sql
+@@ -156,7 +156,7 @@ begin
+         returning deleted_at into v_dat;
+         if v_cur.deleted then v_live := v_live + 1; end if;
+       end if;
+-      v_res := jsonb_build_object('scale_id', v_sid, 'rev', v_rev, 'deleted_at', v_dat);
++      v_res := jsonb_build_object('scale_id', v_sid, 'rev', v_rev);
+     end if;
+ 
+     v_out := v_out || jsonb_build_array(v_res);
+diff --git a/tools/sync/short-links.sql b/tools/sync/short-links.sql
+--- a/tools/sync/short-links.sql
++++ b/tools/sync/short-links.sql
+@@ -528,7 +528,7 @@ begin
+         returning deleted_at into v_dat;
+         if v_cur.deleted then v_live := v_live + 1; end if;
+       end if;
+-      v_res := jsonb_build_object('scale_id', v_sid, 'rev', v_rev, 'deleted_at', v_dat);
++      v_res := jsonb_build_object('scale_id', v_sid, 'rev', v_rev);
+     end if;
+ 
+     v_out := v_out || jsonb_build_array(v_res);

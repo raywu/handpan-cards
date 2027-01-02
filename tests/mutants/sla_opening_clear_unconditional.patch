@@ -1,0 +1,16 @@
+# kills: SL-OPENING-CLEAR: after a 200 on both paths and after a stale drop the opening message is gone; a boot.removed that replaced it stays
+# suite: node --test --test-name-pattern SL-OPENING-CLEAR tests/short_links_app.test.js
+# Mutation: the opening clear wipes whatever message is showing
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22417,7 +22417,7 @@ function slDeferRoute(route) {
+ function slResolveCurrent(token) {
+   return pendingShortResolve === token && navigationGeneration === token.generation && location.hash === token.hash;
+ }
+-function slClearOpening() { if (announce.textContent === t("short.opening")) say("", ""); }
++function slClearOpening() { say("", ""); }
+ function slResolveStop(token) { if (pendingShortResolve === token) pendingShortResolve = null; slClearOpening(); }
+ function slOwnTie(id) {
+   for (const [, r] of slOfKind("confirmed")) if (r.id === id && savedState && savedState.entries.some(e => e.instanceId === r.tie)) return r.tie;

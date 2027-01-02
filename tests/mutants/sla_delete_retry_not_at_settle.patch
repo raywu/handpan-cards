@@ -1,0 +1,16 @@
+# kills: SL-DELETE (retry leg): a delete whose request fails is retried at the next settle, not only at reload
+# suite: node --test --test-name-pattern SL-DELETE.\(retry.leg\) tests/short_links_app.test.js
+# Mutation: shortLinkRun no longer sweeps or retries deleting records
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22303,8 +22303,6 @@ function shortLinkSchedule() {
+ }
+ async function shortLinkRun() {
+   if (!slApi() || navigator.onLine === false) return;
+-  slSweep();
+-  slSendDeleting();
+   const d = deck();
+   if (isBuiltIn(d.id) || pageOpen) return;
+   const res = shareCode(d);

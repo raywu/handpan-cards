@@ -1,0 +1,16 @@
+# kills: SL-DELETE (boot-scope leg i): a live writer's intent survives another tab's boot and nothing is deleted
+# suite: node --test --test-name-pattern SL-DELETE.{2}boot-scope.leg.i[)] tests/short_links_app.test.js
+# Mutation: DELETE boot-scope i removes a live writer's intent
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22246,7 +22246,6 @@ async function slFreshTie(tie) {
+ async function slResolveIntents() {
+   for (const [key, rec] of slOfKind("delete-intent")) {
+     if (rec.tabId === shortTabId) continue;
+-    if (await slWriterAlive(rec.tabId)) continue;
+     const decide = async () => {
+       const state = await slFreshTie(rec.tie);
+       if (state === "gone") shortLinksDeleteFor(rec.tie, rec.userId, rec.rid);
+

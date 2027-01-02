@@ -1,0 +1,16 @@
+# kills: SL-ACCT-DELETE (d): no age or count drop: 31 days and 70 queued records are all sent
+# suite: node --test --test-name-pattern SL-ACCT-DELETE.\(d\) tests/short_links_app.test.js
+# Mutation: records beyond 64 are dropped
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22566,7 +22566,7 @@ function shortLinksNotePush(scope, batch, replies) {
+ }
+ async function slAccountDeletes(scope) {
+   const sc = scope.sidecar;
+-  for (const [key, s] of slOfKind("scale-delete")) {
++  for (const [key, s] of slOfKind("scale-delete").slice(0, 64)) {
+     if (s.userId !== sc.userId) continue;
+     const mapped = savedState && savedState.entries.some(e => HPE.sync.remoteOf(sc, e.instanceId) === s.rid);
+     if (mapped) { slDel(key); continue; }

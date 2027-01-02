@@ -1,0 +1,16 @@
+# kills: SL-ACCT-DELETE (q): X8 is accepted, a pull after another device's revival and Reset gives the Reset's deleted_at and the link dies
+# suite: node --test --test-name-pattern SL-ACCT-DELETE..q. tests/short_links_app.test.js
+# Mutation: ACCT-DELETE main's pull select (no deleted_at)
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -23351,7 +23351,7 @@ async function syncRemotePages(cursor, token, scope = syncScope()) {
+   const rows = [];
+   for (let page = 0; page < 200; page++) {
+     if (!syncStill(scope) || syncHalted(scope)) return null;
+-    const r = await syncFetch("/rest/v1/saved_scales?select=scale_id,rev,record,deleted,deleted_at&rev=gt." + cursor + "&order=rev&limit=200", { token });
++    const r = await syncFetch("/rest/v1/saved_scales?select=scale_id,rev,record,deleted&rev=gt." + cursor + "&order=rev&limit=200", { token });
+     if (!syncStill(scope) || syncHalted(scope) || !r.ok || !Array.isArray(r.json)) return null;
+     rows.push(...r.json);
+     if (r.json.length < 200) return rows;

@@ -1,0 +1,15 @@
+# kills: SL-FULLSCREEN: a swap waits out fullscreen; an own-link open restores fullscreen at #l=
+# suite: node --test --test-name-pattern SL-FULLSCREEN tests/short_links_app.test.js
+# Mutation: FULLSCREEN drop syncPracticeFullscreen after own resolve
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22461,7 +22461,6 @@ async function slResolveHash() {
+     if (own !== slTie()) selectDeck({ kind: "saved", id: own }, false);
+     slClearOpening();
+     syncRoute();
+-    syncPracticeFullscreen();
+     return;
+   }
+   if (SHARE_PREFIX + again.value === currentShareRoute(deck())) { slClearOpening(); syncRoute(); return; }

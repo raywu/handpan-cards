@@ -1,0 +1,16 @@
+# kills: SL-RESOLVE-RACE: a boot at #l=A whose reply is slow, overtaken by a chip tap, keeps the tapped scale and the route
+# suite: node --test --test-name-pattern SL-RESOLVE-RACE tests/short_links_app.test.js
+# Mutation: RESOLVE-RACE late reply always applies
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22429,7 +22429,7 @@ async function slResolveHash() {
+   if (!SL_ID_RE.test(id)) res = { status: 404, ok: false, json: null };
+   else if (!api || navigator.onLine === false) res = { status: 0, ok: false, json: null };
+   else res = await slFetch(api + "/" + id, { method: "GET" }, SL.resolveTimeout);
+-  if (!slResolveCurrent(token)) { if (pendingShortResolve === token) pendingShortResolve = null; slClearOpening(); return; }
++  if (false) { if (pendingShortResolve === token) pendingShortResolve = null; slClearOpening(); return; }
+   if (res.status === 404 || res.status === 410) {
+     slResolveStop(token);
+     say(t(res.status === 404 ? "short.not_found" : "short.deleted"), "warn");

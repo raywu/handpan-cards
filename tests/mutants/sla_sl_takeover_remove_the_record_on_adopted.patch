@@ -1,0 +1,16 @@
+# kills: SL-TAKEOVER: a second account adopts the device link; the next put gets ADOPTED, a new link is minted, and Delete kills both
+# suite: node --test --test-name-pattern SL-TAKEOVER tests/short_links_app.test.js
+# Mutation: SL-TAKEOVER remove the record on ADOPTED
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22375,7 +22375,7 @@ async function slSendDevice(tie, code, path) {
+         current = fresh; continue;
+       }
+       if (res.status === 410) { slSetState(current, "gone"); again = true; }
+-      else if (res.status === 403 && err === "ADOPTED") { slSetState(current, "delete-only"); again = true; }
++      else if (res.status === 403 && err === "ADOPTED") { slSetState(current, "gone"); again = true; }
+       else if (res.status === 403) slSetState(current, "gone");
+       break;
+     }

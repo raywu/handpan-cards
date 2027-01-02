@@ -1,0 +1,15 @@
+# kills: SL-ORPHAN (a): when A's scale_delete ran first, the probe after the cycle kills the device link
+# suite: node --test --test-name-pattern SL-ORPHAN.{2}a tests/short_links_app.test.js
+# Mutation: ORPHAN no probe
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22609,7 +22609,6 @@ async function shortLinksAfterSyncWork() {
+   slSweep();
+   if (scope) {
+     await slAccountDeletes(scope);
+-    await slProbes(scope);
+   }
+   await slSendDeleting();
+   shortTouched.clear();

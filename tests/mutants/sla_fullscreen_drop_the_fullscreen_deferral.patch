@@ -1,0 +1,16 @@
+# kills: SL-FULLSCREEN: a swap waits out fullscreen; an own-link open restores fullscreen at #l=
+# suite: node --test --test-name-pattern SL-FULLSCREEN tests/short_links_app.test.js
+# Mutation: FULLSCREEN drop the fullscreen deferral
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22399,7 +22399,7 @@ async function slSendAccount(tie, code, path) {
+   }
+ }
+ // ---- IR-DEFER: a swap waits while something compares the bar with a route ----
+-function slBusy() { return sharePending || !shareUrl.hasAttribute("hidden") || practiceFullscreen || !!history.state?.practiceFullscreen || embedPending; }
++function slBusy() { return sharePending || !shareUrl.hasAttribute("hidden") || embedPending; }
+ function slDeferRoute(route) {
+   const cur = location.hash;
+   if (route === cur) return false;

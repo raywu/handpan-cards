@@ -1,0 +1,16 @@
+# kills: SL-OWN-OPEN (b): a payload written by an older encoder is the same scale: #l=X is kept with no #s= in between
+# suite: node --test --test-name-pattern SL-OWN-OPEN.\(b\) tests/short_links_app.test.js
+# Mutation: compare the raw payload instead of the re-encoded value
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22454,7 +22454,7 @@ async function slResolveHash() {
+   const own = slOwnTie(id);
+   if (own !== null) {
+     const ownDeck = savedEntries.get(own)?.deck, code = ownDeck ? shareCode(ownDeck) : null;
+-    if (code && code.ok && code.value === again.value) {
++    if (code && code.ok && code.value === payload) {
+       shortConfirmed.set(own, { id, code: code.value, uid: slUid() });
+       shortMarks.set(own, { ...(shortMarks.get(own) || {}), stale: true });
+     }

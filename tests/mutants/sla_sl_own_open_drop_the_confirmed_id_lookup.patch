@@ -1,0 +1,15 @@
+# kills: SL-OWN-OPEN: opening one's own link while another scale is shown selects it (no import, no share_open)
+# suite: node --test --test-name-pattern SL-OWN-OPEN: tests/short_links_app.test.js
+# Mutation: SL-OWN-OPEN drop the confirmed-id lookup
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22417,6 +22417,7 @@ function slResolveCurrent(token) {
+ function slClearOpening() { if (announce.textContent === t("short.opening")) say("", ""); }
+ function slResolveStop(token) { if (pendingShortResolve === token) pendingShortResolve = null; slClearOpening(); }
+ function slOwnTie(id) {
++  return null;
+   for (const [, r] of slOfKind("confirmed")) if (r.id === id && savedState && savedState.entries.some(e => e.instanceId === r.tie)) return r.tie;
+   return null;
+ }

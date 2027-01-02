@@ -1,0 +1,16 @@
+# kills: SL-SIGNOUT (promotion leg): an intent whose writer died is promoted at sign-out and its s record names the signed-out user
+# suite: node --test --test-name-pattern SL-SIGNOUT.\(promotion.leg\) tests/short_links_app.test.js
+# Mutation: sign-out does not promote a dead writer's intent
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22626,7 +22626,7 @@ async function shortLinksBeforeSignOut() {
+   const work = (async () => {
+     for (const [key, rec] of slOfKind("delete-intent")) {
+       const state = await slFreshTie(rec.tie);
+-      if (state === "gone") shortLinksDeleteFor(rec.tie, rec.userId, rec.rid);
++      if (state === "gone" && false) shortLinksDeleteFor(rec.tie, rec.userId, rec.rid);
+     }
+     const scope = SYNC_CFG ? syncScope(true) : null;
+     if (scope) await slAccountDeletes(scope);

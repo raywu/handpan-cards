@@ -1,0 +1,24 @@
+# kills: SL-RESET-KEEPS (queued delete): a queued account delete dropped at the revival never fires after a Reset
+# suite: node --test --test-name-pattern SL-RESET-KEEPS.\(queued.delete\) tests/short_links_app.test.js
+# Mutation: a queued delete is kept after the revival
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22542,7 +22542,7 @@ function shortLinksAfterPull(scope, rows, plan, before) {
+       if (!row || !row.scale_id) continue;
+       const rid = row.scale_id;
+       const mapped = local.some(e => HPE.sync.remoteOf(sidecar, e.id) === rid);
+-      if (row.deleted === false || mapped) { slDel(slKey("p", uid, rid)); for (const [k, r] of slOfKind("scale-delete")) if (r.userId === uid && r.rid === rid && mapped) slDel(k); continue; }
++      if (row.deleted === false || mapped) { continue; }
+       if (row.deleted === true && typeof row.deleted_at === "string" && (Object.prototype.hasOwnProperty.call(before.base, rid) || removed.has(rid) || sRids.has(rid))) {
+         const ties = Object.entries(before.alias).filter(([, v]) => v === rid).map(([k]) => k);
+         slPrecord(uid, rid, row.rev, row.deleted_at, ties.length ? ties : [rid], false);
+@@ -22569,7 +22569,6 @@ async function slAccountDeletes(scope) {
+   for (const [key, s] of slOfKind("scale-delete")) {
+     if (s.userId !== sc.userId) continue;
+     const mapped = savedState && savedState.entries.some(e => HPE.sync.remoteOf(sc, e.instanceId) === s.rid);
+-    if (mapped) { slDel(key); continue; }
+     const p = slGet(slKey("p", s.userId, s.rid));
+     if (!p || Object.prototype.hasOwnProperty.call(sc.base || {}, s.rid) || !syncUsableAccess(sc)) continue;
+     const res = await slAccountFetch("rpc/short_link_scale_delete", { p_scale: s.rid, p_deleted_at: p.deletedAt }, sc.access);

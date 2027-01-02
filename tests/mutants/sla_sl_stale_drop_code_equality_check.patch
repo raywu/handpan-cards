@@ -1,0 +1,16 @@
+# kills: SL-STALE: an edit that lands before the older reply returns keeps the newer #s=
+# suite: node --test --test-name-pattern SL-STALE:.an.edit tests/short_links_app.test.js
+# Mutation: SL-STALE drop code-equality check
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22276,7 +22276,7 @@ function isCurrentCustomRoute(hash) {
+   return !!code && code.ok && hash.startsWith(SHORT_PREFIX) && slConfirmedId(code.value) === hash.slice(SHORT_PREFIX.length);
+ }
+ function slConfirm(tie, code, id, uid) {
+-  const fresh = !isBuiltIn(deck().id) && shareCode(deck()).ok && shareCode(deck()).value === code && slTie() === tie && slUid() === uid && !slBlocked(tie);
++  const fresh = !isBuiltIn(deck().id) && shareCode(deck()).ok && slTie() === tie && slUid() === uid && !slBlocked(tie);
+   if (!fresh) return false;
+   if (tie === null) shortNullConfirmed.set(code, { id });
+   else {

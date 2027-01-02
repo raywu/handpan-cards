@@ -1,0 +1,16 @@
+# kills: test_probe_checks_breaker_and_global_counter_before_any_reservation
+# suite: python3 -m unittest tests.test_short_links_schema_lint.ShortLinksSchemaLintTest.test_probe_checks_breaker_and_global_counter_before_any_reservation
+# fault: The probe reserves without checking issue_open.
+# Lane S (short links, TRI-127).
+diff --git a/tools/sync/short-links.sql b/tools/sync/short-links.sql
+--- a/tools/sync/short-links.sql
++++ b/tools/sync/short-links.sql
+@@ -245,7 +245,7 @@ begin
+        and not exists (select 1 from public.short_links s where s.id = i.value ->> 'id');
+     if v_abs > 0 then
+       select * into v_cfg from public.short_link_config;
+-      if not v_cfg.issue_open then return jsonb_build_object('state', 'limit'); end if;
++      null;
+       v_n := null;
+       if v_abs <= v_cfg.daily_cap then
+         insert into public.short_link_budget as b (day, key, kind, n) values (v_day, 'global', 'create', v_abs)

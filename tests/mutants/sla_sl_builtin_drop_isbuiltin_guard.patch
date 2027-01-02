@@ -1,0 +1,24 @@
+# kills: SL-BUILTIN and SL-DISK: built-in scales and file: pages make no request
+# suite: node --test --test-name-pattern SL-BUILTIN tests/short_links_app.test.js
+# Mutation: SL-BUILTIN drop isBuiltIn guard
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22296,7 +22296,6 @@ function shortLinkSchedule() {
+   if (!slApi() || navigator.onLine === false) return;
+   let d;
+   try { d = deck(); } catch (e) { return; }
+-  if (isBuiltIn(d.id)) return;
+   clearTimeout(shortTimer);
+   const gen = ++shortScheduleGen;
+   shortTimer = setTimeout(() => { if (gen === shortScheduleGen) shortLinkRun().catch(() => {}); }, SL.settle);
+@@ -22306,7 +22305,7 @@ async function shortLinkRun() {
+   slSweep();
+   slSendDeleting();
+   const d = deck();
+-  if (isBuiltIn(d.id) || pageOpen) return;
++  if (pageOpen) return;
+   const res = shareCode(d);
+   if (!res.ok) return;
+   const code = res.value, tie = slTie();

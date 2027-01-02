@@ -1,0 +1,18 @@
+# kills: SL-DELETE (crash leg iv): a dead writer's intent waits for SAVED_LOCK; the commit lands; the fresh read finds the tie gone and the link dies
+# suite: node --test --test-name-pattern SL-DELETE.{2}crash.leg.iv tests/short_links_app.test.js
+# Mutation: DELETE crash iv reads without SAVED_LOCK
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22253,8 +22253,7 @@ async function slResolveIntents() {
+       else slDel(key);
+     };
+     try {
+-      if (navigator.locks && typeof navigator.locks.request === "function") await navigator.locks.request(SAVED_LOCK, { mode: "exclusive" }, decide);
+-      else await decide();
++      await decide();
+     } catch (e) {}
+   }
+ }
+

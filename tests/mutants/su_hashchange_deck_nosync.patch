@@ -4,11 +4,11 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -15557,7 +15557,6 @@ window.addEventListener("hashchange", async () => {
+@@ -22900,7 +22900,6 @@ async function routeFromHash(event) {
    }
    if (location.hash.indexOf(DECK_ROUTE) !== 0) return;
    routeToDeck(routedDeckId());
 -  syncRoute();
- });
+ }
  
  /* ---------------- saved-scale handoff (armed: old host offers the move) ---------------- */

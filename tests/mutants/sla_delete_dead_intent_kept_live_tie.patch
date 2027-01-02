@@ -1,0 +1,15 @@
+# kills: SL-DELETE (boot-scope leg iii): a live tie's intent whose writer died is removed at the next settle, which then puts
+# suite: node --test --test-name-pattern SL-DELETE.\(boot-scope.leg.iii\) tests/short_links_app.test.js
+# Mutation: a dead writer's intent for a live tie is never removed
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22251,7 +22251,6 @@ async function slResolveIntents() {
+     const decide = async () => {
+       const state = await slFreshTie(rec.tie);
+       if (state === "gone") shortLinksDeleteFor(rec.tie, rec.userId, rec.rid);
+-      else slDel(key);
+     };
+     try {
+       if (navigator.locks && typeof navigator.locks.request === "function") await navigator.locks.request(SAVED_LOCK, { mode: "exclusive" }, decide);

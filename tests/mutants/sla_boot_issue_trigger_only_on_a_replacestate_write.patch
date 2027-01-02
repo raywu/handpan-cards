@@ -1,0 +1,15 @@
+# kills: SL-BOOT-ISSUE: a boot at a long #s= of a stored scale, and a fresh long link, each put once after 400 ms with no user action
+# suite: node --test --test-name-pattern SL-BOOT-ISSUE tests/short_links_app.test.js
+# Mutation: BOOT-ISSUE trigger only on a replaceState write
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22708,7 +22708,6 @@ function syncRoute() {
+   }
+   lastAcknowledgedRouteHash = location.hash;
+   shortBarCode = route.startsWith(SHORT_PREFIX) ? shareCode(deck()).value : null;
+-  shortLinkSchedule();
+   observeLinkRoute();
+   const refused = route === "";
+   shareCopy.disabled = refused;

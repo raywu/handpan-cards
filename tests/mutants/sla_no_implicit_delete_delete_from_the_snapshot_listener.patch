@@ -1,0 +1,15 @@
+# kills: SL-NO-IMPLICIT-DELETE: a remote removal, a boot, Delete account and sign-out send no delete and no scale_delete
+# suite: node --test --test-name-pattern SL-NO-IMPLICIT-DELETE:.a.remote tests/short_links_app.test.js
+# Mutation: NO-IMPLICIT-DELETE delete from the snapshot listener
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -20781,6 +20781,7 @@ document.getElementById("saved-temporary-use").onclick=()=>{
+ 
+ savedSnapshotListener=event=>{
+   if(!booted)return;
++  if(event.source==="remote")for(const e of event.previous.entries)if(!event.current.entries.some(x=>x.instanceId===e.instanceId))shortLinksDeleteFor(e.instanceId,null,null);
+   const oldSelection=savedClone(selection), focused=document.activeElement;
+   const focusedPill=focused?.id==="strip-add";
+   const focusedTag=!focusedPill&&focused?.closest?.("#decks")?{kind:focused.getAttribute("data-selection-kind"),id:focused.getAttribute("data-selection-id")}:null;

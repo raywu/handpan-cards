@@ -1,0 +1,16 @@
+# kills: SL-REVIVE-SHOWN: a pull that touches the shown scale re-puts; a deleted answer drops the bar to #s= and the next cycle shows a new id
+# suite: node --test --test-name-pattern SL-REVIVE-SHOWN: tests/short_links_app.test.js
+# Mutation: REVIVE-SHOWN drop the touched-scale stale mark
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22596,7 +22596,7 @@ async function shortLinksAfterSyncWork() {
+   const sc = scope ? scope.sidecar : null;
+   if (sc && savedState) {
+     for (const e of savedState.entries) {
+-      if (shortTouched.has(HPE.sync.remoteOf(sc, e.instanceId))) shortMarks.set(e.instanceId, { ...(shortMarks.get(e.instanceId) || {}), stale: true });
++      if (false) shortMarks.set(e.instanceId, { ...(shortMarks.get(e.instanceId) || {}), stale: true });
+     }
+   }
+   const tie = slTie();

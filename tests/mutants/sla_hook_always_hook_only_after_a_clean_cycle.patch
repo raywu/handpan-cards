@@ -1,0 +1,18 @@
+# kills: SL-HOOK-ALWAYS: the hook runs after a cycle that threw and one that returned early; an expired token makes no request and never calls syncToken
+# suite: node --test --test-name-pattern SL-HOOK-ALWAYS tests/short_links_app.test.js
+# Mutation: HOOK-ALWAYS hook only after a clean cycle
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -23467,9 +23467,8 @@ function syncKick(pull, wake = true) {
+   if (syncRunning) { syncQueued = !!syncQueued || !!pull; return syncRunning; }
+   syncCancelCommitWake();
+   const scope = syncScope();
+-  syncRunning = syncCycle(pull, scope).catch(() => {}).then(() => {
++  syncRunning = syncCycle(pull, scope).then(() => { shortLinksAfterSync(); }).catch(() => {}).then(() => {
+     syncRunning = null;
+-    shortLinksAfterSync();
+     if (syncReleaseAfter) { syncQueued = null; return syncReleaseNow(); }
+     if (syncQueued !== null) { const again = syncQueued; syncQueued = null; return syncKick(again); }
+     if (wake && scope?.commitWaitExpired) syncWakeOnCommit(scope);

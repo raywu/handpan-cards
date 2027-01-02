@@ -181,7 +181,7 @@ const DIRECT_READERS = [
   "tests/e2e_note_dots_waitlist.test.js", "tests/e2e_sync.test.js", "tests/editor_e2e.test.js", "tests/editor_freeze.test.js", "tests/editor_shell.test.js", "tests/embed_snapshot_player.test.js", "tests/gen_share_images.test.js", "tests/harness.test.js", "tests/helpers/cdp.js",
   "tests/helpers/dump_app_render.js", "tests/helpers/so_status_inventory.js", "tests/layout.test.js", "tests/link_corpus.test.js",
   "tests/mutation_harness.test.js", "tests/note-dots-waitlist.test.js", "tests/pdfcards.test.js", "tests/select.test.js",
-  "tests/sequence.test.js", "tests/storage_corpus.test.js", "tests/swipe.test.js", "tests/sync.test.js", "tests/sync_opaque_probe.test.js", "tests/sync_v6_v7.test.js",
+  "tests/sequence.test.js", "tests/e2e_short_links.test.js", "tests/short_links_contract.test.js", "tests/storage_corpus.test.js", "tests/swipe.test.js", "tests/sync.test.js", "tests/sync_opaque_probe.test.js", "tests/sync_v6_v7.test.js",
 ];
 test("U2a-F3: no suite starts reading index.html directly without joining the inventory", () => {
   const root = path.join(__dirname, "..");

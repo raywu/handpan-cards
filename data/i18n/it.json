@@ -332,7 +332,7 @@
   "sync.signOutRetry": "Impossibile uscire. Riprova.",
   "sync.signedOutDone": "Disconnesso. Le tue scale restano su questo dispositivo.",
   "sync.delete": "Elimina account",
-  "sync.deleteArmed": "Elimina per sempre il tuo account e le scale salvate al suo interno. Le copie su questo dispositivo restano.",
+  "sync.deleteArmed": "Elimina per sempre il tuo account e le scale salvate al suo interno. Le copie su questo dispositivo e i link brevi restano.",
   "sync.deleteConfirm": "Conferma eliminazione account",
   "sync.err.badEmail": "Inserisci un indirizzo e-mail valido.",
   "sync.err.badCode": "Il codice non è corretto. Controllalo e riprova.",
@@ -384,7 +384,7 @@
   "about.chart": "{name} handpan chords",
   "about.all_charts": "All scale chord charts",
   "about.privacy_heading": "Privacy",
-  "about.privacy": "Your scales stay in this browser on this device. Nothing is published, and no one else can see them. To use a scale on another device or send it to a friend, tap the link icon at the top of the screen and share the link. Opening it adds the scale to that browser, and it stays there. The site counts anonymous visits and feature use with Google Analytics, without cookies in the EEA, the UK and Switzerland. Signing in is optional. If you sign in, we store your email address and your saved scales with Supabase (our database provider) so they can return on your other devices or after your browser clears its storage. The sign-in code is sent by Resend. We never send your email or your scales to Google Analytics. Signing out keeps your scales on this device. Delete account removes your email and all your synced scales from our servers.",
+  "about.privacy": "Le tue scale salvate restano in questo browser, su questo dispositivo. Quando l’app mostra una scala che hai creato tu o che hai aperto da un link, carica l’ultimo schema di quella scala (le note, la disposizione, i colori e il nome) sul nostro database di Supabase per creare un link breve. Il link breve mantiene lo stesso indirizzo quando modifichi la scala, quindi chi lo ha vede sempre la tua ultima versione. Se elimini una scala salvata con Elimina, viene eliminato anche il suo link breve, su tutti i dispositivi in cui hai effettuato l’accesso. Alcuni link brevi non si possono più modificare né eliminare e continuano a mostrare l’ultimo schema: quelli delle scale che l’app non è riuscita a salvare, quelli delle scale predefinite che hai reimpostato, quelli creati senza aver effettuato l’accesso in un browser i cui dati sono stati poi cancellati e, raramente, quelli di una scala che elimini quando la memoria di questo browser è piena, se la pagina si chiude prima che l’eliminazione venga inviata. Un link breve creato su un dispositivo che è uscito dall’account, o ha effettuato l’accesso a un altro account, prima di sincronizzare una scala che hai eliminato su un altro dispositivo resta finché quel dispositivo non accede di nuovo al tuo account. Se elimini una scala e esci dall’account prima che questo dispositivo si sincronizzi, l’eliminazione non arriva al tuo account: accedendo di nuovo qui, la scala torna e il suo link breve resta. Se l’eliminazione è stata sincronizzata ma il suo link breve non si è potuto eliminare prima che uscissi dall’account, viene eliminato al prossimo accesso qui. Per limitare gli abusi, conserviamo fino a due giorni un codice giornaliero offuscato del tuo indirizzo di rete. Per usare una scala su un altro dispositivo o mandarla a un amico, tocca l’icona del link in alto sullo schermo e condividi il link. Aprendolo, la scala viene aggiunta a quel browser e ci resta. Il sito conta le visite anonime e l’uso delle funzioni con Google Analytics, senza cookie nello SEE, nel Regno Unito e in Svizzera. Accedere è facoltativo. Se accedi, conserviamo il tuo indirizzo email e le tue scale salvate su Supabase (il nostro fornitore di database) così possono tornare sugli altri tuoi dispositivi o dopo che il browser cancella i propri dati. Il codice di accesso viene inviato da Resend. Non inviamo mai la tua email, le tue scale né i tuoi link brevi a Google Analytics. Uscire dall’account lascia le tue scale su questo dispositivo. Eliminare l’account rimuove la tua email e tutte le tue scale sincronizzate dai nostri server. Non elimina i link brevi, che continuano ad aprirsi per chiunque li abbia; per eliminarli, elimina prima quelle scale.",
   "about.contact": "Contact",
   "about.back": "← INDIETRO",
   "about.back.aria": "Torna alla schermata di esercizio",
@@ -521,5 +521,10 @@
   "note_dots.country_unchanged": "Le tue scelte salvate non sono cambiate.",
   "note_dots.country_verified": "Il tuo indirizzo email è verificato.",
   "note_dots.country_reselect": "Non è stato possibile salvare questo paese. Scegli un altro paese dall’elenco.",
-  "note_dots.country_update": "Ricarica questa pagina per aggiornare le tue scelte per la lista d’attesa."
+  "note_dots.country_update": "Ricarica questa pagina per aggiornare le tue scelte per la lista d’attesa.",
+  "short.opening": "Apertura della scala condivisa…",
+  "short.not_found": "Questo link breve non esiste.",
+  "short.deleted": "Questo link è stato eliminato.",
+  "short.unavailable": "Non è stato possibile aprire questo link breve in questo momento. Controlla la connessione e ricarica la pagina.",
+  "short.full": "I link brevi sono in pausa su questo dispositivo. I link lunghi funzionano ancora."
 }

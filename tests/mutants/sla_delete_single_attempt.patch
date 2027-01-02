@@ -1,0 +1,16 @@
+# kills: SL-DELETE (backoff leg): one attempt round uses the plan's retries (3 attempts) before waiting for the next trigger
+# suite: node --test --test-name-pattern SL-DELETE.\(backoff.leg\) tests/short_links_app.test.js
+# Mutation: slSendDeleting makes one attempt with no backoff
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22506,7 +22506,7 @@ async function slSendDeleting() {
+     if (rec.state !== "deleting" || shortSending.has(key)) continue;
+     if (!SL_ID_RE.test(rec.id) || !SL_SECRET_RE.test(rec.secret)) { slDel(key); continue; }
+     shortSending.add(key);
+-    slRetry(() => slFetch(api + "/" + rec.id + "/delete", slJson({ secret: rec.secret }), SL.putTimeout)).then(res => {
++    slFetch(api + "/" + rec.id + "/delete", slJson({ secret: rec.secret }), SL.putTimeout).then(res => {
+       shortSending.delete(key);
+       if (res.status === 200 || res.status === 403 || res.status === 422) slDel(key);
+     });

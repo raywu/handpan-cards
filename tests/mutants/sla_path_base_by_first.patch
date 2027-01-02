@@ -1,0 +1,16 @@
+# kills: SL-PATH-BASE (b): a settle between the cycle's first:false write and its push sends a device put, and the account put keeps that id
+# suite: node --test --test-name-pattern SL-PATH-BASE.\(b\) tests/short_links_app.test.js
+# Mutation: choose the account path by !sidecar.first
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22211,7 +22211,7 @@ function slPath(tie) {
+   const scope = SYNC_CFG ? syncScope() : null;
+   if (scope) {
+     const rid = HPE.sync.remoteOf(scope.sidecar, tie);
+-    if (Object.prototype.hasOwnProperty.call(scope.sidecar.base || {}, rid)) return syncUsableAccess(scope.sidecar) ? { kind: "account", scope, rid } : { kind: "wait", rid };
++    if (!scope.sidecar.first) return syncUsableAccess(scope.sidecar) ? { kind: "account", scope, rid } : { kind: "wait", rid };
+     return { kind: "device", scope };
+   }
+   return { kind: "device", scope: null };

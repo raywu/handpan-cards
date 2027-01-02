@@ -1,0 +1,15 @@
+# kills: SL-SHEET-HASH: with a sheet open, a #l= hash starts no resolve
+# suite: node --test --test-name-pattern SL-SHEET-HASH tests/short_links_app.test.js
+# Mutation: SL-SHEET-HASH resolve from the pageOpen early return
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22852,6 +22852,7 @@ async function routeFromHash(event) {
+   if (savedMode === "protected" && pendingRecoveryShare !== null &&
+       location.hash !== SHARE_PREFIX + pendingRecoveryShare) pendingRecoveryShare = null;
+   syncListingImage();
++  if (SL_HASH_RE.test(location.hash)) { await slResolveHash(); return; }
+   if (pageOpen || aboutOpen || subpage) return;
+   if (location.hash === EXPORT_ROUTE || location.hash === ACCOUNT_ROUTE) {
+     routedSubpage(location.hash === EXPORT_ROUTE ? "export" : "account");

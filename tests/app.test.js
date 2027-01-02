@@ -6642,7 +6642,7 @@ describe("discoverability", () => {
     }
     assert.strictEqual((text.match(/\(D Celtic\)/g) || []).length, 2, "the D Celtic name is not on exactly both D Amara decks");
     assert.ok(!/Celtic Minor/.test(text), "the Celtic Minor sentence is still in the about section");
-    assert.ok(/<h3>Privacy<\/h3>\s*<p>[^<]*Your scales stay in this browser on this device\./.test(aboutHtml()), "the privacy sentence is missing");
+    assert.ok(/<h3>Privacy<\/h3>\s*<p>[^<]*Your saved scales are kept in this browser on this device\./.test(aboutHtml()), "the privacy sentence is missing");
     assert.ok(/Google Analytics/.test(text), "the privacy sentence is missing");
     assert.ok(/without cookies in the EEA, the UK and Switzerland/.test(text), "the privacy sentence does not name the EEA");
     const steps = (/<ol[^>]*>([\s\S]*?)<\/ol>/.exec(aboutHtml()) || [])[1] || "";
@@ -8399,10 +8399,12 @@ describe("about overlay", () => {
     .filter((e) => e[0] === "event").map((e) => ({ name: e[1], params: e[2] }));
 
   test("AO: About's Privacy paragraph says scales stay on this device and how to share one with the link icon", async () => {
-    const PRIVACY = "Your scales stay in this browser on this device. Nothing is published, and no one else can see them. To use a scale on another device or send it to a friend, tap the link icon at the top of the screen and share the link. Opening it adds the scale to that browser, and it stays there.";
+    const PRIVACY = "Your saved scales are kept in this browser on this device.";
+    const SHARE = "To use a scale on another device or send it to a friend, tap the link icon at the top of the screen and share the link. Opening it adds the scale to that browser, and it stays there.";
     const priv = /<h3>Privacy<\/h3>\s*<p>([^<]*)<\/p>/.exec(aboutHtml());
     assert.ok(priv, "the Privacy paragraph is missing");
-    assert.ok(textOf(priv[0]).includes(PRIVACY), "the Privacy paragraph does not say scales stay here and how to share one");
+    assert.ok(textOf(priv[0]).includes(PRIVACY), "the Privacy paragraph does not say scales stay here");
+    assert.ok(textOf(priv[0]).includes(SHARE), "the Privacy paragraph does not say how to share one");
     assert.ok(textOf(priv[0]).includes("The site counts anonymous visits and feature use with Google Analytics, without cookies in the EEA, the UK and Switzerland."), "the Privacy paragraph does not state its Google Analytics sentence");
     const own = /<h3>Add your own scale<\/h3>\s*<p>([^<]*)<\/p>/.exec(aboutHtml());
     assert.ok(own, "the Add your own scale paragraph is missing");
@@ -8452,7 +8454,7 @@ describe("about overlay", () => {
     }
     assert.ok(!/Celtic Minor/.test(text));
     assert.ok(/D Amara 10 \(D Celtic\): 29 chord cards/.test(text) && /D Amara 9 \(D Celtic\): 27 chord cards/.test(text));
-    assert.ok(/<h3>Privacy<\/h3>\s*<p>[^<]*Your scales stay in this browser on this device\./.test(inner));
+    assert.ok(/<h3>Privacy<\/h3>\s*<p>[^<]*Your saved scales are kept in this browser on this device\./.test(inner));
     assert.ok(/without cookies in the EEA, the UK and Switzerland/.test(text));
     const app = boot();
     assert.strictEqual(app.els.about.hidden, true, "About is open at boot");
@@ -9915,12 +9917,13 @@ describe("I18N", () => {
       "country_unchanged", "country_verified", "country_reselect", "country_update",
       "country_featured", "country_more",
     ].map(key => "note_dots." + key);
-    const postBaselineKeys = [...savedKeys, ...addedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys, ...embedKeys, ...listingImageKeys, ...noteDotsKeys];
+    const shortKeys = ["opening", "not_found", "deleted", "unavailable", "full"].map(key => "short." + key);
+    const postBaselineKeys = [...savedKeys, ...addedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys, ...embedKeys, ...listingImageKeys, ...noteDotsKeys, ...shortKeys];
     assert.strictEqual(Object.keys(en).length,
       contract.keyCount + postBaselineKeys.length - retiredKeys.length - removedLegacyKeys.length,
       "frozen base plus approved additions and restorations, less retired keys");
     for (const key of restoredFieldKeys) assert.ok(Object.hasOwn(en, key), key + " is a restored field message");
-    for (const key of [...savedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys, ...embedKeys, ...listingImageKeys, ...noteDotsKeys])
+    for (const key of [...savedKeys, ...guidedDrawerKeys, ...supportKeys, ...pitchDisplayKeys, ...fullscreenKeys, ...aboutResourceKeys, ...ftueKeys, ...embedKeys, ...listingImageKeys, ...noteDotsKeys, ...shortKeys])
       assert.strictEqual(typeof en[key], "string", key + " is a required scalar message");
     const baseKeys = Object.keys(en).filter(key => !postBaselineKeys.includes(key)).concat(retiredKeys,
       removedLegacyKeys.filter(key => !postBaselineKeys.includes(key)));
@@ -15103,7 +15106,7 @@ describe("login sync UI polish (TRI-28): copy and status contract", () => {
       "sync.signOutRetry": "Could not sign out. Try again.",
       "sync.signedOutDone": "Signed out. Your scales remain on this device.",
       "sync.delete": "Delete account",
-      "sync.deleteArmed": "Permanently deletes your account and the scales saved to it. Copies on this device stay.",
+      "sync.deleteArmed": "Permanently deletes your account and the scales saved to it. Copies on this device and short links stay.",
       "sync.deleteConfirm": "Confirm account deletion",
       "sync.err.deleteFailed": "Could not delete your account. Try again.",
       "backup.open": "Export scale links",
@@ -15578,5 +15581,45 @@ describe("add-scale pill: first child of the strip", () => {
     assert.ok(/#strip-add\{display:none\}/.test(printBlock.slice(0, printBlock.indexOf("</style>"))), "print hides the pill");
     assert.ok(/#strip-add \+ \*\{margin-left:auto\}/.test(printBlock.slice(0, printBlock.indexOf("</style>"))), "print compensates the hidden pill's auto margin");
     assert.ok(/:lang\(ja\)[^{]*#strip-add/.test(html) && /:lang\(zh-Hant\)[^{]*#strip-add/.test(html) && /:lang\(zh-Hans\)[^{]*#strip-add/.test(html), "CJK font rules list #strip-add");
+  });
+});
+
+describe("short links: analytics (SL-GA, TRI-127 rule IR-GA)", () => {
+  const { createStub } = require("./helpers/short_links_model.js");
+  const U = "11111111-1111-4111-8111-111111111111";
+  const settleAll = async () => { for (let i = 0; i < 12; i += 1) await new Promise((r) => setImmediate(r)); };
+  const serialised = (app) => JSON.stringify(Array.from(app.get("window.dataLayer"))) +
+    JSON.stringify(app.head.children.map((c) => c.src || "")) + JSON.stringify(app.created.map((c) => c.src || ""));
+
+  test("SL-GA: the gtag queue and every script src carry no id, #l=, /api/l or payload after a boot at #l=, a swap and a Share", async () => {
+    const stub = createStub({ users: { a: U } });
+    const origin = require("./helpers/sandbox.js").createOrigin();
+    const app = boot({ origin, indexedDB: true, locks: true, isSecureContext: true, webdriver: false, href: "https://handpantheory.com/" });
+    app.sandbox.fetch = stub.fetch;
+    await app.waitFor("typeof booted !== 'undefined' && booted === true", { timeout: 3000 });
+    assert.strictEqual(app.get("analyticsAllowed()"), true, "analytics are on for this host before anything is asserted");
+    await makeCustom(app);
+    app.advance(500); await settleAll();
+    const bar = app.sandbox.location.hash;
+    assert.match(bar, /^#l=[0-9a-hjkmnp-tv-z]{16}$/);
+    const payloads = stub.calls.filter((c) => c.method === "PUT").map((c) => JSON.parse(c.body).payload);
+    assert.ok(payloads.length === 1);
+    app.els["share-copy"].click();
+    await settleAll();
+    const boot2 = boot({ origin, indexedDB: true, locks: true, isSecureContext: true, webdriver: false, href: "https://handpantheory.com/" + bar });
+    boot2.sandbox.fetch = stub.fetch;
+    await boot2.waitFor("typeof booted !== 'undefined' && booted === true", { timeout: 3000 });
+    await settleAll();
+    for (const a of [app, boot2]) {
+      const text = serialised(a);
+      assert.ok(!text.includes(bar.slice(3)), "the id never reaches analytics");
+      assert.ok(!text.includes("#l="), "no #l= in the queue or a script src");
+      assert.ok(!text.includes("/api/l"));
+      for (const p of payloads) assert.ok(!text.includes(p), "the payload never reaches analytics");
+      const shareCopies = Array.from(a.get("window.dataLayer")).filter((e) => e[0] === "event" && e[1] === "share_copy");
+      for (const e of shareCopies) assert.deepStrictEqual(Object.keys(e[2]).sort(), ["deck_kind", "method"]);
+      const views = Array.from(a.get("window.dataLayer")).filter((e) => e[0] === "config");
+      for (const c of views) assert.ok(!JSON.stringify(c).includes("#"), "page_location carries no hash");
+    }
   });
 });

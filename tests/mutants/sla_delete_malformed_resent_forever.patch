@@ -1,0 +1,15 @@
+# kills: SL-DELETE (malformed leg): a deleting record whose id or secret can never succeed is dropped and never sent
+# suite: node --test --test-name-pattern SL-DELETE.\(malformed.leg\) tests/short_links_app.test.js
+# Mutation: a deleting record with a malformed id is sent anyway
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22504,7 +22504,6 @@ async function slSendDeleting() {
+   if (!api) return;
+   for (const [key, rec] of slOfKind("link")) {
+     if (rec.state !== "deleting" || shortSending.has(key)) continue;
+-    if (!SL_ID_RE.test(rec.id) || !SL_SECRET_RE.test(rec.secret)) { slDel(key); continue; }
+     shortSending.add(key);
+     slRetry(() => slFetch(api + "/" + rec.id + "/delete", slJson({ secret: rec.secret }), SL.putTimeout)).then(res => {
+       shortSending.delete(key);

@@ -1,0 +1,15 @@
+# kills: SL-SIGNOUT (flush leg): Delete, accepted tombstone push, sign-out before the hook: the account delete is sent with the reply's deleted_at
+# suite: node --test --test-name-pattern SL-SIGNOUT.\(flush.leg\) tests/short_links_app.test.js
+# Mutation: sign-out drops the flush of queued account deletes
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22629,7 +22629,6 @@ async function shortLinksBeforeSignOut() {
+       if (state === "gone") shortLinksDeleteFor(rec.tie, rec.userId, rec.rid);
+     }
+     const scope = SYNC_CFG ? syncScope(true) : null;
+-    if (scope) await slAccountDeletes(scope);
+   })().catch(() => {});
+   await Promise.race([work, new Promise(r => setTimeout(r, SL.flush))]);
+ }

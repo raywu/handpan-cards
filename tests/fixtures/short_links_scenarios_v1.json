@@ -1,0 +1,6306 @@
+{
+ "fixture": "short-links-scenarios-v1",
+ "plan": "docs/plans/2026-12-25-short-links-updating.md rev 12, 6.1 and 10 (lane T owns the oracle; lane S owns only the runner)",
+ "users": {
+  "U": "11111111-1111-4111-8111-111111111111",
+  "V": "22222222-2222-4222-8222-222222222222",
+  "W": "33333333-3333-4333-8333-333333333333"
+ },
+ "scales": {
+  "R": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  "R2": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+  "R3": "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+ },
+ "secrets": {
+  "VEC": {
+   "secret": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+   "hash": "ea866a757e4c38babfa8127cbe9a409d3e1f93a00ff1488ff735fcf917afffd0"
+  },
+  "S1": {
+   "secret": "S1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07"
+  },
+  "S2": {
+   "secret": "S2bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+   "hash": "2a715d41dcdb022a10213109f5550e457b348b2b72d11b9c39eee6dcc7868179"
+  },
+  "S3": {
+   "secret": "S3ccccccccccccccccccccccccccccccccccccccccc",
+   "hash": "55a21e0f66fa584de3449664c21ebed5fbc43c9e549be352683d552053921e92"
+  }
+ },
+ "sql_cases": [
+  "SQL-HASH",
+  "SQL-PUT",
+  "SQL-RESERVE",
+  "SQL-ONE-LINK",
+  "SQL-RESET-LIVE",
+  "SQL-GUARD",
+  "SQL-DELETE-RACE",
+  "SQL-DELETE-LIVE",
+  "SQL-PUSH-REPLY",
+  "SQL-DELETE-MOVED",
+  "SQL-PROBE",
+  "SQL-REVIVE-NEW",
+  "SQL-ADOPT",
+  "SQL-ADOPT-RACE",
+  "SQL-ISOLATION",
+  "SQL-ACCOUNT-GONE",
+  "SQL-BUDGET",
+  "SQL-GRANTS"
+ ],
+ "scenario_count": 48,
+ "how_to_replay": {
+  "setup": "short_links rows (created_s/attached_s are seconds relative to the scenario start), config (short_link_config), budget rows (day is today, yesterday or today-N), saved_bulk (N live scales for a user), history_bulk (N scale_history rows), then setup.steps.",
+  "steps": "Executed in serialization order. A step with the same txn as the previous step runs in that transaction; hold_s keeps the transaction open with pg_sleep after the call; sleep_before_ms delays the start of a session's step. session names a psql session. as is the synthetic user (request.jwt.claims), as_role the set role (default: service_role for service functions, authenticated for account functions and push_scales, postgres otherwise).",
+  "calls": "short_link_put, short_link_delete, short_link_resolve, short_link_status (jsonb {state} or {issue_open, cap_hit_on}); short_link_scale_put, short_link_scale_delete, push_scales (reply shapes of 6.1); secret_hash (encode(sha256(convert_to(secret,'UTF8')),'hex') -> {hash}); rows_checksum (md5 over every short_link* row -> {checksum}); delete_user (delete from auth.users -> {state:ok}); table_select and table_insert (a select or insert on the named table under the role); short_link_takedown (operator call).",
+  "errors": "A SQL exception is the reply {error: <condition name>}: insufficient_privilege, check_violation, raise_exception.",
+  "macros": "$any; $today (current_date); $id16 (an id on the grammar); $ts:NAME (a timestamp string, ISO 8601 with T and +00:00, six fraction digits at most; captured as NAME); $save:NAME (any string, captured); $ref:NAME (equal to the captured value; also usable in args); {\"$pad\": N} in args (a string of N x characters). Object replies match on exact key sets.",
+  "final": "Each listed table (short_links, short_link_scale_kills, and where listed short_link_budget and short_link_config) must equal the rows shown; short_links and kills sorted by id and by (owner, scale); owner and scale are the labels of users and scales (null when unset)."
+ },
+ "scenarios": [
+  {
+   "id": "SQL-HASH-vector",
+   "sql_case": "SQL-HASH",
+   "note": "The SQL hash of the 6.1 vector secret equals the vector digest, and an adoption with it matches a row stored with that digest.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     }
+    ],
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "payload": "pay1",
+      "secret_hash": "ea866a757e4c38babfa8127cbe9a409d3e1f93a00ff1488ff735fcf917afffd0",
+      "owner": null,
+      "scale": null,
+      "state": "live"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "secret_hash",
+     "args": {
+      "secret": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+     },
+     "expect": {
+      "hash": "ea866a757e4c38babfa8127cbe9a409d3e1f93a00ff1488ff735fcf917afffd0"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay1",
+      "p_proposed": "k000000000000009",
+      "p_items": [
+       {
+        "id": "k000000000000001",
+        "secret": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+       }
+      ]
+     },
+     "expect": {
+      "state": "ok",
+      "id": "k000000000000001",
+      "changed": false,
+      "adopted": [
+       "k000000000000001"
+      ],
+      "foreign": []
+     },
+     "as": "U"
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "live",
+      "payload": "pay1",
+      "owner": "U",
+      "scale": "R",
+      "secret_hash": "ea866a757e4c38babfa8127cbe9a409d3e1f93a00ff1488ff735fcf917afffd0"
+     }
+    ],
+    "short_link_scale_kills": []
+   }
+  },
+  {
+   "id": "SQL-PUT-all",
+   "sql_case": "SQL-PUT",
+   "note": "Device create, update, same, forbidden, adopted, deleted, and a payload outside the A14 alphabet.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_put",
+     "args": {
+      "p_id": "k000000000000002",
+      "p_payload": "pay1",
+      "p_secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "p_ip_key": "ip:t1"
+     },
+     "expect": {
+      "state": "created"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_put",
+     "args": {
+      "p_id": "k000000000000002",
+      "p_payload": "pay2",
+      "p_secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "p_ip_key": "ip:t1"
+     },
+     "expect": {
+      "state": "updated"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_put",
+     "args": {
+      "p_id": "k000000000000002",
+      "p_payload": "pay2",
+      "p_secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "p_ip_key": "ip:t1"
+     },
+     "expect": {
+      "state": "same"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_put",
+     "args": {
+      "p_id": "k000000000000002",
+      "p_payload": "pay3",
+      "p_secret_hash": "2a715d41dcdb022a10213109f5550e457b348b2b72d11b9c39eee6dcc7868179",
+      "p_ip_key": "ip:t1"
+     },
+     "expect": {
+      "state": "forbidden"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay2",
+      "p_proposed": "k000000000000090",
+      "p_items": [
+       {
+        "id": "k000000000000002",
+        "secret": "S1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+       }
+      ]
+     },
+     "expect": {
+      "state": "ok",
+      "id": "k000000000000002",
+      "changed": false,
+      "adopted": [
+       "k000000000000002"
+      ],
+      "foreign": []
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_put",
+     "args": {
+      "p_id": "k000000000000002",
+      "p_payload": "pay9",
+      "p_secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "p_ip_key": "ip:t1"
+     },
+     "expect": {
+      "state": "adopted"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_resolve",
+     "args": {
+      "p_id": "k000000000000002"
+     },
+     "expect": {
+      "state": "ok",
+      "payload": "pay2"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_delete",
+     "args": {
+      "p_id": "k000000000000002",
+      "p_secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "p_ip_key": "ip:t1"
+     },
+     "expect": {
+      "state": "deleted"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_put",
+     "args": {
+      "p_id": "k000000000000002",
+      "p_payload": "pay2",
+      "p_secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "p_ip_key": "ip:t1"
+     },
+     "expect": {
+      "state": "deleted"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_put",
+     "args": {
+      "p_id": "k000000000000003",
+      "p_payload": "bad!",
+      "p_secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "p_ip_key": "ip:t1"
+     },
+     "expect": {
+      "error": "check_violation"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_resolve",
+     "args": {
+      "p_id": "k000000000000002"
+     },
+     "expect": {
+      "state": "deleted"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_resolve",
+     "args": {
+      "p_id": "k000000000000077"
+     },
+     "expect": {
+      "state": "not_found"
+     }
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000002",
+      "state": "tombstone",
+      "payload": null,
+      "owner": "U",
+      "scale": "R",
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07"
+     }
+    ],
+    "short_link_scale_kills": []
+   }
+  },
+  {
+   "id": "SQL-RESERVE-late-create",
+   "sql_case": "SQL-RESERVE",
+   "note": "A delete of an unknown id reserves a tombstone; a later put with that secret gets deleted.",
+   "setup": {
+    "steps": []
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_delete",
+     "args": {
+      "p_id": "k000000000000001",
+      "p_secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "p_ip_key": "ip:t1"
+     },
+     "expect": {
+      "state": "deleted"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_put",
+     "args": {
+      "p_id": "k000000000000001",
+      "p_payload": "pay1",
+      "p_secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "p_ip_key": "ip:t1"
+     },
+     "expect": {
+      "state": "deleted"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_resolve",
+     "args": {
+      "p_id": "k000000000000001"
+     },
+     "expect": {
+      "state": "deleted"
+     }
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "tombstone",
+      "payload": null,
+      "owner": null,
+      "scale": null,
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07"
+     }
+    ],
+    "short_link_scale_kills": []
+   }
+  },
+  {
+   "id": "SQL-ONE-LINK-concurrent",
+   "sql_case": "SQL-ONE-LINK",
+   "note": "Two sessions put the same new (U,R) concurrently: one live row, both answered with the same id.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay1",
+      "p_proposed": "k000000000000001",
+      "p_items": []
+     },
+     "expect": {
+      "state": "ok",
+      "id": "k000000000000001",
+      "changed": true,
+      "adopted": [],
+      "foreign": []
+     },
+     "as": "U",
+     "txn": "t1",
+     "hold_s": 2
+    },
+    {
+     "session": "s2",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay1",
+      "p_proposed": "k000000000000002",
+      "p_items": []
+     },
+     "expect": {
+      "state": "ok",
+      "id": "k000000000000001",
+      "changed": false,
+      "adopted": [],
+      "foreign": []
+     },
+     "as": "U",
+     "sleep_before_ms": 500
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "live",
+      "payload": "pay1",
+      "owner": "U",
+      "scale": "R",
+      "secret_hash": null
+     }
+    ],
+    "short_link_scale_kills": []
+   }
+  },
+  {
+   "id": "SQL-RESET-LIVE-update",
+   "sql_case": "SQL-RESET-LIVE",
+   "note": "U's live link for R; push_scales deletes R (Reset); scale_put updates the row, it stays live and resolve returns the new payload.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay1",
+      "p_proposed": "k000000000000001",
+      "p_items": []
+     },
+     "expect": {
+      "state": "ok",
+      "id": "k000000000000001",
+      "changed": true,
+      "adopted": [],
+      "foreign": []
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "push_scales",
+     "args": {
+      "rows": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "base_rev": 1,
+        "record": null,
+        "deleted": true
+       }
+      ]
+     },
+     "expect": [
+      {
+       "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+       "rev": 2,
+       "deleted_at": "$ts:D1"
+      }
+     ],
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay2",
+      "p_proposed": "k000000000000005",
+      "p_items": []
+     },
+     "expect": {
+      "state": "ok",
+      "id": "k000000000000001",
+      "changed": true,
+      "adopted": [],
+      "foreign": []
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_resolve",
+     "args": {
+      "p_id": "k000000000000001"
+     },
+     "expect": {
+      "state": "ok",
+      "payload": "pay2"
+     }
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "live",
+      "payload": "pay2",
+      "owner": "U",
+      "scale": "R",
+      "secret_hash": null
+     }
+    ],
+    "short_link_scale_kills": []
+   }
+  },
+  {
+   "id": "SQL-GUARD-deleted-and-missing",
+   "sql_case": "SQL-GUARD",
+   "note": "With no live row and R deleted (or no saved row at all) scale_put answers deleted and writes nothing; once revived it creates or adopts.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     }
+    ],
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "payload": "pay1",
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "owner": null,
+      "scale": null,
+      "state": "live"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "push_scales",
+     "args": {
+      "rows": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "base_rev": 1,
+        "record": null,
+        "deleted": true
+       }
+      ]
+     },
+     "expect": [
+      {
+       "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+       "rev": 2,
+       "deleted_at": "$ts:D1"
+      }
+     ],
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "rows_checksum",
+     "args": {},
+     "expect": {
+      "checksum": "$save:C1"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay2",
+      "p_proposed": "k000000000000005",
+      "p_items": [
+       {
+        "id": "k000000000000001",
+        "secret": "S1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+       }
+      ]
+     },
+     "expect": {
+      "state": "deleted"
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "rows_checksum",
+     "args": {},
+     "expect": {
+      "checksum": "$ref:C1"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay2",
+      "p_proposed": "k000000000000005",
+      "p_items": []
+     },
+     "expect": {
+      "state": "deleted"
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "rows_checksum",
+     "args": {},
+     "expect": {
+      "checksum": "$ref:C1"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "p_payload": "pay2",
+      "p_proposed": "k000000000000006",
+      "p_items": [
+       {
+        "id": "k000000000000001",
+        "secret": "S1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+       }
+      ]
+     },
+     "expect": {
+      "state": "deleted"
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "rows_checksum",
+     "args": {},
+     "expect": {
+      "checksum": "$ref:C1"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "push_scales",
+     "args": {
+      "rows": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "base_rev": 2,
+        "record": {
+         "n": 2
+        },
+        "deleted": false
+       }
+      ]
+     },
+     "expect": [
+      {
+       "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+       "rev": 3,
+       "deleted_at": null
+      }
+     ],
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay2",
+      "p_proposed": "k000000000000005",
+      "p_items": [
+       {
+        "id": "k000000000000001",
+        "secret": "S1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+       }
+      ]
+     },
+     "expect": {
+      "state": "ok",
+      "id": "k000000000000001",
+      "changed": true,
+      "adopted": [
+       "k000000000000001"
+      ],
+      "foreign": []
+     },
+     "as": "U"
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "live",
+      "payload": "pay2",
+      "owner": "U",
+      "scale": "R",
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07"
+     }
+    ],
+    "short_link_scale_kills": []
+   }
+  },
+  {
+   "id": "SQL-GUARD-revived-creates",
+   "sql_case": "SQL-GUARD",
+   "note": "With R revived by a live push_scales, scale_put creates.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "push_scales",
+     "args": {
+      "rows": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "base_rev": 1,
+        "record": null,
+        "deleted": true
+       }
+      ]
+     },
+     "expect": [
+      {
+       "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+       "rev": 2,
+       "deleted_at": "$ts:D1"
+      }
+     ],
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay1",
+      "p_proposed": "k000000000000005",
+      "p_items": []
+     },
+     "expect": {
+      "state": "deleted"
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "push_scales",
+     "args": {
+      "rows": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "base_rev": 2,
+        "record": {
+         "n": 2
+        },
+        "deleted": false
+       }
+      ]
+     },
+     "expect": [
+      {
+       "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+       "rev": 3,
+       "deleted_at": null
+      }
+     ],
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay1",
+      "p_proposed": "k000000000000005",
+      "p_items": []
+     },
+     "expect": {
+      "state": "ok",
+      "id": "k000000000000005",
+      "changed": true,
+      "adopted": [],
+      "foreign": []
+     },
+     "as": "U"
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000005",
+      "state": "live",
+      "payload": "pay1",
+      "owner": "U",
+      "scale": "R",
+      "secret_hash": null
+     }
+    ],
+    "short_link_scale_kills": []
+   }
+  },
+  {
+   "id": "SQL-DELETE-RACE-create-first",
+   "sql_case": "SQL-DELETE-RACE",
+   "note": "Order 1: session 1 creates (holding its transaction); session 2 pushes the delete then scale_delete; the row ends a tombstone.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay1",
+      "p_proposed": "k000000000000001",
+      "p_items": []
+     },
+     "expect": {
+      "state": "ok",
+      "id": "k000000000000001",
+      "changed": true,
+      "adopted": [],
+      "foreign": []
+     },
+     "as": "U",
+     "txn": "t1",
+     "hold_s": 2
+    },
+    {
+     "session": "s2",
+     "call": "push_scales",
+     "args": {
+      "rows": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "base_rev": 1,
+        "record": null,
+        "deleted": true
+       }
+      ]
+     },
+     "expect": [
+      {
+       "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+       "rev": 2,
+       "deleted_at": "$ts:D1"
+      }
+     ],
+     "as": "U",
+     "sleep_before_ms": 500
+    },
+    {
+     "session": "s2",
+     "call": "short_link_scale_delete",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_deleted_at": "$ref:D1"
+     },
+     "expect": {
+      "state": "deleted",
+      "n": 1
+     },
+     "as": "U"
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "tombstone",
+      "payload": null,
+      "owner": "U",
+      "scale": "R",
+      "secret_hash": null
+     }
+    ],
+    "short_link_scale_kills": [
+     {
+      "owner": "U",
+      "scale": "R",
+      "saved_deleted_at": "$ref:D1"
+     }
+    ]
+   }
+  },
+  {
+   "id": "SQL-DELETE-RACE-delete-first",
+   "sql_case": "SQL-DELETE-RACE",
+   "note": "Order 2: session 1 pushes the delete and scale_delete (holding its transaction); session 2's scale_put answers deleted and no live row exists.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "push_scales",
+     "args": {
+      "rows": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "base_rev": 1,
+        "record": null,
+        "deleted": true
+       }
+      ]
+     },
+     "expect": [
+      {
+       "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+       "rev": 2,
+       "deleted_at": "$ts:D1"
+      }
+     ],
+     "as": "U",
+     "txn": "t1",
+     "hold_s": 2
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_delete",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_deleted_at": "$ref:D1"
+     },
+     "expect": {
+      "state": "deleted",
+      "n": 0
+     },
+     "as": "U",
+     "txn": "t1",
+     "hold_s": 2
+    },
+    {
+     "session": "s2",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay1",
+      "p_proposed": "k000000000000001",
+      "p_items": []
+     },
+     "expect": {
+      "state": "deleted"
+     },
+     "as": "U",
+     "sleep_before_ms": 500
+    }
+   ],
+   "final": {
+    "short_links": [],
+    "short_link_scale_kills": [
+     {
+      "owner": "U",
+      "scale": "R",
+      "saved_deleted_at": "$ref:D1"
+     }
+    ]
+   }
+  },
+  {
+   "id": "SQL-DELETE-LIVE-revived",
+   "sql_case": "SQL-DELETE-LIVE",
+   "note": "Rule L: U's live link X; push_scales deletes R; a second push revives R; scale_delete(R) returns live and X stays live (checksum unchanged).",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay1",
+      "p_proposed": "k000000000000001",
+      "p_items": []
+     },
+     "expect": {
+      "state": "ok",
+      "id": "k000000000000001",
+      "changed": true,
+      "adopted": [],
+      "foreign": []
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "push_scales",
+     "args": {
+      "rows": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "base_rev": 1,
+        "record": null,
+        "deleted": true
+       }
+      ]
+     },
+     "expect": [
+      {
+       "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+       "rev": 2,
+       "deleted_at": "$ts:D1"
+      }
+     ],
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "push_scales",
+     "args": {
+      "rows": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "base_rev": 2,
+        "record": {
+         "n": 2
+        },
+        "deleted": false
+       }
+      ]
+     },
+     "expect": [
+      {
+       "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+       "rev": 3,
+       "deleted_at": null
+      }
+     ],
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "rows_checksum",
+     "args": {},
+     "expect": {
+      "checksum": "$save:C1"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_delete",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_deleted_at": "$ref:D1"
+     },
+     "expect": {
+      "state": "live"
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "rows_checksum",
+     "args": {},
+     "expect": {
+      "checksum": "$ref:C1"
+     }
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "live",
+      "payload": "pay1",
+      "owner": "U",
+      "scale": "R",
+      "secret_hash": null
+     }
+    ],
+    "short_link_scale_kills": []
+   }
+  },
+  {
+   "id": "SQL-DELETE-LIVE-deleted",
+   "sql_case": "SQL-DELETE-LIVE",
+   "note": "With R deleted and not revived, scale_delete tombstones U's link and writes the kill row.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay1",
+      "p_proposed": "k000000000000001",
+      "p_items": []
+     },
+     "expect": {
+      "state": "ok",
+      "id": "k000000000000001",
+      "changed": true,
+      "adopted": [],
+      "foreign": []
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "push_scales",
+     "args": {
+      "rows": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "base_rev": 1,
+        "record": null,
+        "deleted": true
+       }
+      ]
+     },
+     "expect": [
+      {
+       "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+       "rev": 2,
+       "deleted_at": "$ts:D1"
+      }
+     ],
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_delete",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_deleted_at": "$ref:D1"
+     },
+     "expect": {
+      "state": "deleted",
+      "n": 1
+     },
+     "as": "U"
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "tombstone",
+      "payload": null,
+      "owner": "U",
+      "scale": "R",
+      "secret_hash": null
+     }
+    ],
+    "short_link_scale_kills": [
+     {
+      "owner": "U",
+      "scale": "R",
+      "saved_deleted_at": "$ref:D1"
+     }
+    ]
+   }
+  },
+  {
+   "id": "SQL-DELETE-LIVE-no-row-null",
+   "sql_case": "SQL-DELETE-LIVE",
+   "note": "No saved_scales row (refused unknown, p_deleted_at null): scale_delete tombstones U's rows for R and writes no kill row (W5).",
+   "setup": {
+    "steps": [],
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "payload": "pay1",
+      "secret_hash": null,
+      "owner": "U",
+      "scale": "R",
+      "attached_s": -10,
+      "state": "live"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_scale_delete",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_deleted_at": null
+     },
+     "expect": {
+      "state": "deleted",
+      "n": 1
+     },
+     "as": "U"
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "tombstone",
+      "payload": null,
+      "owner": "U",
+      "scale": "R",
+      "secret_hash": null
+     }
+    ],
+    "short_link_scale_kills": []
+   }
+  },
+  {
+   "id": "SQL-DELETE-LIVE-no-row-dated",
+   "sql_case": "SQL-DELETE-LIVE",
+   "note": "No saved_scales row and a non-null p_deleted_at: it also tombstones and writes no kill row (W5; known-bad answers moved).",
+   "setup": {
+    "steps": [],
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "payload": "pay1",
+      "secret_hash": null,
+      "owner": "U",
+      "scale": "R",
+      "attached_s": -10,
+      "state": "live"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_scale_delete",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_deleted_at": "2026-01-01T00:00:00.123456+00:00"
+     },
+     "expect": {
+      "state": "deleted",
+      "n": 1
+     },
+     "as": "U"
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "tombstone",
+      "payload": null,
+      "owner": "U",
+      "scale": "R",
+      "secret_hash": null
+     }
+    ],
+    "short_link_scale_kills": []
+   }
+  },
+  {
+   "id": "SQL-PUSH-REPLY-rows",
+   "sql_case": "SQL-PUSH-REPLY",
+   "note": "Every push_scales reply row equals main's plus one key: deleted_at (string on a tombstone, kept on a re-delete, null otherwise); conflict and refused replies are main's; revs stay gap-free.",
+   "setup": {
+    "steps": []
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "push_scales",
+     "args": {
+      "rows": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "base_rev": null,
+        "record": {
+         "n": 1
+        },
+        "deleted": false
+       }
+      ]
+     },
+     "expect": [
+      {
+       "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+       "rev": 1,
+       "deleted_at": null
+      }
+     ],
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "push_scales",
+     "args": {
+      "rows": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "base_rev": 1,
+        "record": {
+         "n": 2
+        },
+        "deleted": false
+       }
+      ]
+     },
+     "expect": [
+      {
+       "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+       "rev": 2,
+       "deleted_at": null
+      }
+     ],
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "push_scales",
+     "args": {
+      "rows": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "base_rev": 2,
+        "record": null,
+        "deleted": true
+       }
+      ]
+     },
+     "expect": [
+      {
+       "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+       "rev": 3,
+       "deleted_at": "$ts:D1"
+      }
+     ],
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "push_scales",
+     "args": {
+      "rows": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "base_rev": 3,
+        "record": null,
+        "deleted": true
+       }
+      ]
+     },
+     "expect": [
+      {
+       "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+       "rev": 4,
+       "deleted_at": "$ref:D1"
+      }
+     ],
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "push_scales",
+     "args": {
+      "rows": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "base_rev": 4,
+        "record": {
+         "n": 3
+        },
+        "deleted": false
+       }
+      ]
+     },
+     "expect": [
+      {
+       "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+       "rev": 5,
+       "deleted_at": null
+      }
+     ],
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "push_scales",
+     "args": {
+      "rows": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "base_rev": 1,
+        "record": {
+         "n": 9
+        },
+        "deleted": false
+       }
+      ]
+     },
+     "expect": [
+      {
+       "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+       "conflict": true
+      }
+     ],
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "push_scales",
+     "args": {
+      "rows": [
+       {
+        "scale_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "base_rev": null,
+        "record": null,
+        "deleted": true
+       }
+      ]
+     },
+     "expect": [
+      {
+       "scale_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+       "refused": "unknown"
+      }
+     ],
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "push_scales",
+     "args": {
+      "rows": [
+       {
+        "scale_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "base_rev": null,
+        "record": null,
+        "deleted": false
+       }
+      ]
+     },
+     "expect": [
+      {
+       "scale_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+       "refused": "invalid"
+      }
+     ],
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "push_scales",
+     "args": {
+      "rows": [
+       {
+        "scale_id": "not-a-uuid",
+        "base_rev": null,
+        "record": {
+         "n": 1
+        },
+        "deleted": false
+       }
+      ]
+     },
+     "expect": [
+      {
+       "scale_id": null,
+       "refused": "invalid"
+      }
+     ],
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "push_scales",
+     "args": {
+      "rows": [
+       {
+        "scale_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "base_rev": null,
+        "record": {
+         "p": {
+          "$pad": 9000
+         }
+        },
+        "deleted": false
+       }
+      ]
+     },
+     "expect": [
+      {
+       "scale_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+       "refused": "size"
+      }
+     ],
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "push_scales",
+     "args": {
+      "rows": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "base_rev": 5,
+        "record": {
+         "n": 4
+        },
+        "deleted": false
+       }
+      ]
+     },
+     "expect": [
+      {
+       "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+       "rev": 6,
+       "deleted_at": null
+      }
+     ],
+     "as": "U"
+    }
+   ],
+   "final": {
+    "short_links": [],
+    "short_link_scale_kills": []
+   }
+  },
+  {
+   "id": "SQL-PUSH-REPLY-cap",
+   "sql_case": "SQL-PUSH-REPLY",
+   "note": "refused cap: a user holding 500 live scales cannot create another.",
+   "setup": {
+    "steps": [],
+    "saved_bulk": [
+     {
+      "user": "W",
+      "live": 500
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "push_scales",
+     "args": {
+      "rows": [
+       {
+        "scale_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "base_rev": null,
+        "record": {
+         "n": 1
+        },
+        "deleted": false
+       }
+      ]
+     },
+     "expect": [
+      {
+       "scale_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+       "refused": "cap"
+      }
+     ],
+     "as": "W"
+    }
+   ],
+   "final": {
+    "short_links": [],
+    "short_link_scale_kills": []
+   }
+  },
+  {
+   "id": "SQL-PUSH-REPLY-rate",
+   "sql_case": "SQL-PUSH-REPLY",
+   "note": "refused rate: with 2000 history rows a record update is refused.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "V"
+     }
+    ],
+    "history_bulk": [
+     {
+      "user": "V",
+      "n": 2000
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "push_scales",
+     "args": {
+      "rows": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "base_rev": 1,
+        "record": {
+         "n": 2
+        },
+        "deleted": false
+       }
+      ]
+     },
+     "expect": [
+      {
+       "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+       "refused": "rate"
+      }
+     ],
+     "as": "V"
+    }
+   ],
+   "final": {
+    "short_links": [],
+    "short_link_scale_kills": []
+   }
+  },
+  {
+   "id": "SQL-PUSH-REPLY-roundtrip",
+   "sql_case": "SQL-PUSH-REPLY",
+   "note": "scale_delete(R, <reply string>) tombstones U's link: the string round-trips exactly.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay1",
+      "p_proposed": "k000000000000001",
+      "p_items": []
+     },
+     "expect": {
+      "state": "ok",
+      "id": "k000000000000001",
+      "changed": true,
+      "adopted": [],
+      "foreign": []
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "push_scales",
+     "args": {
+      "rows": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "base_rev": 1,
+        "record": null,
+        "deleted": true
+       }
+      ]
+     },
+     "expect": [
+      {
+       "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+       "rev": 2,
+       "deleted_at": "$ts:D1"
+      }
+     ],
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_delete",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_deleted_at": "$ref:D1"
+     },
+     "expect": {
+      "state": "deleted",
+      "n": 1
+     },
+     "as": "U"
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "tombstone",
+      "payload": null,
+      "owner": "U",
+      "scale": "R",
+      "secret_hash": null
+     }
+    ],
+    "short_link_scale_kills": [
+     {
+      "owner": "U",
+      "scale": "R",
+      "saved_deleted_at": "$ref:D1"
+     }
+    ]
+   }
+  },
+  {
+   "id": "SQL-DELETE-MOVED-a",
+   "sql_case": "SQL-DELETE-MOVED",
+   "note": "(a) A reviving push then a deleting one (a Reset elsewhere): scale_delete(R, D1) returns moved, X stays live, no kill row.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay1",
+      "p_proposed": "k000000000000001",
+      "p_items": []
+     },
+     "expect": {
+      "state": "ok",
+      "id": "k000000000000001",
+      "changed": true,
+      "adopted": [],
+      "foreign": []
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "push_scales",
+     "args": {
+      "rows": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "base_rev": 1,
+        "record": null,
+        "deleted": true
+       }
+      ]
+     },
+     "expect": [
+      {
+       "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+       "rev": 2,
+       "deleted_at": "$ts:D1"
+      }
+     ],
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "push_scales",
+     "args": {
+      "rows": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "base_rev": 2,
+        "record": {
+         "n": 2
+        },
+        "deleted": false
+       }
+      ]
+     },
+     "expect": [
+      {
+       "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+       "rev": 3,
+       "deleted_at": null
+      }
+     ],
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "push_scales",
+     "args": {
+      "rows": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "base_rev": 3,
+        "record": null,
+        "deleted": true
+       }
+      ]
+     },
+     "expect": [
+      {
+       "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+       "rev": 4,
+       "deleted_at": "$ts:D2"
+      }
+     ],
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_delete",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_deleted_at": "$ref:D1"
+     },
+     "expect": {
+      "state": "moved"
+     },
+     "as": "U"
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "live",
+      "payload": "pay1",
+      "owner": "U",
+      "scale": "R",
+      "secret_hash": null
+     }
+    ],
+    "short_link_scale_kills": []
+   }
+  },
+  {
+   "id": "SQL-DELETE-MOVED-b",
+   "sql_case": "SQL-DELETE-MOVED",
+   "note": "(b) A second deleting push of the tombstone with the current base_rev keeps deleted_at D1; scale_delete(R, D1) tombstones X and writes the kill row.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay1",
+      "p_proposed": "k000000000000001",
+      "p_items": []
+     },
+     "expect": {
+      "state": "ok",
+      "id": "k000000000000001",
+      "changed": true,
+      "adopted": [],
+      "foreign": []
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "push_scales",
+     "args": {
+      "rows": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "base_rev": 1,
+        "record": null,
+        "deleted": true
+       }
+      ]
+     },
+     "expect": [
+      {
+       "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+       "rev": 2,
+       "deleted_at": "$ts:D1"
+      }
+     ],
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "push_scales",
+     "args": {
+      "rows": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "base_rev": 2,
+        "record": null,
+        "deleted": true
+       }
+      ]
+     },
+     "expect": [
+      {
+       "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+       "rev": 3,
+       "deleted_at": "$ref:D1"
+      }
+     ],
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_delete",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_deleted_at": "$ref:D1"
+     },
+     "expect": {
+      "state": "deleted",
+      "n": 1
+     },
+     "as": "U"
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "tombstone",
+      "payload": null,
+      "owner": "U",
+      "scale": "R",
+      "secret_hash": null
+     }
+    ],
+    "short_link_scale_kills": [
+     {
+      "owner": "U",
+      "scale": "R",
+      "saved_deleted_at": "$ref:D1"
+     }
+    ]
+   }
+  },
+  {
+   "id": "SQL-DELETE-MOVED-c",
+   "sql_case": "SQL-DELETE-MOVED",
+   "note": "(c) scale_delete(R, null) on a deleted row tombstones.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay1",
+      "p_proposed": "k000000000000001",
+      "p_items": []
+     },
+     "expect": {
+      "state": "ok",
+      "id": "k000000000000001",
+      "changed": true,
+      "adopted": [],
+      "foreign": []
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "push_scales",
+     "args": {
+      "rows": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "base_rev": 1,
+        "record": null,
+        "deleted": true
+       }
+      ]
+     },
+     "expect": [
+      {
+       "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+       "rev": 2,
+       "deleted_at": "$ts:D1"
+      }
+     ],
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_delete",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_deleted_at": null
+     },
+     "expect": {
+      "state": "deleted",
+      "n": 1
+     },
+     "as": "U"
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "tombstone",
+      "payload": null,
+      "owner": "U",
+      "scale": "R",
+      "secret_hash": null
+     }
+    ],
+    "short_link_scale_kills": [
+     {
+      "owner": "U",
+      "scale": "R",
+      "saved_deleted_at": "$ref:D1"
+     }
+    ]
+   }
+  },
+  {
+   "id": "SQL-PROBE-a",
+   "sql_case": "SQL-PROBE",
+   "note": "(a) R live: Y is adopted into (U,R), no create, payload unchanged.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     }
+    ],
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "payload": "pay1",
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "owner": null,
+      "scale": null,
+      "state": "live"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": null,
+      "p_proposed": null,
+      "p_items": [
+       {
+        "id": "k000000000000001",
+        "secret": "S1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+       }
+      ]
+     },
+     "expect": {
+      "state": "ok",
+      "adopted": [
+       "k000000000000001"
+      ],
+      "reserved": []
+     },
+     "as": "U"
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "live",
+      "payload": "pay1",
+      "owner": "U",
+      "scale": "R",
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07"
+     }
+    ],
+    "short_link_scale_kills": []
+   }
+  },
+  {
+   "id": "SQL-PROBE-b",
+   "sql_case": "SQL-PROBE",
+   "note": "(b) R deleted, no kill row: Y is adopted (no kill); a later scale_delete(R, D1) tombstones it.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     }
+    ],
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "payload": "pay1",
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "owner": null,
+      "scale": null,
+      "state": "live"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "push_scales",
+     "args": {
+      "rows": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "base_rev": 1,
+        "record": null,
+        "deleted": true
+       }
+      ]
+     },
+     "expect": [
+      {
+       "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+       "rev": 2,
+       "deleted_at": "$ts:D1"
+      }
+     ],
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": null,
+      "p_proposed": null,
+      "p_items": [
+       {
+        "id": "k000000000000001",
+        "secret": "S1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+       }
+      ]
+     },
+     "expect": {
+      "state": "ok",
+      "adopted": [
+       "k000000000000001"
+      ],
+      "reserved": []
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_delete",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_deleted_at": "$ref:D1"
+     },
+     "expect": {
+      "state": "deleted",
+      "n": 1
+     },
+     "as": "U"
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "tombstone",
+      "payload": null,
+      "owner": "U",
+      "scale": "R",
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07"
+     }
+    ],
+    "short_link_scale_kills": [
+     {
+      "owner": "U",
+      "scale": "R",
+      "saved_deleted_at": "$ref:D1"
+     }
+    ]
+   }
+  },
+  {
+   "id": "SQL-PROBE-c",
+   "sql_case": "SQL-PROBE",
+   "note": "(c) R deleted by a scale_delete at D1 (kill row D1): the probe tombstones Y and answers it in killed.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     }
+    ],
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "payload": "pay1",
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "owner": null,
+      "scale": null,
+      "state": "live"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "push_scales",
+     "args": {
+      "rows": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "base_rev": 1,
+        "record": null,
+        "deleted": true
+       }
+      ]
+     },
+     "expect": [
+      {
+       "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+       "rev": 2,
+       "deleted_at": "$ts:D1"
+      }
+     ],
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_delete",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_deleted_at": "$ref:D1"
+     },
+     "expect": {
+      "state": "deleted",
+      "n": 0
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": null,
+      "p_proposed": null,
+      "p_items": [
+       {
+        "id": "k000000000000001",
+        "secret": "S1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+       },
+       {
+        "id": "k000000000000002",
+        "secret": "S2bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+       }
+      ]
+     },
+     "expect": {
+      "state": "deleted",
+      "killed": [
+       "k000000000000001"
+      ],
+      "reserved": [
+       "k000000000000002"
+      ]
+     },
+     "as": "U"
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "tombstone",
+      "payload": null,
+      "owner": null,
+      "scale": null,
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07"
+     },
+     {
+      "id": "k000000000000002",
+      "state": "tombstone",
+      "payload": null,
+      "owner": null,
+      "scale": null,
+      "secret_hash": "2a715d41dcdb022a10213109f5550e457b348b2b72d11b9c39eee6dcc7868179"
+     }
+    ],
+    "short_link_scale_kills": [
+     {
+      "owner": "U",
+      "scale": "R",
+      "saved_deleted_at": "$ref:D1"
+     }
+    ]
+   }
+  },
+  {
+   "id": "SQL-PROBE-d",
+   "sql_case": "SQL-PROBE",
+   "note": "(d) A kill row at D1, then a revival and a re-delete (D2): the probe adopts, kills nothing.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     }
+    ],
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "payload": "pay1",
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "owner": null,
+      "scale": null,
+      "state": "live"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "push_scales",
+     "args": {
+      "rows": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "base_rev": 1,
+        "record": null,
+        "deleted": true
+       }
+      ]
+     },
+     "expect": [
+      {
+       "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+       "rev": 2,
+       "deleted_at": "$ts:D1"
+      }
+     ],
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_delete",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_deleted_at": "$ref:D1"
+     },
+     "expect": {
+      "state": "deleted",
+      "n": 0
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "push_scales",
+     "args": {
+      "rows": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "base_rev": 2,
+        "record": {
+         "n": 2
+        },
+        "deleted": false
+       }
+      ]
+     },
+     "expect": [
+      {
+       "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+       "rev": 3,
+       "deleted_at": null
+      }
+     ],
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "push_scales",
+     "args": {
+      "rows": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "base_rev": 3,
+        "record": null,
+        "deleted": true
+       }
+      ]
+     },
+     "expect": [
+      {
+       "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+       "rev": 4,
+       "deleted_at": "$ts:D2"
+      }
+     ],
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": null,
+      "p_proposed": null,
+      "p_items": [
+       {
+        "id": "k000000000000001",
+        "secret": "S1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+       }
+      ]
+     },
+     "expect": {
+      "state": "ok",
+      "adopted": [
+       "k000000000000001"
+      ],
+      "reserved": []
+     },
+     "as": "U"
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "live",
+      "payload": "pay1",
+      "owner": "U",
+      "scale": "R",
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07"
+     }
+    ],
+    "short_link_scale_kills": [
+     {
+      "owner": "U",
+      "scale": "R",
+      "saved_deleted_at": "$ref:D1"
+     }
+    ]
+   }
+  },
+  {
+   "id": "SQL-PROBE-e",
+   "sql_case": "SQL-PROBE",
+   "note": "(e) No saved_scales row: deleted; nothing written for items that have a row; the absent item is reserved.",
+   "setup": {
+    "steps": [],
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "payload": "pay1",
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "owner": null,
+      "scale": null,
+      "state": "live"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": null,
+      "p_proposed": null,
+      "p_items": [
+       {
+        "id": "k000000000000001",
+        "secret": "S1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+       },
+       {
+        "id": "k000000000000002",
+        "secret": "S2bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+       }
+      ]
+     },
+     "expect": {
+      "state": "deleted",
+      "killed": [],
+      "reserved": [
+       "k000000000000002"
+      ]
+     },
+     "as": "U"
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "live",
+      "payload": "pay1",
+      "owner": null,
+      "scale": null,
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07"
+     },
+     {
+      "id": "k000000000000002",
+      "state": "tombstone",
+      "payload": null,
+      "owner": null,
+      "scale": null,
+      "secret_hash": "2a715d41dcdb022a10213109f5550e457b348b2b72d11b9c39eee6dcc7868179"
+     }
+    ],
+    "short_link_scale_kills": []
+   }
+  },
+  {
+   "id": "SQL-PROBE-f",
+   "sql_case": "SQL-PROBE",
+   "note": "(f) Y owned by V: unchanged.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     }
+    ],
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "payload": "pay1",
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "owner": "V",
+      "scale": "R2",
+      "attached_s": -5,
+      "state": "live"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": null,
+      "p_proposed": null,
+      "p_items": [
+       {
+        "id": "k000000000000001",
+        "secret": "S1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+       }
+      ]
+     },
+     "expect": {
+      "state": "ok",
+      "adopted": [],
+      "reserved": []
+     },
+     "as": "U"
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "live",
+      "payload": "pay1",
+      "owner": "V",
+      "scale": "R2",
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07"
+     }
+    ],
+    "short_link_scale_kills": []
+   }
+  },
+  {
+   "id": "SQL-PROBE-race-probe-first",
+   "sql_case": "SQL-PROBE",
+   "note": "Probe and scale_delete racing on the scale lock, probe first: Y is adopted, then killed by the delete.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     },
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": 1,
+         "record": null,
+         "deleted": true
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 2,
+        "deleted_at": "$ts:D1"
+       }
+      ],
+      "as": "U"
+     }
+    ],
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "payload": "pay1",
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "owner": null,
+      "scale": null,
+      "state": "live"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": null,
+      "p_proposed": null,
+      "p_items": [
+       {
+        "id": "k000000000000001",
+        "secret": "S1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+       }
+      ]
+     },
+     "expect": {
+      "state": "ok",
+      "adopted": [
+       "k000000000000001"
+      ],
+      "reserved": []
+     },
+     "as": "U",
+     "txn": "t1",
+     "hold_s": 2
+    },
+    {
+     "session": "s2",
+     "call": "short_link_scale_delete",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_deleted_at": "$ref:D1"
+     },
+     "expect": {
+      "state": "deleted",
+      "n": 1
+     },
+     "as": "U",
+     "sleep_before_ms": 500
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "tombstone",
+      "payload": null,
+      "owner": "U",
+      "scale": "R",
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07"
+     }
+    ],
+    "short_link_scale_kills": [
+     {
+      "owner": "U",
+      "scale": "R",
+      "saved_deleted_at": "$ref:D1"
+     }
+    ]
+   }
+  },
+  {
+   "id": "SQL-PROBE-race-delete-first",
+   "sql_case": "SQL-PROBE",
+   "note": "Probe and scale_delete racing, delete first: the kill evidence makes the probe tombstone Y.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     },
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": 1,
+         "record": null,
+         "deleted": true
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 2,
+        "deleted_at": "$ts:D1"
+       }
+      ],
+      "as": "U"
+     }
+    ],
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "payload": "pay1",
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "owner": null,
+      "scale": null,
+      "state": "live"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_scale_delete",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_deleted_at": "$ref:D1"
+     },
+     "expect": {
+      "state": "deleted",
+      "n": 0
+     },
+     "as": "U",
+     "txn": "t1",
+     "hold_s": 2
+    },
+    {
+     "session": "s2",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": null,
+      "p_proposed": null,
+      "p_items": [
+       {
+        "id": "k000000000000001",
+        "secret": "S1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+       }
+      ]
+     },
+     "expect": {
+      "state": "deleted",
+      "killed": [
+       "k000000000000001"
+      ],
+      "reserved": []
+     },
+     "as": "U",
+     "sleep_before_ms": 500
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "tombstone",
+      "payload": null,
+      "owner": null,
+      "scale": null,
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07"
+     }
+    ],
+    "short_link_scale_kills": [
+     {
+      "owner": "U",
+      "scale": "R",
+      "saved_deleted_at": "$ref:D1"
+     }
+    ]
+   }
+  },
+  {
+   "id": "SQL-PROBE-reservation",
+   "sql_case": "SQL-PROBE",
+   "note": "CX21: an item whose id has no row is reserved; a later short_link_put of that id with that secret gets deleted.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": null,
+      "p_proposed": null,
+      "p_items": [
+       {
+        "id": "k000000000000001",
+        "secret": "S1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+       }
+      ]
+     },
+     "expect": {
+      "state": "ok",
+      "adopted": [],
+      "reserved": [
+       "k000000000000001"
+      ]
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_put",
+     "args": {
+      "p_id": "k000000000000001",
+      "p_payload": "pay1",
+      "p_secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "p_ip_key": "ip:t1"
+     },
+     "expect": {
+      "state": "deleted"
+     }
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "tombstone",
+      "payload": null,
+      "owner": null,
+      "scale": null,
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07"
+     }
+    ],
+    "short_link_scale_kills": []
+   }
+  },
+  {
+   "id": "SQL-REVIVE-NEW-id",
+   "sql_case": "SQL-REVIVE-NEW",
+   "note": "After scale_delete, a reviving push, then scale_put creates a new id; the old id stays deleted.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay1",
+      "p_proposed": "k000000000000001",
+      "p_items": []
+     },
+     "expect": {
+      "state": "ok",
+      "id": "k000000000000001",
+      "changed": true,
+      "adopted": [],
+      "foreign": []
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "push_scales",
+     "args": {
+      "rows": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "base_rev": 1,
+        "record": null,
+        "deleted": true
+       }
+      ]
+     },
+     "expect": [
+      {
+       "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+       "rev": 2,
+       "deleted_at": "$ts:D1"
+      }
+     ],
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_delete",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_deleted_at": "$ref:D1"
+     },
+     "expect": {
+      "state": "deleted",
+      "n": 1
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "push_scales",
+     "args": {
+      "rows": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "base_rev": 2,
+        "record": {
+         "n": 2
+        },
+        "deleted": false
+       }
+      ]
+     },
+     "expect": [
+      {
+       "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+       "rev": 3,
+       "deleted_at": null
+      }
+     ],
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay2",
+      "p_proposed": "k000000000000002",
+      "p_items": []
+     },
+     "expect": {
+      "state": "ok",
+      "id": "k000000000000002",
+      "changed": true,
+      "adopted": [],
+      "foreign": []
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_resolve",
+     "args": {
+      "p_id": "k000000000000001"
+     },
+     "expect": {
+      "state": "deleted"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_resolve",
+     "args": {
+      "p_id": "k000000000000002"
+     },
+     "expect": {
+      "state": "ok",
+      "payload": "pay2"
+     }
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "tombstone",
+      "payload": null,
+      "owner": "U",
+      "scale": "R",
+      "secret_hash": null
+     },
+     {
+      "id": "k000000000000002",
+      "state": "live",
+      "payload": "pay2",
+      "owner": "U",
+      "scale": "R",
+      "secret_hash": null
+     }
+    ],
+    "short_link_scale_kills": [
+     {
+      "owner": "U",
+      "scale": "R",
+      "saved_deleted_at": "$ref:D1"
+     }
+    ]
+   }
+  },
+  {
+   "id": "SQL-ADOPT-wrong-secret",
+   "sql_case": "SQL-ADOPT",
+   "note": "Adoption needs the matching secret: a wrong secret adopts nothing (skipped, not foreign) and the row stays unowned.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     }
+    ],
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "payload": "pay1",
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "owner": null,
+      "scale": null,
+      "state": "live"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay1",
+      "p_proposed": "k000000000000009",
+      "p_items": [
+       {
+        "id": "k000000000000001",
+        "secret": "S3ccccccccccccccccccccccccccccccccccccccccc"
+       }
+      ]
+     },
+     "expect": {
+      "state": "ok",
+      "id": "k000000000000009",
+      "changed": true,
+      "adopted": [],
+      "foreign": []
+     },
+     "as": "U"
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "live",
+      "payload": "pay1",
+      "owner": null,
+      "scale": null,
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07"
+     },
+     {
+      "id": "k000000000000009",
+      "state": "live",
+      "payload": "pay1",
+      "owner": "U",
+      "scale": "R",
+      "secret_hash": null
+     }
+    ],
+    "short_link_scale_kills": []
+   }
+  },
+  {
+   "id": "SQL-ADOPT-keeps-hash",
+   "sql_case": "SQL-ADOPT",
+   "note": "Adoption keeps secret_hash; a device put with that secret gets adopted and writes nothing; a device delete tombstones that row only; the canonical id stays the earlier attached row.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     }
+    ],
+    "short_links": [
+     {
+      "id": "k000000000000002",
+      "payload": "pay1",
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "owner": null,
+      "scale": null,
+      "state": "live",
+      "created_s": -200
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay1",
+      "p_proposed": "k000000000000001",
+      "p_items": []
+     },
+     "expect": {
+      "state": "ok",
+      "id": "k000000000000001",
+      "changed": true,
+      "adopted": [],
+      "foreign": []
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay1",
+      "p_proposed": "k000000000000009",
+      "p_items": [
+       {
+        "id": "k000000000000002",
+        "secret": "S1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+       }
+      ]
+     },
+     "expect": {
+      "state": "ok",
+      "id": "k000000000000001",
+      "changed": false,
+      "adopted": [
+       "k000000000000002"
+      ],
+      "foreign": []
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_put",
+     "args": {
+      "p_id": "k000000000000002",
+      "p_payload": "pay7",
+      "p_secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "p_ip_key": "ip:t1"
+     },
+     "expect": {
+      "state": "adopted"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_delete",
+     "args": {
+      "p_id": "k000000000000002",
+      "p_secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "p_ip_key": "ip:t1"
+     },
+     "expect": {
+      "state": "deleted"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_resolve",
+     "args": {
+      "p_id": "k000000000000002"
+     },
+     "expect": {
+      "state": "deleted"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_resolve",
+     "args": {
+      "p_id": "k000000000000001"
+     },
+     "expect": {
+      "state": "ok",
+      "payload": "pay1"
+     }
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "live",
+      "payload": "pay1",
+      "owner": "U",
+      "scale": "R",
+      "secret_hash": null
+     },
+     {
+      "id": "k000000000000002",
+      "state": "tombstone",
+      "payload": null,
+      "owner": "U",
+      "scale": "R",
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07"
+     }
+    ],
+    "short_link_scale_kills": []
+   }
+  },
+  {
+   "id": "SQL-ADOPT-oldest",
+   "sql_case": "SQL-ADOPT",
+   "note": "With no link, the oldest adopted row (by created_at) becomes canonical with the same id; an item already attached is reported adopted again.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     }
+    ],
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "payload": "pay1",
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "owner": null,
+      "scale": null,
+      "state": "live",
+      "created_s": -100
+     },
+     {
+      "id": "k000000000000002",
+      "payload": "pay1",
+      "secret_hash": "2a715d41dcdb022a10213109f5550e457b348b2b72d11b9c39eee6dcc7868179",
+      "owner": null,
+      "scale": null,
+      "state": "live",
+      "created_s": -200
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay1",
+      "p_proposed": "k000000000000009",
+      "p_items": [
+       {
+        "id": "k000000000000001",
+        "secret": "S1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+       },
+       {
+        "id": "k000000000000002",
+        "secret": "S2bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+       }
+      ]
+     },
+     "expect": {
+      "state": "ok",
+      "id": "k000000000000002",
+      "changed": false,
+      "adopted": [
+       "k000000000000001",
+       "k000000000000002"
+      ],
+      "foreign": []
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay1",
+      "p_proposed": "k000000000000009",
+      "p_items": [
+       {
+        "id": "k000000000000001",
+        "secret": "S1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+       },
+       {
+        "id": "k000000000000002",
+        "secret": "S2bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+       }
+      ]
+     },
+     "expect": {
+      "state": "ok",
+      "id": "k000000000000002",
+      "changed": false,
+      "adopted": [
+       "k000000000000001",
+       "k000000000000002"
+      ],
+      "foreign": []
+     },
+     "as": "U"
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "live",
+      "payload": "pay1",
+      "owner": "U",
+      "scale": "R",
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07"
+     },
+     {
+      "id": "k000000000000002",
+      "state": "live",
+      "payload": "pay1",
+      "owner": "U",
+      "scale": "R",
+      "secret_hash": "2a715d41dcdb022a10213109f5550e457b348b2b72d11b9c39eee6dcc7868179"
+     }
+    ],
+    "short_link_scale_kills": []
+   }
+  },
+  {
+   "id": "SQL-ADOPT-foreign",
+   "sql_case": "SQL-ADOPT",
+   "note": "An item owned by V is reported foreign and unchanged.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     }
+    ],
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "payload": "pay1",
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "owner": "V",
+      "scale": "R2",
+      "attached_s": -5,
+      "state": "live"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay1",
+      "p_proposed": "k000000000000009",
+      "p_items": [
+       {
+        "id": "k000000000000001",
+        "secret": "S1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+       }
+      ]
+     },
+     "expect": {
+      "state": "ok",
+      "id": "k000000000000009",
+      "changed": true,
+      "adopted": [],
+      "foreign": [
+       "k000000000000001"
+      ]
+     },
+     "as": "U"
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "live",
+      "payload": "pay1",
+      "owner": "V",
+      "scale": "R2",
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07"
+     },
+     {
+      "id": "k000000000000009",
+      "state": "live",
+      "payload": "pay1",
+      "owner": "U",
+      "scale": "R",
+      "secret_hash": null
+     }
+    ],
+    "short_link_scale_kills": []
+   }
+  },
+  {
+   "id": "SQL-ADOPT-deleted-scale",
+   "sql_case": "SQL-ADOPT",
+   "note": "When R is deleted=true and U has no live row, nothing changes.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     },
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": 1,
+         "record": null,
+         "deleted": true
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 2,
+        "deleted_at": "$ts:D1"
+       }
+      ],
+      "as": "U"
+     }
+    ],
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "payload": "pay1",
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "owner": null,
+      "scale": null,
+      "state": "live"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay1",
+      "p_proposed": "k000000000000009",
+      "p_items": [
+       {
+        "id": "k000000000000001",
+        "secret": "S1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+       }
+      ]
+     },
+     "expect": {
+      "state": "deleted"
+     },
+     "as": "U"
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "live",
+      "payload": "pay1",
+      "owner": null,
+      "scale": null,
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07"
+     }
+    ],
+    "short_link_scale_kills": []
+   }
+  },
+  {
+   "id": "SQL-ADOPT-RACE-two-accounts",
+   "sql_case": "SQL-ADOPT-RACE",
+   "note": "Two sessions, as U and V, adopt the same unowned item for their own scales: exactly one answers it in adopted, the other in foreign; the row ends owned by the first.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     },
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "V"
+     }
+    ],
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "payload": "pay1",
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "owner": null,
+      "scale": null,
+      "state": "live"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay2",
+      "p_proposed": "k000000000000008",
+      "p_items": [
+       {
+        "id": "k000000000000001",
+        "secret": "S1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+       }
+      ]
+     },
+     "expect": {
+      "state": "ok",
+      "id": "k000000000000001",
+      "changed": true,
+      "adopted": [
+       "k000000000000001"
+      ],
+      "foreign": []
+     },
+     "as": "U",
+     "txn": "t1",
+     "hold_s": 2
+    },
+    {
+     "session": "s2",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "p_payload": "pay2",
+      "p_proposed": "k000000000000009",
+      "p_items": [
+       {
+        "id": "k000000000000001",
+        "secret": "S1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+       }
+      ]
+     },
+     "expect": {
+      "state": "ok",
+      "id": "k000000000000009",
+      "changed": true,
+      "adopted": [],
+      "foreign": [
+       "k000000000000001"
+      ]
+     },
+     "as": "V",
+     "sleep_before_ms": 500
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "live",
+      "payload": "pay2",
+      "owner": "U",
+      "scale": "R",
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07"
+     },
+     {
+      "id": "k000000000000009",
+      "state": "live",
+      "payload": "pay2",
+      "owner": "V",
+      "scale": "R2",
+      "secret_hash": null
+     }
+    ],
+    "short_link_scale_kills": []
+   }
+  },
+  {
+   "id": "SQL-ISOLATION-accounts",
+   "sql_case": "SQL-ISOLATION",
+   "note": "U never reads, updates, adopts or deletes V's rows through the account functions, and the reverse.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     },
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "V"
+     }
+    ],
+    "short_links": [
+     {
+      "id": "k000000000000002",
+      "payload": "pay1",
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "owner": null,
+      "scale": null,
+      "state": "live"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay1",
+      "p_proposed": "k000000000000001",
+      "p_items": [
+       {
+        "id": "k000000000000002",
+        "secret": "S1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+       }
+      ]
+     },
+     "expect": {
+      "state": "ok",
+      "id": "k000000000000002",
+      "changed": false,
+      "adopted": [
+       "k000000000000002"
+      ],
+      "foreign": []
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "p_payload": "pay9",
+      "p_proposed": "k000000000000006",
+      "p_items": [
+       {
+        "id": "k000000000000002",
+        "secret": "S1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+       }
+      ]
+     },
+     "expect": {
+      "state": "ok",
+      "id": "k000000000000006",
+      "changed": true,
+      "adopted": [],
+      "foreign": [
+       "k000000000000002"
+      ]
+     },
+     "as": "V"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "p_payload": null,
+      "p_proposed": null,
+      "p_items": [
+       {
+        "id": "k000000000000002",
+        "secret": "S1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+       }
+      ]
+     },
+     "expect": {
+      "state": "ok",
+      "adopted": [],
+      "reserved": []
+     },
+     "as": "V"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_delete",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_deleted_at": null
+     },
+     "expect": {
+      "state": "deleted",
+      "n": 0
+     },
+     "as": "V"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_resolve",
+     "args": {
+      "p_id": "k000000000000002"
+     },
+     "expect": {
+      "state": "ok",
+      "payload": "pay1"
+     }
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000002",
+      "state": "live",
+      "payload": "pay1",
+      "owner": "U",
+      "scale": "R",
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07"
+     },
+     {
+      "id": "k000000000000006",
+      "state": "live",
+      "payload": "pay9",
+      "owner": "V",
+      "scale": "R2",
+      "secret_hash": null
+     }
+    ],
+    "short_link_scale_kills": []
+   }
+  },
+  {
+   "id": "SQL-ACCOUNT-GONE-links-stay",
+   "sql_case": "SQL-ACCOUNT-GONE",
+   "note": "Deleting U's auth.users row leaves U's links live with owner_id null.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay1",
+      "p_proposed": "k000000000000001",
+      "p_items": []
+     },
+     "expect": {
+      "state": "ok",
+      "id": "k000000000000001",
+      "changed": true,
+      "adopted": [],
+      "foreign": []
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "delete_user",
+     "args": {
+      "user": "U"
+     },
+     "expect": {
+      "state": "ok"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_resolve",
+     "args": {
+      "p_id": "k000000000000001"
+     },
+     "expect": {
+      "state": "ok",
+      "payload": "pay1"
+     }
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "live",
+      "payload": "pay1",
+      "owner": null,
+      "scale": "R",
+      "secret_hash": null
+     }
+    ],
+    "short_link_scale_kills": []
+   }
+  },
+  {
+   "id": "SQL-BUDGET-per-ip",
+   "sql_case": "SQL-BUDGET",
+   "note": "Per-IP daily cap 200: same and updates are never budgeted, a delete reservation counts; budget rows older than yesterday are purged.",
+   "setup": {
+    "steps": [],
+    "budget": [
+     {
+      "day": "today",
+      "key": "ip:t1",
+      "kind": "create",
+      "n": 199
+     },
+     {
+      "day": "today-3",
+      "key": "ip:old",
+      "kind": "create",
+      "n": 5
+     },
+     {
+      "day": "yesterday",
+      "key": "ip:y",
+      "kind": "create",
+      "n": 7
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_put",
+     "args": {
+      "p_id": "k000000000000001",
+      "p_payload": "pay1",
+      "p_secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "p_ip_key": "ip:t1"
+     },
+     "expect": {
+      "state": "created"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_put",
+     "args": {
+      "p_id": "k000000000000002",
+      "p_payload": "pay1",
+      "p_secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "p_ip_key": "ip:t1"
+     },
+     "expect": {
+      "state": "limit"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_put",
+     "args": {
+      "p_id": "k000000000000001",
+      "p_payload": "pay2",
+      "p_secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "p_ip_key": "ip:t1"
+     },
+     "expect": {
+      "state": "updated"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_put",
+     "args": {
+      "p_id": "k000000000000001",
+      "p_payload": "pay2",
+      "p_secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "p_ip_key": "ip:t1"
+     },
+     "expect": {
+      "state": "same"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_delete",
+     "args": {
+      "p_id": "k000000000000003",
+      "p_secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "p_ip_key": "ip:t1"
+     },
+     "expect": {
+      "state": "limit"
+     }
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "live",
+      "payload": "pay2",
+      "owner": null,
+      "scale": null,
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07"
+     }
+    ],
+    "short_link_scale_kills": [],
+    "short_link_budget": [
+     {
+      "day": "today",
+      "key": "global",
+      "kind": "create",
+      "n": 1
+     },
+     {
+      "day": "today",
+      "key": "ip:t1",
+      "kind": "create",
+      "n": 200
+     },
+     {
+      "day": "yesterday",
+      "key": "ip:y",
+      "kind": "create",
+      "n": 7
+     }
+    ]
+   }
+  },
+  {
+   "id": "SQL-BUDGET-per-account-create",
+   "sql_case": "SQL-BUDGET",
+   "note": "Per-account daily create cap 500: the 501st create answers limit with nothing written; adoption is not a create.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     },
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "rev": 2,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     }
+    ],
+    "budget": [
+     {
+      "day": "today",
+      "key": "u:11111111-1111-4111-8111-111111111111",
+      "kind": "create",
+      "n": 499
+     }
+    ],
+    "short_links": [
+     {
+      "id": "k000000000000003",
+      "payload": "pay1",
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "owner": null,
+      "scale": null,
+      "state": "live"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay1",
+      "p_proposed": "k000000000000001",
+      "p_items": []
+     },
+     "expect": {
+      "state": "ok",
+      "id": "k000000000000001",
+      "changed": true,
+      "adopted": [],
+      "foreign": []
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "p_payload": "pay1",
+      "p_proposed": "k000000000000002",
+      "p_items": []
+     },
+     "expect": {
+      "state": "limit"
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "p_payload": "pay1",
+      "p_proposed": "k000000000000002",
+      "p_items": [
+       {
+        "id": "k000000000000003",
+        "secret": "S1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+       }
+      ]
+     },
+     "expect": {
+      "state": "ok",
+      "id": "k000000000000003",
+      "changed": false,
+      "adopted": [
+       "k000000000000003"
+      ],
+      "foreign": []
+     },
+     "as": "U"
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "live",
+      "payload": "pay1",
+      "owner": "U",
+      "scale": "R",
+      "secret_hash": null
+     },
+     {
+      "id": "k000000000000003",
+      "state": "live",
+      "payload": "pay1",
+      "owner": "U",
+      "scale": "R2",
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07"
+     }
+    ],
+    "short_link_scale_kills": [],
+    "short_link_budget": [
+     {
+      "day": "today",
+      "key": "global",
+      "kind": "create",
+      "n": 1
+     },
+     {
+      "day": "today",
+      "key": "u:11111111-1111-4111-8111-111111111111",
+      "kind": "create",
+      "n": 500
+     }
+    ]
+   }
+  },
+  {
+   "id": "SQL-BUDGET-per-account-change",
+   "sql_case": "SQL-BUDGET",
+   "note": "Per-account daily payload-change cap 5000: a same payload is not a change; the next change answers limit.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     }
+    ],
+    "budget": [
+     {
+      "day": "today",
+      "key": "u:11111111-1111-4111-8111-111111111111",
+      "kind": "change",
+      "n": 4999
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay1",
+      "p_proposed": "k000000000000001",
+      "p_items": []
+     },
+     "expect": {
+      "state": "ok",
+      "id": "k000000000000001",
+      "changed": true,
+      "adopted": [],
+      "foreign": []
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay2",
+      "p_proposed": "k000000000000001",
+      "p_items": []
+     },
+     "expect": {
+      "state": "ok",
+      "id": "k000000000000001",
+      "changed": true,
+      "adopted": [],
+      "foreign": []
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay2",
+      "p_proposed": "k000000000000001",
+      "p_items": []
+     },
+     "expect": {
+      "state": "ok",
+      "id": "k000000000000001",
+      "changed": false,
+      "adopted": [],
+      "foreign": []
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay3",
+      "p_proposed": "k000000000000001",
+      "p_items": []
+     },
+     "expect": {
+      "state": "limit"
+     },
+     "as": "U"
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "live",
+      "payload": "pay2",
+      "owner": "U",
+      "scale": "R",
+      "secret_hash": null
+     }
+    ],
+    "short_link_scale_kills": [],
+    "short_link_budget": [
+     {
+      "day": "today",
+      "key": "global",
+      "kind": "create",
+      "n": 1
+     },
+     {
+      "day": "today",
+      "key": "u:11111111-1111-4111-8111-111111111111",
+      "kind": "change",
+      "n": 5000
+     },
+     {
+      "day": "today",
+      "key": "u:11111111-1111-4111-8111-111111111111",
+      "kind": "create",
+      "n": 1
+     }
+    ]
+   }
+  },
+  {
+   "id": "SQL-BUDGET-global",
+   "sql_case": "SQL-BUDGET",
+   "note": "Global leg: with daily_cap 3, two device creates and one account create fill it; a fourth create on either path is refused (closed) and sets cap_hit_on; updates and deletes of existing rows still succeed.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     },
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "rev": 2,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     }
+    ],
+    "config": {
+     "daily_cap": 3
+    }
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_put",
+     "args": {
+      "p_id": "k000000000000001",
+      "p_payload": "pay1",
+      "p_secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "p_ip_key": "ip:g1"
+     },
+     "expect": {
+      "state": "created"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_put",
+     "args": {
+      "p_id": "k000000000000002",
+      "p_payload": "pay1",
+      "p_secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "p_ip_key": "ip:g2"
+     },
+     "expect": {
+      "state": "created"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay1",
+      "p_proposed": "k000000000000003",
+      "p_items": []
+     },
+     "expect": {
+      "state": "ok",
+      "id": "k000000000000003",
+      "changed": true,
+      "adopted": [],
+      "foreign": []
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_put",
+     "args": {
+      "p_id": "k000000000000004",
+      "p_payload": "pay1",
+      "p_secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "p_ip_key": "ip:g3"
+     },
+     "expect": {
+      "state": "closed"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_status",
+     "args": {},
+     "expect": {
+      "issue_open": true,
+      "cap_hit_on": "$today"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      "p_payload": "pay1",
+      "p_proposed": "k000000000000005",
+      "p_items": []
+     },
+     "expect": {
+      "state": "closed"
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_put",
+     "args": {
+      "p_id": "k000000000000001",
+      "p_payload": "pay2",
+      "p_secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "p_ip_key": "ip:g1"
+     },
+     "expect": {
+      "state": "updated"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay2",
+      "p_proposed": "k000000000000003",
+      "p_items": []
+     },
+     "expect": {
+      "state": "ok",
+      "id": "k000000000000003",
+      "changed": true,
+      "adopted": [],
+      "foreign": []
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_delete",
+     "args": {
+      "p_id": "k000000000000002",
+      "p_secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "p_ip_key": "ip:g2"
+     },
+     "expect": {
+      "state": "deleted"
+     }
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "live",
+      "payload": "pay2",
+      "owner": null,
+      "scale": null,
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07"
+     },
+     {
+      "id": "k000000000000002",
+      "state": "tombstone",
+      "payload": null,
+      "owner": null,
+      "scale": null,
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07"
+     },
+     {
+      "id": "k000000000000003",
+      "state": "live",
+      "payload": "pay2",
+      "owner": "U",
+      "scale": "R",
+      "secret_hash": null
+     }
+    ],
+    "short_link_scale_kills": [],
+    "short_link_config": [
+     {
+      "issue_open": true,
+      "daily_cap": 3,
+      "cap_hit_on": "$today"
+     }
+    ]
+   }
+  },
+  {
+   "id": "SQL-BUDGET-issue-closed",
+   "sql_case": "SQL-BUDGET",
+   "note": "With issue_open false every create is refused (closed) on both paths; updates of existing rows succeed; the cap date stays null.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     }
+    ],
+    "config": {
+     "issue_open": false
+    },
+    "short_links": [
+     {
+      "id": "k000000000000007",
+      "payload": "pay1",
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "owner": null,
+      "scale": null,
+      "state": "live"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay1",
+      "p_proposed": "k000000000000001",
+      "p_items": []
+     },
+     "expect": {
+      "state": "closed"
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_put",
+     "args": {
+      "p_id": "k000000000000002",
+      "p_payload": "pay1",
+      "p_secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "p_ip_key": "ip:t1"
+     },
+     "expect": {
+      "state": "closed"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_put",
+     "args": {
+      "p_id": "k000000000000007",
+      "p_payload": "pay2",
+      "p_secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "p_ip_key": "ip:t1"
+     },
+     "expect": {
+      "state": "updated"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_status",
+     "args": {},
+     "expect": {
+      "issue_open": false,
+      "cap_hit_on": null
+     }
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000007",
+      "state": "live",
+      "payload": "pay2",
+      "owner": null,
+      "scale": null,
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07"
+     }
+    ],
+    "short_link_scale_kills": [],
+    "short_link_config": [
+     {
+      "issue_open": false,
+      "daily_cap": 20000,
+      "cap_hit_on": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "SQL-GRANTS-matrix",
+   "sql_case": "SQL-GRANTS",
+   "note": "anon and authenticated execute no service function; anon and service_role execute no account function; no API role executes short_link_takedown; no API role reads or writes any of the four tables (each an actual call under set role, after Supabase's default privileges are emulated). Control: the granted role still works.",
+   "setup": {
+    "steps": []
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_put",
+     "args": {
+      "p_id": "k000000000000001",
+      "p_payload": "pay1",
+      "p_secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "p_ip_key": "ip:t1"
+     },
+     "expect": {
+      "error": "insufficient_privilege"
+     },
+     "as_role": "anon"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_delete",
+     "args": {
+      "p_id": "k000000000000001",
+      "p_secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "p_ip_key": "ip:t1"
+     },
+     "expect": {
+      "error": "insufficient_privilege"
+     },
+     "as_role": "anon"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_resolve",
+     "args": {
+      "p_id": "k000000000000001"
+     },
+     "expect": {
+      "error": "insufficient_privilege"
+     },
+     "as_role": "anon"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_status",
+     "args": {},
+     "expect": {
+      "error": "insufficient_privilege"
+     },
+     "as_role": "anon"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_put",
+     "args": {
+      "p_id": "k000000000000001",
+      "p_payload": "pay1",
+      "p_secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "p_ip_key": "ip:t1"
+     },
+     "expect": {
+      "error": "insufficient_privilege"
+     },
+     "as_role": "authenticated"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_delete",
+     "args": {
+      "p_id": "k000000000000001",
+      "p_secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "p_ip_key": "ip:t1"
+     },
+     "expect": {
+      "error": "insufficient_privilege"
+     },
+     "as_role": "authenticated"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_resolve",
+     "args": {
+      "p_id": "k000000000000001"
+     },
+     "expect": {
+      "error": "insufficient_privilege"
+     },
+     "as_role": "authenticated"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_status",
+     "args": {},
+     "expect": {
+      "error": "insufficient_privilege"
+     },
+     "as_role": "authenticated"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay1",
+      "p_proposed": "k000000000000002",
+      "p_items": []
+     },
+     "expect": {
+      "error": "insufficient_privilege"
+     },
+     "as_role": "anon",
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_delete",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_deleted_at": null
+     },
+     "expect": {
+      "error": "insufficient_privilege"
+     },
+     "as_role": "anon",
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": "pay1",
+      "p_proposed": "k000000000000002",
+      "p_items": []
+     },
+     "expect": {
+      "error": "insufficient_privilege"
+     },
+     "as_role": "service_role",
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_delete",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_deleted_at": null
+     },
+     "expect": {
+      "error": "insufficient_privilege"
+     },
+     "as_role": "service_role",
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_takedown",
+     "args": {
+      "id": "k000000000000001"
+     },
+     "expect": {
+      "error": "insufficient_privilege"
+     },
+     "as_role": "anon"
+    },
+    {
+     "session": "s1",
+     "call": "table_select",
+     "args": {
+      "table": "short_links"
+     },
+     "expect": {
+      "error": "insufficient_privilege"
+     },
+     "as_role": "anon"
+    },
+    {
+     "session": "s1",
+     "call": "table_insert",
+     "args": {
+      "table": "short_links"
+     },
+     "expect": {
+      "error": "insufficient_privilege"
+     },
+     "as_role": "anon"
+    },
+    {
+     "session": "s1",
+     "call": "table_select",
+     "args": {
+      "table": "short_link_config"
+     },
+     "expect": {
+      "error": "insufficient_privilege"
+     },
+     "as_role": "anon"
+    },
+    {
+     "session": "s1",
+     "call": "table_insert",
+     "args": {
+      "table": "short_link_config"
+     },
+     "expect": {
+      "error": "insufficient_privilege"
+     },
+     "as_role": "anon"
+    },
+    {
+     "session": "s1",
+     "call": "table_select",
+     "args": {
+      "table": "short_link_budget"
+     },
+     "expect": {
+      "error": "insufficient_privilege"
+     },
+     "as_role": "anon"
+    },
+    {
+     "session": "s1",
+     "call": "table_insert",
+     "args": {
+      "table": "short_link_budget"
+     },
+     "expect": {
+      "error": "insufficient_privilege"
+     },
+     "as_role": "anon"
+    },
+    {
+     "session": "s1",
+     "call": "table_select",
+     "args": {
+      "table": "short_link_scale_kills"
+     },
+     "expect": {
+      "error": "insufficient_privilege"
+     },
+     "as_role": "anon"
+    },
+    {
+     "session": "s1",
+     "call": "table_insert",
+     "args": {
+      "table": "short_link_scale_kills"
+     },
+     "expect": {
+      "error": "insufficient_privilege"
+     },
+     "as_role": "anon"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_takedown",
+     "args": {
+      "id": "k000000000000001"
+     },
+     "expect": {
+      "error": "insufficient_privilege"
+     },
+     "as_role": "authenticated"
+    },
+    {
+     "session": "s1",
+     "call": "table_select",
+     "args": {
+      "table": "short_links"
+     },
+     "expect": {
+      "error": "insufficient_privilege"
+     },
+     "as_role": "authenticated"
+    },
+    {
+     "session": "s1",
+     "call": "table_insert",
+     "args": {
+      "table": "short_links"
+     },
+     "expect": {
+      "error": "insufficient_privilege"
+     },
+     "as_role": "authenticated"
+    },
+    {
+     "session": "s1",
+     "call": "table_select",
+     "args": {
+      "table": "short_link_config"
+     },
+     "expect": {
+      "error": "insufficient_privilege"
+     },
+     "as_role": "authenticated"
+    },
+    {
+     "session": "s1",
+     "call": "table_insert",
+     "args": {
+      "table": "short_link_config"
+     },
+     "expect": {
+      "error": "insufficient_privilege"
+     },
+     "as_role": "authenticated"
+    },
+    {
+     "session": "s1",
+     "call": "table_select",
+     "args": {
+      "table": "short_link_budget"
+     },
+     "expect": {
+      "error": "insufficient_privilege"
+     },
+     "as_role": "authenticated"
+    },
+    {
+     "session": "s1",
+     "call": "table_insert",
+     "args": {
+      "table": "short_link_budget"
+     },
+     "expect": {
+      "error": "insufficient_privilege"
+     },
+     "as_role": "authenticated"
+    },
+    {
+     "session": "s1",
+     "call": "table_select",
+     "args": {
+      "table": "short_link_scale_kills"
+     },
+     "expect": {
+      "error": "insufficient_privilege"
+     },
+     "as_role": "authenticated"
+    },
+    {
+     "session": "s1",
+     "call": "table_insert",
+     "args": {
+      "table": "short_link_scale_kills"
+     },
+     "expect": {
+      "error": "insufficient_privilege"
+     },
+     "as_role": "authenticated"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_takedown",
+     "args": {
+      "id": "k000000000000001"
+     },
+     "expect": {
+      "error": "insufficient_privilege"
+     },
+     "as_role": "service_role"
+    },
+    {
+     "session": "s1",
+     "call": "table_select",
+     "args": {
+      "table": "short_links"
+     },
+     "expect": {
+      "error": "insufficient_privilege"
+     },
+     "as_role": "service_role"
+    },
+    {
+     "session": "s1",
+     "call": "table_insert",
+     "args": {
+      "table": "short_links"
+     },
+     "expect": {
+      "error": "insufficient_privilege"
+     },
+     "as_role": "service_role"
+    },
+    {
+     "session": "s1",
+     "call": "table_select",
+     "args": {
+      "table": "short_link_config"
+     },
+     "expect": {
+      "error": "insufficient_privilege"
+     },
+     "as_role": "service_role"
+    },
+    {
+     "session": "s1",
+     "call": "table_insert",
+     "args": {
+      "table": "short_link_config"
+     },
+     "expect": {
+      "error": "insufficient_privilege"
+     },
+     "as_role": "service_role"
+    },
+    {
+     "session": "s1",
+     "call": "table_select",
+     "args": {
+      "table": "short_link_budget"
+     },
+     "expect": {
+      "error": "insufficient_privilege"
+     },
+     "as_role": "service_role"
+    },
+    {
+     "session": "s1",
+     "call": "table_insert",
+     "args": {
+      "table": "short_link_budget"
+     },
+     "expect": {
+      "error": "insufficient_privilege"
+     },
+     "as_role": "service_role"
+    },
+    {
+     "session": "s1",
+     "call": "table_select",
+     "args": {
+      "table": "short_link_scale_kills"
+     },
+     "expect": {
+      "error": "insufficient_privilege"
+     },
+     "as_role": "service_role"
+    },
+    {
+     "session": "s1",
+     "call": "table_insert",
+     "args": {
+      "table": "short_link_scale_kills"
+     },
+     "expect": {
+      "error": "insufficient_privilege"
+     },
+     "as_role": "service_role"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_put",
+     "args": {
+      "p_id": "k000000000000001",
+      "p_payload": "pay1",
+      "p_secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "p_ip_key": "ip:t1"
+     },
+     "expect": {
+      "state": "created"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_delete",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_deleted_at": null
+     },
+     "expect": {
+      "state": "deleted",
+      "n": 0
+     },
+     "as": "U"
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "live",
+      "payload": "pay1",
+      "owner": null,
+      "scale": null,
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07"
+     }
+    ],
+    "short_link_scale_kills": []
+   }
+  },
+  {
+   "id": "SQL-PROBE-closed",
+   "sql_case": "SQL-PROBE",
+   "note": "IR-ABUSE: with issue_open false a probe carrying an absent item answers limit and writes no row; an item whose row exists needs no reservation and is adopted.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     }
+    ],
+    "config": {
+     "issue_open": false
+    },
+    "short_links": [
+     {
+      "id": "k000000000000002",
+      "payload": "pay1",
+      "secret_hash": "2a715d41dcdb022a10213109f5550e457b348b2b72d11b9c39eee6dcc7868179",
+      "owner": null,
+      "scale": null,
+      "state": "live"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": null,
+      "p_proposed": null,
+      "p_items": [
+       {
+        "id": "k000000000000001",
+        "secret": "S1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+       }
+      ]
+     },
+     "expect": {
+      "state": "limit"
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": null,
+      "p_proposed": null,
+      "p_items": [
+       {
+        "id": "k000000000000002",
+        "secret": "S2bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+       }
+      ]
+     },
+     "expect": {
+      "state": "ok",
+      "adopted": [
+       "k000000000000002"
+      ],
+      "reserved": []
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": null,
+      "p_proposed": null,
+      "p_items": [
+       {
+        "id": "k000000000000001",
+        "secret": "S1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+       },
+       {
+        "id": "k000000000000003",
+        "secret": "S3ccccccccccccccccccccccccccccccccccccccccc"
+       }
+      ]
+     },
+     "expect": {
+      "state": "limit"
+     },
+     "as": "U"
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000002",
+      "state": "live",
+      "payload": "pay1",
+      "owner": "U",
+      "scale": "R",
+      "secret_hash": "2a715d41dcdb022a10213109f5550e457b348b2b72d11b9c39eee6dcc7868179"
+     }
+    ],
+    "short_link_scale_kills": [],
+    "short_link_budget": [],
+    "short_link_config": [
+     {
+      "issue_open": false,
+      "daily_cap": 20000,
+      "cap_hit_on": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "SQL-PROBE-global-counter",
+   "sql_case": "SQL-PROBE",
+   "note": "IR-ABUSE / 6.1 Numbers: probe reservations count in the global daily counter. With daily_cap 1 the probe reservation fills the cap, the next device create answers closed and sets cap_hit_on, and a second probe with an absent item answers limit.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     }
+    ],
+    "config": {
+     "daily_cap": 1
+    }
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": null,
+      "p_proposed": null,
+      "p_items": [
+       {
+        "id": "k000000000000001",
+        "secret": "S1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+       }
+      ]
+     },
+     "expect": {
+      "state": "ok",
+      "adopted": [],
+      "reserved": [
+       "k000000000000001"
+      ]
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_put",
+     "args": {
+      "p_id": "k000000000000004",
+      "p_payload": "pay1",
+      "p_secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "p_ip_key": "ip:t1"
+     },
+     "expect": {
+      "state": "closed"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_status",
+     "args": {},
+     "expect": {
+      "issue_open": true,
+      "cap_hit_on": "$today"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": null,
+      "p_proposed": null,
+      "p_items": [
+       {
+        "id": "k000000000000002",
+        "secret": "S2bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+       }
+      ]
+     },
+     "expect": {
+      "state": "limit"
+     },
+     "as": "U"
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "tombstone",
+      "payload": null,
+      "owner": null,
+      "scale": null,
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07"
+     }
+    ],
+    "short_link_scale_kills": [],
+    "short_link_budget": [
+     {
+      "day": "today",
+      "key": "global",
+      "kind": "create",
+      "n": 1
+     },
+     {
+      "day": "today",
+      "key": "u:11111111-1111-4111-8111-111111111111",
+      "kind": "create",
+      "n": 1
+     }
+    ],
+    "short_link_config": [
+     {
+      "issue_open": true,
+      "daily_cap": 1,
+      "cap_hit_on": "$today"
+     }
+    ]
+   }
+  },
+  {
+   "id": "SQL-PROBE-budget-all-or-nothing",
+   "sql_case": "SQL-PROBE",
+   "note": "7: over the per-account create budget the probe answers limit and writes nothing. With 499 of 500 used, a probe of two absent items writes neither; a probe of one absent item reserves it and fills the budget.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     }
+    ],
+    "budget": [
+     {
+      "day": "today",
+      "key": "u:11111111-1111-4111-8111-111111111111",
+      "kind": "create",
+      "n": 499
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": null,
+      "p_proposed": null,
+      "p_items": [
+       {
+        "id": "k000000000000001",
+        "secret": "S1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+       },
+       {
+        "id": "k000000000000002",
+        "secret": "S2bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+       }
+      ]
+     },
+     "expect": {
+      "state": "limit"
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": null,
+      "p_proposed": null,
+      "p_items": [
+       {
+        "id": "k000000000000001",
+        "secret": "S1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+       }
+      ]
+     },
+     "expect": {
+      "state": "ok",
+      "adopted": [],
+      "reserved": [
+       "k000000000000001"
+      ]
+     },
+     "as": "U"
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "tombstone",
+      "payload": null,
+      "owner": null,
+      "scale": null,
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07"
+     }
+    ],
+    "short_link_scale_kills": [],
+    "short_link_budget": [
+     {
+      "day": "today",
+      "key": "global",
+      "kind": "create",
+      "n": 1
+     },
+     {
+      "day": "today",
+      "key": "u:11111111-1111-4111-8111-111111111111",
+      "kind": "create",
+      "n": 500
+     }
+    ]
+   }
+  },
+  {
+   "id": "SQL-GUARD-tombstone-before-hash",
+   "sql_case": "SQL-GUARD",
+   "note": "Order (plan silent, T's choice): a tombstone answers deleted before the hash is compared, for put and for delete, so a wrong secret on a tombstone is deleted (the client drops the record on 403 or 410 alike). A live row with a wrong secret stays forbidden on both.",
+   "setup": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "payload": null,
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "owner": null,
+      "scale": null,
+      "state": "tombstone"
+     },
+     {
+      "id": "k000000000000002",
+      "payload": "pay1",
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "owner": null,
+      "scale": null,
+      "state": "live"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_put",
+     "args": {
+      "p_id": "k000000000000001",
+      "p_payload": "pay1",
+      "p_secret_hash": "2a715d41dcdb022a10213109f5550e457b348b2b72d11b9c39eee6dcc7868179",
+      "p_ip_key": "ip:t1"
+     },
+     "expect": {
+      "state": "deleted"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_delete",
+     "args": {
+      "p_id": "k000000000000001",
+      "p_secret_hash": "2a715d41dcdb022a10213109f5550e457b348b2b72d11b9c39eee6dcc7868179",
+      "p_ip_key": "ip:t1"
+     },
+     "expect": {
+      "state": "deleted"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_put",
+     "args": {
+      "p_id": "k000000000000001",
+      "p_payload": "pay1",
+      "p_secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "p_ip_key": "ip:t1"
+     },
+     "expect": {
+      "state": "deleted"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_put",
+     "args": {
+      "p_id": "k000000000000002",
+      "p_payload": "pay1",
+      "p_secret_hash": "2a715d41dcdb022a10213109f5550e457b348b2b72d11b9c39eee6dcc7868179",
+      "p_ip_key": "ip:t1"
+     },
+     "expect": {
+      "state": "forbidden"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_delete",
+     "args": {
+      "p_id": "k000000000000002",
+      "p_secret_hash": "2a715d41dcdb022a10213109f5550e457b348b2b72d11b9c39eee6dcc7868179",
+      "p_ip_key": "ip:t1"
+     },
+     "expect": {
+      "state": "forbidden"
+     }
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "tombstone",
+      "payload": null,
+      "owner": null,
+      "scale": null,
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07"
+     },
+     {
+      "id": "k000000000000002",
+      "state": "live",
+      "payload": "pay1",
+      "owner": null,
+      "scale": null,
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07"
+     }
+    ],
+    "short_link_scale_kills": []
+   }
+  }
+ ]
+}

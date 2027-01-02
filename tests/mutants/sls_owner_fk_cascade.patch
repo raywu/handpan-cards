@@ -1,0 +1,16 @@
+# kills: test_owner_foreign_keys_and_checks
+# suite: python3 -m unittest tests.test_short_links_schema_lint.ShortLinksSchemaLintTest.test_owner_foreign_keys_and_checks
+# fault: short_links.owner_id is on delete cascade.
+# Lane S (short links, TRI-127).
+diff --git a/tools/sync/short-links.sql b/tools/sync/short-links.sql
+--- a/tools/sync/short-links.sql
++++ b/tools/sync/short-links.sql
+@@ -7,7 +7,7 @@ create table if not exists public.short_links (
+   id          text primary key check (id ~ '^[0-9a-hjkmnp-tv-z]{16}$'),
+   payload     text check (payload is null or (char_length(payload) <= 4096 and payload ~ '^[0-9A-Za-z%()*+,./;_~-]+$')),
+   secret_hash text check (secret_hash is null or secret_hash ~ '^[0-9a-f]{64}$'),
+-  owner_id    uuid references auth.users on delete set null,
++  owner_id    uuid references auth.users on delete cascade,
+   scale_id    uuid,
+   attached_at timestamptz,
+   created_at  timestamptz not null default now(),

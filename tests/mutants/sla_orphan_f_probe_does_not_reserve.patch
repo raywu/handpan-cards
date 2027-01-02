@@ -1,0 +1,17 @@
+# kills: SL-ORPHAN (f): a create for the twin still in flight when the probe is answered is reserved, gets 410 and its record is removed
+# suite: node --test --test-name-pattern SL-ORPHAN.{2}f tests/short_links_app.test.js
+# Mutation: ORPHAN (f) probe does not reserve
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22586,7 +22586,7 @@ async function slProbes(scope) {
+       const res = await slAccountFetch("rpc/short_link_scale_put", { p_scale: r.rid, p_payload: null, p_proposed: null, p_items: items.map(x => ({ id: x.id, secret: x.secret })) }, sc.access);
+       const reply = res.ok && res.json ? res.json : null;
+       if (!reply || reply.state === "limit") continue;
+-      const dead = new Set([...(reply.killed || []), ...(reply.reserved || [])]);
++      const dead = new Set([...(reply.killed || [])]);
+       for (const x of items) slSetState(x, dead.has(x.id) ? "gone" : "delete-only");
+     } finally { shortProbing.delete(r.tie); }
+   }
+

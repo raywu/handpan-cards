@@ -1,0 +1,17 @@
+# kills: SL-ORPHAN (d): with the records 31 days old the r record and the link records are kept and probed
+# suite: node --test --test-name-pattern SL-ORPHAN.{2}d tests/short_links_app.test.js
+# Mutation: ORPHAN (d) probe skips r records older than 30 days
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22576,7 +22576,7 @@ async function slAccountDeletes(scope) {
+ async function slProbes(scope) {
+   const sc = scope.sidecar;
+   for (const [, r] of slOfKind("removed")) {
+-    if (r.userId !== sc.userId || shortProbing.has(r.tie)) continue;
++    if (r.userId !== sc.userId || shortProbing.has(r.tie) || Date.now() - r.at > 30 * 864e5) continue;
+     if (slAll().some(([, x]) => x.tie === r.tie && x.kind === "deleted")) continue;
+     if (savedState && savedState.entries.some(e => e.instanceId === r.tie)) continue;
+     const items = slLinks(r.tie).map(([, x]) => x).filter(x => x.state === "active").slice(0, SL.adopt);
+

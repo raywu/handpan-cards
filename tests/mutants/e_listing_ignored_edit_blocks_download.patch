@@ -3,8 +3,8 @@
 diff --git a/index.html b/index.html
 --- a/index.html
 +++ b/index.html
-@@ -14838,7 +14838,7 @@ const listingRoutePending = () => {
-   }
+@@ -14995,7 +14995,7 @@ const listingRoutePending = () => {
+   if (hash.startsWith(SHORT_PREFIX)) return pendingShortResolve?.hash === hash;
    if (hash.startsWith(DECK_ROUTE)) return routedDeckId() !== null && hash !== routeFor(selectedDeck());
    // Only raw fragments that can take over Practice may retire the download.
 -  return !pendingPop && (hash === ADD_ROUTE || hash === EXPORT_ROUTE ||

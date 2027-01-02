@@ -1,0 +1,16 @@
+# kills: SL-PATH-BASE and SL-ADOPT: a device link is adopted by the first account put once base holds the remote id
+# suite: node --test --test-name-pattern SL-PATH-BASE.and tests/short_links_app.test.js
+# Mutation: SL-PATH-BASE choose account path by first===false only
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22210,7 +22210,7 @@ function slPath(tie) {
+   const scope = SYNC_CFG ? syncScope() : null;
+   if (scope) {
+     const rid = HPE.sync.remoteOf(scope.sidecar, tie);
+-    if (Object.prototype.hasOwnProperty.call(scope.sidecar.base || {}, rid)) return syncUsableAccess(scope.sidecar) ? { kind: "account", scope, rid } : { kind: "wait", rid };
++    if (true) return syncUsableAccess(scope.sidecar) ? { kind: "account", scope, rid } : { kind: "wait", rid };
+     return { kind: "device", scope };
+   }
+   return { kind: "device", scope: null };

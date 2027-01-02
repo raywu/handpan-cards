@@ -1,0 +1,15 @@
+# kills: test_account_functions_raise_without_a_user_and_take_the_scale_lock_first
+# suite: python3 -m unittest tests.test_short_links_schema_lint.ShortLinksSchemaLintTest.test_account_functions_raise_without_a_user_and_take_the_scale_lock_first
+# fault: short_link_scale_delete drops the scale lock.
+# Lane S (short links, TRI-127).
+diff --git a/tools/sync/short-links.sql b/tools/sync/short-links.sql
+--- a/tools/sync/short-links.sql
++++ b/tools/sync/short-links.sql
+@@ -375,7 +375,6 @@ declare
+   v_n   integer;
+ begin
+   if v_uid is null then raise exception 'not authenticated'; end if;
+-  perform pg_advisory_xact_lock(hashtextextended(auth.uid()::text || ':' || p_scale::text, 0));
+   select * into v_sav from public.saved_scales where user_id = v_uid and scale_id = p_scale;
+   if found then
+     if not v_sav.deleted then return jsonb_build_object('state', 'live'); end if;

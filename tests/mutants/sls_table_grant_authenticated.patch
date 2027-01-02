@@ -1,0 +1,16 @@
+# kills: test_no_api_role_holds_a_table_privilege
+# suite: python3 -m unittest tests.test_short_links_schema_lint.ShortLinksSchemaLintTest.test_no_api_role_holds_a_table_privilege
+# fault: authenticated gets select on the kill evidence.
+# Lane S (short links, TRI-127).
+diff --git a/tools/sync/short-links.sql b/tools/sync/short-links.sql
+--- a/tools/sync/short-links.sql
++++ b/tools/sync/short-links.sql
+@@ -54,6 +54,8 @@ revoke all on table public.short_link_config      from public, anon, authenticat
+ revoke all on table public.short_link_budget      from public, anon, authenticated, service_role;
+ revoke all on table public.short_link_scale_kills from public, anon, authenticated, service_role;
+ 
++grant select on table public.short_link_scale_kills to authenticated;
++
+ -- Service functions (Worker only, service_role). Budgets: per-IP 200 creates a day, one global
+ -- counter (short_link_config.daily_cap) for device creates, reservations and account creates.
+ 

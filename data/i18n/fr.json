@@ -332,7 +332,7 @@
   "sync.signOutRetry": "Impossible de vous déconnecter. Réessayez.",
   "sync.signedOutDone": "Déconnecté. Vos gammes restent sur cet appareil.",
   "sync.delete": "Supprimer le compte",
-  "sync.deleteArmed": "Supprime définitivement votre compte et les gammes qui y sont enregistrées. Les copies sur cet appareil restent.",
+  "sync.deleteArmed": "Supprime définitivement votre compte et les gammes qui y sont enregistrées. Les copies sur cet appareil et les liens courts restent.",
   "sync.deleteConfirm": "Confirmer la suppression du compte",
   "sync.err.badEmail": "Saisissez une adresse e-mail valide.",
   "sync.err.badCode": "Ce code n'est pas correct. Vérifiez-le et réessayez.",
@@ -384,7 +384,7 @@
   "about.chart": "{name} handpan chords",
   "about.all_charts": "All scale chord charts",
   "about.privacy_heading": "Privacy",
-  "about.privacy": "Your scales stay in this browser on this device. Nothing is published, and no one else can see them. To use a scale on another device or send it to a friend, tap the link icon at the top of the screen and share the link. Opening it adds the scale to that browser, and it stays there. The site counts anonymous visits and feature use with Google Analytics, without cookies in the EEA, the UK and Switzerland. Signing in is optional. If you sign in, we store your email address and your saved scales with Supabase (our database provider) so they can return on your other devices or after your browser clears its storage. The sign-in code is sent by Resend. We never send your email or your scales to Google Analytics. Signing out keeps your scales on this device. Delete account removes your email and all your synced scales from our servers.",
+  "about.privacy": "Vos gammes enregistrées restent dans ce navigateur, sur cet appareil. Quand l’appli affiche une gamme que vous avez créée ou ouverte depuis un lien, elle envoie la dernière disposition de cette gamme (ses notes, leur placement, ses couleurs et son nom) à notre base de données chez Supabase pour créer un lien court. Le lien court garde la même adresse quand vous modifiez la gamme : toute personne qui l’a voit donc toujours votre dernière version. Supprimer une gamme enregistrée avec Supprimer supprime aussi son lien court, sur tous les appareils où vous êtes connecté. Certains liens courts ne peuvent plus être modifiés ni supprimés et continuent d’afficher leur dernière disposition : ceux des gammes que l’appli n’a pas pu enregistrer, ceux des gammes d’origine que vous avez réinitialisées, ceux créés sans être connecté dans un navigateur dont les données ont été effacées depuis et, plus rarement, ceux d’une gamme que vous supprimez quand l’espace de stockage de ce navigateur est plein, si la page se ferme avant l’envoi de la suppression. Un lien court créé sur un appareil qui s’est déconnecté, ou connecté à un autre compte, avant de synchroniser une gamme que vous aviez supprimée sur un autre appareil reste en place jusqu’à ce que cet appareil se reconnecte à votre compte. Si vous supprimez une gamme et vous déconnectez avant que cet appareil ne se synchronise, la suppression n’arrive pas jusqu’à votre compte : en vous reconnectant ici, la gamme revient et son lien court reste. Si la suppression a été synchronisée mais que son lien court n’a pas pu être supprimé avant votre déconnexion, il est supprimé à votre prochaine connexion ici. Pour limiter les abus, nous gardons jusqu’à deux jours un code quotidien brouillé de votre adresse réseau. Pour utiliser une gamme sur un autre appareil ou l’envoyer à un ami, touchez l’icône de lien en haut de l’écran et partagez le lien. En l’ouvrant, la gamme est ajoutée à ce navigateur et elle y reste. Le site compte les visites anonymes et l’usage des fonctions avec Google Analytics, sans cookies dans l’EEE, au Royaume-Uni et en Suisse. La connexion est facultative. Si vous vous connectez, nous stockons votre adresse e-mail et vos gammes enregistrées chez Supabase (notre hébergeur de base de données) pour qu’elles reviennent sur vos autres appareils ou après l’effacement des données de votre navigateur. Le code de connexion est envoyé par Resend. Nous n’envoyons jamais votre e-mail, vos gammes ni vos liens courts à Google Analytics. Se déconnecter laisse vos gammes sur cet appareil. Supprimer le compte efface votre e-mail et toutes vos gammes synchronisées de nos serveurs. Cela ne supprime pas les liens courts, qui continuent de s’ouvrir pour toute personne qui les a ; pour les supprimer, supprimez d’abord ces gammes.",
   "about.contact": "Contact",
   "about.back": "← RETOUR",
   "about.back.aria": "Retour à l’écran d’entraînement",
@@ -521,5 +521,10 @@
   "note_dots.country_unchanged": "Vos choix enregistrés n’ont pas changé.",
   "note_dots.country_verified": "Votre adresse e-mail est vérifiée.",
   "note_dots.country_reselect": "Ce pays n’a pas pu être enregistré. Choisissez un autre pays dans la liste.",
-  "note_dots.country_update": "Rechargez cette page pour modifier vos choix sur la liste d’attente."
+  "note_dots.country_update": "Rechargez cette page pour modifier vos choix sur la liste d’attente.",
+  "short.opening": "Ouverture de la gamme partagée…",
+  "short.not_found": "Ce lien court n’existe pas.",
+  "short.deleted": "Ce lien a été supprimé.",
+  "short.unavailable": "Impossible d’ouvrir ce lien court pour le moment. Vérifiez votre connexion et rechargez la page.",
+  "short.full": "Les liens courts sont en pause sur cet appareil. Les liens longs fonctionnent toujours."
 }

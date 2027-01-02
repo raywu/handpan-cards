@@ -1,0 +1,16 @@
+# kills: test_no_api_role_holds_a_table_privilege
+# suite: python3 -m unittest tests.test_short_links_schema_lint.ShortLinksSchemaLintTest.test_no_api_role_holds_a_table_privilege
+# fault: A table keeps its default API grants (its revoke is gone).
+# Lane S (short links, TRI-127).
+diff --git a/tools/sync/short-links.sql b/tools/sync/short-links.sql
+--- a/tools/sync/short-links.sql
++++ b/tools/sync/short-links.sql
+@@ -51,7 +51,7 @@ alter table public.short_link_scale_kills enable row level security;
+ 
+ revoke all on table public.short_links            from public, anon, authenticated, service_role;
+ revoke all on table public.short_link_config      from public, anon, authenticated, service_role;
+-revoke all on table public.short_link_budget      from public, anon, authenticated, service_role;
++
+ revoke all on table public.short_link_scale_kills from public, anon, authenticated, service_role;
+ 
+ -- Service functions (Worker only, service_role). Budgets: per-IP 200 creates a day, one global

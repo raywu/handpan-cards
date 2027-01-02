@@ -1,0 +1,15 @@
+# kills: SL-ONE-PUT: a second settle of an unchanged code sends nothing; a reload sends one put
+# suite: node --test --test-name-pattern SL-ONE-PUT tests/short_links_app.test.js
+# Mutation: SL-ONE-PUT put on every settle
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22311,7 +22311,6 @@ async function shortLinkRun() {
+   if (slBlocked(tie)) return;
+   const marks = shortMarks.get(tie) || {};
+   const have = tie === null ? shortNullConfirmed.get(code) : shortConfirmed.get(tie);
+-  if (have && (tie === null || (have.code === code && have.uid === slUid())) && !marks.stale) return;
+   const key = tie === null ? "null:" + code : tie;
+   if (shortInflight.has(key)) { shortInflight.get(key).again = true; return; }
+   const flight = { again: false };

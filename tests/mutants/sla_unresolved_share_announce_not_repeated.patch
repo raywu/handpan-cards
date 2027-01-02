@@ -1,0 +1,15 @@
+# kills: SL-UNRESOLVED-SHARE: after a 503 at boot Share is disabled with short.unavailable, the message returns after another one, a click shares nothing, a chip tap re-enables Share
+# suite: node --test --test-name-pattern SL-UNRESOLVED-SHARE tests/short_links_app.test.js
+# Mutation: the unavailable message is not shown again after another message replaced it
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22698,7 +22698,6 @@ function syncRoute() {
+   if (unresolvedShort !== null && unresolvedShort === location.hash && unresolvedGeneration === navigationGeneration) {
+     shareCopy.disabled = true;
+     shareCopy.title = t("short.unavailable");
+-    if (announce.textContent !== t("short.unavailable")) say(t("short.unavailable"), "err");
+     observeLinkRoute();
+     return;
+   }
