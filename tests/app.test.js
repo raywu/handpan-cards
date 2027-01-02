@@ -6642,7 +6642,7 @@ describe("discoverability", () => {
     }
     assert.strictEqual((text.match(/\(D Celtic\)/g) || []).length, 2, "the D Celtic name is not on exactly both D Amara decks");
     assert.ok(!/Celtic Minor/.test(text), "the Celtic Minor sentence is still in the about section");
-    assert.ok(/<h3>Privacy<\/h3>\s*<p>[^<]*Your scales stay in this browser on this device\./.test(aboutHtml()), "the privacy sentence is missing");
+    assert.ok(/<h3>Privacy<\/h3>\s*<p>[^<]*Your saved scales are kept in this browser on this device\./.test(aboutHtml()), "the privacy sentence is missing");
     assert.ok(/Google Analytics/.test(text), "the privacy sentence is missing");
     assert.ok(/without cookies in the EEA, the UK and Switzerland/.test(text), "the privacy sentence does not name the EEA");
     const steps = (/<ol[^>]*>([\s\S]*?)<\/ol>/.exec(aboutHtml()) || [])[1] || "";
@@ -8454,7 +8454,7 @@ describe("about overlay", () => {
     }
     assert.ok(!/Celtic Minor/.test(text));
     assert.ok(/D Amara 10 \(D Celtic\): 29 chord cards/.test(text) && /D Amara 9 \(D Celtic\): 27 chord cards/.test(text));
-    assert.ok(/<h3>Privacy<\/h3>\s*<p>[^<]*Your scales stay in this browser on this device\./.test(inner));
+    assert.ok(/<h3>Privacy<\/h3>\s*<p>[^<]*Your saved scales are kept in this browser on this device\./.test(inner));
     assert.ok(/without cookies in the EEA, the UK and Switzerland/.test(text));
     const app = boot();
     assert.strictEqual(app.els.about.hidden, true, "About is open at boot");
