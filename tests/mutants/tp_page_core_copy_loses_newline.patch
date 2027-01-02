@@ -1,0 +1,16 @@
+# kills: the engine core region equals src/engine/core.js byte for byte
+# suite: node --test --test-name-pattern engine.core.region.equals tests/tutor_page.test.js
+# The core region's trailing newline is stripped.
+diff --git a/tutor.html b/tutor.html
+--- a/tutor.html
++++ b/tutor.html
+@@ -1468,8 +1468,7 @@ var HPE = (typeof HPE !== "undefined") ? HPE : {};
+     isDing: isDing,
+     fieldsOf: fieldsOf
+   };
+-})(HPE);
+-</script>
++})(HPE);</script>
+ <!-- tutor:engine-core end -->
+ <!-- tutor:data begin - generated from data/decks.json by tools/build_tutor_page.py; edit the source, not this copy -->
+ <script>

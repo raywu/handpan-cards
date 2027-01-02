@@ -1,0 +1,14 @@
+# kills: every response sets x-tutor, no-store, nosniff and noindex and none sets Access-Control-*
+# suite: node --test --test-name-pattern every.+response.+sets.+x.+tutor.+no.+store.+nosniff.+and.+noindex.+and.+none.+sets.+Access.+Control tests/tutor_function.test.js
+# Every response allows any origin.
+diff --git a/functions/api/tutor/[[path]].js b/functions/api/tutor/[[path]].js
+--- a/functions/api/tutor/[[path]].js
++++ b/functions/api/tutor/[[path]].js
+@@ -34,6 +34,7 @@ const BASE_HEADERS = {
+   "cache-control": "no-store",
+   "x-content-type-options": "nosniff",
+   "x-robots-tag": "noindex",
++  "access-control-allow-origin": "*",
+ };
+ const reply = (status, body, extra) =>
+   new Response(body === undefined ? null : JSON.stringify(body), {

@@ -1,0 +1,14 @@
+# kills: TUTOR-PAGE: extra query parameters show 'Lesson unavailable' only after a valid owner check
+# suite: node --test --test-name-pattern extra.query.parameters.show tests/e2e.test.js
+# The invalid-link screen shows before the owner check.
+diff --git a/tutor.html b/tutor.html
+--- a/tutor.html
++++ b/tutor.html
+@@ -2116,6 +2116,7 @@ TUTOR.sse = (function () {
+     if (probing) return;
+     probing = true;
+     try {
++      if (location.search.length > 1) { showInvalid(); return; }
+       var session = readSession();
+       if (!session) { gates.signin(); return; }
+       var res;

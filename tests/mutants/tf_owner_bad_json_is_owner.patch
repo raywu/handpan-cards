@@ -1,0 +1,15 @@
+# kills: a 200 from Supabase that is not JSON returns 503 signin and the model is not called
+# suite: node --test --test-name-pattern a.+200.+from.+Supabase.+that.+is.+not.+JSON.+returns.+503 tests/tutor_function.test.js
+# An unreadable Supabase body is treated as the owner instead of a 503.
+diff --git a/functions/api/tutor/[[path]].js b/functions/api/tutor/[[path]].js
+--- a/functions/api/tutor/[[path]].js
++++ b/functions/api/tutor/[[path]].js
+@@ -71,7 +71,7 @@ async function ownerGate(request, env) {
+   try {
+     user = await res.json();
+   } catch (error) {
+-    return reply(503, { error: "signin" });
++    return null;
+   }
+   return user && user.id === env.TUTOR_OWNER_ID ? null : reply(403);
+ }

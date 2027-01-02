@@ -1,0 +1,15 @@
+# kills: a window that is one assistant question and the learner's answer is sent whole
+# suite: node --test --test-name-pattern a.+window.+that.+is.+one.+assistant.+question.+and.+the.+learner.+s.+answer.+is.+sent.+whole tests/tutor_function.test.js
+# The message holding the pending question can be trimmed away.
+diff --git a/functions/api/tutor/[[path]].js b/functions/api/tutor/[[path]].js
+--- a/functions/api/tutor/[[path]].js
++++ b/functions/api/tutor/[[path]].js
+@@ -111,7 +111,7 @@ function validBody(body) {
+ function trim(system, list) {
+   let start = 0;
+   const total = () => estimate({ content: system }) + list.slice(start).reduce((n, m) => n + estimate(m), 0);
+-  const protectedFrom = Math.max(0, list.length - 2);
++  const protectedFrom = Math.max(0, list.length - 1);
+   while (start < protectedFrom && (total() > MAX_INPUT_ESTIMATE || list[start].role !== "user")) start++;
+   return list.slice(start);
+ }

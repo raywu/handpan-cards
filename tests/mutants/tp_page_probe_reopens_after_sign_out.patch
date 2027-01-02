@@ -1,0 +1,15 @@
+# kills: TUTOR-PAGE: a sign-out during an in-flight owner check that then opens the chat returns to sign-in
+# suite: node --test --test-name-pattern sign-out.during.an.in-flight.owner.check.that.then.opens tests/e2e.test.js
+# The re-probe queued during an owner check only restarts a gate screen, so a sign-out leaves the chat open.
+diff --git a/tutor.html b/tutor.html
+--- a/tutor.html
++++ b/tutor.html
+@@ -2143,7 +2143,7 @@ TUTOR.sse = (function () {
+       gates.network();
+     } finally {
+       probing = false;
+-      if (reprobe) { reprobe = false; recheck(); }
++      if (reprobe) { reprobe = false; again(); }
+     }
+   }
+ 

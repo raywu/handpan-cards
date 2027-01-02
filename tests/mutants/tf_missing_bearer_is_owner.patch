@@ -1,0 +1,15 @@
+# kills: no bearer returns 401 and Supabase is never asked
+# suite: node --test --test-name-pattern no.+bearer.+returns.+401.+and.+Supabase.+is.+never.+asked tests/tutor_function.test.js
+# A request with no bearer passes the owner check.
+diff --git a/functions/api/tutor/[[path]].js b/functions/api/tutor/[[path]].js
+--- a/functions/api/tutor/[[path]].js
++++ b/functions/api/tutor/[[path]].js
+@@ -56,7 +56,7 @@ function bearerOf(request) {
+ // Returns a Response to send, or null when the caller is the owner.
+ async function ownerGate(request, env) {
+   const token = bearerOf(request);
+-  if (!token) return reply(401);
++  if (!token) return null;
+   let res;
+   try {
+     res = await fetch(env.TUTOR_SUPABASE_URL + "/auth/v1/user", {

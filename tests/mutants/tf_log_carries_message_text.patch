@@ -1,0 +1,15 @@
+# kills: one log line per turn holds no message text, token or user id
+# suite: node --test --test-name-pattern one.+log.+line.+per.+turn.+holds.+no.+message.+text.+token.+or.+user.+id tests/tutor_function.test.js
+# The log line holds the learner's message.
+diff --git a/functions/api/tutor/[[path]].js b/functions/api/tutor/[[path]].js
+--- a/functions/api/tutor/[[path]].js
++++ b/functions/api/tutor/[[path]].js
+@@ -159,7 +159,7 @@ async function onTurn(request, env) {
+   } catch (error) {
+     status = isAllowanceError(error) ? 429 : 502;
+   }
+-  console.log(JSON.stringify({ status, model, inputEstimate, ms: Date.now() - started }));
++  console.log(JSON.stringify({ status, model, inputEstimate, ms: Date.now() - started, text: body.messages }));
+   if (status === 429) return reply(429, { error: "allowance" });
+   if (status === 502) return reply(502, { error: "model" });
+   return new Response(result, { status: 200, headers: { ...BASE_HEADERS, "content-type": "text/event-stream" } });

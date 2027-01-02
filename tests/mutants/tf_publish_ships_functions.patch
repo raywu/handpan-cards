@@ -1,0 +1,13 @@
+# kills: test_tutor_page_and_routes_ship_only_on_the_dev_branch
+# suite: python3 -m unittest -k test_tutor_page_and_routes_ship_only_on_the_dev_branch tests.test_site_files
+# The functions folder is copied into the published output.
+diff --git a/tools/publish.sh b/tools/publish.sh
+--- a/tools/publish.sh
++++ b/tools/publish.sh
+@@ -204,5 +204,6 @@ if [ "${CF_PAGES_BRANCH:-}" = "claude/rc-upgrade" ] && [ -f buy-me-a-coffee-opti
+ fi
+ if [ "${CF_PAGES_BRANCH:-}" = "dev" ] && [ -f tutor.html ] && [ -f _routes.json ]; then
+   cp tutor.html "$out/tutor.html"
++  cp -R functions "$out/functions"
+   cp _routes.json "$out/_routes.json"
+ fi

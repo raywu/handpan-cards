@@ -1,0 +1,15 @@
+# kills: when enabled a wrong method is 405 with allow, OPTIONS included, and an unknown path is 404
+# suite: node --test --test-name-pattern when.+enabled.+a.+wrong.+method.+is.+405.+with.+allow.+OPTIONS.+included.+and.+an.+unknown.+path.+is.+404 tests/tutor_function.test.js
+# An unknown path under /api/tutor is answered with 405.
+diff --git a/functions/api/tutor/[[path]].js b/functions/api/tutor/[[path]].js
+--- a/functions/api/tutor/[[path]].js
++++ b/functions/api/tutor/[[path]].js
+@@ -172,7 +172,7 @@ export async function onRequest({ request, env }) {
+     env.TUTOR_SUPABASE_URL && env.TUTOR_SUPABASE_KEY;
+   if (!live) return reply(404);
+   const route = ROUTES[new URL(request.url).pathname];
+-  if (!route) return reply(404);
++  if (!route) return reply(405);
+   if (request.method !== route[0]) return reply(405, undefined, { allow: route[0] });
+   return route[1](request, env);
+ }

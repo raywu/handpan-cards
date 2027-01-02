@@ -1,0 +1,15 @@
+# kills: TUTOR-PAGE: Resume shows the newest passed reply's question and its chord topic, never a failed reply's
+# suite: node --test --test-name-pattern Resume.shows.the.newest.passed tests/e2e.test.js
+# A failed reply is stored, so Resume offers its question.
+diff --git a/tutor.html b/tutor.html
+--- a/tutor.html
++++ b/tutor.html
+@@ -2281,7 +2281,7 @@ TUTOR.sse = (function () {
+     }
+     var verdict = TUTOR.check.check(out.text, TUTOR_KURD.fields, pendingNumber(), out.hitLength);
+     recordStats(function (s) { s.unchecked += verdict.unchecked; });
+-    if (!verdict.ok) { fail(verdict.kind, value); return; }
++    if (!verdict.ok) { stored.push({ role: "user", content: value }, { role: "assistant", content: out.text }); save(); fail(verdict.kind, value); return; }
+     commit(value, out.text);
+     paintStats();
+   }

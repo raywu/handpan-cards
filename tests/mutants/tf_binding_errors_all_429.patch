@@ -1,0 +1,15 @@
+# kills: any other binding error returns 502 model and the turn stays debited
+# suite: node --test --test-name-pattern any.+other.+binding.+error.+returns.+502.+model.+and.+the.+turn.+stays.+debited tests/tutor_function.test.js
+# Every binding error is read as the allowance.
+diff --git a/functions/api/tutor/[[path]].js b/functions/api/tutor/[[path]].js
+--- a/functions/api/tutor/[[path]].js
++++ b/functions/api/tutor/[[path]].js
+@@ -157,7 +157,7 @@ async function onTurn(request, env) {
+     });
+     if (!result || typeof result.getReader !== "function") status = 502;
+   } catch (error) {
+-    status = isAllowanceError(error) ? 429 : 502;
++    status = 429;
+   }
+   console.log(JSON.stringify({ status, model, inputEstimate, ms: Date.now() - started }));
+   if (status === 429) return reply(429, { error: "allowance" });

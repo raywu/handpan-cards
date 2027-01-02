@@ -1,0 +1,15 @@
+# kills: the 101st turn of a UTC day returns 429 without the model; the next date starts again
+# suite: node --test --test-name-pattern the.+101st.+turn.+of.+a.+UTC.+day.+returns.+429.+without.+the.+model.+the.+next.+date.+starts.+again tests/tutor_function.test.js
+# The debit keys the cap by hour instead of by UTC day.
+diff --git a/functions/api/tutor/[[path]].js b/functions/api/tutor/[[path]].js
+--- a/functions/api/tutor/[[path]].js
++++ b/functions/api/tutor/[[path]].js
+@@ -139,7 +139,7 @@ async function onTurn(request, env) {
+   const now = new Date();
+   let debit;
+   try {
+-    debit = await env.TUTOR_DB.prepare(DEBIT).bind(now.toISOString().slice(0, 10), CAP).first();
++    debit = await env.TUTOR_DB.prepare(DEBIT).bind(now.toISOString().slice(0, 13), CAP).first();
+   } catch (error) {
+     return reply(503, { error: "store" });
+   }

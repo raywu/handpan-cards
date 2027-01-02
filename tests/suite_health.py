@@ -51,7 +51,7 @@ FLOORS = {
     "tests/test_pdf_parity.py": 16,
     "tests/test_icons.py": 19,
     "tests/test_scale_pages.py": 159,
-    "tests/test_site_files.py": 41,
+    "tests/test_site_files.py": 42,
     "tests/test_ci_scope.py": 36,
     "tests/test_web_fonts.py": 10,
     "tests/test_zh_scale_pages.py": 39,
@@ -60,7 +60,7 @@ FLOORS = {
     # node
     "tests/app.test.js": 851,
     "tests/gen_share_images.test.js": 29,  # static lead thumbnails and interrupted generation
-    "tests/e2e.test.js": 470,
+    "tests/e2e.test.js": 496,
     "tests/e2e_sync.test.js": 51,
     "tests/harness.test.js": 67,
     # pre-seeded for the scale-engine lanes; each lane raises its own row only.
@@ -94,6 +94,8 @@ FLOORS = {
     "tests/sync.test.js": 211,
     "tests/e2e_note_dots_waitlist.test.js": 18,
     "tests/e2e_note_dots_composed.test.js": 1,
+    "tests/tutor_page.test.js": 33,
+    "tests/tutor_function.test.js": 39,
     "tests/note-dots-waitlist.test.js": 30,
     "tests/sync_opaque_probe.test.js": 7,
     "tests/sync_v6_v7.test.js": 9,

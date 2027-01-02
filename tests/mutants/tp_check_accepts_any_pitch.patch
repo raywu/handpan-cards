@@ -1,0 +1,15 @@
+# kills: check: a playable pitch passes and one above the top note fails
+# suite: node --test --test-name-pattern playable.pitch.passes tests/tutor_page.test.js
+# The pitch rule never fails, so D5 above the top note passes.
+diff --git a/src/tutor/check.js b/src/tutor/check.js
+--- a/src/tutor/check.js
++++ b/src/tutor/check.js
+@@ -106,7 +106,7 @@ TUTOR.check = (function () {
+       row.list.forEach(function (t) {
+         if (chordForm(row.clause, t)) { unchecked++; return; }
+         if (labelled[t.key]) return;
+-        if (t.kind === "pitch" ? midis.indexOf(t.midi) < 0 : classes.indexOf(t.pc) < 0) failed = true;
++        if (t.kind === "pitch" ? false : classes.indexOf(t.pc) < 0) failed = true;
+       });
+       var bare = row.clause.match(BARE_RE);
+       if (bare) unchecked += bare.length;

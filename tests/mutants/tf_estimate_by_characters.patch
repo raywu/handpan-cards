@@ -1,0 +1,15 @@
+# kills: a 600-character CJK message is estimated by its UTF-8 bytes and old messages are trimmed
+# suite: node --test --test-name-pattern a.+600.+character.+CJK.+message.+is.+estimated.+by.+its.+UTF.+8.+bytes.+and.+old.+messages.+are.+trimmed tests/tutor_function.test.js
+# Tokens are estimated from characters, not UTF-8 bytes.
+diff --git a/functions/api/tutor/[[path]].js b/functions/api/tutor/[[path]].js
+--- a/functions/api/tutor/[[path]].js
++++ b/functions/api/tutor/[[path]].js
+@@ -27,7 +27,7 @@ const systemPrompt = (pending) =>
+ 
+ const encoder = new TextEncoder();
+ const bytes = (text) => encoder.encode(text).length;
+-const estimate = (message) => bytes(message.content) + 8;
++const estimate = (message) => Math.ceil(message.content.length / 3) + 8;
+ 
+ const BASE_HEADERS = {
+   "x-tutor": "1",

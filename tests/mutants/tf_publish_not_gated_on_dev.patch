@@ -1,0 +1,15 @@
+# kills: test_tutor_page_and_routes_ship_only_on_the_dev_branch
+# suite: python3 -m unittest -k test_tutor_page_and_routes_ship_only_on_the_dev_branch tests.test_site_files
+# The Tutor files ship on every branch that is not main.
+diff --git a/tools/publish.sh b/tools/publish.sh
+--- a/tools/publish.sh
++++ b/tools/publish.sh
+@@ -202,7 +202,7 @@ fi
+ if [ "${CF_PAGES_BRANCH:-}" = "claude/rc-upgrade" ] && [ -f buy-me-a-coffee-options.html ]; then
+   cp buy-me-a-coffee-options.html "$out/buy-me-a-coffee-options.html"
+ fi
+-if [ "${CF_PAGES_BRANCH:-}" = "dev" ] && [ -f tutor.html ] && [ -f _routes.json ]; then
++if [ "${CF_PAGES_BRANCH:-}" != "main" ] && [ -f tutor.html ] && [ -f _routes.json ]; then
+   cp tutor.html "$out/tutor.html"
+   cp _routes.json "$out/_routes.json"
+ fi
