@@ -1,4 +1,5 @@
-# kills: SLW-PUT-REFUSALS a put on a tombstone answers 410
+# kills: SLW-PUT-REFUSALS: another secret 403 FORBIDDEN; an adopted row 403 ADOPTED; a tombstone 410; id taken 409
+# Previously: SLW-PUT-REFUSALS a put on a tombstone answers 410
 # suite: node --test --test-name-pattern ^SLW-PUT-REFUSALS tests/short_links_worker.test.js
 # fault: A put on a tombstone answers 200 deleted.
 # Lane S (short links, TRI-127).

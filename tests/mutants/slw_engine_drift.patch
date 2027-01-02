@@ -1,4 +1,5 @@
-# kills: SLW-DRIFT the engine copy follows src/engine
+# kills: SLW-DRIFT: engine.gen.js is the generated concatenation of src/engine
+# Previously: SLW-DRIFT the engine copy follows src/engine
 # suite: node --test --test-name-pattern ^SLW-DRIFT tests/short_links_worker.test.js
 # fault: One byte of src/engine/share.js changes without regenerating the Worker copy.
 # Lane S (short links, TRI-127).

@@ -1,4 +1,5 @@
-# kills: SLW-ROUTES the id grammar excludes i, l, o, u
+# kills: SLW-ROUTES: exactly four routes answer; every other path is a 404 with the frozen headers
+# Previously: SLW-ROUTES the id grammar excludes i, l, o, u
 # suite: node --test --test-name-pattern ^SLW-ROUTES tests/short_links_worker.test.js
 # fault: The id grammar accepts uppercase letters.
 # Lane S (short links, TRI-127).

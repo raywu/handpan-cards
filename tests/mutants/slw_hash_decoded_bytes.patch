@@ -1,4 +1,5 @@
-# kills: SLW-HASH the secret is hashed as its 43 ASCII bytes
+# kills: SLW-HASH: the Worker hashes the 43 ASCII bytes of the secret; the vector digest is frozen
+# Previously: SLW-HASH the secret is hashed as its 43 ASCII bytes
 # suite: node --test --test-name-pattern ^SLW-HASH tests/short_links_worker.test.js
 # fault: The Worker hashes the decoded 32 bytes of the secret.
 # Lane S (short links, TRI-127).

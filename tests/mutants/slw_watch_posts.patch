@@ -1,4 +1,5 @@
-# kills: SLW-WATCH the watch is read-only
+# kills: SLW-WATCH: the daily watch is read-only, gated by SHORT_LINKS_LIVE, and fails on a cap hit or a closed issue
+# Previously: SLW-WATCH the watch is read-only
 # suite: node --test --test-name-pattern ^SLW-WATCH tests/short_links_worker.test.js
 # fault: The watch workflow sends a POST.
 # Lane S (short links, TRI-127).

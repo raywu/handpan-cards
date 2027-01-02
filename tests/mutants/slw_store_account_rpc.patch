@@ -1,4 +1,5 @@
-# kills: SLW-STORE-ADAPTER the adapter never calls an account RPC
+# kills: SLW-STORE-ADAPTER: only the four service RPCs, with the service key, and never the raw secret
+# Previously: SLW-STORE-ADAPTER the adapter never calls an account RPC
 # suite: node --test --test-name-pattern ^SLW-STORE-ADAPTER tests/short_links_worker.test.js
 # fault: The store adapter gains a scale_put call.
 # Lane S (short links, TRI-127).

@@ -1,4 +1,5 @@
-# kills: SLW-CORS a write needs the env origin
+# kills: SLW-CORS: writes need the env's app origin; preflight answers exact origin; others 403
+# Previously: SLW-CORS a write needs the env origin
 # suite: node --test --test-name-pattern ^SLW-CORS tests/short_links_worker.test.js
 # fault: A PUT or POST from any origin reaches the store.
 # Lane S (short links, TRI-127).

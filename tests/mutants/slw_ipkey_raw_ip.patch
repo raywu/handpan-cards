@@ -1,4 +1,5 @@
-# kills: SLW-IPKEY the store gets a keyed hash, never the address
+# kills: SLW-IPKEY: the store receives ip: plus a keyed hash of the IP and the UTC date, never the address
+# Previously: SLW-IPKEY the store gets a keyed hash, never the address
 # suite: node --test --test-name-pattern ^SLW-IPKEY tests/short_links_worker.test.js
 # fault: The store receives the raw client address.
 # Lane S (short links, TRI-127).

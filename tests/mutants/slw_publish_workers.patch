@@ -1,4 +1,5 @@
-# kills: SL-PUBLISH workers/ is never published
+# kills: SL-PUBLISH: the published allowlist carries nothing from workers/
+# Previously: SL-PUBLISH workers/ is never published
 # suite: node --test --test-name-pattern ^SL-PUBLISH tests/short_links_worker.test.js
 # fault: tools/publish.sh copies workers/ into the site.
 # Lane S (short links, TRI-127).

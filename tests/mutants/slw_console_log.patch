@@ -1,4 +1,5 @@
-# kills: SLW-NO-CONSOLE the Worker never calls console
+# kills: SLW-NO-CONSOLE: the Worker source never calls console
+# Previously: SLW-NO-CONSOLE the Worker never calls console
 # suite: node --test --test-name-pattern ^SLW-NO-CONSOLE tests/short_links_worker.test.js
 # fault: A console.log lands in the handler.
 # Lane S (short links, TRI-127).

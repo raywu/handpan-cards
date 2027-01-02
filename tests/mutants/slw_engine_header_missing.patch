@@ -1,4 +1,5 @@
-# kills: SLW-HEADERS every response carries X-HPT-Engine
+# kills: SLW-HEADERS: every response carries the four frozen headers, X-HPT-Engine included
+# Previously: SLW-HEADERS every response carries X-HPT-Engine
 # suite: node --test --test-name-pattern ^SLW-HEADERS tests/short_links_worker.test.js
 # fault: The X-HPT-Engine header is dropped.
 # Lane S (short links, TRI-127).
