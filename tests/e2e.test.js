@@ -19015,8 +19015,11 @@ with fitz.open(sys.argv[1]) as classic, fitz.open(sys.argv[2]) as colorful:
     await withTutorPage({ cfg: { me: { status: 200, body: tutorMe, delay: 600 } } }, async (ctx) => {
       await ctx.seed({ "hpfc.sync.v1": tutorSession(3600000) });
       await ctx.load();
-      await b.eval(`localStorage.removeItem("hpfc.sync.v1");
-        window.dispatchEvent(new StorageEvent("storage", { key: "hpfc.sync.v1" })); return true;`);
+      const beforeSignOut = await b.eval(`const view = { composer: !document.getElementById("composer").hidden, signin: !document.getElementById("gate").hidden && document.getElementById("gate-title").textContent === "Sign in on Practice first" };
+        localStorage.removeItem("hpfc.sync.v1");
+        window.dispatchEvent(new StorageEvent("storage", { key: "hpfc.sync.v1" })); return view;`);
+      assert.equal(beforeSignOut.composer, false, "the owner check is still in flight when the storage event fires");
+      assert.equal(beforeSignOut.signin, false, "the sign-in screen is not shown yet when the storage event fires");
       await b.waitFor('!document.getElementById("gate").hidden && document.getElementById("gate-title").textContent === "Sign in on Practice first"', { label: "the sign-in screen after the probe settles" });
       assert.equal((await tutorView()).gate, "Sign in on Practice first");
       assert.equal((await tutorView()).composer, false);
