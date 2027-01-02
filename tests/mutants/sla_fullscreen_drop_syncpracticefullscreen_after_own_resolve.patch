@@ -1,0 +1,14 @@
+# kills: the test(s) selected by the suite line below: FULLSCREEN drop syncPracticeFullscreen after own resolve
+# suite: node --test --test-name-pattern SL-FULLSCREEN tests/short_links_app.test.js
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22458,7 +22458,6 @@ async function slResolveHash() {
+       shortMarks.set(own, { ...(shortMarks.get(own) || {}), stale: true });
+     }
+     syncRoute();
+-    syncPracticeFullscreen();
+     return;
+   }
+   if (SHARE_PREFIX + again.value === currentShareRoute(deck())) { slClearOpening(); syncRoute(); return; }

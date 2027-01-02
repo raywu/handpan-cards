@@ -1,0 +1,23 @@
+# kills: the test(s) selected by the suite line below: SL-BUILTIN drop isBuiltIn guard
+# suite: node --test --test-name-pattern SL-BUILTIN tests/short_links_app.test.js
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22295,7 +22295,6 @@ function shortLinkSchedule() {
+   if (!slApi() || navigator.onLine === false) return;
+   let d;
+   try { d = deck(); } catch (e) { return; }
+-  if (isBuiltIn(d.id)) return;
+   clearTimeout(shortTimer);
+   const gen = ++shortScheduleGen;
+   shortTimer = setTimeout(() => { if (gen === shortScheduleGen) shortLinkRun().catch(() => {}); }, SL.settle);
+@@ -22303,7 +22302,7 @@ function shortLinkSchedule() {
+ async function shortLinkRun() {
+   if (!slApi() || navigator.onLine === false) return;
+   const d = deck();
+-  if (isBuiltIn(d.id) || pageOpen) return;
++  if (pageOpen) return;
+   const res = shareCode(d);
+   if (!res.ok) return;
+   const code = res.value, tie = slTie();

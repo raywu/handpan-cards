@@ -1,0 +1,14 @@
+# kills: the test(s) selected by the suite line below: BOOT-ISSUE trigger only on a replaceState write
+# suite: node --test --test-name-pattern SL-BOOT-ISSUE tests/short_links_app.test.js
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22708,7 +22708,6 @@ function syncRoute() {
+   }
+   lastAcknowledgedRouteHash = location.hash;
+   shortBarCode = route.startsWith(SHORT_PREFIX) ? shareCode(deck()).value : null;
+-  shortLinkSchedule();
+   observeLinkRoute();
+   const refused = route === "";
+   shareCopy.disabled = refused;

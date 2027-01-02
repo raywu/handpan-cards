@@ -1,0 +1,15 @@
+# kills: the test(s) selected by the suite line below: COMPAT resolver started for any hash
+# suite: node --test --test-name-pattern SL-COMPAT tests/short_links_app.test.js
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -24428,7 +24428,7 @@ function finishSavedBoot() {
+       route:location.hash, selection:savedClone(selection), generation:navigationGeneration };
+   };
+   if(savedMode==="protected" && location.hash.indexOf(SHARE_PREFIX)===0){pendingRecoveryShare=location.hash.slice(SHARE_PREFIX.length);finish();return;}
+-  if(SL_HASH_RE.test(location.hash)){
++  if(true){
+     slResolveHash();
+     return finish();
+   }

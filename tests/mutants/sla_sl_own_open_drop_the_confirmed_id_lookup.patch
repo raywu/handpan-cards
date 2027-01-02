@@ -1,0 +1,14 @@
+# kills: the test(s) selected by the suite line below: SL-OWN-OPEN drop the confirmed-id lookup
+# suite: node --test --test-name-pattern SL-OWN-OPEN|SL-RELOAD-OWN tests/short_links_app.test.js
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22417,6 +22417,7 @@ function slResolveCurrent(token) {
+ function slClearOpening() { if (announce.textContent === t("short.opening")) say("", ""); }
+ function slResolveStop(token) { if (pendingShortResolve === token) pendingShortResolve = null; slClearOpening(); }
+ function slOwnTie(id) {
++  return null;
+   for (const [, r] of slOfKind("confirmed")) if (r.id === id && savedState && savedState.entries.some(e => e.instanceId === r.tie)) return r.tie;
+   return null;
+ }

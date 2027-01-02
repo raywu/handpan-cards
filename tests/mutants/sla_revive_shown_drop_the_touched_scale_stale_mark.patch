@@ -1,0 +1,15 @@
+# kills: the test(s) selected by the suite line below: REVIVE-SHOWN drop the touched-scale stale mark
+# suite: node --test --test-name-pattern SL-REVIVE-SHOWN tests/short_links_app.test.js
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22596,7 +22596,7 @@ async function shortLinksAfterSyncWork() {
+   const sc = scope ? scope.sidecar : null;
+   if (sc && savedState) {
+     for (const e of savedState.entries) {
+-      if (shortTouched.has(HPE.sync.remoteOf(sc, e.instanceId))) shortMarks.set(e.instanceId, { ...(shortMarks.get(e.instanceId) || {}), stale: true });
++      if (false) shortMarks.set(e.instanceId, { ...(shortMarks.get(e.instanceId) || {}), stale: true });
+     }
+   }
+   const tie = slTie();

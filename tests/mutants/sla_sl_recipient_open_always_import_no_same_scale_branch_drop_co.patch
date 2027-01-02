@@ -1,0 +1,14 @@
+# kills: the test(s) selected by the suite line below: SL-RECIPIENT/OPEN always import (no same-scale branch): drop confirmed+same
+# suite: node --test --test-name-pattern SL-RELOAD-OWN tests/short_links_app.test.js
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22461,7 +22461,6 @@ async function slResolveHash() {
+     syncPracticeFullscreen();
+     return;
+   }
+-  if (SHARE_PREFIX + again.value === currentShareRoute(deck())) { slClearOpening(); syncRoute(); return; }
+   history.replaceState(history.state, "", location.pathname + location.search + SHARE_PREFIX + payload);
+   slClearOpening();
+   await routeFromHash();

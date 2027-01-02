@@ -1,0 +1,15 @@
+# kills: the test(s) selected by the suite line below: SL-DISK fallback to location.origin/api/l
+# suite: node --test --test-name-pattern SL-BUILTIN tests/short_links_app.test.js
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22127,7 +22127,7 @@ let pendingShortResolve = null, shortResolveGeneration = 0, unresolvedShort = nu
+ let shortHook = null, shortProbing = new Set(), shortSending = new Set();
+ try { if (navigator.locks && typeof navigator.locks.request === "function") navigator.locks.request("hpfc.tab." + shortTabId, () => new Promise(() => {})).catch(() => {}); } catch (e) {}
+ 
+-const slApi = () => Object.prototype.hasOwnProperty.call(SHORT_LINK_ORIGINS, location.origin) ? SHORT_LINK_ORIGINS[location.origin] : null;
++const slApi = () => Object.prototype.hasOwnProperty.call(SHORT_LINK_ORIGINS, location.origin) ? SHORT_LINK_ORIGINS[location.origin] : location.origin + "/api/l";
+ function slTie() { return selection.kind === "saved" ? selection.id : null; }
+ let slUidRaw = undefined, slUidValue = null;
+ function slUid() {

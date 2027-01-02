@@ -1,0 +1,24 @@
+# kills: the test(s) selected by the suite line below: SL-OFFLINE drop onLine check
+# suite: node --test --test-name-pattern SL-OFFLINE tests/short_links_app.test.js
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22292,7 +22292,7 @@ function slConfirm(tie, code, id, uid) {
+ }
+ // ---- the scheduler (6.3 step 1, IR-TRIGGER) ----
+ function shortLinkSchedule() {
+-  if (!slApi() || navigator.onLine === false) return;
++  if (!slApi()) return;
+   let d;
+   try { d = deck(); } catch (e) { return; }
+   if (isBuiltIn(d.id)) return;
+@@ -22301,7 +22301,7 @@ function shortLinkSchedule() {
+   shortTimer = setTimeout(() => { if (gen === shortScheduleGen) shortLinkRun().catch(() => {}); }, SL.settle);
+ }
+ async function shortLinkRun() {
+-  if (!slApi() || navigator.onLine === false) return;
++  if (!slApi()) return;
+   const d = deck();
+   if (isBuiltIn(d.id) || pageOpen) return;
+   const res = shareCode(d);

@@ -1,0 +1,15 @@
+# kills: the test(s) selected by the suite line below: SL-QUOTA budget the delete-path writes
+# suite: node --test --test-name-pattern SL-QUOTA..delete-path. tests/short_links_app.test.js
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22485,7 +22485,7 @@ function shortLinksDeleteFor(tie, userId, rid) {
+   shortDeletedTies.add(tie);
+   shortConfirmed.delete(tie); shortMarks.delete(tie);
+   const dKey = slKey("d", tie);
+-  slSet(dKey, { kind: "deleted", tie, at: Date.now() });
++  if (slMakeRoom()) slSet(dKey, { kind: "deleted", tie, at: Date.now() });
+   for (const [key, rec] of slLinks(tie)) if (rec.state === "active" || rec.state === "delete-only") slSet(key, { ...rec, state: "deleting" });
+   const sc = SYNC_CFG ? syncLoad() : null;
+   const pairs = new Set();

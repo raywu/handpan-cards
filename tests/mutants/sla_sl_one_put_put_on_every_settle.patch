@@ -1,0 +1,14 @@
+# kills: the test(s) selected by the suite line below: SL-ONE-PUT put on every settle
+# suite: node --test --test-name-pattern SL-ONE-PUT tests/short_links_app.test.js
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22311,7 +22311,6 @@ async function shortLinkRun() {
+   if (slBlocked(tie)) return;
+   const marks = shortMarks.get(tie) || {};
+   const have = tie === null ? shortNullConfirmed.get(code) : shortConfirmed.get(tie);
+-  if (have && (tie === null || (have.code === code && have.uid === slUid())) && !marks.stale) return;
+   const key = tie === null ? "null:" + code : tie;
+   if (shortInflight.has(key)) { shortInflight.get(key).again = true; return; }
+   const flight = { again: false };

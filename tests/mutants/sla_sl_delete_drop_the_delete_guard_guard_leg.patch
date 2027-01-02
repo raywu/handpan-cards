@@ -1,0 +1,14 @@
+# kills: the test(s) selected by the suite line below: SL-DELETE drop the delete guard (guard leg)
+# suite: node --test --test-name-pattern SL-DELETE..guard tests/short_links_app.test.js
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22217,6 +22217,7 @@ function slPath(tie) {
+ }
+ // ---- the delete guard (6.3 step 2) ----
+ function slBlocked(tie) {
++  return false;
+   if (tie === null) return false;
+   if (shortPendingDeletes.has(tie) || shortDeletedTies.has(tie)) return true;
+   if (!savedState || !savedState.entries.some(e => e.instanceId === tie)) return true;

@@ -1,0 +1,15 @@
+# kills: the test(s) selected by the suite line below: SL-SHAREGUARD drop sharePending deferral
+# suite: node --test --test-name-pattern SL-SHAREGUARD tests/short_links_app.test.js
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22399,7 +22399,7 @@ async function slSendAccount(tie, code, path) {
+   }
+ }
+ // ---- IR-DEFER: a swap waits while something compares the bar with a route ----
+-function slBusy() { return sharePending || !shareUrl.hasAttribute("hidden") || practiceFullscreen || !!history.state?.practiceFullscreen || embedPending; }
++function slBusy() { return !shareUrl.hasAttribute("hidden") || practiceFullscreen || !!history.state?.practiceFullscreen || embedPending; }
+ function slDeferRoute(route) {
+   const cur = location.hash;
+   if (route === cur) return false;

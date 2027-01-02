@@ -1,0 +1,15 @@
+# kills: the test(s) selected by the suite line below: SL-RESOLVE-ERR keep #l= on 410
+# suite: node --test --test-name-pattern SL-RESOLVE-ERR..410 tests/short_links_app.test.js
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22430,7 +22430,7 @@ async function slResolveHash() {
+   else if (!api || navigator.onLine === false) res = { status: 0, ok: false, json: null };
+   else res = await slFetch(api + "/" + id, { method: "GET" }, SL.resolveTimeout);
+   if (!slResolveCurrent(token)) { if (pendingShortResolve === token) pendingShortResolve = null; slClearOpening(); return; }
+-  if (res.status === 404 || res.status === 410) {
++  if (res.status === 404) {
+     slResolveStop(token);
+     say(t(res.status === 404 ? "short.not_found" : "short.deleted"), "warn");
+     syncRoute();

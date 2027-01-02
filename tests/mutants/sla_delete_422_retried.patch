@@ -1,0 +1,15 @@
+# kills: the test(s) selected by the suite line below: DELETE 422 retried
+# suite: node --test --test-name-pattern SL-DELETE.{2}422 tests/short_links_app.test.js
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22504,7 +22504,7 @@ async function slSendDeleting() {
+     shortSending.add(key);
+     slFetch(api + "/" + rec.id + "/delete", slJson({ secret: rec.secret }), SL.putTimeout).then(res => {
+       shortSending.delete(key);
+-      if (res.status === 200 || res.status === 403 || res.status === 422) slDel(key);
++      if (res.status === 200 || res.status === 403) slDel(key);
+     });
+   }
+ }

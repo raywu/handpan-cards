@@ -1,0 +1,15 @@
+# kills: the test(s) selected by the suite line below: ACCT-DELETE send rev instead of deleted_at
+# suite: node --test --test-name-pattern SL-ACCT-DELETE:.one.RPC tests/short_links_app.test.js
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22568,7 +22568,7 @@ async function slAccountDeletes(scope) {
+     if (mapped) { slDel(key); continue; }
+     const p = slGet(slKey("p", s.userId, s.rid));
+     if (!p || Object.prototype.hasOwnProperty.call(sc.base || {}, s.rid) || !syncUsableAccess(sc)) continue;
+-    const res = await slAccountFetch("rpc/short_link_scale_delete", { p_scale: s.rid, p_deleted_at: p.deletedAt }, sc.access);
++    const res = await slAccountFetch("rpc/short_link_scale_delete", { p_scale: s.rid, p_deleted_at: p.rev }, sc.access);
+     const state = res.ok && res.json ? res.json.state : null;
+     if (state === "deleted" || state === "live" || state === "moved") slDel(key);
+   }

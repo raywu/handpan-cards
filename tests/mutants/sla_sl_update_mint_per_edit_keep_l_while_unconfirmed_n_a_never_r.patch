@@ -1,0 +1,15 @@
+# kills: the test(s) selected by the suite line below: SL-UPDATE mint per edit (keep #l= while unconfirmed n/a): never reuse record
+# suite: node --test --test-name-pattern SL-UPDATE tests/short_links_app.test.js
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22342,7 +22342,7 @@ function slMint(tie, code) {
+ }
+ function slActiveRecords(tie, code) {
+   if (tie === null) { const e = shortNullSecrets.get(code); return e ? [{ id: e.id, secret: e.secret, tie: null, memory: true, state: "active" }] : []; }
+-  return slLinks(tie).map(([, r]) => r).filter(r => r.state === "active").sort((a, b) => a.at - b.at);
++  return [];
+ }
+ function slSetState(rec, state) {
+   if (rec.tie === null) { if (state === "gone") for (const [c, e] of shortNullSecrets) if (e.id === rec.id) shortNullSecrets.delete(c); return; }

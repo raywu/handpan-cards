@@ -1,0 +1,15 @@
+# kills: the test(s) selected by the suite line below: SL-SWAP settle 400->2500 ms
+# suite: node --test --test-name-pattern SL-SWAP tests/e2e_short_links.test.js
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22112,7 +22112,7 @@ const SL_PREFIX = "hpfc.short-links.v1:";
+ const SL_ID_RE = /^[0-9a-hjkmnp-tv-z]{16}$/;
+ const SL_HASH_RE = /^#l=[0-9a-hjkmnp-tv-z]{16}$/;
+ const SL_ALPHABET = "0123456789abcdefghjkmnpqrstvwxyz";
+-const SL = {settle: 400, putTimeout: 4000, attempts: 3, backoff: [500, 1000], resolveTimeout: 8000, adopt: 20, maxRecords: 1000, maxBytes: 262144, confirmedPerTie: 8, flush: 2000};
++const SL = {settle: 2500, putTimeout: 4000, attempts: 3, backoff: [500, 1000], resolveTimeout: 8000, adopt: 20, maxRecords: 1000, maxBytes: 262144, confirmedPerTie: 8, flush: 2000};
+ const shortConfirmed = new Map();      // tie -> {id, code, uid}: confirmed this page load
+ const shortNullConfirmed = new Map();  // code -> {id, secret}: scales with no tie (one link per layout, memory only)
+ const shortMarks = new Map();          // tie -> {stale, retry}

@@ -1,0 +1,16 @@
+# kills: the test(s) selected by the suite line below: W2 main's order: reply dropped at !syncStill before any p write
+# suite: node --test --test-name-pattern SL-ACCT-DELETE..p. tests/short_links_app.test.js
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -23408,8 +23408,8 @@ async function syncPush(scope = syncScope()) {
+     for (const batch of plan.batches) {
+       if (!syncStill(scope) || syncHalted(scope)) return false;
+       const r = await syncFetch("/rest/v1/rpc/push_scales", { method: "POST", token, body: { rows: batch } });
+-      if (r.ok && Array.isArray(r.json)) shortLinksNotePush(scope, batch, r.json);
+       if (!syncStill(scope)) return false;
++      if (r.ok && Array.isArray(r.json)) shortLinksNotePush(scope, batch, r.json);
+       if (!r.ok || !Array.isArray(r.json)) { reached = false; break; }
+       results.push(...r.json);
+     }

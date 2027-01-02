@@ -839,26 +839,32 @@ describe("short links: corpus, contract and boot", () => {
     assert.equal(hash(app), X);
   });
 
-  test("SL-NO-IMPLICIT-DELETE: a remote removal, Reset, a boot, sign-out and Delete account send no delete and no scale_delete", async () => {
+  test("SL-NO-IMPLICIT-DELETE: a remote removal, a boot, Delete account and sign-out send no delete and no scale_delete", async () => {
     const app = await signedIn();
     const tie = await generate(app);
-    await cycle(app); await settle(app); await cycle(app);
-    const before = [deletes(app).length, rpcs(app, "short_link_scale_delete").length];
+    await settle(app);
+    const X = hash(app).slice(3);
+    const quiet = async (label) => {
+      await cycle(app); await tick(30);
+      assert.equal(deletes(app).length, 0, label + ": no device delete");
+      assert.equal(rpcs(app, "short_link_scale_delete").length, 0, label + ": no scale_delete");
+      assert.ok(model(app).state.links.get(X).deleted_at === null, label + ": the link is live");
+    };
     app.run(`savedSnapshotListener({ source: "remote", previous: savedState, current: Object.assign({}, savedState, { entries: [] }) })`);
-    await tick(20);
-    assert.deepEqual([deletes(app).length, rpcs(app, "short_link_scale_delete").length], before, "a remote removal sends nothing");
+    await quiet("a remote removal");
     app.run(`syncDeleteAccount()`); await tick(5);
-    app.run(`syncDeleteAccount()`); await tick(30);
-    assert.deepEqual([deletes(app).length, rpcs(app, "short_link_scale_delete").length], before, "Delete account sends nothing");
+    app.run(`syncDeleteAccount()`); await quiet("Delete account");
     await app.getAsync(`syncSignOut()`);
     await tick(30);
     const again = await ready(start({ origin: app.origin, stub: app.stub }));
-    await settle(again, 2000);
-    assert.deepEqual([deletes(app).length, rpcs(app, "short_link_scale_delete").length], before, "sign-out sends nothing");
-    assert.deepEqual([deletes(again).length, rpcs(again, "short_link_scale_delete").length], before, "a boot sends nothing");
+    await settle(again, 2000); await tick(30);
+    assert.equal(deletes(again).length, 0, "a boot sends nothing");
+    assert.equal(rpcs(again, "short_link_scale_delete").length, 0);
+    assert.ok(model(again).state.links.get(X).deleted_at === null);
     assert.equal(plain(again.get("savedState.entries.length")), 1);
     assert.ok(tie);
   });
+
 });
 
 describe("short links: Delete crash, scope, generation and publication legs", () => {
@@ -913,13 +919,16 @@ describe("short links: Delete crash, scope, generation and publication legs", ()
     const one = await ready(start({ origin }));
     const tie = await generate(one);
     await settle(one);
+    const ghostId = "g7m2p9x4q8r3t6vw";
+    const ghostSecret = await rawPut(one.stub, ghostId, encodeSeed(KURD));
+    one.run(`localStorage.setItem("hpfc.short-links.v1:l:ghost:${ghostId}", JSON.stringify({ kind: "link", tie: "ghost", id: ${JSON.stringify(ghostId)}, secret: ${JSON.stringify(ghostSecret)}, at: Date.now(), state: "active" }))`);
     one.run(`localStorage.setItem("hpfc.short-links.v1:i:ghost:dead", JSON.stringify({ kind: "delete-intent", tie: "ghost", userId: null, rid: null, tabId: "dead", at: Date.now() }))`);
     one.run(`localStorage.setItem("hpfc.short-links.v1:i:${tie}:dead", JSON.stringify({ kind: "delete-intent", tie: ${JSON.stringify(tie)}, userId: null, rid: null, tabId: "dead", at: Date.now() }))`);
     const two = await ready(start({ origin, stub: one.stub }));
     await settle(two, 1500);
     assert.equal(deletes(two).length, 0, "neither a never-used id nor a live scale's intent deletes anything");
-    assert.equal(model(two).state.links.size, 1);
-    assert.ok(liveRows(two).length === 1);
+    assert.equal(model(two).state.links.size, 2);
+    assert.equal(liveRows(two).length, 2, "the never-used id's link is untouched");
   });
 
   test("SL-DELETE (422 leg): a 422 answer drops the record and is not retried", async () => {

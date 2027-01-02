@@ -1,0 +1,15 @@
+# kills: the test(s) selected by the suite line below: SL-TAKEOVER remove the record on ADOPTED
+# suite: node --test --test-name-pattern SL-TAKEOVER tests/short_links_app.test.js
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22375,7 +22375,7 @@ async function slSendDevice(tie, code, path) {
+         current = fresh; continue;
+       }
+       if (res.status === 410) { slSetState(current, "gone"); again = true; }
+-      else if (res.status === 403 && err === "ADOPTED") { slSetState(current, "delete-only"); again = true; }
++      else if (res.status === 403 && err === "ADOPTED") { slSetState(current, "gone"); again = true; }
+       else if (res.status === 403) slSetState(current, "gone");
+       break;
+     }

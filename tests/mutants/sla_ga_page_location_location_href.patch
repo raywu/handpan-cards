@@ -1,0 +1,15 @@
+# kills: the test(s) selected by the suite line below: GA page_location=location.href
+# suite: node --test --test-name-pattern SL-GA tests/app.test.js
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22088,7 +22088,7 @@ function loadAnalytics(widgetArrival) {
+   el.src = "https://www.googletagmanager.com/gtag/js?id=" + GA_MEASUREMENT_ID;
+   document.head.appendChild(el);
+   gtag("config", GA_MEASUREMENT_ID, {
+-    page_location: location.origin + location.pathname,
++    page_location: location.href,
+     ui_lang: uiLang(),
+     ...widgetGuideReferrer(),
+     ...widgetArrival,

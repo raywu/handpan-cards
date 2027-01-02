@@ -1,0 +1,15 @@
+# kills: the test(s) selected by the suite line below: DELETE boot-scope: unused id counted as gone
+# suite: node --test --test-name-pattern SL-DELETE.{2}boot-scope tests/short_links_app.test.js
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22634,7 +22634,7 @@ async function shortLinksBoot() {
+   try {
+     if (savedMode !== "durable" || !savedState) return;
+     const used = new Set(savedState.usedInstanceIds), live = new Set(savedState.entries.map(e => e.instanceId));
+-    const gone = tie => used.has(tie) && !live.has(tie);
++    const gone = tie => !live.has(tie);
+     for (const [, rec] of slOfKind("delete-intent")) if (gone(rec.tie)) shortLinksDeleteFor(rec.tie, rec.userId, rec.rid);
+     await slResolveIntents();
+     const sc = SYNC_CFG ? syncLoad() : null;

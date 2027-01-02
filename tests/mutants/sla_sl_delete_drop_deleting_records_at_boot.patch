@@ -1,0 +1,15 @@
+# kills: the test(s) selected by the suite line below: SL-DELETE drop deleting records at boot
+# suite: node --test --test-name-pattern SL-DELETE..offline.leg. tests/short_links_app.test.js
+# Lane A (TRI-127 short links client); receipt: fails on this mutant, passes on the fix.
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -22641,8 +22641,6 @@ async function shortLinksBoot() {
+     if (sc) for (const [key, r] of [...slOfKind("scale-delete"), ...slOfKind("tombstone")]) {
+       if (r.userId === sc.userId && savedState.entries.some(e => HPE.sync.remoteOf(sc, e.instanceId) === r.rid)) slDel(key);
+     }
+-    slSweep();
+-    await slSendDeleting();
+     const pinned = new Set(slAll().filter(([, r]) => r.kind === "deleted" || r.kind === "removed" || r.kind === "delete-intent").map(([, r]) => r.tie));
+     for (const [key, r] of slAll()) if ((r.kind === "link" || r.kind === "confirmed") && r.state !== "deleting" && gone(r.tie) && !pinned.has(r.tie)) slDel(key);
+     const scope = SYNC_CFG ? syncScope() : null;
