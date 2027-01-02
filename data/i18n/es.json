@@ -332,7 +332,7 @@
   "sync.signOutRetry": "No se pudo cerrar sesión. Inténtalo de nuevo.",
   "sync.signedOutDone": "Sesión cerrada. Tus escalas siguen en este dispositivo.",
   "sync.delete": "Eliminar cuenta",
-  "sync.deleteArmed": "Elimina para siempre tu cuenta y las escalas guardadas en ella. Las copias de este dispositivo se conservan.",
+  "sync.deleteArmed": "Elimina para siempre tu cuenta y las escalas guardadas en ella. Las copias de este dispositivo y los enlaces cortos se conservan.",
   "sync.deleteConfirm": "Confirmar eliminación de la cuenta",
   "sync.err.badEmail": "Introduce un correo electrónico válido.",
   "sync.err.badCode": "Ese código no es correcto. Revísalo e inténtalo de nuevo.",
@@ -384,7 +384,7 @@
   "about.chart": "{name} handpan chords",
   "about.all_charts": "All scale chord charts",
   "about.privacy_heading": "Privacy",
-  "about.privacy": "Your scales stay in this browser on this device. Nothing is published, and no one else can see them. To use a scale on another device or send it to a friend, tap the link icon at the top of the screen and share the link. Opening it adds the scale to that browser, and it stays there. The site counts anonymous visits and feature use with Google Analytics, without cookies in the EEA, the UK and Switzerland. Signing in is optional. If you sign in, we store your email address and your saved scales with Supabase (our database provider) so they can return on your other devices or after your browser clears its storage. The sign-in code is sent by Resend. We never send your email or your scales to Google Analytics. Signing out keeps your scales on this device. Delete account removes your email and all your synced scales from our servers.",
+  "about.privacy": "Tus escalas guardadas se quedan en este navegador de este dispositivo. Cuando la app muestra una escala que hiciste tú o que abriste desde un enlace, sube el último diseño de esa escala (sus notas, su distribución, sus colores y su nombre) a nuestra base de datos en Supabase para crear un enlace corto. El enlace corto mantiene la misma dirección cuando editas la escala, así que quien lo tenga ve siempre tu última versión. Si eliminas una escala guardada con Eliminar, también se elimina su enlace corto, en todos los dispositivos donde hayas iniciado sesión. Algunos enlaces cortos ya no se pueden cambiar ni eliminar y siguen mostrando su último diseño: los de escalas que la app no pudo guardar, los de escalas incluidas que restableciste, los creados sin sesión iniciada en un navegador cuyos datos se borraron después y, en raras ocasiones, los de una escala que eliminas cuando el almacenamiento de este navegador está lleno, si la página se cierra antes de que se envíe la eliminación. Un enlace corto creado en un dispositivo que cerró sesión, o que inició sesión en otra cuenta, antes de sincronizar una escala que eliminaste en otro dispositivo se queda hasta que ese dispositivo vuelva a iniciar sesión en tu cuenta. Si eliminas una escala y cierras sesión antes de que este dispositivo sincronice, la eliminación no llega a tu cuenta: al volver a iniciar sesión aquí, la escala regresa y su enlace corto se queda. Si la eliminación se sincronizó pero su enlace corto no se pudo eliminar antes de cerrar sesión, se elimina la próxima vez que inicies sesión aquí. Para limitar los abusos, guardamos hasta dos días un código diario codificado de tu dirección de red. Para usar una escala en otro dispositivo o enviársela a un amigo, toca el icono de enlace en la parte de arriba de la pantalla y comparte el enlace. Al abrirlo, la escala se añade a ese navegador y se queda ahí. El sitio cuenta las visitas anónimas y el uso de las funciones con Google Analytics, sin cookies en el EEE, el Reino Unido y Suiza. Iniciar sesión es opcional. Si inicias sesión, guardamos tu correo electrónico y tus escalas guardadas en Supabase (nuestro proveedor de base de datos) para que puedan volver en tus otros dispositivos o después de que el navegador borre su almacenamiento. El código de inicio de sesión lo envía Resend. Nunca enviamos tu correo, tus escalas ni tus enlaces cortos a Google Analytics. Al cerrar sesión, tus escalas se quedan en este dispositivo. Eliminar la cuenta borra tu correo y todas tus escalas sincronizadas de nuestros servidores. No elimina los enlaces cortos, que siguen abriéndose para quien los tenga; para eliminarlos, elimina primero esas escalas.",
   "about.contact": "Contact",
   "about.back": "← ATRÁS",
   "about.back.aria": "Volver a la pantalla de práctica",
@@ -521,5 +521,10 @@
   "note_dots.country_unchanged": "Tus opciones guardadas no han cambiado.",
   "note_dots.country_verified": "Tu correo electrónico está verificado.",
   "note_dots.country_reselect": "No se pudo guardar este país. Elige otro país de la lista.",
-  "note_dots.country_update": "Vuelve a cargar esta página para actualizar tus opciones de la lista de espera."
+  "note_dots.country_update": "Vuelve a cargar esta página para actualizar tus opciones de la lista de espera.",
+  "short.opening": "Abriendo la escala compartida…",
+  "short.not_found": "Este enlace corto no existe.",
+  "short.deleted": "Este enlace se eliminó.",
+  "short.unavailable": "No se pudo abrir este enlace corto ahora mismo. Revisa tu conexión y recarga.",
+  "short.full": "Los enlaces cortos están en pausa en este dispositivo. Los enlaces largos siguen funcionando."
 }

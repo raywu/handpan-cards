@@ -332,7 +332,7 @@
   "sync.signOutRetry": "Could not sign out. Try again.",
   "sync.signedOutDone": "Signed out. Your scales remain on this device.",
   "sync.delete": "Delete account",
-  "sync.deleteArmed": "Permanently deletes your account and the scales saved to it. Copies on this device stay.",
+  "sync.deleteArmed": "Permanently deletes your account and the scales saved to it. Copies on this device and short links stay.",
   "sync.deleteConfirm": "Confirm account deletion",
   "sync.err.badEmail": "Enter a valid email address.",
   "sync.err.badCode": "That code is not right. Check it and try again.",
@@ -384,7 +384,7 @@
   "about.chart": "{name} handpan chords",
   "about.all_charts": "All scale chord charts",
   "about.privacy_heading": "Privacy",
-  "about.privacy": "Your scales stay in this browser on this device. Nothing is published, and no one else can see them. To use a scale on another device or send it to a friend, tap the link icon at the top of the screen and share the link. Opening it adds the scale to that browser, and it stays there. The site counts anonymous visits and feature use with Google Analytics, without cookies in the EEA, the UK and Switzerland. Signing in is optional. If you sign in, we store your email address and your saved scales with Supabase (our database provider) so they can return on your other devices or after your browser clears its storage. The sign-in code is sent by Resend. We never send your email or your scales to Google Analytics. Signing out keeps your scales on this device. Delete account removes your email and all your synced scales from our servers.",
+  "about.privacy": "Your saved scales are kept in this browser on this device. When the app shows a scale you made or opened from a link, it uploads that scale's latest layout (its notes, placement, colors and name) to our database at Supabase to make a short link. The short link keeps the same address when you edit the scale, so anyone who has it sees your latest version. Deleting a saved scale with Delete deletes its short link, on every device you are signed in on. Some short links can no longer be changed or deleted and keep showing their last layout: those of scales the app could not save, those of seeded scales you reset, those made while signed out in a browser whose data was later cleared, and, rarely, those of a scale you delete while this browser's storage is full if the page closes before the delete is sent. A short link made on a device that signed out, or signed into another account, before it synced a scale you deleted on another device stays until that device signs in to your account again. If you delete a scale and sign out before this device syncs, the delete does not reach your account: signing in here again brings the scale back, and its short link stays. If the delete synced but its short link could not be deleted before you signed out, it is deleted when you next sign in here. To limit abuse we keep a scrambled daily code of your network address for up to two days. To use a scale on another device or send it to a friend, tap the link icon at the top of the screen and share the link. Opening it adds the scale to that browser, and it stays there. The site counts anonymous visits and feature use with Google Analytics, without cookies in the EEA, the UK and Switzerland. Signing in is optional. If you sign in, we store your email address and your saved scales with Supabase (our database provider) so they can return on your other devices or after your browser clears its storage. The sign-in code is sent by Resend. We never send your email, your scales or your short links to Google Analytics. Signing out keeps your scales on this device. Delete account removes your email and all your synced scales from our servers. It does not delete short links, which keep opening for anyone who has them; to delete them, delete those scales first.",
   "about.contact": "Contact",
   "about.back": "← BACK",
   "about.back.aria": "Back to the practice screen",
@@ -521,5 +521,10 @@
   "note_dots.country_unchanged": "Your saved choices haven’t changed.",
   "note_dots.country_verified": "Your email is verified.",
   "note_dots.country_reselect": "This country could not be saved. Choose a different country from the list.",
-  "note_dots.country_update": "Reload this page to update your waitlist choices."
+  "note_dots.country_update": "Reload this page to update your waitlist choices.",
+  "short.opening": "Opening shared scale…",
+  "short.not_found": "This short link does not exist.",
+  "short.deleted": "This link was deleted.",
+  "short.unavailable": "Could not open this short link right now. Check your connection and reload.",
+  "short.full": "Short links are paused on this device. Long links still work."
 }
