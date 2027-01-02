@@ -100,7 +100,7 @@ FLOORS = {
     "tests/scale.test.js": 15,
     "tests/persist.test.js": 11,
     "tests/pgenv.test.js": 3,
-    "tests/short_links_contract.test.js": 68,
+    "tests/short_links_contract.test.js": 76,
     "tests/short_links_device_model.test.js": 62,
 }
 

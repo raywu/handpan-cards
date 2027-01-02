@@ -49,7 +49,7 @@
   "SQL-BUDGET",
   "SQL-GRANTS"
  ],
- "scenario_count": 44,
+ "scenario_count": 48,
  "how_to_replay": {
   "setup": "short_links rows (created_s/attached_s are seconds relative to the scenario start), config (short_link_config), budget rows (day is today, yesterday or today-N), saved_bulk (N live scales for a user), history_bulk (N scale_history rows), then setup.steps.",
   "steps": "Executed in serialization order. A step with the same txn as the previous step runs in that transaction; hold_s keeps the transaction open with pg_sleep after the call; sleep_before_ms delays the start of a session's step. session names a psql session. as is the synthetic user (request.jwt.claims), as_role the set role (default: service_role for service functions, authenticated for account functions and push_scales, postgres otherwise).",
@@ -5795,6 +5795,503 @@
     "short_links": [
      {
       "id": "k000000000000001",
+      "state": "live",
+      "payload": "pay1",
+      "owner": null,
+      "scale": null,
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07"
+     }
+    ],
+    "short_link_scale_kills": []
+   }
+  },
+  {
+   "id": "SQL-PROBE-closed",
+   "sql_case": "SQL-PROBE",
+   "note": "IR-ABUSE: with issue_open false a probe carrying an absent item answers limit and writes no row; an item whose row exists needs no reservation and is adopted.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     }
+    ],
+    "config": {
+     "issue_open": false
+    },
+    "short_links": [
+     {
+      "id": "k000000000000002",
+      "payload": "pay1",
+      "secret_hash": "2a715d41dcdb022a10213109f5550e457b348b2b72d11b9c39eee6dcc7868179",
+      "owner": null,
+      "scale": null,
+      "state": "live"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": null,
+      "p_proposed": null,
+      "p_items": [
+       {
+        "id": "k000000000000001",
+        "secret": "S1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+       }
+      ]
+     },
+     "expect": {
+      "state": "limit"
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": null,
+      "p_proposed": null,
+      "p_items": [
+       {
+        "id": "k000000000000002",
+        "secret": "S2bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+       }
+      ]
+     },
+     "expect": {
+      "state": "ok",
+      "adopted": [
+       "k000000000000002"
+      ],
+      "reserved": []
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": null,
+      "p_proposed": null,
+      "p_items": [
+       {
+        "id": "k000000000000001",
+        "secret": "S1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+       },
+       {
+        "id": "k000000000000003",
+        "secret": "S3ccccccccccccccccccccccccccccccccccccccccc"
+       }
+      ]
+     },
+     "expect": {
+      "state": "limit"
+     },
+     "as": "U"
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000002",
+      "state": "live",
+      "payload": "pay1",
+      "owner": "U",
+      "scale": "R",
+      "secret_hash": "2a715d41dcdb022a10213109f5550e457b348b2b72d11b9c39eee6dcc7868179"
+     }
+    ],
+    "short_link_scale_kills": [],
+    "short_link_budget": [],
+    "short_link_config": [
+     {
+      "issue_open": false,
+      "daily_cap": 20000,
+      "cap_hit_on": null
+     }
+    ]
+   }
+  },
+  {
+   "id": "SQL-PROBE-global-counter",
+   "sql_case": "SQL-PROBE",
+   "note": "IR-ABUSE / 6.1 Numbers: probe reservations count in the global daily counter. With daily_cap 1 the probe reservation fills the cap, the next device create answers closed and sets cap_hit_on, and a second probe with an absent item answers limit.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     }
+    ],
+    "config": {
+     "daily_cap": 1
+    }
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": null,
+      "p_proposed": null,
+      "p_items": [
+       {
+        "id": "k000000000000001",
+        "secret": "S1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+       }
+      ]
+     },
+     "expect": {
+      "state": "ok",
+      "adopted": [],
+      "reserved": [
+       "k000000000000001"
+      ]
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_put",
+     "args": {
+      "p_id": "k000000000000004",
+      "p_payload": "pay1",
+      "p_secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "p_ip_key": "ip:t1"
+     },
+     "expect": {
+      "state": "closed"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_status",
+     "args": {},
+     "expect": {
+      "issue_open": true,
+      "cap_hit_on": "$today"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": null,
+      "p_proposed": null,
+      "p_items": [
+       {
+        "id": "k000000000000002",
+        "secret": "S2bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+       }
+      ]
+     },
+     "expect": {
+      "state": "limit"
+     },
+     "as": "U"
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "tombstone",
+      "payload": null,
+      "owner": null,
+      "scale": null,
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07"
+     }
+    ],
+    "short_link_scale_kills": [],
+    "short_link_budget": [
+     {
+      "day": "today",
+      "key": "global",
+      "kind": "create",
+      "n": 1
+     },
+     {
+      "day": "today",
+      "key": "u:11111111-1111-4111-8111-111111111111",
+      "kind": "create",
+      "n": 1
+     }
+    ],
+    "short_link_config": [
+     {
+      "issue_open": true,
+      "daily_cap": 1,
+      "cap_hit_on": "$today"
+     }
+    ]
+   }
+  },
+  {
+   "id": "SQL-PROBE-budget-all-or-nothing",
+   "sql_case": "SQL-PROBE",
+   "note": "7: over the per-account create budget the probe answers limit and writes nothing. With 499 of 500 used, a probe of two absent items writes neither; a probe of one absent item reserves it and fills the budget.",
+   "setup": {
+    "steps": [
+     {
+      "session": "s1",
+      "call": "push_scales",
+      "args": {
+       "rows": [
+        {
+         "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+         "base_rev": null,
+         "record": {
+          "n": 1
+         },
+         "deleted": false
+        }
+       ]
+      },
+      "expect": [
+       {
+        "scale_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "rev": 1,
+        "deleted_at": null
+       }
+      ],
+      "as": "U"
+     }
+    ],
+    "budget": [
+     {
+      "day": "today",
+      "key": "u:11111111-1111-4111-8111-111111111111",
+      "kind": "create",
+      "n": 499
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": null,
+      "p_proposed": null,
+      "p_items": [
+       {
+        "id": "k000000000000001",
+        "secret": "S1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+       },
+       {
+        "id": "k000000000000002",
+        "secret": "S2bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+       }
+      ]
+     },
+     "expect": {
+      "state": "limit"
+     },
+     "as": "U"
+    },
+    {
+     "session": "s1",
+     "call": "short_link_scale_put",
+     "args": {
+      "p_scale": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      "p_payload": null,
+      "p_proposed": null,
+      "p_items": [
+       {
+        "id": "k000000000000001",
+        "secret": "S1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+       }
+      ]
+     },
+     "expect": {
+      "state": "ok",
+      "adopted": [],
+      "reserved": [
+       "k000000000000001"
+      ]
+     },
+     "as": "U"
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "tombstone",
+      "payload": null,
+      "owner": null,
+      "scale": null,
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07"
+     }
+    ],
+    "short_link_scale_kills": [],
+    "short_link_budget": [
+     {
+      "day": "today",
+      "key": "global",
+      "kind": "create",
+      "n": 1
+     },
+     {
+      "day": "today",
+      "key": "u:11111111-1111-4111-8111-111111111111",
+      "kind": "create",
+      "n": 500
+     }
+    ]
+   }
+  },
+  {
+   "id": "SQL-GUARD-tombstone-before-hash",
+   "sql_case": "SQL-GUARD",
+   "note": "Order (plan silent, T's choice): a tombstone answers deleted before the hash is compared, for put and for delete, so a wrong secret on a tombstone is deleted (the client drops the record on 403 or 410 alike). A live row with a wrong secret stays forbidden on both.",
+   "setup": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "payload": null,
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "owner": null,
+      "scale": null,
+      "state": "tombstone"
+     },
+     {
+      "id": "k000000000000002",
+      "payload": "pay1",
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "owner": null,
+      "scale": null,
+      "state": "live"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "session": "s1",
+     "call": "short_link_put",
+     "args": {
+      "p_id": "k000000000000001",
+      "p_payload": "pay1",
+      "p_secret_hash": "2a715d41dcdb022a10213109f5550e457b348b2b72d11b9c39eee6dcc7868179",
+      "p_ip_key": "ip:t1"
+     },
+     "expect": {
+      "state": "deleted"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_delete",
+     "args": {
+      "p_id": "k000000000000001",
+      "p_secret_hash": "2a715d41dcdb022a10213109f5550e457b348b2b72d11b9c39eee6dcc7868179",
+      "p_ip_key": "ip:t1"
+     },
+     "expect": {
+      "state": "deleted"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_put",
+     "args": {
+      "p_id": "k000000000000001",
+      "p_payload": "pay1",
+      "p_secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07",
+      "p_ip_key": "ip:t1"
+     },
+     "expect": {
+      "state": "deleted"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_put",
+     "args": {
+      "p_id": "k000000000000002",
+      "p_payload": "pay1",
+      "p_secret_hash": "2a715d41dcdb022a10213109f5550e457b348b2b72d11b9c39eee6dcc7868179",
+      "p_ip_key": "ip:t1"
+     },
+     "expect": {
+      "state": "forbidden"
+     }
+    },
+    {
+     "session": "s1",
+     "call": "short_link_delete",
+     "args": {
+      "p_id": "k000000000000002",
+      "p_secret_hash": "2a715d41dcdb022a10213109f5550e457b348b2b72d11b9c39eee6dcc7868179",
+      "p_ip_key": "ip:t1"
+     },
+     "expect": {
+      "state": "forbidden"
+     }
+    }
+   ],
+   "final": {
+    "short_links": [
+     {
+      "id": "k000000000000001",
+      "state": "tombstone",
+      "payload": null,
+      "owner": null,
+      "scale": null,
+      "secret_hash": "6e3ac90ddc841c43954d6e1cf3ece2fe7d4325032a1d374fc1cad6ee62aefa07"
+     },
+     {
+      "id": "k000000000000002",
       "state": "live",
       "payload": "pay1",
       "owner": null,

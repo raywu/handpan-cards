@@ -224,7 +224,8 @@ test("SL-SCENARIOS: the named legs exist (SQL-PROBE a to f and both races, reser
   for (const id of ["SQL-PROBE-a", "SQL-PROBE-b", "SQL-PROBE-c", "SQL-PROBE-d", "SQL-PROBE-e", "SQL-PROBE-f", "SQL-PROBE-race-probe-first",
     "SQL-PROBE-race-delete-first", "SQL-PROBE-reservation", "SQL-DELETE-LIVE-no-row-null", "SQL-DELETE-LIVE-no-row-dated", "SQL-DELETE-MOVED-a",
     "SQL-DELETE-MOVED-b", "SQL-DELETE-MOVED-c", "SQL-DELETE-RACE-create-first", "SQL-DELETE-RACE-delete-first", "SQL-PUSH-REPLY-rows",
-    "SQL-PUSH-REPLY-cap", "SQL-PUSH-REPLY-rate", "SQL-PUSH-REPLY-roundtrip", "SQL-BUDGET-global", "SQL-BUDGET-issue-closed"]) {
+    "SQL-PUSH-REPLY-cap", "SQL-PUSH-REPLY-rate", "SQL-PUSH-REPLY-roundtrip", "SQL-BUDGET-global", "SQL-BUDGET-issue-closed",
+    "SQL-PROBE-closed", "SQL-PROBE-global-counter", "SQL-PROBE-budget-all-or-nothing", "SQL-GUARD-tombstone-before-hash"]) {
     assert.ok(ids.has(id), id);
   }
 });
@@ -253,6 +254,10 @@ const MODEL_BADS = [
   ["probeKillsWithoutEvidence", "SQL-PROBE-b"],
   ["probeKillsStale", "SQL-PROBE-d"],
   ["noReservation", "SQL-PROBE-reservation"],
+  ["probeIgnoresBreaker", "SQL-PROBE-closed"],
+  ["probeNoGlobal", "SQL-PROBE-global-counter"],
+  ["probePartial", "SQL-PROBE-budget-all-or-nothing"],
+  ["hashFirst", "SQL-GUARD-tombstone-before-hash"],
 ];
 for (const [bad, id] of MODEL_BADS) {
   test(`SL-MODEL known-bad ${bad} fails ${id}`, () => {
@@ -305,7 +310,8 @@ test("SL-MODEL: the fetch stub answers the 6.1 device routes with the frozen rep
   assert.equal((await stub.fetch(`${api}/${id}/delete`, { method: "POST", body: JSON.stringify({ secret }) })).status, 200);
   assert.equal((await stub.fetch(`${api}/${id}`)).status, 410);
   assert.equal((await put({ payload: "pay1", secret })).status, 410);
-  assert.equal((await stub.fetch(`${api}/${id}/delete`, { method: "POST", body: JSON.stringify({ secret: SCEN.secrets.S2.secret }) })).status, 403);
+  assert.equal((await put({ payload: "pay1", secret: SCEN.secrets.S2.secret })).status, 410);
+  assert.equal((await stub.fetch(`${api}/${id}/delete`, { method: "POST", body: JSON.stringify({ secret: SCEN.secrets.S2.secret }) })).status, 200);
   assert.equal((await put({ payload: "x".repeat(9000), secret })).status, 413);
 });
 

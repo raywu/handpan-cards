@@ -1136,7 +1136,8 @@ Wire note: a v6 link spells index n as `palette-(n+1)`, read for `palette-2` to 
 - DECIDED(plan 2026-12-25, A14) The server checks a payload only by length and character class. The class
   is every character `share.encode` can emit plus the base64url set of the packed versions 1 to 4:
   `A-Z a-z 0-9 - . _ ~ % + / * ( ) , ;`. The test derives it from the encoder and holds every corpus
-  link to it; a link outside it is refused, a string inside it that does not decode is stored and
+  link to it; a link outside it is refused, a string inside it that does not decode is stored (account
+  path only; the Worker refuses it with 422 on the device path, 6.1 Samples) and
   handled by the resolver as a bad `#s=`. A payload canonical under an older encoder is stored as sent.
 - DECIDED(plan 2026-12-25, D5) Delete on a saved scale deletes its short links, on every device signed
   into the account; Reset sends no link call, so a reset scale's link stays live with its last layout and
