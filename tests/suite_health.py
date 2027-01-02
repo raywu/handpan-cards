@@ -102,6 +102,8 @@ FLOORS = {
     "tests/pgenv.test.js": 3,
     "tests/short_links_contract.test.js": 68,
     "tests/short_links_device_model.test.js": 62,
+    "tests/short_links_app.test.js": 33,
+    "tests/e2e_short_links.test.js": 5,
 }
 
 # The e2e suites are the only ones allowed to vanish: they skip themselves
@@ -113,6 +115,7 @@ E2E_FILES = {
     "tests/e2e.test.js", "tests/harness.test.js", "tests/editor_e2e.test.js",
     "tests/editor_freeze.test.js", "tests/e2e_sync.test.js",
     "tests/e2e_note_dots_waitlist.test.js", "tests/e2e_note_dots_composed.test.js",
+    "tests/e2e_short_links.test.js",
 }
 
 # Aggregate floors, unchanged since the constants this table replaced.

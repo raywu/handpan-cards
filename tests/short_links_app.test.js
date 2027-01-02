@@ -690,7 +690,7 @@ describe("short links: guard, recipient and 410 legs", () => {
   test("SL-RECIPIENT: a reload at the sender's #l=X whose code equals the stored copy imports nothing, fires no share_open and moves to the recipient's own #l=Y", async () => {
     const stub = createStub({ users: { a: U_A, b: U_B } });
     const X = "k7m2p9x4q8r3t6vw";
-    await rawPut(stub, X, encodeSeed(AMARA));
+    await rawPut(stub, X, SAMPLES.older_encoder_v4);
     const first = await ready(start({ href: DEV + "#l=" + X, stub }));
     await tick(20); await settle(first, 500);
     const Y = hash(first);
@@ -704,6 +704,7 @@ describe("short links: guard, recipient and 410 legs", () => {
     assert.equal(again.get("savedState.entries.length"), entries, "no second copy");
     assert.ok(!tracks(again).includes("share_open"));
     assert.equal(hash(again), Y);
+    assert.equal(again.history.calls.filter((c) => String(c.url || "").includes(SAMPLES.older_encoder_v4)).length, 0, "the raw older-encoder payload never reaches the bar (compared by meaning, not text)");
     assert.equal(plain(again.get(`slOfKind("confirmed").filter(([, r]) => r.id === ${JSON.stringify(X)}).length`)), 0, "a received id is never stored as confirmed");
   });
 
